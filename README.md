@@ -93,10 +93,10 @@ Each run loads ROS (colcon needs it to build), checks the checkout has no uncomm
 
 Run one dashboard at a time: both launch the connection to the arm.
 
-**Install, once, on the rig** (after this script has reached `main`). The command runs the copy in `~/lbr-stack`, which changes only when `main` does:
+**Install, once, on the rig.** The command runs the copy in `~/lbr-stack`, which changes only when `main` does, so the line first pulls `main` there: until `~/lbr-stack` has `kuka.sh`, the link points at nothing and bash answers `kuka: command not found`.
 
 ```bash
-mkdir -p ~/bin && ln -sf ~/lbr-stack/src/sinthlab-kuka-stack/experiment_ctrl_gui/kuka.sh ~/bin/kuka
+git -C ~/lbr-stack/src/sinthlab-kuka-stack pull --ff-only && mkdir -p ~/bin && ln -sf ~/lbr-stack/src/sinthlab-kuka-stack/experiment_ctrl_gui/kuka.sh ~/bin/kuka
 ```
 
 Open a new terminal (Ubuntu puts `~/bin` on the path at login), then `kuka main` or `kuka test`. For a double-click from Windows, copy [`kuka-main.bat`](experiment_ctrl_gui/windows/kuka-main.bat) and [`kuka-test.bat`](experiment_ctrl_gui/windows/kuka-test.bat) to the desktop; if WSL has more than one distro (`wsl -l -v`), add `-d <name>` after `wsl.exe` in each.
