@@ -80,6 +80,27 @@ python3 ~/lbr-stack/src/sinthlab-kuka-stack/experiment_ctrl_gui/server.py --demo
 | `--demo` | simulated robot: nothing is launched |
 | `--host 0.0.0.0` | serve beyond this computer. **Anyone who can reach the port can start the robot.** Prefer an SSH tunnel: `ssh -L 8080:localhost:8080 <ros-box>` |
 
+### Rig shortcuts
+One command updates a workspace, rebuilds it and starts its dashboard: [`experiment_ctrl_gui/kuka.sh`](experiment_ctrl_gui/kuka.sh). The target sets the workspace, the branch, the port and where recordings go; the steps are the same for every target.
+
+| Command | Workspace | Branch | Dashboard | Recordings |
+|---|---|---|---|---|
+| `kuka main` | `~/lbr-stack` | `main` only | http://localhost:8080 | the real data folder |
+| `kuka test` | `~/lbr-test-full` | `zach_testing` | http://localhost:8081 | `~/lbr-test-full/test-recordings` |
+| `kuka test <branch>` | `~/lbr-test-full` | that branch (a PR's, say): fetched, switched to, pulled | http://localhost:8081 | as above |
+
+Each run loads ROS (colcon needs it to build), checks the checkout has no uncommitted edits, pulls with `--ff-only`, builds every ROS package in this repo (`sinthlab_bringup`, `sinthlab_description` and the vendored controllers, the compiled CLIK among them) and starts `run_gui.sh`. It stops at the first step that fails, so the dashboard never starts on a half-updated workspace. Options: `--no-pull` (rebuild and start what is checked out; takes no branch), `--build-all` (every package in the workspace, the lbr stack included), and anything after `--` goes to the dashboard (`kuka test -- --port 8082`). `KUKA_MAIN_WS` / `KUKA_TEST_WS` move a workspace. To add a target, add one line to the `case` in `kuka.sh`.
+
+Run one dashboard at a time: both launch the connection to the arm.
+
+**Install, once, on the rig** (after this script has reached `main`). The command runs the copy in `~/lbr-stack`, which changes only when `main` does:
+
+```bash
+mkdir -p ~/bin && ln -sf ~/lbr-stack/src/sinthlab-kuka-stack/experiment_ctrl_gui/kuka.sh ~/bin/kuka
+```
+
+Open a new terminal (Ubuntu puts `~/bin` on the path at login), then `kuka main` or `kuka test`. For a double-click from Windows, copy [`kuka-main.bat`](experiment_ctrl_gui/windows/kuka-main.bat) and [`kuka-test.bat`](experiment_ctrl_gui/windows/kuka-test.bat) to the desktop; if WSL has more than one distro (`wsl -l -v`), add `-d <name>` after `wsl.exe` in each.
+
 ### Dashboard layout
 
 - **Top bar.** Select a monkey and task, adjust the reward, and start or stop a run. The status indicators report the ROS connection, the robot's FRI state, and the run state.
