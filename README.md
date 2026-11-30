@@ -89,7 +89,7 @@ One command updates a workspace, rebuilds it and starts its dashboard: [`experim
 | `kuka test` | `~/lbr-test-full` | `zach_testing` | http://localhost:8081 | `~/lbr-test-full/test-recordings` |
 | `kuka test <branch>` | `~/lbr-test-full` | that branch (a PR's, say): fetched, switched to, pulled | http://localhost:8081 | as above |
 
-Each run loads ROS (colcon needs it to build), checks the checkout has no uncommitted edits, pulls with `--ff-only`, builds `sinthlab_bringup` and starts `run_gui.sh`. It stops at the first step that fails, so the dashboard never starts on a half-updated workspace. Options: `--no-pull` (rebuild and start what is checked out), `--build-all` (every package in the workspace), and anything after `--` goes to the dashboard (`kuka test -- --port 8082`). `KUKA_MAIN_WS` / `KUKA_TEST_WS` move a workspace. To add a target, add one line to the `case` in `kuka.sh`.
+Each run loads ROS (colcon needs it to build), checks the checkout has no uncommitted edits, pulls with `--ff-only`, builds every ROS package in this repo (`sinthlab_bringup`, `sinthlab_description` and the vendored controllers, the compiled CLIK among them) and starts `run_gui.sh`. It stops at the first step that fails, so the dashboard never starts on a half-updated workspace. Options: `--no-pull` (rebuild and start what is checked out; takes no branch), `--build-all` (every package in the workspace, the lbr stack included), and anything after `--` goes to the dashboard (`kuka test -- --port 8082`). `KUKA_MAIN_WS` / `KUKA_TEST_WS` move a workspace. To add a target, add one line to the `case` in `kuka.sh`.
 
 Run one dashboard at a time: both launch the connection to the arm.
 
