@@ -110,6 +110,8 @@ Open a new terminal (Ubuntu puts `~/bin` on the path at login), then `kuka main`
 
 Choose a subject in **Session history** to review their sessions. This leaves the monkey selected for the run unchanged. To reuse a setting for the selected monkey, select a value from a past session or choose **Use last session’s settings**.
 
+Copy complete recording folders directly into the data directory to see them in **Session history**. The dashboard reads their trial metadata while idle and groups them by the recorded subject and task.
+
 ### Live view
 
 Expand **Arm** in the trial card to see the measured end-effector position, the last 8 seconds of movement, and the bounds of the current trial. Select **Open live view** for a larger view in a new tab. The front view is from the subject’s side, with Y to the right and Z up. In the top view, Y points right and X points down toward the subject. See the [live view reference](experiment_ctrl_gui/README.md#live-view) for the bounds shown for each task.
@@ -148,7 +150,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
    parameters if you changed any. The status card then follows each trial, e.g.
    `start → at start → quiet → go cue → armed → threshold → park → end`. Before the first trial the
    arm makes one slow move to the [park pose](#park-pose--out-of-reach-between-trials), out of reach.
-5. **Change live settings** under **All settings → Live**. Most changes take effect at the next trial and show a purple `next trial` badge until then. Move speed changes take effect at the next move, which can occur within the current trial.
+5. **Change live settings** under **All settings → Live**. Most changes take effect at the next trial and show a purple `next trial` badge until then. Move speed changes take effect at the next move, which can occur within the current trial. Accepted edits carry over for the same monkey and task after Stop or a dashboard restart. Use **Reset edits** between runs to clear them.
 6. **⏸ Pause** ends the trial in progress at once and parks the arm, like Stop, but the run goes on: the
    arm holds at park, out of reach, until **▶ Resume** starts the next trial. Nothing is relaunched — the
    ROS launch, the FRI session and the SmartPad app keep running — so a pause costs no restart. The
@@ -679,6 +681,7 @@ parameter copy; the maze, restricted-plane and pre-training launches also accept
 | 6 | N-Choice (asterisk of rails) | `iiwa7_n_choice.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` |
 | 7 | Cued Reaches, free (3-D; jumps and bumps) | `iiwa7_pretrain_move_free.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` |
 | 8 | Foraging (Plane / 3-D) | `iiwa7_forage.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` |
+| 9 | Maze, generated (a new maze each day) | `iiwa7_maze_gen.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` |
 | P | Pre-training (Free Move, Move Vertical, Move Horizontal) | `iiwa7_pretrain_<task>.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` |
 
 **One control paradigm.** Every scenario uses FRI **POSITION** command mode with the **cabinet**
@@ -1689,6 +1692,21 @@ on). `trials.csv`: zones found, all found, order, time to the first and to all, 
 **On the rig, before a subject:** the arena box passes the start-up posture check at this start (in 3-D too); the
 ellipse wall feels like a wall; the warm-zone amber reads clearly at the ring's brightness and differs from the white
 reward and the green go.
+
+### Scenario 9: Maze, generated (curved rails, a new maze each day)
+On the **Maze** card under Experiments, tab **Generated** (Navin's maze is the **Fixed rails** tab), on the free-move node ([`maze_gen.yaml`](sinthlab_bringup/config/maze_gen.yaml), [`helpers/maze_gen.py`](sinthlab_bringup/sinthlab_bringup/helpers/maze_gen.py), [`actions/maze_monitor.py`](sinthlab_bringup/sinthlab_bringup/actions/maze_monitor.py)). Design: the robot task notes, daily maze. Felt only: the go cue starts the trial and nothing shows the layout. One reward, at the goal.
+
+- **The layout** comes from a few numbers (the `maze` block, all live, from the next trial): `turns` (how many times the route to the goal turns, its complexity), `forks` (dead ends, the choices, each at a T junction), `corner_radius_m` (every corner, the T's included, is an arc of this radius; 0 = sharp corners, as the fixed-rails maze has), `junction_room` (the head of each T open to move about in, below), `cell_m` (the grid the rails run on), `branch_cells` (the longest dead end) and `seed`. **`maze.seed: 0` = today's maze**, from the date and the monkey, as Foraging's environment: the same all day, new the next day. Any other number always gives the same maze; the card shows the number of the maze in force, so a day's maze can be repeated later by typing it in.
+- **The route** is a staircase on the grid: straight legs alternately sideways and down, never up (climbing fights the arm's gravity residual), so it cannot cross itself. **Every fork is a T**: where the route comes down and turns sideways, a dead end goes sideways the other way, so the leg he comes down ends in a wall and he must push left or right. A push straight into the head of the T is held there. `turns` turns allow at most (`turns` + 1) / 2 forks. (A first version let dead ends peel off a straight leg tangentially; on the rig those forks could not be felt.) A setting that cannot make a maze in the area is refused with the reason (at Start and on a live change).
+- **The head of a rounded T** has a straight bar joining the two exits through the grid point, as a T does, so coming back out of a dead end he carries straight on into the route (or the other way) without going back up round the curve. **The room** (`junction_room`, true by default): the area the T's two arcs and the bar enclose is open, so inside it the apple goes wherever it is pushed and neither choice feels constrained; it leaves by whichever rail it is pushed across. It is exactly the area between rails already there, so it adds no way through the maze the rails do not have, and its size follows the corner radius (none at radius 0). While the arm is in the room the `maze_branch` / `maze_route` marks stay with the path it came from. The card shades each room.
+- **The area** (`left_m`, `right_m`, `depth_m`, per-run) is checked at start-up with Free Move's box posture check, and its lowest row against the floor, so any maze drawn inside it is safe without solving it again. It starts at the maze start (EE about (0.38, 0.01, 1.03) m); 10.5 cm down keeps the apple bottom about 3 cm above the 0.88 m floor.
+- **Holding the arm to it** (`free_move.rail_axis: maze`): the admittance's equilibrium is projected onto the edge of the maze the arm is on, near where it was, never onto the whole maze, so a push cannot jump the arm through a wall onto a neighbouring corridor. Along a rail only the force along it counts, so leaning on a wall does nothing; within 2 cm of a junction or a sharp corner the whole push in the plane counts, and at a junction the arm carries on into the branch the push points into. Dead ends, the start and the goal are walls.
+- **The card** draws the maze in force (and any change queued for the next trial), with **New maze** (a random maze number) and **Today's maze**. The Arm view draws it with the arm in it.
+- **Events**: `maze_branch` k and `maze_route` k (into and back out of dead end k), `dead_end` k (its end reached), `goal` (the reward), `response_timeout` (no goal in time, no reward).
+
+**Recorded:** the sidecar's `maze` (the settings, the seed, the route and dead ends on the grid, lengths, the goal) and `maze_result` (goal, time to it from the go, dead ends entered and reached, path length, the farthest point along the route); each sample's `maze_path` (0 = the route, k = dead end k) and `maze_s` (how far along it). `trials.csv`: seed, turns, forks, radius, route length, goal, time to the goal, dead ends, path; `sessions.csv`: % of searches that reached the goal, the median time to it over the first and last three, the mean dead ends over the first and last three.
+
+**On the rig, before a subject:** the area passes the start-up check; try `corner_radius_m` 0, 0.01, 0.02 and 0.03 with `turns` 1-2 (live, between trials) and compare how the corners feel; at a fork, check that the head of the T is felt and both sides are easy to take, with `junction_room` false and true.
 
 ### Pre-training — Free Move, Reach Map, Restricted Move, Cued Reaches
 Short tasks that get a subject used to the arm before the real experiments, all on the free-move node.

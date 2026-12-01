@@ -115,7 +115,7 @@ EXPERIMENTS: List[Experiment] = [
         clik_nullspace="clik_nullspace_default.yaml",
     ),
     Experiment(
-        key="maze", label="Maze",
+        key="maze", label="Maze · Fixed rails", card="maze", variant="Fixed rails",
         summary="Follow rails in the vertical plane. Collect rewards at forks.",
         launch_file="iiwa7_maze.launch.py",
         params_yaml="maze_params.yaml", node="maze_orchestrator",
@@ -145,6 +145,7 @@ _CENTRE_OUT = [("either", "Either end"), ("restricted", "Restricted cued"), ("re
 CARDS = {
     "restricted_move": ("Restricted Move", "Move freely along one rail. Completing the timed session earns a reward."),
     "cued_reach": ("Cued Reaches", "One reach per trial: along a rail, or free in 3-D with jumps and bumps."),
+    "maze": ("Maze", "Push the apple along felt rails to the goal. Generated: a new maze each day, one reward."),
 }
 _CUED_TASK = ("centre_out.max_repeats", "centre_out.end_tol_m", "centre_out.wrong_timeout_sec",
               "ring_cue.off_at", "force_release.snatch", "force_release.snatch_after_sec")
@@ -320,6 +321,19 @@ EXPERIMENTS += [
         clik_nullspace="clik_nullspace_pretrain_vertical.yaml",
     ),
 ]
+# The generated maze (helpers/maze_gen.py): on the free-move node, felt only, one reward at the goal. On the Maze
+# card with Navin's fixed-rail maze, and first there, so the card opens on it. It starts at the maze start.
+EXPERIMENTS.insert(next(i for i, e in enumerate(EXPERIMENTS) if e.key == "maze"), Experiment(
+    key="maze_gen", label="Maze · Generated", group="experiments",
+    summary=CARDS["maze"][1], card="maze", variant="Generated",
+    launch_file="iiwa7_maze_gen.launch.py",
+    params_yaml="maze_gen.yaml", node="free_move_orchestrator",
+    stiffness_profile=required_profile("maze_gen"),
+    ros_controller="kuka_clik_controller",
+    task_settings=("maze.turns", "maze.forks", "maze.corner_radius_m", "maze.junction_room", "maze.seed", "maze.cell_m",
+                   "maze.branch_cells", "maze.end_tol_m"),
+    launch_args=dict(_MAZE_LAUNCH), clik_nullspace="clik_nullspace_pretrain.yaml",
+))
 BY_KEY = {e.key: e for e in EXPERIMENTS}
 for _e in EXPERIMENTS:
     assert _e.stiffness_profile in SMARTPAD_PROFILES, f"{_e.key}: unknown SmartPad profile {_e.stiffness_profile!r}"
@@ -399,6 +413,17 @@ LABELS: Dict[str, str] = {
     "forage.dwell_sec": "Dwell to pay [s]",
     "forage.time_limit_sec": "Search time limit [s]",
     "forage.seed": "Environment (0 = today's)",
+    "maze.turns": "Turns on the route",
+    "maze.forks": "Forks (T junctions)",
+    "maze.junction_room": "Room at the head of each T",
+    "maze.corner_radius_m": "Corner radius [m] (0 = sharp)",
+    "maze.seed": "Maze (0 = today's)",
+    "maze.cell_m": "Grid cell [m]",
+    "maze.branch_cells": "Longest dead end [cells]",
+    "maze.end_tol_m": "Goal tolerance [m]",
+    "maze.left_m": "Area, left [m]",
+    "maze.right_m": "Area, right [m]",
+    "maze.depth_m": "Area, depth [m]",
     "warm.mode": "Warm-zone cue",
     "warm.start_factor": "Warm radius at first [x zone]",
     "warm.shrink_trials": "Trials to shrink",

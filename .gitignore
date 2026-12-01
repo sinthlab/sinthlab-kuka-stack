@@ -7,6 +7,8 @@ analysis/expt_*/
 analysis/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_*/
 # Monkey profiles (experiment_ctrl_gui/profiles.py): one per subject, beside the recordings, with their change logs.
 analysis/subjects/
+# Live dashboard overrides stored by monkey and task.
+analysis/live-edits/
 docs/
 # Dashboard (experiment_ctrl_gui): per-run parameter copies and launch logs, one per Start.
 experiment_ctrl_gui/runs/

@@ -45,6 +45,10 @@ _ADMITTANCE = ["eq_dx", "eq_dy", "eq_dz", "f_adm_x", "f_adm_y", "f_adm_z"]
 ADMITTANCE_TASKS = ("free_move", "move_vertical", "move_horizontal", "move_rails", "restricted_move_horizontal",
                     "restricted_move_vertical", "colour_rule", "n_choice", "reach_map", "move_free", "forage")
 EXTRA.update({k: _ADMITTANCE for k in ADMITTANCE_TASKS})
+# The generated maze ("maze_gen", on the same node): also the path the equilibrium is on (0 = the route, k = dead
+# end k) and how far along it [m].
+ADMITTANCE_TASKS += ("maze_gen",)
+EXTRA["maze_gen"] = _ADMITTANCE + ["maze_path", "maze_s"]
 
 # Tokens that must appear exactly once, in this order. Anything not listed (checkpoint, the three
 # maze endings, restricted plane's snap or safety_trip) is optional or repeatable.
@@ -102,12 +106,12 @@ def check_admittance_events(report, exp, got, meta):
     """Validate a saved trial that reached park. A pre-cue abort has a shorter sequence."""
     pre_cue = ("early_touch", "smartpad_mismatch")
     endings = pre_cue + ("session_end", "response_timeout", "safety_trip", "reach", "reach_wrong",
-                         "choice", "choice_unrewarded", "forage_done", "probe_end")
+                         "choice", "choice_unrewarded", "forage_done", "probe_end", "goal")
     outcomes = [event for event in got if event in endings]
     report.check(len(outcomes) == 1, f"one trial outcome (found {outcomes})")
     task_outcomes = {"free_move": ("session_end",), "n_choice": ("choice", "choice_unrewarded"),
                      "colour_rule": ("reach", "reach_wrong"), "move_free": ("reach", "reach_wrong"),
-                     "forage": ("forage_done", "probe_end")}
+                     "forage": ("forage_done", "probe_end"), "maze_gen": ("goal",)}
     allowed = pre_cue + ("response_timeout", "safety_trip") + task_outcomes.get(
         exp, ("session_end", "reach", "reach_wrong"))
     report.check(all(event in allowed for event in outcomes), f"outcome is valid for {exp}")
@@ -129,6 +133,10 @@ def check_admittance_events(report, exp, got, meta):
             plan = (meta or {}).get("free_reach")
             report.check(isinstance(plan, dict) and plan.get("cue") in ("either", "cued"),
                          "the trial's plan (cue, direction, perturbation) recorded")
+        if exp == "maze_gen":
+            layout = (meta or {}).get("maze")
+            report.check(isinstance(layout, dict) and layout.get("route_cells") and "seed" in layout,
+                         "the maze's layout (seed, route, dead ends) recorded")
         if exp == "n_choice":
             state = (meta or {}).get("n_choice")
             probabilities = state.get("p") if isinstance(state, dict) else None

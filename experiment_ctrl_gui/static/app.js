@@ -26,6 +26,8 @@ STEPS.n_choice = ["trial_start", "at_start", "fixture_active", "cue_go", "armed"
                   "trial_end", "release_wait", "released"];
 STEPS.forage = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "zone", "forage_done",
                 "trial_end", "release_wait", "released"];
+STEPS.maze_gen = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "maze_branch", "goal",
+                  "trial_end", "release_wait", "released"];
 STEPS.move_free = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "grip", "reach",
                    "trial_end", "release_wait", "released"];
 STEPS.move_vertical = STEPS.move_horizontal = STEPS.move_rails = STEPS.colour_rule =
@@ -37,7 +39,7 @@ const STEP_LABEL = {
   perturb_applied: "perturbed", fixture_active: "fixture", maze_armed: "maze active", checkpoint: "checkpoint",
   goal: "goal / timeout", release_wait: "hold", released: "to park", threshold: "threshold",
   session_end: "session ended", grasp_wait: "wait for grasp", grasp: "grasped", reach: "reach", choice: "choice",
-  grip: "grip", zone: "zone", forage_done: "all found",
+  grip: "grip", zone: "zone", forage_done: "all found", maze_branch: "dead end",
 };
 const PHASE_TEXT = {
   starting: "Starting", trial_start: "At park, before moving to start", at_start: "Quiet window", quiet_end: "Go cue",
@@ -103,6 +105,9 @@ const PHASE_TEXT_BY_EXP = {
   restricted_move_vertical: { armed: "Free movement along the rail", session_end: "Session ended. Waiting for release",
                               release_wait: "Waiting for release" },
   maze: { release_wait: "Waiting for release", response_timeout: "Timed out. Waiting for release" },
+  maze_gen: { armed: "In the maze", maze_branch: "In a dead end", dead_end: "At the end of a dead end",
+              maze_route: "In the maze", goal: "Goal reached and rewarded. Waiting for release",
+              response_timeout: "Time up. Waiting for release", release_wait: "Waiting for release" },
   restricted_plane: { release_wait: "Waiting for release" },
 };
 // The reward: on every task's front page (Task view), first, since it is the setting changed most over
@@ -115,7 +120,7 @@ const GROUP_LABEL = { general: "Session", centre_out: "Choice", rule: "Color Rul
                       apple_pluck_impedance_control_displacement: "Pull", resistance: "Pull", perturb_start: "Perturbation",
                       grasp: "Grasp", virtual_fixtures: "Fixture", free_reach: "Reach", perturb: "Perturbations", grip: "Grip",
                       forage: "Environment", warm: "Warm-zone cue", probe: "Probe trials",
-                      ring_cue: "Go cue", force_release: "After the outcome" };
+                      ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
 // mL per reward from the valve calibration (experiment_ctrl_gui/reward_volume.py does the same sums):
 // interpolated within a profile's calibrated widths, its straight-line fit outside them (marked).
 function rewardVolume(ms, count = 1, gap = 0) {
@@ -203,7 +208,12 @@ function toast(msg, kind = "") {
   setTimeout(() => t.remove(), kind === "err" ? 9000 : 4000);
 }
 async function act(fn, okMsg) {
-  try { const r = await fn(); if (okMsg) toast(r && r.message ? `${okMsg}: ${r.message}` : okMsg, "ok"); return r; }
+  try {
+    const r = await fn();
+    if (r?.warning) toast(r.warning, "err");
+    else if (okMsg) toast(r && r.message ? `${okMsg}: ${r.message}` : okMsg, "ok");
+    return r;
+  }
   catch (e) { toast(e.message, "err"); return null; }
 }
 
@@ -293,7 +303,7 @@ function renderExperiments() {
     for (const m of card.members) {
       const t = document.createElement("button"); const on = m.key === sel.key;
       t.className = `chip${on ? " on" : ""}`; t.textContent = m.variant || m.label; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(on));
-      t.disabled = locked && !on; t.title = locked ? "Fixed for this run — stop to change it" : `${card.label} on the ${(m.variant || "").toLowerCase()} rail`;
+      t.disabled = locked && !on; t.title = locked ? "Fixed for this run — stop to change it" : `${card.label}: ${m.variant || m.label}`;
       t.onclick = () => { if (!t.disabled && !on) select(m.key); };
       row.appendChild(t);
     }
@@ -472,7 +482,8 @@ function renderStatus() {
   if (cur === "reach_wrong") cur = "reach";
   if (cur === "snatch_wait") cur = "release_wait";      // force_release.snatch: the hold, then the arm leaves
   if (cur === "snatch") cur = "released";
-  if (cur === "cue_off") cur = "armed";
+  if (cur === "cue_off" || cur === "maze_route") cur = "armed";
+  if (cur === "dead_end") cur = "maze_branch";
   if (cur === "choice_unrewarded") cur = "choice";
   if (cur === "early_touch" || cur === "response_timeout") cur = "trial_end";
   if (cur === "cue_snap" || cur === "freeze") cur = "trial_end";   // they follow the snap's trial_end
@@ -607,7 +618,7 @@ function renderParams(force = false) {
   const layered = data.params.some((p) => p.layer !== "other");      // has a Task view
   const profiled = data.params.some((p) => p.layer === "profile");   // the monkey's profile applies (not Navin's tasks)
   const view = !layered ? "all" : S.pview === "monkey" && !profiled ? "task" : S.pview;
-  const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, reportedStiffness(), data.params.map((p) => [p.value, p.edited])]);
+  const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, reportedStiffness(), data.params.map((p) => [p.value, p.edited, p.saved_live])]);
   if (!force && sig === S.renderSig) return;
   if (!force && $("#params").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") {
     S.renderDeferred = true; return;           // do not yank an input out from under the cursor
@@ -680,6 +691,7 @@ function renderParams(force = false) {
       const gdesc = groups[g] && groups[g].help;
       box.innerHTML = view === "task" ? `<h3 class="section">${esc(g)}</h3>`
         : `<h3${gt ? ` data-tip="${tipId(gt)}" tabindex="0"` : ""}>${esc(g)}${gdesc ? `<span class="gdesc"> — ${esc(gdesc)}</span>` : ""}</h3>`;
+      if (view === "task" && ps.some((p) => p.name === "maze.turns")) box.appendChild(mazePreview(mode));
       for (const p of ps) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
       root.appendChild(box);
     }
@@ -697,6 +709,52 @@ function renderParams(force = false) {
   }
   if (!root.children.length) root.innerHTML = `<p class="muted">${view === "task" && !f ? "This task has no additional settings in this view." : `No settings${f ? " match the filter" : ""}.`}</p>`;
 }
+// The generated maze (maze_gen): drawn on its Task view from the server (helpers/maze_gen.py builds it, so the drawing
+// is the maze the node holds the arm to), as the monkey sees it, with New maze (a random seed) and Today's maze.
+function mazePreview(mode) {
+  const box = document.createElement("div"); box.className = "maze-preview";
+  box.innerHTML = `<div class="maze-svg muted small">Drawing the maze…</div><div class="maze-cap small muted"></div>` +
+    `<div class="maze-actions"><button class="btn small" data-maze="new">New maze</button>` +
+    `<button class="btn small" data-maze="today">Today's maze</button></div>`;
+  const when = mode === "running" ? "from the next trial" : "for the next run";
+  box.querySelector('[data-maze="new"]').title = `Draw a different maze ${when} (a random maze number)`;
+  box.querySelector('[data-maze="today"]').title = `Back to today's maze for this monkey ${when} (maze number 0)`;
+  box.querySelector('[data-maze="new"]').onclick = () => setParam("maze.seed", 100000 + Math.floor(Math.random() * 900000));
+  box.querySelector('[data-maze="today"]').onclick = () => setParam("maze.seed", 0);
+  api(`/api/maze/${S.selected}`).then((m) => {
+    const svg = box.querySelector(".maze-svg"), cap = box.querySelector(".maze-cap");
+    if (!m.maze) { svg.className = "maze-svg small warn"; svg.textContent = m.error || "No maze"; return; }
+    const d = m.maze;
+    svg.className = "maze-svg"; svg.innerHTML = mazeSvg(d);
+    box.querySelector('[data-maze="today"]').disabled = d.todays;
+    cap.textContent = [`Route ${(d.route_len_m * 100).toFixed(0)} cm`, `${d.turns} turn${d.turns === 1 ? "" : "s"}`,
+      `${d.forks} fork${d.forks === 1 ? "" : "s"}`, d.radius > 0 ? `corners ${(d.radius * 100).toFixed(1)} cm` : "sharp corners",
+      ...((d.rooms || []).length ? ["room at the forks"] : []),
+      `maze ${d.seed}${d.todays ? " (today's)" : ""}`].join(" · ") + (m.pending ? " · from the next trial" : "");
+  }).catch((e) => { box.querySelector(".maze-svg").textContent = `Could not draw the maze: ${e.message}`; });
+  return box;
+}
+function mazeSvg(d) {
+  const m = 0.015, { left, right, depth } = d.area, w = left + right + 2 * m, h = depth + 2 * m;
+  const X = (a) => (a + left + m).toFixed(4), Y = (b) => (-b + m).toFixed(4);
+  const dots = [];
+  for (let a = -Math.floor(left / d.cell + 1e-9) * d.cell; a <= right + 1e-9; a += d.cell)
+    for (let b = 0; b >= -depth - 1e-9; b -= d.cell) dots.push(`<circle class="mz-dot" cx="${X(a)}" cy="${Y(b)}" r="0.0012"/>`);
+  const edges = d.edges.map((e) => `<polyline class="${e.path ? "mz-dead" : "mz-route"}" points="${e.pts.map(([a, b]) => `${X(a)},${Y(b)}`).join(" ")}"/>`);
+  const rooms = (d.rooms || []).map((pts) => `<polygon class="mz-play" points="${pts.map(([a, b]) => `${X(a)},${Y(b)}`).join(" ")}"/>`);
+  const nodes = d.nodes.map((n) => {
+    const [a, b] = n.p;
+    if (n.kind === "start") return `<circle class="mz-start" cx="${X(a)}" cy="${Y(b)}" r="0.005"/><text class="mz-lab" x="${X(a)}" y="${Y(b + 0.009)}">start</text>`;
+    if (n.kind === "goal") return `<circle class="mz-goal" cx="${X(a)}" cy="${Y(b)}" r="0.006"/><text class="mz-lab" x="${X(a)}" y="${Y(b - 0.014)}">goal</text>`;
+    if (n.kind === "dead_end") return `<circle class="mz-end" cx="${X(a)}" cy="${Y(b)}" r="0.003"/>`;
+    return "";
+  });
+  const bar = `<line class="mz-bar" x1="${X(-left)}" y1="${Y(-depth - m * 0.55)}" x2="${X(-left + 0.05)}" y2="${Y(-depth - m * 0.55)}"/>` +
+    `<text class="mz-lab" x="${X(-left + 0.025)}" y="${Y(-depth - m * 0.3)}">5 cm</text>`;
+  return `<svg viewBox="0 0 ${w.toFixed(4)} ${h.toFixed(4)}" role="img" aria-label="The maze, as the monkey sees it: the start at the top, the goal and the dead ends">` +
+    `<rect class="mz-area" x="${X(-left)}" y="${Y(0)}" width="${(left + right).toFixed(4)}" height="${depth.toFixed(4)}"/>` +
+    dots.join("") + rooms.join("") + edges.join("") + nodes.join("") + bar + `</svg>`;
+}
 function fmtVal(v) { return Array.isArray(v) ? `[${v.join(", ")}]` : typeof v === "object" && v !== null ? JSON.stringify(v) : String(v); }
 
 function paramRow(p, mode, liveVals, pending, groups = {}) {
@@ -713,7 +771,11 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
   const compact = S.curView !== "all";     // Task and Monkey views: plain names, no descriptions (the tooltip has them)
   const friendly = compact && p.profile_field;
   const label = friendly ? profileLabel(p.profile_field) : compact && p.label ? p.label : short;
-  row.innerHTML = `<div class="name" tabindex="0" data-tip="${tipId(paramTip(p, groups))}">${esc(label)}${p.edited ? `<span class="badge edited" title="${p.layer === "profile" && hasProfile() ? `Unsaved edit. ${esc(who)}'s profile value is ${esc(fmtVal(p.default))}.` : "Edited for the next run"}">${p.layer === "profile" && hasProfile() ? "unsaved edit" : "edited"}</span>` : ""}${offProfile ? `<span class="badge profile" title="${esc(who)}'s profile value is ${esc(fmtVal(p.default))}. Select Save to profile to keep this edit.">differs from profile</span>` : ""}${p.immediate ? '<span class="badge now" title="Applies from the next move, including within the current trial">next move</span>' : ""}${pend ? `<span class="badge pending">next trial → ${esc(fmtVal(pending[p.name]))}</span>` : ""}</div>`;
+  const profileEdit = p.layer === "profile" && hasProfile();
+  const editTitle = p.saved_live ? `Saved for ${who}'s next run of this task. Profile or default value: ${fmtVal(p.default)}.`
+    : profileEdit ? `Unsaved edit. ${who}'s profile value is ${fmtVal(p.default)}.` : "Edited for the next run";
+  const editLabel = profileEdit && !p.saved_live ? "unsaved edit" : "edited";
+  row.innerHTML = `<div class="name" tabindex="0" data-tip="${tipId(paramTip(p, groups))}">${esc(label)}${p.edited ? `<span class="badge edited" title="${esc(editTitle)}">${editLabel}</span>` : ""}${offProfile ? `<span class="badge profile" title="${esc(who)}'s profile value is ${esc(fmtVal(p.default))}. Select Save to profile to keep this edit.">differs from profile</span>` : ""}${p.immediate ? '<span class="badge now" title="Applies from the next move, including within the current trial">next move</span>' : ""}${pend ? `<span class="badge pending">next trial → ${esc(fmtVal(pending[p.name]))}</span>` : ""}</div>`;
   const ctl = document.createElement("div"); ctl.className = "ctl";
   {
     const commit = async (v) => {
@@ -932,7 +994,7 @@ function renderMonkey() {
 }
 // Changing the monkey with edits made today: say which, and keep or clear them (or don't change).
 function editsSummary() {
-  const names = (S.app && S.app.edited_names) || {};
+  const names = (S.app && S.app.session_edited_names) || {};
   return Object.entries(names).map(([k, ns]) => `${exp(k)?.label || k}: ${ns.join(", ")}`);
 }
 function askAboutEdits(subject) {
@@ -1159,6 +1221,8 @@ function liveToggled(remember = true) {
 function onState(a) {
   const prevKey = runningKey();
   const wasIdle = !S.app || S.app.runner.state === "idle";
+  const editsChanged = JSON.stringify([S.app?.edited_names, S.app?.session_edited_names]) !==
+    JSON.stringify([a.edited_names, a.session_edited_names]);
   S.app = a;
   noteEvent(statusLive());
   const psig = `${a.subject}|${a.profile ? a.profile.version : ""}`;
@@ -1167,6 +1231,8 @@ function onState(a) {
     S.profSig = psig;
     if (changed) { S.params = {}; loadProfile(); loadParams(S.selected, true).then(() => { renderExperiments(); }); refreshSession(true); }
     else { renderMonkey(); if (a.runner.state === "idle") { S.params = {}; loadParams(S.selected, true); } }
+  } else if (editsChanged) {
+    loadParams(S.selected, true);
   }
   const key = runningKey();
   // When an experiment starts (here or in a terminal), show it: its Live tab is what you need.
@@ -1175,7 +1241,7 @@ function onState(a) {
   sessionOnState();
   // The paradigm tabs follow a live switch (the rails): re-render when the running or waiting one changes.
   const para = key ? JSON.stringify(runningParadigm(key)) : null;
-  if (key !== prevKey || para !== S.paradigmSig) renderExperiments();
+  if (key !== prevKey || para !== S.paradigmSig || editsChanged) renderExperiments();
   S.paradigmSig = para;
   renderParams();
 }
@@ -1239,7 +1305,11 @@ async function refreshSession(force = false) {
     if (rk && !(SV.view === "monitor" && key !== "reach_map")) SV.data = await api(`/api/run/trials?exp=${encodeURIComponent(rk)}`);
     if (SV.view === "monitor" && key === "reach_map") SV.map = await api("/api/reach_map");
     else if (SV.view === "monitor") SV.data = await api(`/api/run/trials?exp=${encodeURIComponent(key)}`);
-    else SV.hist = await api(`/api/history?exp=${encodeURIComponent(key)}&subject=${encodeURIComponent(histSubject())}`);
+    else {
+      const hist = await api(`/api/history?exp=${encodeURIComponent(key)}&subject=${encodeURIComponent(histSubject())}`);
+      if (!force && JSON.stringify(hist) === JSON.stringify(SV.hist)) return;
+      SV.hist = hist;
+    }
   } catch (e) { /* shown as empty */ }
   finally { SV.busy = false; }
   SV.juice = runningKey() && SV.data ? juiceOf(SV.data) : null;
@@ -1264,6 +1334,8 @@ function sessionOnState() {
   }
   // While a run goes, keep its progress current (a trial's row is written as it ends).
   else if (rk && Date.now() - SV.lastFetch > 4000) refreshSession(true);
+  else if (!rk && SV.view === "history" && Date.now() - SV.lastFetch > 5000 &&
+           document.activeElement?.id !== "hist-subject") refreshSession();
 }
 
 function renderSession() {
@@ -1391,6 +1463,7 @@ function renderMonitor() {
     box.innerHTML = `<p class="empty">No trials yet${d && d.run ? " in this run" : ` for ${esc(exp(sessionKey())?.label || "")}`}.</p>`;
     return;
   }
+  if (!d.running && d.summary) { renderRunSummary(d, key, all); return; }
   const rows = all.filter((r) => !isOperatorStop(r));          // the monkey's trials
   const last = all[all.length - 1], session = SESSION_TASKS.includes(key);
   const recent = rows.slice(-LAST_N);
@@ -1462,8 +1535,15 @@ function renderMonitor() {
     const longest = Math.max(0, ...rows.map((r) => num(r.max_length_m)).filter(Number.isFinite));
     row2.push(["Longest move", longest ? `${(longest * 100).toFixed(0)} cm` : "–"]);
   }
-  // ---- the strip: the last 120 trials, in segments by Color Rule block, or wherever the mode changed
-  const shown = all.slice(-120);
+  box.innerHTML = monitorTiles(row1, "row1") + (row2.length ? monitorTiles(row2, "row2") : "") + outcomeStrip(all, key, 120);
+}
+const monitorTiles = (row, cls) => `<div class="tiles ${cls}">${row.map(([label, value, state = "", hint = ""]) =>
+  `<div class="tile ${state}"${hint ? ` title="${esc(hint)}"` : ""}><div class="k">${label}</div><div class="v">${value}</div></div>`).join("")}</div>`;
+
+// The trial strip, in segments by Color Rule block, or wherever the mode changed: the last `limit` trials
+// (every trial with none). With `withCounts`, the legend gives how many trials ended each way.
+function outcomeStrip(all, key, limit = 0, withCounts = false) {
+  const shown = limit ? all.slice(-limit) : all;
   const modes = new Set(all.map((r) => r.paradigm).filter(Boolean));
   const groups = [];
   for (const r of shown) {
@@ -1482,11 +1562,47 @@ function renderMonitor() {
   const counts = {};
   all.forEach((r) => { const k = cls(r); counts[k] = (counts[k] || 0) + 1; });
   const present = Object.keys(OUTCOME_LABEL).filter((k) => counts[k]);
-  const legend = present.map((k) => `<span><i class="o-${k}"></i>${OUTCOME_LABEL[k]}</span>`).join("");
-  const tiles = (row, cls) => `<div class="tiles ${cls}">${row.map(([label, value, state = "", hint = ""]) =>
-    `<div class="tile ${state}"${hint ? ` title="${esc(hint)}"` : ""}><div class="k">${label}</div><div class="v">${value}</div></div>`).join("")}</div>`;
-  box.innerHTML = tiles(row1, "row1") + (row2.length ? tiles(row2, "row2") : "") +
-    `<div class="legend">${legend}</div><div class="strip" aria-label="Trial outcomes, oldest to newest">${strip}</div>`;
+  const legend = present.map((k) => `<span><i class="o-${k}"></i>${OUTCOME_LABEL[k]}${withCounts ? ` <b>${counts[k]}</b>` : ""}</span>`).join("");
+  return `<div class="legend">${legend}</div><div class="strip" aria-label="Trial outcomes, oldest to newest">${strip}</div>`;
+}
+
+// After a run: the whole run (run_summary.py on the server), laid out for the session notes.
+function renderRunSummary(d, key, all) {
+  const sm = d.summary, session = SESSION_TASKS.includes(key);
+  const frac = (n, of) => (of ? `${Math.round(100 * n / of)}% <small>${n}/${of}</small>` : "–");
+  const thirds = (xs) => `${xs.map((x) => (x == null ? "–" : x)).join("/")}%`;
+  const juice = juiceOf(d), juiceText = juice.ml == null ? "" : `${juice.unsure ? "≈ " : ""}${fmtMl(juice.ml)}`;
+  const t0 = num(all[0].t_start), t1 = num(all[all.length - 1].t_end);
+  const row1 = [
+    ["Completed", frac(sm.completed, sm.trials), "", `${session ? "Sessions" : "Trials"} that ended in a response, right or wrong, of all ${session ? "sessions" : "trials"} (Stop and Pause left out)`],
+  ];
+  if (sm.correct) row1.push([sm.correct.label, frac(sm.correct.n, sm.correct.of), "", sm.correct.hint]);
+  row1.push([session ? "Sessions" : "Trials", sm.trials],
+    ["Experiment time", Number.isFinite(t0) && Number.isFinite(t1) ? fmtDur(t1 - t0) : "–", "", "The run's first trial to its last"],
+    ["Juice", juiceText || "–"],
+    [session ? "Session length" : "Time to outcome", fmtS(sm.latency_s ?? NaN), "", "Median over the run, from the go cue to the outcome"]);
+  const row2 = [];
+  if (sm.modes.length === 1) row2.push(["Mode", esc(sm.modes[0])]);         // several: the strip labels each
+  sm.details.forEach(([label, value, hint]) => row2.push([esc(label), value && typeof value === "object" ? frac(value.n, value.of) : esc(value), "", hint]));
+  if (sm.by_third) {
+    row2.push(["Completed by third", thirds(sm.by_third.completed), "", "First, middle and last third of the run"]);
+    if (sm.by_third.correct) row2.push([`${esc(sm.correct ? sm.correct.label : "Correct")} by third`, thirds(sm.by_third.correct), "", "First, middle and last third of the run"]);
+  }
+  const notes = [...sm.notes, juiceText && `juice ${juiceText}`].filter(Boolean).join(" · ");
+  $("#session-view").innerHTML = `<div class="sum-head"><span class="muted small">Whole run</span>` +
+    `<button class="btn small" id="copy-summary" title="${esc(notes)}">Copy summary</button></div>` +
+    monitorTiles(row1, "row1") + (row2.length ? monitorTiles(row2, "row2 sum") : "") + outcomeStrip(all, key, 0, true);
+  $("#copy-summary").onclick = () => copyText(notes).then(() => toast("Summary copied", "ok"), () => toast("Could not copy: select the text in the button's tooltip", "err"));
+}
+// The clipboard API needs a secure page (localhost); over plain http from another computer, fall back.
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  return new Promise((ok, fail) => {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy") ? ok() : fail(); } catch (e) { fail(e); } finally { ta.remove(); }
+  });
 }
 
 // Values as sessions.csv writes them (Python str / json.dumps) and as the dashboard holds them: compare loosely.

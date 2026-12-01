@@ -7,6 +7,7 @@ import csv
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -257,6 +258,52 @@ def test_history_filters_by_experiment_and_subject_oldest_first(tmp_path):
     assert [x["settings_dict"]["reward_pulse.pulse_ms"] for x in h] == ["450", "500", "550"]
     assert len(ot.history("colour_rule", "", 0, path)) == 5                    # every subject, every session
     assert ot.history("maze", "M1", 3, path) == []
+
+
+def test_dashboard_history_discovers_copied_runs_read_only(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "experiment_ctrl_gui"))
+    server = pytest.importorskip("server")
+    app = server.App.__new__(server.App)
+    app.params = {"move_horizontal": server.ExperimentParams(server.ex.BY_KEY["move_horizontal"])}
+    app.sessions = server.SessionHistory(tmp_path)
+    app.runner = SimpleNamespace(state="idle")
+    monkeypatch.setattr(app, "running_experiment", lambda: None)
+
+    index = tmp_path / ot.SESSIONS_CSV
+    ot.upsert_session({"run": "existing", "date": "2020-01-01", "subject": "M1", "experiment": "move_horizontal"}, index)
+    original_index = index.read_bytes()
+    run = tmp_path / "20261123_M1_move-horizontal_100000"
+    legacy = tmp_path / "expt_iiwa7_pretrain_move_horizontal_20261123_100000"
+    write_run(run, [good_reach(1)])
+    write_run(legacy, [{**good_reach(1), "subject": "M2"}])
+    write_run(tmp_path / "archive" / "20261123_M3_move-horizontal_100000", [{**good_reach(1), "subject": "M3"}])
+
+    history = app.history("move_horizontal", "M1")
+    assert [row["run"] for row in history["sessions"]] == ["existing", run.name]
+    assert set(history["subjects"]) == {"M1", "M2"}
+    assert next(s for s in history["settings"] if s["name"] == "reward_pulse.pulse_ms")["history"] == ["", "500"]
+    assert [row["run"] for row in app.history("move_horizontal", "M2")["sessions"]] == [legacy.name]
+    assert index.read_bytes() == original_index
+    assert sorted(p.name for p in run.iterdir()) == ["robot_trajectory_001.meta.json"]
+
+    ot.upsert_session({"run": run.name, "subject": "M1", "experiment": "move_horizontal", "n_trials": 42}, index)
+    assert [row["n_trials"] for row in app.history("move_horizontal", "M1")["sessions"] if row["run"] == run.name] == ["42"]
+
+
+def test_copied_recording_is_retried_as_sidecars_finish_copying(tmp_path, monkeypatch):
+    monkeypatch.syspath_prepend(str(ROOT / "experiment_ctrl_gui"))
+    server = pytest.importorskip("server")
+    history = server.SessionHistory(tmp_path)
+    run = tmp_path / "20261123_M1_move-horizontal_100000"
+    run.mkdir()
+    sidecar = run / "robot_trajectory_001.meta.json"
+    sidecar.write_text('{"trial_index":')
+    assert history.read(discover=True) == []
+    sidecar.write_text(json.dumps({**good_reach(1), "partial": True}))
+    assert history.read(discover=True) == []
+    sidecar.write_text(json.dumps(good_reach(1)))
+    assert history.read(discover=False) == []
+    assert [row["run"] for row in history.read(discover=True)] == [run.name]
 
 
 def test_validate_recording_knows_every_experiment():

@@ -12,6 +12,7 @@ from __future__ import annotations
 import copy
 import json
 import re
+import tempfile
 import time
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
@@ -193,10 +194,44 @@ class ExperimentParams:
     def __init__(self, exp: ex.Experiment) -> None:
         self.exp = exp
         self.path = ex.CONFIG / exp.params_yaml
-        self.edits: Dict[str, object] = {}
+        self.session_edits: Dict[str, object] = {}
+        self.live_edits: Dict[str, object] = {}
         # The monkey's profile (profiles.load), applied under today's edits: YAML < profile < edits.
         self.profile: Optional[dict] = None
         self.reload()
+
+    @property
+    def edits(self) -> Dict[str, object]:
+        return {**self.live_edits, **self.session_edits}
+
+    def live_edits_path(self, subject: str) -> Path:
+        return ex.DATA / "live-edits" / subject / f"{self.exp.key}.json"
+
+    def load_live_edits(self, subject: str) -> Dict[str, object]:
+        try:
+            stored = json.loads(self.live_edits_path(subject).read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            return {}
+        if not isinstance(stored, dict):
+            raise ValueError("expected a mapping of parameter names to values")
+        return {name: value for name, value in stored.items()
+                if name in self.defaults and ex.tier(self.exp, name) == "live"}
+
+    def save_live_edits(self, subject: str) -> None:
+        path = self.live_edits_path(subject)
+        if not self.live_edits:
+            path.unlink(missing_ok=True)
+            return
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False) as file:
+            tmp = Path(file.name)
+            try:
+                json.dump(self.live_edits, file, allow_nan=False, sort_keys=True, indent=2)
+                file.write("\n")
+                file.close()
+                tmp.replace(path)
+            finally:
+                tmp.unlink(missing_ok=True)
 
     def reload(self) -> None:
         text = self.path.read_text()
@@ -228,7 +263,8 @@ class ExperimentParams:
     def describe(self) -> List[dict]:
         over, notes, sources = self.overlay()
         base = {**self.defaults, **over}
-        cur = {**base, **self.edits}
+        edits = self.edits
+        cur = {**base, **edits}
         task = set(self.exp.task_settings)
         rows = []
         for name, yaml_default in self.defaults.items():
@@ -248,7 +284,8 @@ class ExperimentParams:
                 "label": ex.LABELS.get(name, ""),
                 "profile_field": sources.get(name),
                 "profile_note": notes.get(name, ""),
-                "edited": name in self.edits,
+                "edited": name in edits,
+                "saved_live": name in self.live_edits and name not in self.session_edits,
                 "help": self.desc.get(name, ""),
                 "notes": self._notes_for(name),
                 "caution": ex.caution(name),
@@ -307,11 +344,33 @@ class ExperimentParams:
                        f"arrays. To add or remove a rail or checkpoint, edit the YAML.")
         if problem:
             raise ValueError(problem)
-        if value == self.base()[name]:       # back to the profile's (or the YAML's) value: not an edit
-            self.edits.pop(name, None)
-        else:
-            self.edits[name] = value
+        # Editing a saved value replaces it on disk. Reverting the row removes it from both layers.
+        self.record_edit(name, value, save=name in self.live_edits)
         return value
+
+    def record_edit(self, name: str, value: object, *, save: bool) -> None:
+        base_value = self.base()[name]
+        self.session_edits.pop(name, None)
+        if value == base_value:
+            self.live_edits.pop(name, None)
+        elif save:
+            self.live_edits[name] = value
+        else:
+            self.session_edits[name] = value
+
+    def saved_edits_problem(self, current: Dict[str, object]) -> Optional[str]:
+        """Check restored values together against the current launch settings."""
+        for name in self.live_edits:
+            if name not in self.defaults or ex.tier(self.exp, name) != "live":
+                return f"{name} is no longer a live setting"
+            default = self.defaults[name]
+            effective = current[name]
+            if type(effective) is not type(default) or type_name(effective) != type_name(default):
+                return f"{name} must be of type {type_name(default)}"
+            problem = ex.live_params.check_value(name, effective, current)
+            if problem:
+                return problem
+        return None
 
     def start_pose(self):
         return self.current().get(ex.START_POSE)
@@ -320,7 +379,8 @@ class ExperimentParams:
         return bool(self.exp.clik_nullspace) and ex.START_POSE in self.edits
 
     def reset(self) -> None:
-        self.edits.clear()
+        self.session_edits.clear()
+        self.live_edits.clear()
 
     def launch_overrides(self) -> Dict[str, str]:
         """Launch arguments for this Start: the edited YAML, and -- when a CLIK experiment's start

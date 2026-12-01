@@ -20,6 +20,7 @@ from sinthlab_bringup.actions.long_move import LongMoveMonitor
 from sinthlab_bringup.actions.n_choice import NChoiceMonitor
 from sinthlab_bringup.actions.free_reach import FreeReachMonitor
 from sinthlab_bringup.actions.forage import ForageMonitor
+from sinthlab_bringup.actions.maze_monitor import MazeMonitor
 from sinthlab_bringup.actions.haptic_guidance import HapticGuidance
 from sinthlab_bringup.actions.wait_action import WaitAction
 from sinthlab_bringup.actions.quiet_gate import QuietGate
@@ -46,7 +47,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
     plane, rewarding long movements or each new best reach per direction: maps how far the monkey reaches);
     move_free (the Cued Reaches card's free variant: one reach per trial, free in 3-D, with jump and bump
     perturbations: actions/free_reach.py); forage (search a felt arena for hidden reward zones, one
-    environment per session: actions/forage.py).
+    environment per session: actions/forage.py); maze_gen (a generated maze, felt only, one reward at the goal:
+    actions/maze_monitor.py, helpers/maze_gen.py).
 
     REWARD. Free Move: a session that runs its full session_sec. Move Vertical / Horizontal with
     centre_out.enabled: ONE CENTRE-OUT REACH PER TRIAL (actions/centre_out.py) -- the go cue lights the
@@ -110,6 +112,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.n_choice = None               # N-Choice: one choice per trial on the asterisk, created below
         self.free_reach = None             # Cued Reaches, free: one reach per trial in 3-D, created below
         self.forage = None                 # Foraging: one search per trial, created below
+        self.maze = None                   # the generated maze: the route to the goal, created below
         self.response_timeout = WaitAction(
             self, duration_sec=float(get_required_param(
                 self, "forage.time_limit_sec" if self.has_parameter("forage.time_limit_sec") else "response_timeout_sec")),
@@ -161,6 +164,10 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self.control.add_validator(self.forage.check_live)
             if not hasattr(self, "reward_cue"):
                 self.reward_cue = AudioCue(self, param_prefix="audio_cue_reward", on_complete=lambda: None)
+        # The generated maze (actions/maze_monitor.py): the layout is the admittance's (free_move.rail_axis maze).
+        if self.has_parameter("maze.turns"):
+            self.maze = MazeMonitor(self, self.admittance, self.recorder.mark)
+            self.control.add_validator(self.maze.check_live)
         self._set_reward_events()
 
         self.safety = SafetyStopMonitor(self, param_prefix="free_move_safety", on_trip=self.on_safety_trip)
@@ -326,6 +333,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
         else:
             if self._n_choice_on():        # every direction's reward probability, before the choice
                 self.recorder.annotate(n_choice=self.n_choice.state())
+            if self._maze_on():            # the layout this trial runs on (it can change between trials)
+                self.recorder.annotate(maze=self.maze.layout())
             self.go.start(lambda label: self.ring.show("go", label=label),
                           visual_enabled=self.ring.enabled(), keep_lit=self._keep_lit())
 
@@ -346,6 +355,14 @@ class FreeMoveOrchestratorNode(rclpyNode):
     def _forage_on(self) -> bool:
         return self.forage is not None
 
+    def _maze_on(self) -> bool:
+        return self.maze is not None
+
+    def on_maze_goal(self):
+        """The maze: the arm reached the goal -- the trial's outcome, the reward."""
+        self.recorder.annotate(maze_result=self.maze.result())
+        self._end_trial("goal")
+
     def on_forage_zone(self, index: int):
         """Foraging: a zone paid (the pulse went with its `zone` mark): the reward tone."""
         self.reward_cue.start()
@@ -357,7 +374,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
 
     def _choice_on(self) -> bool:
         """One choice per trial (centre-out, the colour rule, N-choice, the free reach), rather than a free session."""
-        return self._centre_out_on() or self._n_choice_on() or self._free_reach_on() or self._forage_on()
+        return (self._centre_out_on() or self._n_choice_on() or self._free_reach_on() or self._forage_on()
+                or self._maze_on())
 
     def on_free_reach(self, correct: bool, angle_deg: float):
         """The free reach went its distance -- the trial's outcome, as a rail reach's: `reach` (the reward) or
@@ -380,6 +398,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             return
         self.control.set_reward_events(("reach",) if self._centre_out_on() or self._free_reach_on() else
                                        ("choice",) if self._n_choice_on() else
+                                       ("goal",) if self._maze_on() else
                                        ("long_move", "new_best") if self._long_move_on() else REWARD_EVENTS)
 
     def _on_long_move(self, token: str, arg=None):
@@ -430,6 +449,9 @@ class FreeMoveOrchestratorNode(rclpyNode):
         elif self._forage_on():
             self.forage.start(self.on_forage_zone, self.on_forage_done)
             self.get_logger().info("Foraging: searching.")
+        elif self._maze_on():
+            self.maze.start(self.on_maze_goal)
+            self.get_logger().info("Maze: push the apple along the rails to the goal.")
         elif self._free_reach_on():
             self.free_reach.start(self.on_free_reach)
             self.get_logger().info(f"Free reach: reach {self.free_reach.target()}.")
@@ -514,6 +536,10 @@ class FreeMoveOrchestratorNode(rclpyNode):
             if reason == "response_timeout" and self.forage.plan is not None:
                 self.recorder.annotate(forage_result=self.forage.result())
             self.forage.stop()
+        if self.maze is not None:
+            if reason == "response_timeout" and self.maze.watching():
+                self.recorder.annotate(maze_result=self.maze.result())
+            self.maze.stop()
         if self.haptic is not None:
             self.haptic.stop()
         self.session.stop()
@@ -545,7 +571,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             return
         # A completed session or a reach: the arm holds where it is, then parks -- after snatch_after_sec,
         # taking the apple from the hand (snatch), or once the hand lets go.
-        if reason in ("choice", "choice_unrewarded", "reach", "reach_wrong", "forage_done"):
+        if reason in ("choice", "choice_unrewarded", "reach", "reach_wrong", "forage_done", "goal"):
             self.end_cue.start()
         self._end_tone_pending = reason == "session_end"
         if self._snatch:
@@ -654,6 +680,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self.free_reach.stop()
         if self.forage is not None:
             self.forage.stop()
+        if self.maze is not None:
+            self.maze.stop()
         if self.haptic is not None:
             self.haptic.stop()
         self.session.stop()
@@ -696,6 +724,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if self.forage is not None:
             self.forage.reload()
             self.reward_cue.reload()
+        if self.maze is not None:
+            self.maze.reload()
         if self.haptic is not None:
             self.haptic.reload()
         self._set_reward_events()
