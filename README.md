@@ -149,7 +149,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
    parameters if you changed any. The status card then follows each trial, e.g.
    `start → at start → quiet → go cue → armed → threshold → park → end`. Before the first trial the
    arm makes one slow move to the [park pose](#park-pose--out-of-reach-between-trials), out of reach.
-5. **Change live settings** under **All settings → Live**. Most changes take effect at the next trial and show a purple `next trial` badge until then. Move speed changes take effect at the next move, which can occur within the current trial.
+5. **Change live settings** under **All settings → Live**. Most changes take effect at the next trial and show a purple `next trial` badge until then. Move speed changes take effect at the next move, which can occur within the current trial. Accepted edits carry over for the same monkey and task after Stop or a dashboard restart. Use **Reset edits** between runs to clear them.
 6. **⏸ Pause** ends the trial in progress at once and parks the arm, like Stop, but the run goes on: the
    arm holds at park, out of reach, until **▶ Resume** starts the next trial. Nothing is relaunched — the
    ROS launch, the FRI session and the SmartPad app keep running — so a pause costs no restart. The
