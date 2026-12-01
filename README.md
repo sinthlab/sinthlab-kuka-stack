@@ -110,6 +110,8 @@ Open a new terminal (Ubuntu puts `~/bin` on the path at login), then `kuka main`
 
 Choose a subject in **Session history** to review their sessions. This leaves the monkey selected for the run unchanged. To reuse a setting for the selected monkey, select a value from a past session or choose **Use last session’s settings**.
 
+Copy complete recording folders directly into the data directory to see them in **Session history**. The dashboard reads their trial metadata while idle and groups them by the recorded subject and task.
+
 ### Live view
 
 Expand **Arm** in the trial card to see the measured end-effector position, the last 8 seconds of movement, and the bounds of the current trial. Select **Open live view** for a larger view in a new tab. The front view is from the subject’s side, with Y to the right and Z up. In the top view, Y points right and X points down toward the subject. See the [live view reference](experiment_ctrl_gui/README.md#live-view) for the bounds shown for each task.

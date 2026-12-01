@@ -417,6 +417,20 @@ def session_row(run_folder) -> Optional[dict]:
     return summarize(folder.name, rows, metas[0].get("params") or {}, metas[-1].get("params") or {})
 
 
+def recorded_session_row(run_folder) -> Optional[dict]:
+    """Summarize completed trial sidecars without writing any derived tables."""
+    folder = Path(run_folder)
+    metas = [m for m in sidecars(folder) if not m.get("partial")]
+    if not metas:
+        return None
+    rows = [trial_row(m, folder.name) for m in metas]
+    return summarize(folder.name, rows, metas[0].get("params") or {}, metas[-1].get("params") or {})
+
+
+def session_order(row: dict) -> tuple:
+    return tuple(row.get(k) or "" for k in ("date", "start", "run"))
+
+
 def update_sessions(run_folder, sessions_csv=None) -> Optional[dict]:
     """Add (or replace) the run's row in sessions.csv."""
     row = session_row(run_folder)
@@ -435,7 +449,7 @@ def upsert_session(row: dict, path) -> None:
         with path.open(newline="") as f:
             rows = [r for r in csv.DictReader(f) if r.get("run") != row["run"]]
     rows.append(row)
-    rows.sort(key=lambda r: (r.get("date", ""), r.get("start", ""), r.get("run", "")))
+    rows.sort(key=session_order)
     cols = list(SESSION_COMMON)
     for r in rows:
         cols += [k for k in r if k not in cols]
@@ -467,12 +481,13 @@ def parse_settings(text: str) -> Dict[str, str]:
     return out
 
 
-def history(experiment: str, subject: str = "", n: int = 3, sessions_csv=None) -> List[dict]:
+def history(experiment: str, subject: str = "", n: int = 3, sessions_csv=None,
+            *, rows: Optional[Sequence[dict]] = None) -> List[dict]:
     """The last n sessions of an experiment (for one subject, if given), oldest first, each with its
     settings parsed (`settings_dict`)."""
-    rows = [r for r in read_sessions(sessions_csv) if r.get("experiment") == experiment
-            and (not subject or r.get("subject") == subject)]
-    out = rows[-n:] if n else rows
+    sessions = read_sessions(sessions_csv) if rows is None else rows
+    matching = [r for r in sessions if r.get("experiment") == experiment and (not subject or r.get("subject") == subject)]
+    out = matching[-n:] if n else matching
     return [{**r, "settings_dict": parse_settings(r.get("settings", ""))} for r in out]
 
 
