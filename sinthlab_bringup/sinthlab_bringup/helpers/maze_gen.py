@@ -8,7 +8,8 @@ pushes the apple along them from the start to the goal. Cues only for the trial'
 THE LAYOUT, from these settings (all but the area are live, from the next trial):
 
     maze.turns            the route from the start to the goal turns this many times (its complexity)
-    maze.forks            this many dead-end side branches off the route (the choices)
+    maze.forks            this many dead ends (the choices), each at a T junction (below)
+    maze.junction_play_m  room to move about at each junction (JUNCTION PLAY, below); 0 = none
     maze.corner_radius_m  every corner, and every branch where it leaves the route, is an arc of this radius;
                           0 = the sharp corners and T junctions of the original maze
     maze.cell_m           the grid the rails run on: every straight leg is a whole number of cells
@@ -22,11 +23,12 @@ THE LAYOUT, from these settings (all but the area are live, from the next trial)
 
 The route is a staircase on the grid: straight legs alternately sideways and DOWN, a turn between each two,
 never up, so it cannot cross itself. A leg between two turns is at least 2 radii long, so both arcs fit;
-the first and last legs at least one radius. A dead end leaves the route at one of its grid points, in a
-direction the route does not take there (never up), and runs 1..branch_cells cells into free grid points.
-With a radius, a branch peels off the route SMOOTHLY in the direction of travel: one radius before the grid
-point (the junction), as an arc, so arriving at a fork the choice is "carry on" or "curve off", as at the
-route's own corners. Coordinates are offsets from the start in the plane facing him: a = base +Y (right, as
+the first and last legs at least one radius. EVERY FORK IS A T: at a corner where the route comes down and turns
+sideways, a dead end goes sideways the other way, 1..branch_cells cells into free grid points. The leg he comes
+down ends in a wall and both choices leave it at 90 degrees, each rounded by the corner radius (both arcs start
+at the junction, one radius above the grid point), so he meets the end, feels the choice, and pushes left or
+right. (A first version let branches peel off a straight leg tangentially: on the rig the forks could not be
+felt.) Coordinates are offsets from the start in the plane facing him: a = base +Y (right, as
 he sees it; helpers/rail_shapes.frontal_dir), b = base +Z (up); the start is (0, 0).
 
 HOLDING THE ARM TO IT (MazeTrack). The maze is a graph: nodes (start, goal, junctions, dead ends) joined by
@@ -39,7 +41,13 @@ maze -- so a push can never jump it onto a neighbouring corridor through a wall.
                                curve is chosen by pushing toward the side it curves to
 Along an edge only the force along the rail moves the arm (the admittance takes the tangent part), so leaning
 on a wall does nothing; within ZONE_M of a junction or a sharp corner the whole in-plane force counts, so he
-can push into the new direction.
+can push into the new direction. A push straight into the head of a T (favouring neither branch by
+CHOICE_MARGIN) is held there: the wall that says "choose".
+
+JUNCTION PLAY (maze.junction_play_m, 0 = off): instead of a point where the rails meet, every junction is a
+little open region he can move about in: within the play of the junction, narrowing to nothing POCKET_LEN_M
+along each branch. A sideways push there is felt as room on the side that opens, not as a wall, and the arm
+commits to a branch only as it leaves the region; the marks follow a branch once the arm is COMMIT_M along it.
 """
 from __future__ import annotations
 
@@ -57,14 +65,16 @@ WINDOW_M = 0.02         # each step looks this far along the edge either side of
 LOOK_M = 0.02           # a branch's direction at a junction: the chord to this far along it [m]
 ZONE_M = 0.02           # the whole in-plane force counts this close to a junction or a sharp corner [m]
 SHARP_DEG = 20.0        # a polyline vertex turning more than this is a sharp corner (corner_radius_m 0)
-OVERSHOOT_M = 0.001     # with no push to go by, an edge is left only for a point this far past its end [m]
 SNAP_M = 0.003          # a push turns into a junction's branch from this close to the junction [m]
+CHOICE_MARGIN = 0.15    # at a junction the push must favour one branch over the next best by this (x its size)
+POCKET_LEN_M = 0.03     # junction play: the room tapers to nothing this far along each branch [m]
+COMMIT_M = 0.02         # junction play: the arm is on a branch (its marks) once this far along it [m]
 END_STRAIGHT_M = 0.005  # the first and last legs keep this much straight beyond their arc [m]
 DIRS = {"L": (-1, 0), "R": (1, 0), "D": (0, -1), "U": (0, 1)}
 OPP = {"L": "R", "R": "L", "D": "U", "U": "D"}
 
 PARAMS = ("maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "maze.branch_cells", "maze.seed",
-          "maze.end_tol_m", "maze.left_m", "maze.right_m", "maze.depth_m")
+          "maze.end_tol_m", "maze.left_m", "maze.right_m", "maze.depth_m", "maze.junction_play_m")
 AREA = ("maze.left_m", "maze.right_m", "maze.depth_m")       # per-run: the posture is checked over it at start-up
 LAYOUT = tuple(p for p in PARAMS if p not in AREA and p != "maze.end_tol_m")
 
@@ -82,6 +92,7 @@ class MazeSettings:
     left_m: float = 0.12
     right_m: float = 0.12
     depth_m: float = 0.105
+    junction_play_m: float = 0.0
 
     def record(self) -> dict:
         return {k.split(".", 1)[1]: getattr(self, k.split(".", 1)[1]) for k in PARAMS}
@@ -108,6 +119,8 @@ def settings_problem(s: MazeSettings) -> Optional[str]:
     if not 0.0 <= s.corner_radius_m < s.cell_m:
         return (f"maze.corner_radius_m ({s.corner_radius_m:g}) must be 0 or more and smaller than maze.cell_m "
                 f"({s.cell_m:g}), so a corner's arc stays clear of the next corridor")
+    if not 0.0 <= s.junction_play_m <= 0.03:
+        return "maze.junction_play_m must be 0-0.03 m"
     if s.end_tol_m <= 0.0:
         return "maze.end_tol_m must be positive"
     if min(s.left_m, s.right_m) < 0.0 or s.depth_m <= 0.0:
@@ -156,6 +169,7 @@ class Maze:
         return {"edges": [{"path": e.path, "pts": np.round(e.pts, 4).tolist()} for e in self.edges],
                 "nodes": [{"kind": k, "p": np.round(p, 4).tolist()} for k, p in zip(self.node_kind, self.node_xy)],
                 "route_len_m": round(self.route_len_m, 4), "turns": self.settings.turns,
+                "play": self.settings.junction_play_m,
                 "forks": len(self.branches), "seed": self.seed}
 
 
@@ -216,48 +230,30 @@ def _dir(a: Tuple[int, int], b: Tuple[int, int]) -> str:
 
 def _branches(s: MazeSettings, rng: random.Random, nodes: List[Tuple[int, int]],
               corners: List[int]) -> Optional[List[Branch]]:
-    """s.forks dead ends off the route, or None if they do not fit this route."""
+    """s.forks dead ends off the route, or None if they do not fit this route. Every fork is a T: where the route
+    comes DOWN and turns sideways, the dead end goes the other way, so the leg he is on ends in a wall and both
+    choices leave it at 90 degrees (rounded by the corner radius, as the route's own corners)."""
     nl, nr, nj = _grid_bounds(s)
     r, cell = s.corner_radius_m, s.cell_m
     taken = set(nodes)
-    turns = set(corners)
     out: List[Branch] = []
-    cands = list(range(1, len(nodes) - 1))
-    for _ in range(s.forks):
-        rng.shuffle(cands)
-        placed = False
-        for i in cands:
-            if any(b.root == i for b in out):
-                continue
-            d_in, d_out = _dir(nodes[i - 1], nodes[i]), _dir(nodes[i], nodes[i + 1])
-            if i not in turns:
-                # The junction is one radius before the grid point: it must lie on the straight part after the
-                # previous corner's arc (or the start).
-                prev = max([c for c in corners if c < i], default=0)
-                room = (i - prev) * cell - (r if prev > 0 else END_STRAIGHT_M)
-                if room < r - 1e-9:
-                    continue
-            dirs = [d for d in ("L", "R", "D") if d != d_out and d != OPP[d_in]]
-            rng.shuffle(dirs)
-            for d in dirs:
-                lo = 1 if d == d_in else _cells(r + END_STRAIGHT_M, cell)
-                for cells in range(rng.randint(lo, max(lo, s.branch_cells)), lo - 1, -1):
-                    if cells > s.branch_cells:
-                        continue
-                    dx, dy = DIRS[d]
-                    pts = [(nodes[i][0] + dx * m, nodes[i][1] + dy * m) for m in range(1, cells + 1)]
-                    if all(-nl <= px <= nr and -nj <= py <= 0 and (px, py) not in taken for px, py in pts):
-                        out.append(Branch(i, d, cells))
-                        taken.update(pts)
-                        placed = True
-                        break
-                if placed:
-                    break
-            if placed:
+    cands = [i for i in corners if _dir(nodes[i - 1], nodes[i]) == "D"]
+    rng.shuffle(cands)
+    lo = _cells(r + END_STRAIGHT_M, cell)                      # the arc, then some straight
+    if lo > s.branch_cells:
+        return None
+    for i in cands:
+        if len(out) == s.forks:
+            break
+        d = OPP[_dir(nodes[i], nodes[i + 1])]
+        dx, dy = DIRS[d]
+        for cells in range(rng.randint(lo, s.branch_cells), lo - 1, -1):
+            pts = [(nodes[i][0] + dx * m, nodes[i][1] + dy * m) for m in range(1, cells + 1)]
+            if all(-nl <= px <= nr and (px, py) not in taken for px, py in pts):
+                out.append(Branch(i, d, cells))
+                taken.update(pts)
                 break
-        if not placed:
-            return None
-    return out
+    return out if len(out) == s.forks else None
 
 
 def generate(s: MazeSettings, seed: int, tries: int = 3000) -> Maze:
@@ -286,8 +282,9 @@ def generate(s: MazeSettings, seed: int, tries: int = 3000) -> Maze:
             f"a route with {s.turns} turn(s) and {s.corner_radius_m * 100:g} cm corners does not fit in the area "
             f"({nl + nr + 1} x {nj + 1} grid points of {s.cell_m * 100:g} cm): use fewer turns, a smaller corner "
             f"radius or a smaller cell, or a bigger area")
-    raise ValueError(f"{s.forks} dead end(s) do not fit around a route with {s.turns} turn(s) in this area: use "
-                     f"fewer forks or turns, shorter dead ends, or a bigger area")
+    raise ValueError(f"{s.forks} fork(s) do not fit a route with {s.turns} turn(s) in this area: every fork is a T where "
+                     f"the route turns from down to sideways, and {s.turns} turn(s) give at most {(s.turns + 1) // 2} "
+                     f"of those. Use fewer forks or more turns, shorter dead ends, or a bigger area")
 
 
 # ---------------------------------------------------------------- the geometry
@@ -424,6 +421,10 @@ class MazeTrack:
             q = p[min(len(p) - 1, int(np.searchsorted(s, LOOK_M)))] - p[0]
             self._chord.append(q / max(float(np.linalg.norm(q)), 1e-12))
         self._zone = [self._zones(h) for h in range(len(self._pts))]
+        st = maze.settings
+        self._play = float(st.junction_play_m)
+        self._lo = np.array([-st.left_m, -st.depth_m])
+        self._hi = np.array([st.right_m, 0.0])
         self.reset()
 
     def _zones(self, h: int) -> np.ndarray:
@@ -446,6 +447,7 @@ class MazeTrack:
         self.h = self._out[0][0]
         self.k = 0
         self.t = 0.0
+        self._committed = 0
 
     # -------------------------------------------------------------- where it is
     def tangent(self) -> np.ndarray:
@@ -453,16 +455,60 @@ class MazeTrack:
         return d / math.sqrt(float(self._l2[self.h][self.k]))
 
     def in_zone(self) -> bool:
-        return bool(self._zone[self.h][self.k])
+        return bool(self._zone[self.h][self.k]) or (self._play > 0.0 and self._near_junction(self.h, self.k, self.t)[0] is not None)
 
     def path(self) -> int:
-        """0 on the route, k on dead end k."""
-        return self._path[self.h]
+        """0 on the route, k on dead end k: the one the arm has committed to (with junction play, once it is
+        COMMIT_M along it)."""
+        return self._committed
+
+    def _s_on_committed(self, h: int, s_here: float) -> float:
+        """s on the committed path: where the arm is, or -- still in a junction's play on another branch -- the
+        junction's place on the committed path."""
+        if self._path[h] == self._committed:
+            return s_here
+        node = self._near_junction(h, self.k, self.t)[0]
+        for hh in self._out.get(node, []) if node is not None else []:
+            if self._path[hh] == self._committed:
+                return float(self._s[hh][0])
+        return s_here
 
     def s(self) -> float:
         """How far along its path the arm is [m] (on the route: from the start; on a dead end: from its junction)."""
         s = self._s[self.h]
-        return float(s[self.k] + (s[self.k + 1] - s[self.k]) * self.t)
+        return self._s_on_committed(self.h, float(s[self.k] + (s[self.k + 1] - s[self.k]) * self.t))
+
+    def _near_junction(self, h: int, k: int, t: float) -> Tuple[Optional[int], float]:
+        """(the junction node within POCKET_LEN_M of this point of half-edge h along it, how far) or (None, inf)."""
+        cum = self._cum[h]
+        pos = float(cum[k] + (cum[k + 1] - cum[k]) * t)
+        best: Tuple[Optional[int], float] = (None, math.inf)
+        for node, dist in ((self._start[h], pos), (self._end[h], float(cum[-1]) - pos)):
+            if self.maze.node_kind[node] == "junction" and dist < POCKET_LEN_M and dist < best[1]:
+                best = (node, dist)
+        return best
+
+    def _pocket(self, node: int, q: np.ndarray):
+        """Junction play: q kept within the open region round junction `node`. Returns (point, h, k, t), h the
+        half-edge out of the junction whose rail the point is beside."""
+        best = None
+        for h in self._out[node]:
+            p0, d, l2, cum = self._pts[h], self._d[h], self._l2[h], self._cum[h]
+            n = max(1, int(np.searchsorted(cum, POCKET_LEN_M)))
+            n = min(n, len(d))
+            t = np.clip(((q - p0[:n]) * d[:n]).sum(axis=1) / l2[:n], 0.0, 1.0)
+            feet = p0[:n] + d[:n] * t[:, None]
+            dist = np.linalg.norm(q - feet, axis=1)
+            i = int(np.argmin(dist))
+            along = float(cum[i] + math.sqrt(float(l2[i])) * t[i])
+            w = self._play * max(0.0, 1.0 - along / POCKET_LEN_M)
+            excess = max(0.0, float(dist[i]) - w)
+            key = (excess, float(dist[i]))
+            if best is None or key < best[0]:
+                best = (key, h, i, float(t[i]), feet[i], w, float(dist[i]))
+        (excess, dist), h, i, t, foot, w, _ = best
+        point = q.copy() if excess <= 0.0 else foot + (q - foot) * (w / dist)
+        return np.clip(point, self._lo, self._hi), h, i, t
 
     def point(self) -> np.ndarray:
         return self._pts[self.h][self.k] + self._d[self.h][self.k] * self.t
@@ -475,8 +521,12 @@ class MazeTrack:
         if not cands or hint is None or float(np.linalg.norm(hint)) < 1e-12:
             return None
         score = [float(self._chord[h] @ hint) for h in cands]
-        best = int(np.argmax(score))
-        return cands[best] if score[best] > 0.0 else None
+        order = sorted(range(len(cands)), key=lambda i: -score[i])
+        if score[order[0]] <= 0.0:
+            return None
+        if len(order) > 1 and score[order[0]] - score[order[1]] < CHOICE_MARGIN * float(np.linalg.norm(hint)):
+            return None                     # straight into the head of a T: held there until he picks a side
+        return cands[order[0]]
 
     def _window(self, h: int, k: int, q: np.ndarray):
         """Nearest point to q on half-edge h, near segment k: (segment, t unclipped, t clipped, point)."""
@@ -489,16 +539,16 @@ class MazeTrack:
         return lo + i, float(t_raw[i]), float(t[i]), near[i]
 
     def along(self, q: Sequence[float]) -> float:
-        """How far along the path of the edge the arm is on q lies [m] (as s()), never crossing to another edge."""
+        """How far along the path the arm is on q lies [m] (as s()), never crossing to another edge."""
         k, _, t, _ = self._window(self.h, self.k, np.asarray(q, dtype=float))
         s = self._s[self.h]
-        return float(s[k] + (s[k + 1] - s[k]) * t)
+        return self._s_on_committed(self.h, float(s[k] + (s[k + 1] - s[k]) * t))
 
     def project(self, q: Sequence[float], force: Optional[Sequence[float]] = None, commit: bool = True) -> np.ndarray:
         """The point of the maze for q (an offset from the start, (a, b) [m]), along the edge the arm is on and
         across a junction into the branch `force` points into. At an edge's end the push counts in ANY direction
-        but back (at a sharp junction it is square to the edge, so q is not past the end, only off it); with no
-        push, only a point OVERSHOOT_M past the end crosses, so a hand resting at a junction never hops edges on
+        but back (at a sharp junction it is square to the edge, so q is not past the end, only off it). With no
+        push (`force` None) it never crosses a junction, so a hand resting there never hops edges on reading
         noise. commit False: look only (the edge the arm is on stays)."""
         q = np.asarray(q, dtype=float)
         f = None if force is None else np.asarray(force, dtype=float)
@@ -506,6 +556,13 @@ class MazeTrack:
             f = None
         h, k = self.h, self.k
         out, t_out = None, 0.0
+        if self._play > 0.0:                                    # junction play: the open region round it
+            node = self._near_junction(h, k, self.t)[0]
+            if node is not None:
+                out, h, k, t_out = self._pocket(node, q)
+                if commit:
+                    self._set(h, k, t_out)
+                return out
         entered = False                                         # just crossed a junction: not straight back
         for _ in range(4):                                      # at most a few nodes in one step
             p0, d = self._pts[h], self._d[h]
@@ -526,8 +583,7 @@ class MazeTrack:
                     toward = d[-1] if at_end else -d[0]
                     if f is None or abs(float(f @ toward)) / math.sqrt(float(toward @ toward)) > 0.5 * float(np.linalg.norm(f)):
                         continue
-                hint = f if f is not None else (q - node_p if past > OVERSHOOT_M else None)
-                nxt = self._choose(self._end[h] if at_end else self._start[h], h ^ 1 if at_end else h, hint)
+                nxt = self._choose(self._end[h] if at_end else self._start[h], h ^ 1 if at_end else h, f)
                 if nxt is not None:
                     h, k, entered = nxt, 0, True
                     break
@@ -542,8 +598,13 @@ class MazeTrack:
         if out is None:                                         # (not reached: nodes are cm apart)
             out, h, k, t_out = self.point(), self.h, self.k, self.t
         if commit:
-            self.h, self.k, self.t = h, k, t_out
+            self._set(h, k, t_out)
         return out
+
+    def _set(self, h: int, k: int, t: float) -> None:
+        self.h, self.k, self.t = h, k, t
+        if self._play <= 0.0 or self._near_junction(h, k, t)[1] >= COMMIT_M:
+            self._committed = self._path[h]
 
 
 # ---------------------------------------------------------------- for the dashboard and the node

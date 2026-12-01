@@ -724,6 +724,7 @@ function mazePreview(mode) {
     box.querySelector('[data-maze="today"]').disabled = d.todays;
     cap.textContent = [`Route ${(d.route_len_m * 100).toFixed(0)} cm`, `${d.turns} turn${d.turns === 1 ? "" : "s"}`,
       `${d.forks} fork${d.forks === 1 ? "" : "s"}`, d.radius > 0 ? `corners ${(d.radius * 100).toFixed(1)} cm` : "sharp corners",
+      ...(d.forks && d.play > 0 ? [`room at forks ${(d.play * 100).toFixed(1)} cm`] : []),
       `maze ${d.seed}${d.todays ? " (today's)" : ""}`].join(" · ") + (m.pending ? " · from the next trial" : "");
   }).catch((e) => { box.querySelector(".maze-svg").textContent = `Could not draw the maze: ${e.message}`; });
   return box;
@@ -735,11 +736,12 @@ function mazeSvg(d) {
   for (let a = -Math.floor(left / d.cell + 1e-9) * d.cell; a <= right + 1e-9; a += d.cell)
     for (let b = 0; b >= -depth - 1e-9; b -= d.cell) dots.push(`<circle class="mz-dot" cx="${X(a)}" cy="${Y(b)}" r="0.0012"/>`);
   const edges = d.edges.map((e) => `<polyline class="${e.path ? "mz-dead" : "mz-route"}" points="${e.pts.map(([a, b]) => `${X(a)},${Y(b)}`).join(" ")}"/>`);
-  const nodes = d.nodes.map((n) => {
+  const nodes = [...d.nodes].sort((x, y) => (x.kind === "junction") - (y.kind === "junction")).reverse().map((n) => {
     const [a, b] = n.p;
     if (n.kind === "start") return `<circle class="mz-start" cx="${X(a)}" cy="${Y(b)}" r="0.005"/><text class="mz-lab" x="${X(a)}" y="${Y(b + 0.009)}">start</text>`;
     if (n.kind === "goal") return `<circle class="mz-goal" cx="${X(a)}" cy="${Y(b)}" r="0.006"/><text class="mz-lab" x="${X(a)}" y="${Y(b - 0.014)}">goal</text>`;
     if (n.kind === "dead_end") return `<circle class="mz-end" cx="${X(a)}" cy="${Y(b)}" r="0.003"/>`;
+    if (n.kind === "junction" && d.play > 0) return `<circle class="mz-play" cx="${X(a)}" cy="${Y(b)}" r="${d.play.toFixed(4)}"/>`;
     return "";
   });
   const bar = `<line class="mz-bar" x1="${X(-left)}" y1="${Y(-depth - m * 0.55)}" x2="${X(-left + 0.05)}" y2="${Y(-depth - m * 0.55)}"/>` +

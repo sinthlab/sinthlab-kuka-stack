@@ -330,7 +330,7 @@ EXPERIMENTS.insert(next(i for i, e in enumerate(EXPERIMENTS) if e.key == "maze")
     params_yaml="maze_gen.yaml", node="free_move_orchestrator",
     stiffness_profile=required_profile("maze_gen"),
     ros_controller="kuka_clik_controller",
-    task_settings=("maze.turns", "maze.forks", "maze.corner_radius_m", "maze.seed", "maze.cell_m",
+    task_settings=("maze.turns", "maze.forks", "maze.corner_radius_m", "maze.junction_play_m", "maze.seed", "maze.cell_m",
                    "maze.branch_cells", "maze.end_tol_m"),
     launch_args=dict(_MAZE_LAUNCH), clik_nullspace="clik_nullspace_pretrain.yaml",
 ))
@@ -414,7 +414,8 @@ LABELS: Dict[str, str] = {
     "forage.time_limit_sec": "Search time limit [s]",
     "forage.seed": "Environment (0 = today's)",
     "maze.turns": "Turns on the route",
-    "maze.forks": "Forks (dead ends)",
+    "maze.forks": "Forks (T junctions)",
+    "maze.junction_play_m": "Room at a fork [m] (0 = none)",
     "maze.corner_radius_m": "Corner radius [m] (0 = sharp)",
     "maze.seed": "Maze (0 = today's)",
     "maze.cell_m": "Grid cell [m]",

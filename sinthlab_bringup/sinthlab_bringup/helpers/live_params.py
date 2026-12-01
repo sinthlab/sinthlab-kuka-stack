@@ -164,7 +164,7 @@ LIVE_PARAMS: Dict[str, List[str]] = {
     # (maze.left_m / right_m / depth_m) is per-run: the arm's posture is checked over it at start-up.
     "maze_gen": [x for x in _FREE if x not in ("centre_out.*", "rule.*", "long_move.*")]
                 + ["maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "maze.branch_cells",
-                   "maze.seed", "maze.end_tol_m"],
+                   "maze.seed", "maze.end_tol_m", "maze.junction_play_m"],
 }
 
 # Bounds checked on every live change, (min, max) inclusive. A colour is checked per element.
@@ -258,6 +258,7 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "maze.branch_cells": (1, 4),
     "maze.seed": (0, 999999999999),
     "maze.end_tol_m": (0.003, 0.03),
+    "maze.junction_play_m": (0.0, 0.03),
     "maze.left_m": (0.0, 0.25),
     "maze.right_m": (0.0, 0.25),
     "maze.depth_m": (0.02, 0.15),
@@ -399,6 +400,7 @@ STEPS: Dict[str, float] = {
     "maze.turns": 1,
     "maze.forks": 1,
     "maze.corner_radius_m": 0.005,
+    "maze.junction_play_m": 0.005,
 }
 
 # Live parameters applied the moment they are set, instead of at the next trial boundary. Only for
