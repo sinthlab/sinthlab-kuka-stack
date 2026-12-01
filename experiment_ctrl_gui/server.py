@@ -33,6 +33,7 @@ import experiments as ex  # noqa: E402
 from params import ExperimentParams, read_fixed_config  # noqa: E402
 from ros_bridge import DemoBridge, make_bridge  # noqa: E402
 import board as cue_board  # noqa: E402
+import run_summary  # noqa: E402
 import kinematics  # noqa: E402
 import install_check  # noqa: E402
 from sinthlab_bringup.helpers import free_reach  # noqa: E402  (on the path via experiments)
@@ -445,13 +446,15 @@ class App:
         running = self.runner.running() and self.runner.experiment == exp.key
         if isinstance(self.bridge, DemoBridge):
             rows = self.bridge.run_rows() if getattr(self.bridge, "_exp", None) is exp else []
-            return {"experiment": exp.key, "run": getattr(self.bridge, "_run", None), "rows": rows, "running": running}
+            return {"experiment": exp.key, "run": getattr(self.bridge, "_run", None), "rows": rows, "running": running,
+                    "summary": None if running else _run_summary(exp, rows)}
         folder = self.data_folder() if running else None
         if folder is None and not running:
             runs = sorted(ex.outcome_tables.run_folders(ex.DATA, exp.key), key=lambda p: p.stat().st_mtime)
             folder = str(runs[-1]) if runs else None
         rows = ex.outcome_tables.read_trials(folder) if folder else []
-        return {"experiment": exp.key, "run": Path(folder).name if folder else None, "rows": rows, "running": running}
+        return {"experiment": exp.key, "run": Path(folder).name if folder else None, "rows": rows, "running": running,
+                "summary": None if running else _run_summary(exp, rows)}
 
     def history(self, key: str, subject: str) -> dict:
         """Today vs recent sessions: the last sessions of `key` for `subject`, and today's value of every
@@ -816,6 +819,14 @@ def recent_subjects() -> List[str]:
     """Subject IDs in sessions.csv, most recent first."""
     rows = ex.outcome_tables.read_sessions(ex.DATA / ex.outcome_tables.SESSIONS_CSV)
     return list(dict.fromkeys(r["subject"] for r in reversed(rows) if r.get("subject")))
+
+
+def _run_summary(exp, rows: List[dict]) -> Optional[dict]:
+    """The Run view's end-of-run summary (run_summary.py); never let it break the run monitor."""
+    try:
+        return run_summary.summarize(rows, exp.key, exp.label, dict(exp.paradigms))
+    except Exception:
+        return None
 
 
 def _session_row(app: App, folder: str) -> None:
