@@ -3,7 +3,6 @@ few numbers, holding the arm to it, and the trial.
 
     python3 -m pytest sinthlab_bringup/test
 """
-import math
 import sys
 from pathlib import Path
 from types import SimpleNamespace

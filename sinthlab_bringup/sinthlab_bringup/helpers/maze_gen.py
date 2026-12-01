@@ -428,7 +428,7 @@ class MazeTrack:
 
     def _zones(self, h: int) -> np.ndarray:
         """Per segment of half-edge h: within ZONE_M of a junction at either end, or of a sharp corner."""
-        p, s = self._pts[h], _path_s(self._pts[h])
+        s = _path_s(self._pts[h])
         mid = (s[:-1] + s[1:]) / 2
         near = np.zeros(len(mid), dtype=bool)
         for node, at in ((self._start[h], 0.0), (self._end[h], s[-1])):
