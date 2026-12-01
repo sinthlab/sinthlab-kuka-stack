@@ -355,18 +355,14 @@ class AdmittanceMoveAction:
         """The maze in force (free_move.rail_axis maze), else None."""
         return self._maze
 
-    def maze_position(self, q_rest: bool = True) -> Optional[Tuple[int, float]]:
-        """(path, s): the dead end the arm is on (0 = the route) and how far along it [m] -- where the arm would
-        rest, along the edge the equilibrium is on. None before the trial's anchor or off the maze."""
-        p = self.rest_offset_from_anchor() if q_rest else self.offset_from_anchor()
+    def maze_position(self) -> Optional[Tuple[int, float]]:
+        """(path, s): the dead end the equilibrium is on (0 = the route) and how far along it the arm would rest
+        [m] -- on that same edge, so the path is always the one the arm is held to. None before the trial's
+        anchor or off the maze."""
+        p = self.rest_offset_from_anchor()
         if p is None or self._track is None:
             return None
-        t = self._track
-        saved = (t.h, t.k, t.t)
-        t.project(p[1:3])
-        out = (t.path(), t.s())
-        t.h, t.k, t.t = saved
-        return out
+        return self._track.path(), self._track.along(p[1:3])
 
     def reload(self) -> None:
         """Re-read the live feel parameters. Called at a trial boundary."""
@@ -734,8 +730,8 @@ class AdmittanceMoveAction:
         self._low_t = self._low_t + dt if low else 0.0      # how long a moving hand has been under it
         self._f_used = self._threshold(self._f_filt)
         if self._track is not None:                       # a junction's branch: the one the push points into
-            fp = self._f_filt[1:3]
-            self._maze_hint = fp.copy() if float(np.linalg.norm(fp)) >= 0.5 * self._deadband else None
+            # Only a push that moves the arm (over the threshold): a resting hand never turns it into a branch.
+            self._maze_hint = self._f_filt[1:3].copy() if np.any(self._f_used) else None
 
         # Let go: glide to a stop, then hold (class doc, "letting go").
         arm_speed = (float(np.linalg.norm(self._p_meas - self._p_prev)) / dt

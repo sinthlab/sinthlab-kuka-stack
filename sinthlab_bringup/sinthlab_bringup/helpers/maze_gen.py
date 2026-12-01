@@ -57,6 +57,8 @@ WINDOW_M = 0.02         # each step looks this far along the edge either side of
 LOOK_M = 0.02           # a branch's direction at a junction: the chord to this far along it [m]
 ZONE_M = 0.02           # the whole in-plane force counts this close to a junction or a sharp corner [m]
 SHARP_DEG = 20.0        # a polyline vertex turning more than this is a sharp corner (corner_radius_m 0)
+OVERSHOOT_M = 0.001     # with no push to go by, an edge is left only for a point this far past its end [m]
+SNAP_M = 0.003          # a push turns into a junction's branch from this close to the junction [m]
 END_STRAIGHT_M = 0.005  # the first and last legs keep this much straight beyond their arc [m]
 DIRS = {"L": (-1, 0), "R": (1, 0), "D": (0, -1), "U": (0, 1)}
 OPP = {"L": "R", "R": "L", "D": "U", "U": "D"}
@@ -413,6 +415,7 @@ class MazeTrack:
         for h, a in enumerate(self._start):
             self._out.setdefault(a, []).append(h)
         self._d = [np.diff(p, axis=0) for p in self._pts]
+        self._cum = [_path_s(p) for p in self._pts]            # arclength along each half-edge from its start
         self._l2 = [np.maximum((d * d).sum(axis=1), 1e-18) for d in self._d]
         self._win = max(2, int(math.ceil(WINDOW_M / DS_M)))
         self._chord = []
@@ -475,40 +478,67 @@ class MazeTrack:
         best = int(np.argmax(score))
         return cands[best] if score[best] > 0.0 else None
 
+    def _window(self, h: int, k: int, q: np.ndarray):
+        """Nearest point to q on half-edge h, near segment k: (segment, t unclipped, t clipped, point)."""
+        p0, d, l2 = self._pts[h], self._d[h], self._l2[h]
+        lo, hi = max(0, k - self._win), min(len(d) - 1, k + self._win)
+        t_raw = ((q - p0[lo:hi + 1]) * d[lo:hi + 1]).sum(axis=1) / l2[lo:hi + 1]
+        t = np.clip(t_raw, 0.0, 1.0)
+        near = p0[lo:hi + 1] + d[lo:hi + 1] * t[:, None]
+        i = int(np.argmin(((q - near) ** 2).sum(axis=1)))
+        return lo + i, float(t_raw[i]), float(t[i]), near[i]
+
+    def along(self, q: Sequence[float]) -> float:
+        """How far along the path of the edge the arm is on q lies [m] (as s()), never crossing to another edge."""
+        k, _, t, _ = self._window(self.h, self.k, np.asarray(q, dtype=float))
+        s = self._s[self.h]
+        return float(s[k] + (s[k + 1] - s[k]) * t)
+
     def project(self, q: Sequence[float], force: Optional[Sequence[float]] = None, commit: bool = True) -> np.ndarray:
         """The point of the maze for q (an offset from the start, (a, b) [m]), along the edge the arm is on and
-        across a junction into the branch `force` (or, without one, the overshoot) points into. commit False:
-        look only (the edge the arm is on stays)."""
+        across a junction into the branch `force` points into. At an edge's end the push counts in ANY direction
+        but back (at a sharp junction it is square to the edge, so q is not past the end, only off it); with no
+        push, only a point OVERSHOOT_M past the end crosses, so a hand resting at a junction never hops edges on
+        noise. commit False: look only (the edge the arm is on stays)."""
         q = np.asarray(q, dtype=float)
         f = None if force is None else np.asarray(force, dtype=float)
         if f is not None and float(np.linalg.norm(f)) < 1e-9:
             f = None
         h, k = self.h, self.k
         out, t_out = None, 0.0
+        entered = False                                         # just crossed a junction: not straight back
         for _ in range(4):                                      # at most a few nodes in one step
-            p0, d, l2 = self._pts[h], self._d[h], self._l2[h]
-            lo, hi = max(0, k - self._win), min(len(d) - 1, k + self._win)
-            t_raw = ((q - p0[lo:hi + 1]) * d[lo:hi + 1]).sum(axis=1) / l2[lo:hi + 1]
-            t = np.clip(t_raw, 0.0, 1.0)
-            near = p0[lo:hi + 1] + d[lo:hi + 1] * t[:, None]
-            i = int(np.argmin(((q - near) ** 2).sum(axis=1)))
-            gi = lo + i
-            if gi == len(d) - 1 and t_raw[i] > 1.0:              # past the end of this edge
-                nxt = self._choose(self._end[h], h ^ 1, f if f is not None else q - p0[-1])
-                if nxt is None:
-                    out, k, t_out = p0[-1].copy(), gi, 1.0
+            p0, d = self._pts[h], self._d[h]
+            gi, t_raw, t, near = self._window(h, k, q)
+            seg = math.sqrt(float(self._l2[h][gi]))
+            cum = self._cum[h]
+            for at_end in (True, False):
+                node_i, t_edge = (len(d) - 1, 1.0) if at_end else (0, 0.0)
+                node_p = p0[-1] if at_end else p0[0]
+                # How far beyond the node q lies [m]; negative: short of it, along the edge.
+                if at_end:
+                    past = (t_raw - 1.0) * seg if gi == node_i else -(cum[-1] - cum[gi] - t * seg)
+                else:
+                    past = -t_raw * seg if gi == node_i else -(cum[gi] + t * seg)
+                if past < -SNAP_M or float(np.linalg.norm(q - node_p)) <= 1e-9 or (entered and not at_end):
+                    continue
+                if past < 0.0:              # short of the node: only a push turning off the edge, not one along it
+                    toward = d[-1] if at_end else -d[0]
+                    if f is None or abs(float(f @ toward)) / math.sqrt(float(toward @ toward)) > 0.5 * float(np.linalg.norm(f)):
+                        continue
+                hint = f if f is not None else (q - node_p if past > OVERSHOOT_M else None)
+                nxt = self._choose(self._end[h] if at_end else self._start[h], h ^ 1 if at_end else h, hint)
+                if nxt is not None:
+                    h, k, entered = nxt, 0, True
                     break
-                h, k = nxt, 0
-                continue
-            if gi == 0 and t_raw[i] < 0.0:                       # back past its start
-                nxt = self._choose(self._start[h], h, f if f is not None else q - p0[0])
-                if nxt is None:
-                    out, k, t_out = p0[0].copy(), 0, 0.0
+                if past >= -1e-9:                               # a wall (a dead end, the start, the goal), or
+                    out, k, t_out = node_p.copy(), gi, t_edge   # no push into any branch: held at the node
                     break
-                h, k = nxt, 0
-                continue
-            out, k, t_out = near[i], gi, float(t[i])
-            break
+            else:
+                out, k, t_out = near, gi, t
+                break
+            if out is not None:
+                break
         if out is None:                                         # (not reached: nodes are cm apart)
             out, h, k, t_out = self.point(), self.h, self.k, self.t
         if commit:

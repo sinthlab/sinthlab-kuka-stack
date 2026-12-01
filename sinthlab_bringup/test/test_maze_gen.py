@@ -394,3 +394,45 @@ def test_trial_and_session_columns():
     s = tab.session_fields(as_csv)
     assert set(s) == set(tab.session_columns)
     assert s["n_searches"] == 4 and s["pct_goal"] == 75.0 and s["t_goal_first3_s"] == 6.0 and s["dead_ends_first3"] == 1.0 and s["dead_ends_last3"] == 0.67
+
+
+def sharp_t_junction():
+    """An r = 0 maze with a dead end leaving the route square to it, partway along a straight leg."""
+    for seed in range(1, 600):
+        m = maze(turns=2, forks=1, r=0.0, seed=seed)
+        b = m.branches[0]
+        if b.root not in m.corners:
+            return m
+    pytest.skip("no T junction among the seeds tried")
+
+
+def test_a_push_square_to_the_rail_turns_into_a_sharp_branch_and_resting_there_does_not():
+    m = sharp_t_junction()
+    J = m.node_xy[next(i for i, k in enumerate(m.node_kind) if k == "junction")]
+    into = next(e for e in m.edges if e.path == 0 and np.allclose(e.pts[-1], J))
+    dead = next(e for e in m.edges if e.path == 1)
+    heading = (into.pts[-1] - into.pts[-2]) / np.linalg.norm(into.pts[-1] - into.pts[-2])
+    side = (dead.pts[1] - dead.pts[0]) / np.linalg.norm(dead.pts[1] - dead.pts[0])
+    assert abs(float(heading @ side)) < 1e-9                    # square to the route
+    t = mg.MazeTrack(m)
+    q = np.zeros(2)
+    route = route_pts(m)
+    for a, b in zip(route[:-1], route[1:]):                     # along the route to the junction
+        q = t.project(b, force=b - a)
+        if np.allclose(b, J):
+            break
+    assert np.allclose(q, J) and t.path() == 0
+    rng = np.random.default_rng(0)
+    for _ in range(200):                                        # a hand resting there: reading noise, no push
+        q = t.project(J + rng.normal(0, 0.0005, 2))
+        assert t.path() == 0
+    for _ in range(5):                                          # a push straight into the branch, nothing ahead
+        q = t.project(q + 0.003 * side, force=side * 6.0)
+    assert t.path() == 1 and float(np.linalg.norm(q - J)) > 0.01
+
+
+def test_the_monitor_reads_the_edge_the_arm_is_held_to(monkeypatch):
+    m, _ = fork_maze()
+    path, adm = maze_run(monkeypatch, m, route_pts(m), sec=0.6)
+    p, s = adm.maze_position()
+    assert p == adm._track.path() and abs(s - adm._track.s()) < 0.03
