@@ -551,6 +551,10 @@ details.card > summary { cursor: pointer; list-style: revert; }
 .tiles.row2 { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); margin-top: 0; }
 .tiles.row2 .tile { background: color-mix(in srgb, var(--info) 6%, var(--panel)); border-color: color-mix(in srgb, var(--info) 25%, var(--line)); }
 .tile.warn .v { color: var(--warn); }
+/* After a run: the whole run, for the notes (renderRunSummary). */
+.sum-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 6px; }
+.legend b { color: var(--ink); font-weight: 600; }
+.tiles.row2.sum .tile .v { font-size: 16px; }
 .o-stop { background: transparent; border: 1.5px dashed var(--o-none); box-sizing: border-box; }
 @media (max-width: 600px) { .tiles.row1 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 

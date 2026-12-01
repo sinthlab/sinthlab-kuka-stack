@@ -1391,6 +1391,7 @@ function renderMonitor() {
     box.innerHTML = `<p class="empty">No trials yet${d && d.run ? " in this run" : ` for ${esc(exp(sessionKey())?.label || "")}`}.</p>`;
     return;
   }
+  if (!d.running && d.summary) { renderRunSummary(d, key, all); return; }
   const rows = all.filter((r) => !isOperatorStop(r));          // the monkey's trials
   const last = all[all.length - 1], session = SESSION_TASKS.includes(key);
   const recent = rows.slice(-LAST_N);
@@ -1462,8 +1463,15 @@ function renderMonitor() {
     const longest = Math.max(0, ...rows.map((r) => num(r.max_length_m)).filter(Number.isFinite));
     row2.push(["Longest move", longest ? `${(longest * 100).toFixed(0)} cm` : "–"]);
   }
-  // ---- the strip: the last 120 trials, in segments by Color Rule block, or wherever the mode changed
-  const shown = all.slice(-120);
+  box.innerHTML = monitorTiles(row1, "row1") + (row2.length ? monitorTiles(row2, "row2") : "") + outcomeStrip(all, key, 120);
+}
+const monitorTiles = (row, cls) => `<div class="tiles ${cls}">${row.map(([label, value, state = "", hint = ""]) =>
+  `<div class="tile ${state}"${hint ? ` title="${esc(hint)}"` : ""}><div class="k">${label}</div><div class="v">${value}</div></div>`).join("")}</div>`;
+
+// The trial strip, in segments by Color Rule block, or wherever the mode changed: the last `limit` trials
+// (every trial with none). With `withCounts`, the legend gives how many trials ended each way.
+function outcomeStrip(all, key, limit = 0, withCounts = false) {
+  const shown = limit ? all.slice(-limit) : all;
   const modes = new Set(all.map((r) => r.paradigm).filter(Boolean));
   const groups = [];
   for (const r of shown) {
@@ -1482,11 +1490,47 @@ function renderMonitor() {
   const counts = {};
   all.forEach((r) => { const k = cls(r); counts[k] = (counts[k] || 0) + 1; });
   const present = Object.keys(OUTCOME_LABEL).filter((k) => counts[k]);
-  const legend = present.map((k) => `<span><i class="o-${k}"></i>${OUTCOME_LABEL[k]}</span>`).join("");
-  const tiles = (row, cls) => `<div class="tiles ${cls}">${row.map(([label, value, state = "", hint = ""]) =>
-    `<div class="tile ${state}"${hint ? ` title="${esc(hint)}"` : ""}><div class="k">${label}</div><div class="v">${value}</div></div>`).join("")}</div>`;
-  box.innerHTML = tiles(row1, "row1") + (row2.length ? tiles(row2, "row2") : "") +
-    `<div class="legend">${legend}</div><div class="strip" aria-label="Trial outcomes, oldest to newest">${strip}</div>`;
+  const legend = present.map((k) => `<span><i class="o-${k}"></i>${OUTCOME_LABEL[k]}${withCounts ? ` <b>${counts[k]}</b>` : ""}</span>`).join("");
+  return `<div class="legend">${legend}</div><div class="strip" aria-label="Trial outcomes, oldest to newest">${strip}</div>`;
+}
+
+// After a run: the whole run (run_summary.py on the server), laid out for the session notes.
+function renderRunSummary(d, key, all) {
+  const sm = d.summary, session = SESSION_TASKS.includes(key);
+  const frac = (n, of) => (of ? `${Math.round(100 * n / of)}% <small>${n}/${of}</small>` : "–");
+  const thirds = (xs) => `${xs.map((x) => (x == null ? "–" : x)).join("/")}%`;
+  const juice = juiceOf(d), juiceText = juice.ml == null ? "" : `${juice.unsure ? "≈ " : ""}${fmtMl(juice.ml)}`;
+  const t0 = num(all[0].t_start), t1 = num(all[all.length - 1].t_end);
+  const row1 = [
+    ["Completed", frac(sm.completed, sm.trials), "", `${session ? "Sessions" : "Trials"} that ended in a response, right or wrong, of all ${session ? "sessions" : "trials"} (Stop and Pause left out)`],
+  ];
+  if (sm.correct) row1.push([sm.correct.label, frac(sm.correct.n, sm.correct.of), "", sm.correct.hint]);
+  row1.push([session ? "Sessions" : "Trials", sm.trials],
+    ["Experiment time", Number.isFinite(t0) && Number.isFinite(t1) ? fmtDur(t1 - t0) : "–", "", "The run's first trial to its last"],
+    ["Juice", juiceText || "–"],
+    [session ? "Session length" : "Time to outcome", fmtS(sm.latency_s ?? NaN), "", "Median over the run, from the go cue to the outcome"]);
+  const row2 = [];
+  if (sm.modes.length === 1) row2.push(["Mode", esc(sm.modes[0])]);         // several: the strip labels each
+  sm.details.forEach(([label, value, hint]) => row2.push([esc(label), value && typeof value === "object" ? frac(value.n, value.of) : esc(value), "", hint]));
+  if (sm.by_third) {
+    row2.push(["Completed by third", thirds(sm.by_third.completed), "", "First, middle and last third of the run"]);
+    if (sm.by_third.correct) row2.push([`${esc(sm.correct ? sm.correct.label : "Correct")} by third`, thirds(sm.by_third.correct), "", "First, middle and last third of the run"]);
+  }
+  const notes = [...sm.notes, juiceText && `juice ${juiceText}`].filter(Boolean).join(" · ");
+  $("#session-view").innerHTML = `<div class="sum-head"><span class="muted small">Whole run</span>` +
+    `<button class="btn small" id="copy-summary" title="${esc(notes)}">Copy summary</button></div>` +
+    monitorTiles(row1, "row1") + (row2.length ? monitorTiles(row2, "row2 sum") : "") + outcomeStrip(all, key, 0, true);
+  $("#copy-summary").onclick = () => copyText(notes).then(() => toast("Summary copied", "ok"), () => toast("Could not copy: select the text in the button's tooltip", "err"));
+}
+// The clipboard API needs a secure page (localhost); over plain http from another computer, fall back.
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) return navigator.clipboard.writeText(text);
+  return new Promise((ok, fail) => {
+    const ta = document.createElement("textarea");
+    ta.value = text; ta.setAttribute("readonly", ""); ta.style.position = "fixed"; ta.style.opacity = "0";
+    document.body.appendChild(ta); ta.select();
+    try { document.execCommand("copy") ? ok() : fail(); } catch (e) { fail(e); } finally { ta.remove(); }
+  });
 }
 
 // Values as sessions.csv writes them (Python str / json.dumps) and as the dashboard holds them: compare loosely.
