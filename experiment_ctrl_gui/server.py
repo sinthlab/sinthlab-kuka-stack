@@ -38,6 +38,7 @@ import kinematics  # noqa: E402
 import install_check  # noqa: E402
 from sinthlab_bringup.helpers import free_reach  # noqa: E402  (on the path via experiments)
 from sinthlab_bringup.helpers import forage  # noqa: E402
+from sinthlab_bringup.helpers import maze_gen  # noqa: E402
 import profiles  # noqa: E402
 import reach_view  # noqa: E402
 import reward_volume  # noqa: E402
@@ -120,6 +121,33 @@ class App:
         while True:
             time.sleep(1.0)
             self.broadcast("state", self.state())
+
+    def maze_subject(self) -> str:
+        """The monkey today's maze is drawn for (maze.seed 0): the running one's, else the one selected."""
+        return (self._run_subject if self.runner.running() else None) or self.subject or ""
+
+    def maze_drawing(self, key: str) -> dict:
+        """The generated maze as it is in force: the run's live values while it runs (and any change queued for the
+        next trial, marked), else this card's settings for the next run. {maze, pending, error}."""
+        p = self.params[key]
+        values = dict(p.current())
+        if "maze.turns" not in values:
+            return {"maze": None, "pending": False, "error": "not a generated maze"}
+        pending = False
+        if self.runner.running() and self.runner.experiment == key:
+            st = self.status() or {}
+            values.update(st.get("live") or {})
+            queued = {k: v for k, v in (st.get("pending") or {}).items() if k.startswith("maze.")}
+            pending = bool(queued)
+            values.update(queued)
+        try:
+            maze = maze_gen.maze_for(values, self.maze_subject())
+        except (KeyError, TypeError, ValueError) as exc:
+            return {"maze": None, "pending": pending, "error": str(exc)}
+        s = maze.settings
+        return {"maze": {**maze.drawing(), "area": {"left": s.left_m, "right": s.right_m, "depth": s.depth_m},
+                         "cell": s.cell_m, "radius": s.corner_radius_m, "todays": not s.seed},
+                "pending": pending, "error": None}
 
     def live_update(self) -> None:
         """Point the live view at the running experiment, with the parameters it runs with."""
@@ -355,6 +383,9 @@ class App:
         problem = forage.params_problem(p.current(), subject)    # Foraging: today's zones must fit the arena
         if problem:
             raise ValueError(f"Not starting: {problem}.")
+        problem = maze_gen.params_problem(p.current(), subject)  # the generated maze: its layout must fit the area
+        if problem:
+            raise ValueError(f"Not starting: {problem}.")
         overrides = p.launch_overrides()          # edited YAML (+ CLIK posture) or nothing
         params_file = overrides.get("params_file")
         if self.demo:
@@ -568,6 +599,11 @@ def make_handler(app: App):
                 s = app.status()
                 return self._json({"geometry": app.live_view.geometry(),
                                    "live": app.live_view.live(s if s and not s["stale"] else None)})
+            if path.startswith("/api/maze/"):     # the generated maze, drawn on its card
+                key = path.rsplit("/", 1)[1]
+                if key not in app.params:
+                    return self._json({"error": "unknown experiment"}, HTTPStatus.NOT_FOUND)
+                return self._json(app.maze_drawing(key))
             if path.startswith("/api/params/"):
                 key = path.rsplit("/", 1)[1]
                 if key not in app.params:
@@ -709,8 +745,9 @@ def make_handler(app: App):
                     if problem:
                         raise ValueError(problem)
                 # Cued Reaches, free: the reach, its perturbations and the box, together (the node checks the same).
-                problem = free_reach.params_problem({**p.current(), **(st.get("live") or {}),
-                                                    **(st.get("pending") or {}), **values})
+                # The generated maze: the layout must still fit the area.
+                merged = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {}), **values}
+                problem = free_reach.params_problem(merged) or maze_gen.params_problem(merged, app.maze_subject())
                 if problem:
                     raise ValueError(problem)
                 ok, msg = app.bridge.set_params(exp, values)
@@ -741,7 +778,8 @@ def make_handler(app: App):
                 before = dict(p.edits)
                 value = p.set_edit(body["name"], body["value"])
                 problem = (kinematics.floor_problem(p.current()) if body["name"].startswith(kinematics.FLOOR_RELEVANT)
-                           else None) or free_reach.params_problem(p.current())
+                           else None) or free_reach.params_problem(p.current()) \
+                    or maze_gen.params_problem(p.current(), app.maze_subject())
                 if problem:
                     p.edits = before             # refused: the edit is not kept
                     raise ValueError(problem)

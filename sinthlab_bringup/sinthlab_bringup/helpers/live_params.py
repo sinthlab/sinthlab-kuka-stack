@@ -159,6 +159,12 @@ LIVE_PARAMS: Dict[str, List[str]] = {
     # arena, its shape and today's zones) is per-run: it must not change within the session.
     "forage": [x for x in _FREE if x not in ("centre_out.*", "rule.*", "long_move.*")]
               + ["forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.*", "probe.*"],
+    # The generated maze: the same node and feel; the layout (helpers/maze_gen.LAYOUT) and the goal tolerance are
+    # live -- a change that cannot make a maze is refused with the reason (actions/maze_monitor.py). The area
+    # (maze.left_m / right_m / depth_m) is per-run: the arm's posture is checked over it at start-up.
+    "maze_gen": [x for x in _FREE if x not in ("centre_out.*", "rule.*", "long_move.*")]
+                + ["maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "maze.branch_cells",
+                   "maze.seed", "maze.end_tol_m", "maze.junction_room"],
 }
 
 # Bounds checked on every live change, (min, max) inclusive. A colour is checked per element.
@@ -244,6 +250,17 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "forage.time_limit_sec": (5.0, 600.0),
     "forage.dwell_sec": (0.0, 5.0),
     "forage.probe_sec": (5.0, 120.0),
+    # The generated maze (helpers/maze_gen.py); whether the layout fits the area is checked there.
+    "maze.turns": (0, 8),
+    "maze.forks": (0, 6),
+    "maze.corner_radius_m": (0.0, 0.05),
+    "maze.cell_m": (0.02, 0.08),
+    "maze.branch_cells": (1, 4),
+    "maze.seed": (0, 999999999999),
+    "maze.end_tol_m": (0.003, 0.03),
+    "maze.left_m": (0.0, 0.25),
+    "maze.right_m": (0.0, 0.25),
+    "maze.depth_m": (0.02, 0.15),
     "warm.start_factor": (1.0, 6.0),
     "warm.shrink_trials": (0, 50),
     "warm.fade_trials": (0, 50),
@@ -379,6 +396,9 @@ STEPS: Dict[str, float] = {
     "grasp.bump_speed_scale": 0.05,
     "centre_out.max_repeats": 1,
     "long_move.min_m": 0.01,
+    "maze.turns": 1,
+    "maze.forks": 1,
+    "maze.corner_radius_m": 0.005,
 }
 
 # Live parameters applied the moment they are set, instead of at the next trial boundary. Only for
@@ -409,7 +429,7 @@ CHOICES: Dict[str, List[str]] = {
     "paradigm": ["pluck", "perturb", "perturb_bump", "random_start"],
     "perturb_start.start_delay_mode": ["fixed", "random"],
     "grasp.delay_mode": ["fixed", "random"],
-    "free_move.rail_axis": ["none", "x", "y", "z", "frontal", "rays", "switch"],   # helpers/rail_shapes.SHAPES
+    "free_move.rail_axis": ["none", "x", "y", "z", "frontal", "rays", "switch", "maze"],   # helpers/rail_shapes.SHAPES
     "nsp_sync.*_output": ["1", "2", "3", "4"],                # the EL2124's outputs, front jacks SYNC 1-4
     "reward_pulse.output": ["1", "2", "3", "4"],
     "free_move.box.preset": ["standard", "more_x", "most_x", "centred", "custom"],   # helpers/free_move_box.CHOICES

@@ -775,6 +775,63 @@ class ForageTables(TaskTables):
                 "seed": next((r.get("seed") for r in trials if r.get("seed")), "")}
 
 
+@register("maze_gen")
+class MazeTables(TaskTables):
+    """The generated maze (actions/maze_monitor.py, helpers/maze_gen.py): the route to the goal, the dead ends
+    entered. Within-day learning shows as falling t_goal_s, dead ends and path_m over the session's trials."""
+    trial_columns = {
+        "seed": "the maze's seed (the same all session unless changed)",
+        "turns": "turns on the route",
+        "forks": "dead ends off the route",
+        "corner_radius_m": "the corners' radius (0 = sharp) [m]",
+        "route_len_m": "the route's length, start to goal [m]",
+        "goal": "1 = reached the goal (rewarded), 0 = not (time-out), blank = no search (early touch, abort)",
+        "t_goal_s": "the goal, from the go cue [s]",
+        "n_dead_ends": "dead ends entered this trial (wrong turns)",
+        "dead_ends": "the dead ends entered, in order (their number)",
+        "path_m": "the hand's path length in the maze [m]",
+        "farthest_route_m": "the farthest point reached along the route [m] (progress on a time-out)",
+    }
+    settings = ["maze.seed", "maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "response_timeout_sec",
+                "free_move.damping_ns_per_m", "reward_pulse.pulse_ms"]
+    session_columns = {"n_searches": "trials with a search (not early touches or aborts)",
+                       "pct_goal": "searches that reached the goal [%]",
+                       "t_goal_first3_s": "median time to the goal, first 3 such trials [s]",
+                       "t_goal_last3_s": "median time to the goal, last 3 such trials [s]",
+                       "dead_ends_first3": "mean dead ends entered, first 3 searches",
+                       "dead_ends_last3": "mean dead ends entered, last 3 searches",
+                       "seed": "the maze's seed (first trial)"}
+
+    def trial_fields(self, tr):
+        lay = tr.meta.get("maze") or {}
+        res = tr.meta.get("maze_result") or {}
+        s = lay.get("settings") or {}
+        entered = res.get("branches_entered") or []
+        return {"seed": lay.get("seed", ""), "turns": s.get("turns", ""), "forks": len(lay.get("branches") or [])
+                if lay else "", "corner_radius_m": s.get("corner_radius_m", ""), "route_len_m": lay.get("route_len_m", ""),
+                "goal": (1 if tr.has("goal") else 0) if res else "",
+                "t_goal_s": "" if res.get("t_goal_s") is None else res["t_goal_s"],
+                "n_dead_ends": len(entered) if res else "", "dead_ends": " ".join(str(k) for k in entered),
+                "path_m": res.get("path_m", ""), "farthest_route_m": res.get("farthest_route_m", "")}
+
+    def session_fields(self, trials):
+        searched = [r for r in trials if r.get("goal") in ("0", "1")]
+        done = [float(r["t_goal_s"]) for r in searched if r.get("t_goal_s") not in ("", None)]
+        dead = [float(r["n_dead_ends"]) for r in searched if r.get("n_dead_ends") not in ("", None)]
+
+        def med(xs):
+            xs = sorted(xs)
+            return round((xs[(len(xs) - 1) // 2] + xs[len(xs) // 2]) / 2, 2) if xs else ""
+
+        def mean(xs):
+            return round(sum(xs) / len(xs), 2) if xs else ""
+        return {"n_searches": len(searched),
+                "pct_goal": round(100.0 * sum(r["goal"] == "1" for r in searched) / len(searched), 1) if searched else "",
+                "t_goal_first3_s": med(done[:3]), "t_goal_last3_s": med(done[-3:]),
+                "dead_ends_first3": mean(dead[:3]), "dead_ends_last3": mean(dead[-3:]),
+                "seed": next((r.get("seed") for r in trials if r.get("seed") not in ("", None)), "")}
+
+
 @register("free_move", "reach_map")
 class LongMoveTables(TaskTables):
     """Free Move, with the Long moves reward (actions/long_move.py), and the Reach Map (its New best reward

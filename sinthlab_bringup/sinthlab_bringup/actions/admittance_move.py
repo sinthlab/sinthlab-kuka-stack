@@ -148,7 +148,7 @@ from sinthlab_bringup.helpers import rail_shapes, switch_rails
 from sinthlab_bringup.helpers.free_move_box import box_bounds
 from sinthlab_bringup.helpers.hand_force import HandForce
 from sinthlab_bringup.helpers.free_reach import min_jerk
-from sinthlab_bringup.helpers import forage, tare_check
+from sinthlab_bringup.helpers import forage, maze_gen, tare_check
 from sinthlab_bringup.helpers.start_grid import StartGrid
 
 HOLD_FRACTION = 0.5     # once moving, the force counts down to this fraction of deadband_n (resting noise ~1.25 N p90)
@@ -162,6 +162,11 @@ ARM_V_TAU_SEC = 0.03    # smoothing of the arm's velocity for that test (the 10 
 
 
 class AdmittanceMoveAction:
+    # The generated maze (free_move.rail_axis maze), set in __init__; None for every other shape.
+    _maze: Optional[maze_gen.Maze] = None
+    _track: Optional[maze_gen.MazeTrack] = None
+    _maze_hint: Optional[np.ndarray] = None
+
     def __init__(self, node: rclpyNode, *, param_prefix: str = "free_move") -> None:
         self._node = node
         self._p = param_prefix + "." if param_prefix and not param_prefix.endswith(".") else param_prefix
@@ -207,7 +212,7 @@ class AdmittanceMoveAction:
             self._rail = self._switch_rail()
         # The frontal plane (colour rule, "No rail") and the asterisk (N-choice) both lock the arm to the
         # plane facing the monkey (helpers/rail_shapes.py).
-        self._plane_n = rail_shapes.FRONTAL_NORMAL if axis in ("frontal", "rays") else None
+        self._plane_n = rail_shapes.FRONTAL_NORMAL if axis in ("frontal", "rays", "maze") else None
         self._ray_degs, self._rays, self._ray_len = [], None, 0.0
         if axis == "rays":
             self._ray_degs = rail_shapes.layout_degs(get_required_param(node, self._p + "ray_layout"))
@@ -220,6 +225,27 @@ class AdmittanceMoveAction:
                 raise ValueError(f"the N-choice asterisk is not safe at this start pose, so the experiment does "
                                  f"not run: {problem}. Use fewer or shorter rails ({self._p}ray_layout, "
                                  f"{self._p}ray_length_m).")
+        # The generated maze (helpers/maze_gen.py): its AREA is checked here, once, like Free Move's box -- the
+        # posture over the whole area, and the floor below its lowest row -- so any maze drawn inside it (the
+        # layout is live: reload) is safe without solving it again.
+        self._maze_hint = None                  # the in-plane force (a, b) that picks a branch at a junction
+        if axis == "maze":
+            self._subject = str(get_launch_param(node, "subject", "") or "")
+            s = self._maze_settings()
+            area_min, area_max = np.array([0.0, -s.left_m, -s.depth_m]), np.array([0.0, s.right_m, 0.0])
+            start = get_required_param(node, "move_to_start.target_joint_position")
+            problem = StartGrid(model, self.ee_link).box_problem(start, area_min, area_max)
+            if problem:
+                raise ValueError(f"The maze's area is not safe at this start pose, so the experiment does not run: "
+                                 f"{problem}. Make it smaller (maze.left_m / right_m / depth_m).")
+            T0 = self._fk(np.radians(np.asarray(start, dtype=float)))
+            low = T0[0:3, 3] + np.array([0.0, 0.0, -s.depth_m])
+            if np.linalg.norm(Floor.from_node(node).clamp_xyz(low, T0[0:3, 0:3]) - low) > 1e-6:
+                raise ValueError(f"The maze's lowest row ({s.depth_m:g} m below the start) is below the floor, so the "
+                                 "experiment does not run: make maze.depth_m smaller.")
+            self._set_maze(maze_gen.generate(s, s.seed or maze_gen.day_seed(self._subject)))
+            log.info(f"Maze area {s.left_m:g} m left, {s.right_m:g} m right, {s.depth_m:g} m down from the start: "
+                     "checked safe at the start pose.")
         self._box = None                        # Free Move: (min, max) offsets from the start [x, y, z]
         # The box's shape: rectangle, or the ellipse / ellipsoid inscribed in it (Foraging's arena;
         # helpers/forage.py). Only tasks with free_move.box.shape have the choice.
@@ -289,6 +315,7 @@ class AdmittanceMoveAction:
         where = (f"in {box}" if axis == "none" else f"free in the frontal plane, in {box}" if axis == "frontal" else
                  f"on an asterisk of {len(self._ray_degs)} rails ({', '.join(f'{a:g}' for a in self._ray_degs)} deg), "
                  f"{self._ray_len:.2f} m long" if axis == "rays" else
+                 f"on a maze ({self.maze_summary()})" if axis == "maze" else
                  f"on a {axis} rail, {self._rail[1]:+.2f} to {self._rail[2]:+.2f} m")
         log.info(f"Admittance free move: {where}, leash {self._leash} m, force from the joint torques "
                  f"(Jacobian damping {self._jac_damping:g})")
@@ -299,9 +326,56 @@ class AdmittanceMoveAction:
         axis, lo, hi = switch_rails.current(lambda name: get_required_param(self._node, name))
         return np.eye(3)["xyz".index(axis)], lo, hi
 
+    def _maze_settings(self, override: Optional[dict] = None) -> maze_gen.MazeSettings:
+        over = override or {}
+        return maze_gen.settings_from(lambda name: over[name] if name in over else get_required_param(self._node, name))
+
+    def _set_maze(self, maze: maze_gen.Maze) -> None:
+        self._maze, self._track = maze, maze_gen.MazeTrack(maze)
+
+    def maze_summary(self, maze: Optional[maze_gen.Maze] = None) -> str:
+        m = maze or self._maze
+        if m is None:
+            return ""
+        s = m.settings
+        return (f"seed {m.seed}{' (today' + chr(39) + 's)' if not s.seed else ''}, {s.turns} turn(s), {len(m.branches)} "
+                f"fork(s), corners of {s.corner_radius_m * 100:g} cm radius, route {m.route_len_m * 100:.0f} cm")
+
+    def maze_problem(self, override: dict) -> Optional[str]:
+        """None if these maze settings (merged over the current ones) make a maze, else the reason -- the live
+        check (actions/maze_monitor.py). The area is per-run, so the posture needs no new check."""
+        try:
+            s = self._maze_settings(override)
+            maze_gen.generate(s, s.seed or maze_gen.day_seed(getattr(self, "_subject", "")))
+        except ValueError as exc:
+            return f"maze: {exc}"
+        return None
+
+    def maze(self) -> Optional[maze_gen.Maze]:
+        """The maze in force (free_move.rail_axis maze), else None."""
+        return self._maze
+
+    def maze_position(self) -> Optional[Tuple[int, float]]:
+        """(path, s): the dead end the equilibrium is on (0 = the route) and how far along it the arm would rest
+        [m] -- on that same edge, so the path is always the one the arm is held to. None before the trial's
+        anchor or off the maze."""
+        p = self.rest_offset_from_anchor()
+        if p is None or self._track is None:
+            return None
+        return self._track.path(), self._track.along(p[1:3])
+
     def reload(self) -> None:
         """Re-read the live feel parameters. Called at a trial boundary."""
         n, p = self._node, self._p
+        if getattr(self, "_shape", None) == "maze" and self._maze is not None:
+            s = self._maze_settings()
+            seed = s.seed or maze_gen.day_seed(self._subject)
+            if s != self._maze.settings or seed != self._maze.seed:
+                try:
+                    self._set_maze(maze_gen.generate(s, seed))
+                    n.get_logger().info(f"Maze: a new layout from this trial ({self.maze_summary()}).")
+                except ValueError as exc:
+                    n.get_logger().error(f"Maze: {exc}; keeping the previous layout.")
         if getattr(self, "_shape", None) == switch_rails.SWITCH:
             before = self.rail_axis()
             self._rail = self._switch_rail()
@@ -346,6 +420,9 @@ class AdmittanceMoveAction:
         self._low_t = 0.0
         self._settle_until = 0.0
         self._open = None                       # every trial starts with the whole rail open
+        if self._track is not None:             # the maze: every trial starts at its start, on the route
+            self._track.reset()
+        self._maze_hint = None
         self._disp = None
         self._push = None
         self._vp_last = np.zeros(3)
@@ -553,13 +630,20 @@ class AdmittanceMoveAction:
         return self._p_meas - self._anchor[0:3, 3]
 
     def record_extra_header(self):
-        return ["eq_dx", "eq_dy", "eq_dz", "f_adm_x", "f_adm_y", "f_adm_z"]
+        maze = ["maze_path", "maze_s"] if getattr(self, "_shape", None) == "maze" else []
+        return ["eq_dx", "eq_dy", "eq_dz", "f_adm_x", "f_adm_y", "f_adm_z"] + maze
 
     def record_extra(self, measured_T):
+        """The equilibrium from the start, the force that moved it; the maze: the path the equilibrium is on (0 =
+        the route, k = dead end k) and how far along it [m]."""
+        n_maze = 2 if getattr(self, "_shape", None) == "maze" else 0
         if self._anchor is None or self._eq is None:
-            return [float("nan")] * 6
+            return [float("nan")] * (6 + n_maze)
         d = self._eq - self._anchor[0:3, 3]
-        return [round(float(v), 5) for v in d] + [round(float(v), 3) for v in self._f_used]
+        out = [round(float(v), 5) for v in d] + [round(float(v), 3) for v in self._f_used]
+        if n_maze:
+            out += [self._track.path(), round(self._track.s(), 4)]
+        return out
 
     # ------------------------------------------------------------------ loop
     def _hand_force(self, msg: LBRState, q: np.ndarray, T: np.ndarray) -> np.ndarray:
@@ -637,11 +721,17 @@ class AdmittanceMoveAction:
             f = self._rail[0] * float(f @ self._rail[0])
         elif self._plane_n is not None:                   # frontal plane / asterisk: only the force in the plane
             f = rail_shapes.on_plane(f, self._plane_n)
+            if self._track is not None and not self._track.in_zone():   # the maze: along its rail, as a rail
+                u = np.r_[0.0, self._track.tangent()]
+                f = u * float(f @ u)
         k = 1.0 if self._tau <= 0.0 or dt <= 0.0 else dt / (self._tau + dt)
         self._f_filt += k * (f - self._f_filt)
         low = self._pushing and float(np.linalg.norm(self._f_filt)) < self._deadband
         self._low_t = self._low_t + dt if low else 0.0      # how long a moving hand has been under it
         self._f_used = self._threshold(self._f_filt)
+        if self._track is not None:                       # a junction's branch: the one the push points into
+            # Only a push that moves the arm (over the threshold): a resting hand never turns it into a branch.
+            self._maze_hint = self._f_filt[1:3].copy() if np.any(self._f_used) else None
 
         # Let go: glide to a stop, then hold (class doc, "letting go").
         arm_speed = (float(np.linalg.norm(self._p_meas - self._p_prev)) / dt
@@ -663,8 +753,10 @@ class AdmittanceMoveAction:
         if not self._pushing:
             if not np.any(self._f_used) and not push_on:
                 if now < self._settle_until:
-                    target = self._bound(self._p_meas + self._rest_offset)
+                    target = self._bound(self._p_meas + self._rest_offset, commit=False)
                     self._eq = self._eq + min(1.0, dt / GLIDE_TAU_SEC) * (target - self._eq)
+                    if self._track is not None:           # a blend of two maze points is off a curve: back onto it
+                        self._eq = self._bound(self._eq)
                     if arm_speed < SETTLED_MPS and float(np.linalg.norm(target - self._eq)) < 1e-3:
                         self._settle_until = 0.0
                 self._publish(self._eq)
@@ -703,7 +795,7 @@ class AdmittanceMoveAction:
             # floor sinks the arm itself below it, and trailing that point pulled the equilibrium down along
             # the push -- the floor then took back only the drop, and the push's forward part was left as a
             # jump ahead (2.6 cm in 60 ms in the 10 Nov Free Move run).
-            rest = self._bound(self._p_meas + self._rest_offset)
+            rest = self._bound(self._p_meas + self._rest_offset, commit=False)
             behind = float((rest - eq) @ u) - self._trail
             if behind > 0.0:
                 eq = eq + u * behind
@@ -747,9 +839,10 @@ class AdmittanceMoveAction:
         if on_done is not None:
             on_done()
 
-    def _bound(self, xyz: np.ndarray) -> np.ndarray:
-        """xyz kept where the equilibrium may be: on the rail (or in the box), then above the floor."""
-        xyz = self._on_rail(xyz)
+    def _bound(self, xyz: np.ndarray, commit: bool = True) -> np.ndarray:
+        """xyz kept where the equilibrium may be: on the rail (or in the box), then above the floor. commit False:
+        only look (the maze's edge the equilibrium is on stays)."""
+        xyz = self._on_rail(xyz, commit)
         if self._box is not None:
             a = self._anchor[0:3, 3]
             d = np.clip(np.asarray(xyz, dtype=float) - a, self._box[0], self._box[1])
@@ -759,14 +852,18 @@ class AdmittanceMoveAction:
             xyz = a + d
         return self._floor.clamp_xyz(xyz, self._anchor[0:3, 0:3])
 
-    def _on_rail(self, xyz: np.ndarray) -> np.ndarray:
+    def _on_rail(self, xyz: np.ndarray, commit: bool = True) -> np.ndarray:
         """xyz moved onto the rail -- the nearest point of the line through the start, within its ends (or
-        within this trial's open span)."""
+        within this trial's open span). The maze: onto the edge the arm is on, or across a junction into the
+        branch the push points into (helpers/maze_gen.MazeTrack)."""
         if self._rail is None:
             if self._plane_n is None:
                 return xyz
             a = self._anchor[0:3, 3]
             d = rail_shapes.on_plane(np.asarray(xyz, dtype=float) - a, self._plane_n)
+            if self._track is not None:
+                ab = self._track.project(d[1:3], self._maze_hint, commit=commit)
+                return a + np.array([0.0, ab[0], ab[1]])
             if self._rays is not None:
                 d = rail_shapes.on_rays(d, self._rays, self._ray_len)[0]
             return a + d

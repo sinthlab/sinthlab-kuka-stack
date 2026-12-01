@@ -26,6 +26,8 @@ STEPS.n_choice = ["trial_start", "at_start", "fixture_active", "cue_go", "armed"
                   "trial_end", "release_wait", "released"];
 STEPS.forage = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "zone", "forage_done",
                 "trial_end", "release_wait", "released"];
+STEPS.maze_gen = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "maze_branch", "goal",
+                  "trial_end", "release_wait", "released"];
 STEPS.move_free = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "grip", "reach",
                    "trial_end", "release_wait", "released"];
 STEPS.move_vertical = STEPS.move_horizontal = STEPS.move_rails = STEPS.colour_rule =
@@ -37,7 +39,7 @@ const STEP_LABEL = {
   perturb_applied: "perturbed", fixture_active: "fixture", maze_armed: "maze active", checkpoint: "checkpoint",
   goal: "goal / timeout", release_wait: "hold", released: "to park", threshold: "threshold",
   session_end: "session ended", grasp_wait: "wait for grasp", grasp: "grasped", reach: "reach", choice: "choice",
-  grip: "grip", zone: "zone", forage_done: "all found",
+  grip: "grip", zone: "zone", forage_done: "all found", maze_branch: "dead end",
 };
 const PHASE_TEXT = {
   starting: "Starting", trial_start: "At park, before moving to start", at_start: "Quiet window", quiet_end: "Go cue",
@@ -103,6 +105,9 @@ const PHASE_TEXT_BY_EXP = {
   restricted_move_vertical: { armed: "Free movement along the rail", session_end: "Session ended. Waiting for release",
                               release_wait: "Waiting for release" },
   maze: { release_wait: "Waiting for release", response_timeout: "Timed out. Waiting for release" },
+  maze_gen: { armed: "In the maze", maze_branch: "In a dead end", dead_end: "At the end of a dead end",
+              maze_route: "In the maze", goal: "Goal reached and rewarded. Waiting for release",
+              response_timeout: "Time up. Waiting for release", release_wait: "Waiting for release" },
   restricted_plane: { release_wait: "Waiting for release" },
 };
 // The reward: on every task's front page (Task view), first, since it is the setting changed most over
@@ -115,7 +120,7 @@ const GROUP_LABEL = { general: "Session", centre_out: "Choice", rule: "Color Rul
                       apple_pluck_impedance_control_displacement: "Pull", resistance: "Pull", perturb_start: "Perturbation",
                       grasp: "Grasp", virtual_fixtures: "Fixture", free_reach: "Reach", perturb: "Perturbations", grip: "Grip",
                       forage: "Environment", warm: "Warm-zone cue", probe: "Probe trials",
-                      ring_cue: "Go cue", force_release: "After the outcome" };
+                      ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
 // mL per reward from the valve calibration (experiment_ctrl_gui/reward_volume.py does the same sums):
 // interpolated within a profile's calibrated widths, its straight-line fit outside them (marked).
 function rewardVolume(ms, count = 1, gap = 0) {
@@ -293,7 +298,7 @@ function renderExperiments() {
     for (const m of card.members) {
       const t = document.createElement("button"); const on = m.key === sel.key;
       t.className = `chip${on ? " on" : ""}`; t.textContent = m.variant || m.label; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(on));
-      t.disabled = locked && !on; t.title = locked ? "Fixed for this run — stop to change it" : `${card.label} on the ${(m.variant || "").toLowerCase()} rail`;
+      t.disabled = locked && !on; t.title = locked ? "Fixed for this run — stop to change it" : `${card.label}: ${m.variant || m.label}`;
       t.onclick = () => { if (!t.disabled && !on) select(m.key); };
       row.appendChild(t);
     }
@@ -472,7 +477,8 @@ function renderStatus() {
   if (cur === "reach_wrong") cur = "reach";
   if (cur === "snatch_wait") cur = "release_wait";      // force_release.snatch: the hold, then the arm leaves
   if (cur === "snatch") cur = "released";
-  if (cur === "cue_off") cur = "armed";
+  if (cur === "cue_off" || cur === "maze_route") cur = "armed";
+  if (cur === "dead_end") cur = "maze_branch";
   if (cur === "choice_unrewarded") cur = "choice";
   if (cur === "early_touch" || cur === "response_timeout") cur = "trial_end";
   if (cur === "cue_snap" || cur === "freeze") cur = "trial_end";   // they follow the snap's trial_end
@@ -680,6 +686,7 @@ function renderParams(force = false) {
       const gdesc = groups[g] && groups[g].help;
       box.innerHTML = view === "task" ? `<h3 class="section">${esc(g)}</h3>`
         : `<h3${gt ? ` data-tip="${tipId(gt)}" tabindex="0"` : ""}>${esc(g)}${gdesc ? `<span class="gdesc"> — ${esc(gdesc)}</span>` : ""}</h3>`;
+      if (view === "task" && ps.some((p) => p.name === "maze.turns")) box.appendChild(mazePreview(mode));
       for (const p of ps) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
       root.appendChild(box);
     }
@@ -696,6 +703,52 @@ function renderParams(force = false) {
     }
   }
   if (!root.children.length) root.innerHTML = `<p class="muted">${view === "task" && !f ? "This task has no additional settings in this view." : `No settings${f ? " match the filter" : ""}.`}</p>`;
+}
+// The generated maze (maze_gen): drawn on its Task view from the server (helpers/maze_gen.py builds it, so the drawing
+// is the maze the node holds the arm to), as the monkey sees it, with New maze (a random seed) and Today's maze.
+function mazePreview(mode) {
+  const box = document.createElement("div"); box.className = "maze-preview";
+  box.innerHTML = `<div class="maze-svg muted small">Drawing the maze…</div><div class="maze-cap small muted"></div>` +
+    `<div class="maze-actions"><button class="btn small" data-maze="new">New maze</button>` +
+    `<button class="btn small" data-maze="today">Today's maze</button></div>`;
+  const when = mode === "running" ? "from the next trial" : "for the next run";
+  box.querySelector('[data-maze="new"]').title = `Draw a different maze ${when} (a random maze number)`;
+  box.querySelector('[data-maze="today"]').title = `Back to today's maze for this monkey ${when} (maze number 0)`;
+  box.querySelector('[data-maze="new"]').onclick = () => setParam("maze.seed", 100000 + Math.floor(Math.random() * 900000));
+  box.querySelector('[data-maze="today"]').onclick = () => setParam("maze.seed", 0);
+  api(`/api/maze/${S.selected}`).then((m) => {
+    const svg = box.querySelector(".maze-svg"), cap = box.querySelector(".maze-cap");
+    if (!m.maze) { svg.className = "maze-svg small warn"; svg.textContent = m.error || "No maze"; return; }
+    const d = m.maze;
+    svg.className = "maze-svg"; svg.innerHTML = mazeSvg(d);
+    box.querySelector('[data-maze="today"]').disabled = d.todays;
+    cap.textContent = [`Route ${(d.route_len_m * 100).toFixed(0)} cm`, `${d.turns} turn${d.turns === 1 ? "" : "s"}`,
+      `${d.forks} fork${d.forks === 1 ? "" : "s"}`, d.radius > 0 ? `corners ${(d.radius * 100).toFixed(1)} cm` : "sharp corners",
+      ...((d.rooms || []).length ? ["room at the forks"] : []),
+      `maze ${d.seed}${d.todays ? " (today's)" : ""}`].join(" · ") + (m.pending ? " · from the next trial" : "");
+  }).catch((e) => { box.querySelector(".maze-svg").textContent = `Could not draw the maze: ${e.message}`; });
+  return box;
+}
+function mazeSvg(d) {
+  const m = 0.015, { left, right, depth } = d.area, w = left + right + 2 * m, h = depth + 2 * m;
+  const X = (a) => (a + left + m).toFixed(4), Y = (b) => (-b + m).toFixed(4);
+  const dots = [];
+  for (let a = -Math.floor(left / d.cell + 1e-9) * d.cell; a <= right + 1e-9; a += d.cell)
+    for (let b = 0; b >= -depth - 1e-9; b -= d.cell) dots.push(`<circle class="mz-dot" cx="${X(a)}" cy="${Y(b)}" r="0.0012"/>`);
+  const edges = d.edges.map((e) => `<polyline class="${e.path ? "mz-dead" : "mz-route"}" points="${e.pts.map(([a, b]) => `${X(a)},${Y(b)}`).join(" ")}"/>`);
+  const rooms = (d.rooms || []).map((pts) => `<polygon class="mz-play" points="${pts.map(([a, b]) => `${X(a)},${Y(b)}`).join(" ")}"/>`);
+  const nodes = d.nodes.map((n) => {
+    const [a, b] = n.p;
+    if (n.kind === "start") return `<circle class="mz-start" cx="${X(a)}" cy="${Y(b)}" r="0.005"/><text class="mz-lab" x="${X(a)}" y="${Y(b + 0.009)}">start</text>`;
+    if (n.kind === "goal") return `<circle class="mz-goal" cx="${X(a)}" cy="${Y(b)}" r="0.006"/><text class="mz-lab" x="${X(a)}" y="${Y(b - 0.014)}">goal</text>`;
+    if (n.kind === "dead_end") return `<circle class="mz-end" cx="${X(a)}" cy="${Y(b)}" r="0.003"/>`;
+    return "";
+  });
+  const bar = `<line class="mz-bar" x1="${X(-left)}" y1="${Y(-depth - m * 0.55)}" x2="${X(-left + 0.05)}" y2="${Y(-depth - m * 0.55)}"/>` +
+    `<text class="mz-lab" x="${X(-left + 0.025)}" y="${Y(-depth - m * 0.3)}">5 cm</text>`;
+  return `<svg viewBox="0 0 ${w.toFixed(4)} ${h.toFixed(4)}" role="img" aria-label="The maze, as the monkey sees it: the start at the top, the goal and the dead ends">` +
+    `<rect class="mz-area" x="${X(-left)}" y="${Y(0)}" width="${(left + right).toFixed(4)}" height="${depth.toFixed(4)}"/>` +
+    dots.join("") + rooms.join("") + edges.join("") + nodes.join("") + bar + `</svg>`;
 }
 function fmtVal(v) { return Array.isArray(v) ? `[${v.join(", ")}]` : typeof v === "object" && v !== null ? JSON.stringify(v) : String(v); }
 

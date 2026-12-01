@@ -167,6 +167,14 @@ def setup_problem(params: dict, fk: Callable, grid=None) -> Optional[str]:
             return f"the rail (free_move.rail_min_m / rail_max_m): {problem}"
     if axis == "z":                                                # Move Vertical: the rail's bottom end
         return room(z0 + float(params["free_move.rail_min_m"]), "the bottom of the rail")
+    if axis == "maze" and "maze.depth_m" in params:               # the generated maze: its whole area, as a box
+        area_min = [0.0, -float(params["maze.left_m"]), -float(params["maze.depth_m"])]
+        area_max = [0.0, float(params["maze.right_m"]), 0.0]
+        if grid is not None:
+            problem = grid.box_problem(start, area_min, area_max)
+            if problem:
+                return f"the maze's area (maze.left_m / right_m / depth_m): {problem}"
+        return room(z0 - float(params["maze.depth_m"]), "the maze's lowest row")
     if str(params.get("free_move.rail_axis", "none")) == "rays":   # N-choice: every rail reachable, and the lowest end
         from sinthlab_bringup.helpers.rail_shapes import layout_degs, rays_problem
         degs = layout_degs(params["free_move.ray_layout"])
