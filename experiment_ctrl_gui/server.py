@@ -47,6 +47,7 @@ from live_view import LiveView  # noqa: E402
 import ttl  # noqa: E402
 from postprocess import PostProcessor  # noqa: E402
 from runner import LaunchRunner  # noqa: E402
+from session_history import SessionHistory  # noqa: E402
 
 STATIC = HERE / "static"
 STATUS_STALE_SEC = 3.0         # the orchestrator heartbeats every 1 s
@@ -74,6 +75,7 @@ class App:
         self.fake_cabinet = ttl.FakeCabinet()        # and its TTL outputs
         self.robot_name = robot_name
         self.params: Dict[str, ExperimentParams] = {e.key: ExperimentParams(e) for e in ex.EXPERIMENTS}
+        self.sessions = SessionHistory(ex.DATA)
         # The monkey chosen on the dashboard and its profile (profiles.py), applied to every free-move task.
         self.subject = ""
         self.profile: Optional[dict] = None
@@ -239,7 +241,7 @@ class App:
 
     def profile_info(self) -> dict:
         return {"subject": self.subject, "profile": self.profile, "layout": profiles.describe(),
-                "names": profiles.names(), "recent": recent_subjects(),
+                "names": profiles.names(), "recent": recent_subjects(self.session_rows()),
                 "changes": profiles.changes(self.subject) if self.subject else []}
 
     def _values_in_effect(self, key: str) -> Dict[str, object]:
@@ -487,6 +489,10 @@ class App:
         return {"experiment": exp.key, "run": Path(folder).name if folder else None, "rows": rows, "running": running,
                 "summary": None if running else _run_summary(exp, rows)}
 
+    def session_rows(self) -> List[dict]:
+        idle = self.runner.state == "idle" and self.running_experiment() is None
+        return self.sessions.read(discover=idle)
+
     def history(self, key: str, subject: str) -> dict:
         """Today vs recent sessions: the last sessions of `key` for `subject`, and today's value of every
         setting sessions.csv keeps for it (dashboard edits included)."""
@@ -496,7 +502,8 @@ class App:
         p = self.params[key]
         current = p.current()
         described = {d["name"]: d for d in p.describe()}
-        sessions = ex.outcome_tables.history(key, subject, 3, ex.DATA / ex.outcome_tables.SESSIONS_CSV)
+        rows = self.session_rows()
+        sessions = ex.outcome_tables.history(key, subject, rows=rows)
         settings = []
         for name in ex.outcome_tables.settings_for(key):
             if name not in current:
@@ -508,7 +515,7 @@ class App:
         for sess in sessions:
             sess.pop("settings_dict", None)
         return {"experiment": key, "subject": subject, "sessions": sessions, "settings": settings,
-                "subjects": recent_subjects()}
+                "subjects": recent_subjects(rows)}
 
     def reach_map(self, key: str = "reach_map", run: str = "") -> dict:
         """The Reach Map view: this run's map (or the given run's, or the latest one's)."""
@@ -616,7 +623,7 @@ def make_handler(app: App):
             if path == "/api/logs":
                 return self._json(list(app.runner.lines))
             if path == "/api/subjects":           # for the Start dialog: most recent first
-                return self._json(recent_subjects())
+                return self._json(recent_subjects(app.session_rows()))
             if path == "/api/profile":            # the monkey, its profile, the layout, the change log
                 return self._json(app.profile_info())
             if path == "/api/profile/diff":       # Save to profile: where this task differs from it
@@ -853,9 +860,8 @@ def check_subject(subject: str) -> str:
     return subject
 
 
-def recent_subjects() -> List[str]:
-    """Subject IDs in sessions.csv, most recent first."""
-    rows = ex.outcome_tables.read_sessions(ex.DATA / ex.outcome_tables.SESSIONS_CSV)
+def recent_subjects(rows: List[dict]) -> List[str]:
+    """Recorded subject IDs, most recent first."""
     return list(dict.fromkeys(r["subject"] for r in reversed(rows) if r.get("subject")))
 
 

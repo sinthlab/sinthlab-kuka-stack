@@ -1292,7 +1292,11 @@ async function refreshSession(force = false) {
     if (rk && !(SV.view === "monitor" && key !== "reach_map")) SV.data = await api(`/api/run/trials?exp=${encodeURIComponent(rk)}`);
     if (SV.view === "monitor" && key === "reach_map") SV.map = await api("/api/reach_map");
     else if (SV.view === "monitor") SV.data = await api(`/api/run/trials?exp=${encodeURIComponent(key)}`);
-    else SV.hist = await api(`/api/history?exp=${encodeURIComponent(key)}&subject=${encodeURIComponent(histSubject())}`);
+    else {
+      const hist = await api(`/api/history?exp=${encodeURIComponent(key)}&subject=${encodeURIComponent(histSubject())}`);
+      if (!force && JSON.stringify(hist) === JSON.stringify(SV.hist)) return;
+      SV.hist = hist;
+    }
   } catch (e) { /* shown as empty */ }
   finally { SV.busy = false; }
   SV.juice = runningKey() && SV.data ? juiceOf(SV.data) : null;
@@ -1317,6 +1321,8 @@ function sessionOnState() {
   }
   // While a run goes, keep its progress current (a trial's row is written as it ends).
   else if (rk && Date.now() - SV.lastFetch > 4000) refreshSession(true);
+  else if (!rk && SV.view === "history" && Date.now() - SV.lastFetch > 5000 &&
+           document.activeElement?.id !== "hist-subject") refreshSession();
 }
 
 function renderSession() {
