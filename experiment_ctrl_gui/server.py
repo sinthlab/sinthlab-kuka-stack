@@ -78,6 +78,7 @@ class App:
         self.profile: Optional[dict] = None
         self._run_subject: Optional[str] = None
         self._run_profile: Optional[dict] = None    # the profile the current run started with
+        self.settings_lock = threading.RLock()
         self._clients: List[queue.Queue] = []
         self._clients_lock = threading.Lock()
         self.stopping = False   # Stop pressed: the arm is parking, then the launch stops
@@ -172,6 +173,8 @@ class App:
             "data_folder": self.data_folder(),
             "edited": {k: len(p.edits) for k, p in self.params.items()},
             "edited_names": {k: sorted(_plain_name(n) for n in p.edits) for k, p in self.params.items() if p.edits},
+            "session_edited_names": {k: sorted(_plain_name(n) for n in p.session_edits)
+                                     for k, p in self.params.items() if p.session_edits},
             "subject": self.subject,
             "profile": ({"version": self.profile["version"], "updated": self.profile["updated"]}
                         if self.profile else None),
@@ -179,17 +182,24 @@ class App:
 
     # ------------------------------------------------------------------ the monkey and its profile
     def select_subject(self, subject: str, clear_edits: bool = False) -> dict:
-        """Choose the monkey: its profile (if it has one) now applies to every free-move task. With
-        clear_edits, today's edits are dropped everywhere (they were made for the previous monkey)."""
+        """Load the monkey's profile and saved live edits. Clear only transferable session edits."""
         subject = check_subject(subject)
         busy = self.runner.running() and self.runner.experiment
         if busy and subject != self.subject:
             raise RuntimeError(f"{busy} is running for {self.subject or 'another subject'}: stop it before changing the monkey")
+        profile = None if subject == profiles.SUBJECT_TEST else profiles.load(subject)
         if clear_edits:
             for p in self.params.values():
-                p.reset()
+                p.session_edits.clear()
+        if subject != self.subject:
+            for p in self.params.values():
+                try:
+                    p.live_edits = p.load_live_edits(subject)
+                except (OSError, ValueError) as exc:
+                    p.live_edits = {}
+                    self.runner.emit(f"Could not load {subject}'s live edits for {p.exp.label}: {exc}", "warn")
         self.subject = subject
-        self.profile = None if subject == profiles.SUBJECT_TEST else profiles.load(subject)
+        self.profile = profile
         self._apply_profile()
         tag = f"profile v{self.profile['version']}" if self.profile else (
             "no profile: the task YAMLs" if subject != profiles.SUBJECT_TEST else "test: the task YAMLs")
@@ -206,8 +216,35 @@ class App:
                 continue
             p.profile = self.profile
             base = p.base()
-            for name in [n for n, v in p.edits.items() if base.get(n) == v]:
-                p.edits.pop(name)
+            p.session_edits = {n: v for n, v in p.session_edits.items() if base.get(n) != v}
+            remaining = {n: v for n, v in p.live_edits.items() if base.get(n) != v}
+            if remaining != p.live_edits:
+                p.live_edits = remaining
+                self._save_live_edits(p)
+
+    def _save_live_edits(self, p: ExperimentParams) -> Optional[str]:
+        try:
+            p.save_live_edits(self.subject)
+        except (OSError, ValueError) as exc:
+            warning = f"Could not save {self.subject}'s live edits for {p.exp.label}: {exc}"
+            self.runner.emit(warning, "warn")
+            return warning
+        return None
+
+    def edit_params(self, p: ExperimentParams, name: str, raw) -> object:
+        before = dict(p.session_edits)
+        before_live = dict(p.live_edits)
+        value = p.set_edit(name, raw)
+        current = p.current()
+        problem = (kinematics.floor_problem(current) if name.startswith(kinematics.FLOOR_RELEVANT)
+                   else None) or free_reach.params_problem(current)
+        if not problem and p.live_edits != before_live:
+            problem = self._save_live_edits(p)
+        if problem:
+            p.session_edits = before
+            p.live_edits = before_live
+            raise ValueError(problem)
+        return value
 
     def profile_info(self) -> dict:
         return {"subject": self.subject, "profile": self.profile, "layout": profiles.describe(),
@@ -291,19 +328,21 @@ class App:
             self.runner.stop("the arm is parked and holding")
 
     def _on_runner_state(self) -> None:
-        if isinstance(self.bridge, DemoBridge) and not self.runner.running():
-            self.bridge.launch_ended()
-        if not self.runner.running():
-            self.stopping = False
-            # The run is over: add its row to sessions.csv (from the trials.csv the recorder wrote).
-            folder = self.data_folder()
-            if folder and folder != self._sessions_done:
-                self._sessions_done = folder
-                if self._run_profile:
-                    _profile_copy(self, folder, self._run_profile)
-                threading.Thread(target=_session_row, args=(self, folder), daemon=True).start()
-            self._run_profile = None
-            self._apply_profile()        # a profile saved during the run reaches this task now
+        if self.runner.state == "idle":
+            with self.settings_lock:
+                if self.runner.state == "idle":
+                    if isinstance(self.bridge, DemoBridge):
+                        self.bridge.launch_ended()
+                    self.stopping = False
+                    # The run is over: add its row to sessions.csv (from the recorder's trials.csv).
+                    folder = self.data_folder()
+                    if folder and folder != self._sessions_done:
+                        self._sessions_done = folder
+                        if self._run_profile:
+                            _profile_copy(self, folder, self._run_profile)
+                        threading.Thread(target=_session_row, args=(self, folder), daemon=True).start()
+                    self._run_profile = None
+                    self._apply_profile()    # a profile saved during the run reaches this task now
         self.broadcast("state", self.state())
 
     # ------------------------------------------------------------------ actions
@@ -322,10 +361,9 @@ class App:
         subject = check_subject(subject or self.subject)
         if subject != self.subject:
             self.select_subject(subject)
-            if profiles.applies_to(exp):
-                raise RuntimeError(f"Monkey set to {subject}: {'its profile is' if self.profile else 'the task defaults are'} "
-                                   f"now applied. Check the settings, then press Start again.")
-        if self.runner.running():
+            if profiles.applies_to(exp) or self.params[key].live_edits:
+                raise RuntimeError(f"Monkey set to {subject}. Check the settings, then press Start again.")
+        if self.runner.state != "idle" or self.runner.running():
             raise RuntimeError(f"{self.runner.experiment} is already running; stop it first")
         if self.calib.running():
             raise RuntimeError(f"Reward calibration is using the valve ({self.calib.running()}): wait for it, or "
@@ -349,10 +387,15 @@ class App:
                                    + "; ".join(f"{pid}: {cmd}" for pid, cmd in left[:4]))
         p = self.params[key]
         p.reload()                               # pick up YAML edits made since the page loaded
-        problem = kinematics.floor_problem(p.current())
+        self._apply_profile()                    # include a profile saved during the previous run
+        current = p.current()
+        problem = p.saved_edits_problem(current)
+        if problem:
+            raise ValueError(f"Not starting: {problem}. Review or reset the saved live edits.")
+        problem = kinematics.floor_problem(current)
         if problem:                              # refuse here, with the reason, before anything launches
             raise ValueError(f"Not starting: {problem}. Change the floor or the pose on the Per-run tab.")
-        problem = forage.params_problem(p.current(), subject)    # Foraging: today's zones must fit the arena
+        problem = forage.params_problem(current, subject) or free_reach.params_problem(current)
         if problem:
             raise ValueError(f"Not starting: {problem}.")
         overrides = p.launch_overrides()          # edited YAML (+ CLIK posture) or nothing
@@ -374,7 +417,7 @@ class App:
             self.runner.emit(f"CLIK posture follows the edited start pose -> "
                              f"{overrides['clik_nullspace_cfg']}", "gui")
         if isinstance(self.bridge, DemoBridge):
-            self.bridge.launch_started(exp, p.current(), subject)
+            self.bridge.launch_started(exp, current, subject)
         return {"ok": True}
 
     def pause(self, resume: bool = False) -> dict:
@@ -658,6 +701,12 @@ def make_handler(app: App):
             path = self.path.split("?")[0]
             try:
                 body = self._body()
+                # A live response must be saved before another request can switch monkey or launch.
+                if path in ("/api/start", "/api/subject", "/api/profile/save", "/api/live") or path.startswith(
+                        ("/api/params/", "/api/start_height/")):
+                    with app.settings_lock:
+                        result = self._post(path, body)
+                    return self._json(result)
                 return self._json(self._post(path, body))
             except (RuntimeError, ValueError, KeyError) as exc:
                 # KeyError's str() wraps the message in quotes; the others do not.
@@ -686,6 +735,7 @@ def make_handler(app: App):
                 exp = app.running_experiment()
                 if exp is None:
                     raise RuntimeError("No experiment is running. Set values for the next run under All settings.")
+                managed_run = app.runner.running() and app._run_subject == app.subject
                 p = app.params[exp.key]
                 name = body["name"]
                 if name not in p.defaults:
@@ -717,14 +767,22 @@ def make_handler(app: App):
                 app.runner.emit(f"Live {', '.join(values)} = {value}: {msg}", "gui" if ok else "warn")
                 if not ok:
                     raise RuntimeError(msg)
-                return {"ok": True, "message": msg, "value": value}
+                result = {"ok": True, "message": msg, "value": value}
+                if managed_run:
+                    for name, val in values.items():
+                        p.record_edit(name, val, save=True)
+                    warning = app._save_live_edits(p)
+                    if warning:
+                        result["warning"] = warning
+                    app.broadcast("state", app.state())
+                return result
             if path.startswith("/api/start_height/"):
                 key = path.rsplit("/", 1)[1]     # solve the start pose for a height, as a per-run edit
                 p = app.params[key]
                 if app.runner.running() and app.runner.experiment == key:
                     raise RuntimeError("Stop the experiment before editing the start pose.")
                 q, report = kinematics.start_for_height(float(body["height_m"]), p.current())
-                value = p.set_edit(ex.START_POSE, q)
+                value = app.edit_params(p, ex.START_POSE, q)
                 app.runner.emit(f"Start height {float(body['height_m']):.3f} m -> {ex.START_POSE} = {value}: "
                                 f"{report}", "gui")
                 app.broadcast("state", app.state())
@@ -736,15 +794,17 @@ def make_handler(app: App):
                 if app.runner.running() and app.runner.experiment == key:
                     raise RuntimeError("per-run parameters are locked while this experiment runs")
                 if len(parts) > 4 and parts[4] == "reset":
+                    if p.live_edits:
+                        old_live = dict(p.live_edits)
+                        p.live_edits.clear()
+                        warning = app._save_live_edits(p)
+                        if warning:
+                            p.live_edits = old_live
+                            raise RuntimeError(warning)
                     p.reset()
+                    app.broadcast("state", app.state())
                     return {"ok": True}
-                before = dict(p.edits)
-                value = p.set_edit(body["name"], body["value"])
-                problem = (kinematics.floor_problem(p.current()) if body["name"].startswith(kinematics.FLOOR_RELEVANT)
-                           else None) or free_reach.params_problem(p.current())
-                if problem:
-                    p.edits = before             # refused: the edit is not kept
-                    raise ValueError(problem)
+                value = app.edit_params(p, body["name"], body["value"])
                 app.broadcast("state", app.state())
                 return {"ok": True, "value": value}
             if path == "/api/post/scan":

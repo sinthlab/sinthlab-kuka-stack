@@ -203,7 +203,12 @@ function toast(msg, kind = "") {
   setTimeout(() => t.remove(), kind === "err" ? 9000 : 4000);
 }
 async function act(fn, okMsg) {
-  try { const r = await fn(); if (okMsg) toast(r && r.message ? `${okMsg}: ${r.message}` : okMsg, "ok"); return r; }
+  try {
+    const r = await fn();
+    if (r?.warning) toast(r.warning, "err");
+    else if (okMsg) toast(r && r.message ? `${okMsg}: ${r.message}` : okMsg, "ok");
+    return r;
+  }
   catch (e) { toast(e.message, "err"); return null; }
 }
 
@@ -607,7 +612,7 @@ function renderParams(force = false) {
   const layered = data.params.some((p) => p.layer !== "other");      // has a Task view
   const profiled = data.params.some((p) => p.layer === "profile");   // the monkey's profile applies (not Navin's tasks)
   const view = !layered ? "all" : S.pview === "monkey" && !profiled ? "task" : S.pview;
-  const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, reportedStiffness(), data.params.map((p) => [p.value, p.edited])]);
+  const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, reportedStiffness(), data.params.map((p) => [p.value, p.edited, p.saved_live])]);
   if (!force && sig === S.renderSig) return;
   if (!force && $("#params").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") {
     S.renderDeferred = true; return;           // do not yank an input out from under the cursor
@@ -713,7 +718,11 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
   const compact = S.curView !== "all";     // Task and Monkey views: plain names, no descriptions (the tooltip has them)
   const friendly = compact && p.profile_field;
   const label = friendly ? profileLabel(p.profile_field) : compact && p.label ? p.label : short;
-  row.innerHTML = `<div class="name" tabindex="0" data-tip="${tipId(paramTip(p, groups))}">${esc(label)}${p.edited ? `<span class="badge edited" title="${p.layer === "profile" && hasProfile() ? `Unsaved edit. ${esc(who)}'s profile value is ${esc(fmtVal(p.default))}.` : "Edited for the next run"}">${p.layer === "profile" && hasProfile() ? "unsaved edit" : "edited"}</span>` : ""}${offProfile ? `<span class="badge profile" title="${esc(who)}'s profile value is ${esc(fmtVal(p.default))}. Select Save to profile to keep this edit.">differs from profile</span>` : ""}${p.immediate ? '<span class="badge now" title="Applies from the next move, including within the current trial">next move</span>' : ""}${pend ? `<span class="badge pending">next trial → ${esc(fmtVal(pending[p.name]))}</span>` : ""}</div>`;
+  const profileEdit = p.layer === "profile" && hasProfile();
+  const editTitle = p.saved_live ? `Saved for ${who}'s next run of this task. Profile or default value: ${fmtVal(p.default)}.`
+    : profileEdit ? `Unsaved edit. ${who}'s profile value is ${fmtVal(p.default)}.` : "Edited for the next run";
+  const editLabel = profileEdit && !p.saved_live ? "unsaved edit" : "edited";
+  row.innerHTML = `<div class="name" tabindex="0" data-tip="${tipId(paramTip(p, groups))}">${esc(label)}${p.edited ? `<span class="badge edited" title="${esc(editTitle)}">${editLabel}</span>` : ""}${offProfile ? `<span class="badge profile" title="${esc(who)}'s profile value is ${esc(fmtVal(p.default))}. Select Save to profile to keep this edit.">differs from profile</span>` : ""}${p.immediate ? '<span class="badge now" title="Applies from the next move, including within the current trial">next move</span>' : ""}${pend ? `<span class="badge pending">next trial → ${esc(fmtVal(pending[p.name]))}</span>` : ""}</div>`;
   const ctl = document.createElement("div"); ctl.className = "ctl";
   {
     const commit = async (v) => {
@@ -932,7 +941,7 @@ function renderMonkey() {
 }
 // Changing the monkey with edits made today: say which, and keep or clear them (or don't change).
 function editsSummary() {
-  const names = (S.app && S.app.edited_names) || {};
+  const names = (S.app && S.app.session_edited_names) || {};
   return Object.entries(names).map(([k, ns]) => `${exp(k)?.label || k}: ${ns.join(", ")}`);
 }
 function askAboutEdits(subject) {
@@ -1159,6 +1168,8 @@ function liveToggled(remember = true) {
 function onState(a) {
   const prevKey = runningKey();
   const wasIdle = !S.app || S.app.runner.state === "idle";
+  const editsChanged = JSON.stringify([S.app?.edited_names, S.app?.session_edited_names]) !==
+    JSON.stringify([a.edited_names, a.session_edited_names]);
   S.app = a;
   noteEvent(statusLive());
   const psig = `${a.subject}|${a.profile ? a.profile.version : ""}`;
@@ -1167,6 +1178,8 @@ function onState(a) {
     S.profSig = psig;
     if (changed) { S.params = {}; loadProfile(); loadParams(S.selected, true).then(() => { renderExperiments(); }); refreshSession(true); }
     else { renderMonkey(); if (a.runner.state === "idle") { S.params = {}; loadParams(S.selected, true); } }
+  } else if (editsChanged) {
+    loadParams(S.selected, true);
   }
   const key = runningKey();
   // When an experiment starts (here or in a terminal), show it: its Live tab is what you need.
@@ -1175,7 +1188,7 @@ function onState(a) {
   sessionOnState();
   // The paradigm tabs follow a live switch (the rails): re-render when the running or waiting one changes.
   const para = key ? JSON.stringify(runningParadigm(key)) : null;
-  if (key !== prevKey || para !== S.paradigmSig) renderExperiments();
+  if (key !== prevKey || para !== S.paradigmSig || editsChanged) renderExperiments();
   S.paradigmSig = para;
   renderParams();
 }
