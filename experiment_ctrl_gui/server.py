@@ -38,6 +38,7 @@ import kinematics  # noqa: E402
 import install_check  # noqa: E402
 from sinthlab_bringup.helpers import free_reach  # noqa: E402  (on the path via experiments)
 from sinthlab_bringup.helpers import forage  # noqa: E402
+from sinthlab_bringup.helpers import maze_gen  # noqa: E402
 import profiles  # noqa: E402
 import reach_view  # noqa: E402
 import reward_volume  # noqa: E402
@@ -46,6 +47,7 @@ from live_view import LiveView  # noqa: E402
 import ttl  # noqa: E402
 from postprocess import PostProcessor  # noqa: E402
 from runner import LaunchRunner  # noqa: E402
+from session_history import SessionHistory  # noqa: E402
 
 STATIC = HERE / "static"
 STATUS_STALE_SEC = 3.0         # the orchestrator heartbeats every 1 s
@@ -73,6 +75,7 @@ class App:
         self.fake_cabinet = ttl.FakeCabinet()        # and its TTL outputs
         self.robot_name = robot_name
         self.params: Dict[str, ExperimentParams] = {e.key: ExperimentParams(e) for e in ex.EXPERIMENTS}
+        self.sessions = SessionHistory(ex.DATA)
         # The monkey chosen on the dashboard and its profile (profiles.py), applied to every free-move task.
         self.subject = ""
         self.profile: Optional[dict] = None
@@ -121,6 +124,33 @@ class App:
         while True:
             time.sleep(1.0)
             self.broadcast("state", self.state())
+
+    def maze_subject(self) -> str:
+        """The monkey today's maze is drawn for (maze.seed 0): the running one's, else the one selected."""
+        return (self._run_subject if self.runner.running() else None) or self.subject or ""
+
+    def maze_drawing(self, key: str) -> dict:
+        """The generated maze as it is in force: the run's live values while it runs (and any change queued for the
+        next trial, marked), else this card's settings for the next run. {maze, pending, error}."""
+        p = self.params[key]
+        values = dict(p.current())
+        if "maze.turns" not in values:
+            return {"maze": None, "pending": False, "error": "not a generated maze"}
+        pending = False
+        if self.runner.running() and self.runner.experiment == key:
+            st = self.status() or {}
+            values.update(st.get("live") or {})
+            queued = {k: v for k, v in (st.get("pending") or {}).items() if k.startswith("maze.")}
+            pending = bool(queued)
+            values.update(queued)
+        try:
+            maze = maze_gen.maze_for(values, self.maze_subject())
+        except (KeyError, TypeError, ValueError) as exc:
+            return {"maze": None, "pending": pending, "error": str(exc)}
+        s = maze.settings
+        return {"maze": {**maze.drawing(), "area": {"left": s.left_m, "right": s.right_m, "depth": s.depth_m},
+                         "cell": s.cell_m, "radius": s.corner_radius_m, "todays": not s.seed},
+                "pending": pending, "error": None}
 
     def live_update(self) -> None:
         """Point the live view at the running experiment, with the parameters it runs with."""
@@ -236,8 +266,9 @@ class App:
         before_live = dict(p.live_edits)
         value = p.set_edit(name, raw)
         current = p.current()
-        problem = (kinematics.floor_problem(current) if name.startswith(kinematics.FLOOR_RELEVANT)
-                   else None) or free_reach.params_problem(current)
+        problem = ((kinematics.floor_problem(current) if name.startswith(kinematics.FLOOR_RELEVANT) else None)
+                   or free_reach.params_problem(current)
+                   or maze_gen.params_problem(current, self.maze_subject()))
         if not problem and p.live_edits != before_live:
             problem = self._save_live_edits(p)
         if problem:
@@ -248,7 +279,7 @@ class App:
 
     def profile_info(self) -> dict:
         return {"subject": self.subject, "profile": self.profile, "layout": profiles.describe(),
-                "names": profiles.names(), "recent": recent_subjects(),
+                "names": profiles.names(), "recent": recent_subjects(self.session_rows()),
                 "changes": profiles.changes(self.subject) if self.subject else []}
 
     def _values_in_effect(self, key: str) -> Dict[str, object]:
@@ -398,6 +429,9 @@ class App:
         problem = forage.params_problem(current, subject) or free_reach.params_problem(current)
         if problem:
             raise ValueError(f"Not starting: {problem}.")
+        problem = maze_gen.params_problem(current, subject)  # the generated maze: its layout must fit the area
+        if problem:
+            raise ValueError(f"Not starting: {problem}.")
         overrides = p.launch_overrides()          # edited YAML (+ CLIK posture) or nothing
         params_file = overrides.get("params_file")
         if self.demo:
@@ -499,6 +533,10 @@ class App:
         return {"experiment": exp.key, "run": Path(folder).name if folder else None, "rows": rows, "running": running,
                 "summary": None if running else _run_summary(exp, rows)}
 
+    def session_rows(self) -> List[dict]:
+        idle = self.runner.state == "idle" and self.running_experiment() is None
+        return self.sessions.read(discover=idle)
+
     def history(self, key: str, subject: str) -> dict:
         """Today vs recent sessions: the last sessions of `key` for `subject`, and today's value of every
         setting sessions.csv keeps for it (dashboard edits included)."""
@@ -508,7 +546,8 @@ class App:
         p = self.params[key]
         current = p.current()
         described = {d["name"]: d for d in p.describe()}
-        sessions = ex.outcome_tables.history(key, subject, 3, ex.DATA / ex.outcome_tables.SESSIONS_CSV)
+        rows = self.session_rows()
+        sessions = ex.outcome_tables.history(key, subject, rows=rows)
         settings = []
         for name in ex.outcome_tables.settings_for(key):
             if name not in current:
@@ -520,7 +559,7 @@ class App:
         for sess in sessions:
             sess.pop("settings_dict", None)
         return {"experiment": key, "subject": subject, "sessions": sessions, "settings": settings,
-                "subjects": recent_subjects()}
+                "subjects": recent_subjects(rows)}
 
     def reach_map(self, key: str = "reach_map", run: str = "") -> dict:
         """The Reach Map view: this run's map (or the given run's, or the latest one's)."""
@@ -611,6 +650,11 @@ def make_handler(app: App):
                 s = app.status()
                 return self._json({"geometry": app.live_view.geometry(),
                                    "live": app.live_view.live(s if s and not s["stale"] else None)})
+            if path.startswith("/api/maze/"):     # the generated maze, drawn on its card
+                key = path.rsplit("/", 1)[1]
+                if key not in app.params:
+                    return self._json({"error": "unknown experiment"}, HTTPStatus.NOT_FOUND)
+                return self._json(app.maze_drawing(key))
             if path.startswith("/api/params/"):
                 key = path.rsplit("/", 1)[1]
                 if key not in app.params:
@@ -623,7 +667,7 @@ def make_handler(app: App):
             if path == "/api/logs":
                 return self._json(list(app.runner.lines))
             if path == "/api/subjects":           # for the Start dialog: most recent first
-                return self._json(recent_subjects())
+                return self._json(recent_subjects(app.session_rows()))
             if path == "/api/profile":            # the monkey, its profile, the layout, the change log
                 return self._json(app.profile_info())
             if path == "/api/profile/diff":       # Save to profile: where this task differs from it
@@ -759,8 +803,9 @@ def make_handler(app: App):
                     if problem:
                         raise ValueError(problem)
                 # Cued Reaches, free: the reach, its perturbations and the box, together (the node checks the same).
-                problem = free_reach.params_problem({**p.current(), **(st.get("live") or {}),
-                                                    **(st.get("pending") or {}), **values})
+                # The generated maze: the layout must still fit the area.
+                merged = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {}), **values}
+                problem = free_reach.params_problem(merged) or maze_gen.params_problem(merged, app.maze_subject())
                 if problem:
                     raise ValueError(problem)
                 ok, msg = app.bridge.set_params(exp, values)
@@ -875,9 +920,8 @@ def check_subject(subject: str) -> str:
     return subject
 
 
-def recent_subjects() -> List[str]:
-    """Subject IDs in sessions.csv, most recent first."""
-    rows = ex.outcome_tables.read_sessions(ex.DATA / ex.outcome_tables.SESSIONS_CSV)
+def recent_subjects(rows: List[dict]) -> List[str]:
+    """Recorded subject IDs, most recent first."""
     return list(dict.fromkeys(r["subject"] for r in reversed(rows) if r.get("subject")))
 
 

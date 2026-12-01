@@ -36,6 +36,7 @@ from sinthlab_bringup.helpers.floor import reference_drop
 from sinthlab_bringup.helpers.free_move_box import box_bounds
 from sinthlab_bringup.helpers import free_reach
 from sinthlab_bringup.helpers import forage
+from sinthlab_bringup.helpers import maze_gen
 from sinthlab_bringup.helpers import switch_rails
 from sinthlab_bringup.helpers.rail_shapes import direction_name, frontal_dir as rail_dir, layout_degs  # noqa: E402
 
@@ -156,7 +157,7 @@ class LiveView:
         elif key == "maze":
             self._maze(p, a, add)
         elif key in ("free_move", "move_vertical", "move_horizontal", "move_rails", "restricted_move_horizontal",
-                     "restricted_move_vertical", "colour_rule", "n_choice", "reach_map", "move_free", "forage"):
+                     "restricted_move_vertical", "colour_rule", "n_choice", "reach_map", "move_free", "forage", "maze_gen"):
             self._free_move(p, a, add)
         return {"experiment": key, "shapes": shapes, "anchor": a.tolist(), "start": start.tolist(),
                 "model": real, "version": self._version + 1}
@@ -255,6 +256,22 @@ class LiveView:
                 add({"kind": "seg", "a": a.tolist(), "b": end.tolist(), "role": "rail", "label": f"{direction_name(deg)} rail"})
                 add({"kind": "marker", "p": end.tolist(), "r": float(p.get("n_choice.end_tol_m", 0.015)), "role": "end",
                      "id": f"end:{direction_name(deg)}", "label": f"{direction_name(deg)} end"})
+            return
+        if axis == "maze":            # the generated maze: its rails, the goal and the dead ends (the run's seed)
+            try:
+                maze = maze_gen.maze_for(p, str(p.get("_subject", "")))
+            except (KeyError, TypeError, ValueError):
+                return
+            on = lambda ab: (a + np.array([0.0, ab[0], ab[1]])).tolist()   # noqa: E731
+            for e in maze.edges:
+                add({"kind": "poly", "pts": [on(q) for q in e.pts], "role": "rail",
+                     "label": "route" if e.path == 0 else f"dead end {e.path}"})
+            for kind, q in zip(maze.node_kind, maze.node_xy):
+                if kind == "goal":
+                    add({"kind": "marker", "p": on(q), "r": float(p.get("maze.end_tol_m", 0.01)), "role": "goal",
+                         "id": "goal", "label": "goal"})
+                elif kind == "dead_end":
+                    add({"kind": "marker", "p": on(q), "r": 0.004, "role": "option", "label": "dead end"})
             return
         if "forage.n_zones" in p:     # Foraging: the arena and today's zones (the same seed as the run's)
             try:

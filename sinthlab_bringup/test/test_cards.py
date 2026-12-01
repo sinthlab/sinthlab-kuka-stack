@@ -37,7 +37,9 @@ def test_pretraining_cards_and_their_variants():
     assert [e.key for e in experiments.EXPERIMENTS if e.card == "cued_reach"] == ["move_horizontal", "move_vertical",
                                                                                    "move_rails", "move_free"]
     assert all(e.group == "experiments" for e in experiments.EXPERIMENTS if e.card == "cued_reach")
-    assert set(experiments.CARDS) == {"restricted_move", "cued_reach"}
+    assert set(experiments.CARDS) == {"restricted_move", "cued_reach", "maze"}
+    # The Maze card: the generated maze first (the card opens on it), then Navin's fixed rails.
+    assert [e.key for e in experiments.EXPERIMENTS if e.card == "maze"] == ["maze_gen", "maze"]
 
 
 def test_every_experiment_has_its_own_config_and_launch_file():

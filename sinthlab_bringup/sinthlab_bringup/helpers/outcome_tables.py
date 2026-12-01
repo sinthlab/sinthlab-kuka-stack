@@ -417,6 +417,20 @@ def session_row(run_folder) -> Optional[dict]:
     return summarize(folder.name, rows, metas[0].get("params") or {}, metas[-1].get("params") or {})
 
 
+def recorded_session_row(run_folder) -> Optional[dict]:
+    """Summarize completed trial sidecars without writing any derived tables."""
+    folder = Path(run_folder)
+    metas = [m for m in sidecars(folder) if not m.get("partial")]
+    if not metas:
+        return None
+    rows = [trial_row(m, folder.name) for m in metas]
+    return summarize(folder.name, rows, metas[0].get("params") or {}, metas[-1].get("params") or {})
+
+
+def session_order(row: dict) -> tuple:
+    return tuple(row.get(k) or "" for k in ("date", "start", "run"))
+
+
 def update_sessions(run_folder, sessions_csv=None) -> Optional[dict]:
     """Add (or replace) the run's row in sessions.csv."""
     row = session_row(run_folder)
@@ -435,7 +449,7 @@ def upsert_session(row: dict, path) -> None:
         with path.open(newline="") as f:
             rows = [r for r in csv.DictReader(f) if r.get("run") != row["run"]]
     rows.append(row)
-    rows.sort(key=lambda r: (r.get("date", ""), r.get("start", ""), r.get("run", "")))
+    rows.sort(key=session_order)
     cols = list(SESSION_COMMON)
     for r in rows:
         cols += [k for k in r if k not in cols]
@@ -467,12 +481,13 @@ def parse_settings(text: str) -> Dict[str, str]:
     return out
 
 
-def history(experiment: str, subject: str = "", n: int = 3, sessions_csv=None) -> List[dict]:
+def history(experiment: str, subject: str = "", n: int = 3, sessions_csv=None,
+            *, rows: Optional[Sequence[dict]] = None) -> List[dict]:
     """The last n sessions of an experiment (for one subject, if given), oldest first, each with its
     settings parsed (`settings_dict`)."""
-    rows = [r for r in read_sessions(sessions_csv) if r.get("experiment") == experiment
-            and (not subject or r.get("subject") == subject)]
-    out = rows[-n:] if n else rows
+    sessions = read_sessions(sessions_csv) if rows is None else rows
+    matching = [r for r in sessions if r.get("experiment") == experiment and (not subject or r.get("subject") == subject)]
+    out = matching[-n:] if n else matching
     return [{**r, "settings_dict": parse_settings(r.get("settings", ""))} for r in out]
 
 
@@ -773,6 +788,63 @@ class ForageTables(TaskTables):
                                  if searched else "",
                 "t_all_first3_s": med(done[:3]), "t_all_last3_s": med(done[-3:]),
                 "seed": next((r.get("seed") for r in trials if r.get("seed")), "")}
+
+
+@register("maze_gen")
+class MazeTables(TaskTables):
+    """The generated maze (actions/maze_monitor.py, helpers/maze_gen.py): the route to the goal, the dead ends
+    entered. Within-day learning shows as falling t_goal_s, dead ends and path_m over the session's trials."""
+    trial_columns = {
+        "seed": "the maze's seed (the same all session unless changed)",
+        "turns": "turns on the route",
+        "forks": "dead ends off the route",
+        "corner_radius_m": "the corners' radius (0 = sharp) [m]",
+        "route_len_m": "the route's length, start to goal [m]",
+        "goal": "1 = reached the goal (rewarded), 0 = not (time-out), blank = no search (early touch, abort)",
+        "t_goal_s": "the goal, from the go cue [s]",
+        "n_dead_ends": "dead ends entered this trial (wrong turns)",
+        "dead_ends": "the dead ends entered, in order (their number)",
+        "path_m": "the hand's path length in the maze [m]",
+        "farthest_route_m": "the farthest point reached along the route [m] (progress on a time-out)",
+    }
+    settings = ["maze.seed", "maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "response_timeout_sec",
+                "free_move.damping_ns_per_m", "reward_pulse.pulse_ms"]
+    session_columns = {"n_searches": "trials with a search (not early touches or aborts)",
+                       "pct_goal": "searches that reached the goal [%]",
+                       "t_goal_first3_s": "median time to the goal, first 3 such trials [s]",
+                       "t_goal_last3_s": "median time to the goal, last 3 such trials [s]",
+                       "dead_ends_first3": "mean dead ends entered, first 3 searches",
+                       "dead_ends_last3": "mean dead ends entered, last 3 searches",
+                       "seed": "the maze's seed (first trial)"}
+
+    def trial_fields(self, tr):
+        lay = tr.meta.get("maze") or {}
+        res = tr.meta.get("maze_result") or {}
+        s = lay.get("settings") or {}
+        entered = res.get("branches_entered") or []
+        return {"seed": lay.get("seed", ""), "turns": s.get("turns", ""), "forks": len(lay.get("branches") or [])
+                if lay else "", "corner_radius_m": s.get("corner_radius_m", ""), "route_len_m": lay.get("route_len_m", ""),
+                "goal": (1 if tr.has("goal") else 0) if res else "",
+                "t_goal_s": "" if res.get("t_goal_s") is None else res["t_goal_s"],
+                "n_dead_ends": len(entered) if res else "", "dead_ends": " ".join(str(k) for k in entered),
+                "path_m": res.get("path_m", ""), "farthest_route_m": res.get("farthest_route_m", "")}
+
+    def session_fields(self, trials):
+        searched = [r for r in trials if r.get("goal") in ("0", "1")]
+        done = [float(r["t_goal_s"]) for r in searched if r.get("t_goal_s") not in ("", None)]
+        dead = [float(r["n_dead_ends"]) for r in searched if r.get("n_dead_ends") not in ("", None)]
+
+        def med(xs):
+            xs = sorted(xs)
+            return round((xs[(len(xs) - 1) // 2] + xs[len(xs) // 2]) / 2, 2) if xs else ""
+
+        def mean(xs):
+            return round(sum(xs) / len(xs), 2) if xs else ""
+        return {"n_searches": len(searched),
+                "pct_goal": round(100.0 * sum(r["goal"] == "1" for r in searched) / len(searched), 1) if searched else "",
+                "t_goal_first3_s": med(done[:3]), "t_goal_last3_s": med(done[-3:]),
+                "dead_ends_first3": mean(dead[:3]), "dead_ends_last3": mean(dead[-3:]),
+                "seed": next((r.get("seed") for r in trials if r.get("seed") not in ("", None)), "")}
 
 
 @register("free_move", "reach_map")

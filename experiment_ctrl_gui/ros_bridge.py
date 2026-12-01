@@ -26,6 +26,8 @@ import time
 from collections import deque
 from typing import Callable, Dict, List, Optional, Tuple
 
+import numpy as np
+
 import experiments as ex
 from sinthlab_bringup.helpers.reach_targets import RULE, TargetPicker, modes_for   # on the path via experiments
 from sinthlab_bringup.helpers.rule_schedule import ReversalSchedule
@@ -33,6 +35,7 @@ from sinthlab_bringup.helpers.bandit_schedule import DepletingBandit
 from sinthlab_bringup.helpers.rail_shapes import direction_name, layout_degs
 from sinthlab_bringup.helpers import free_reach
 from sinthlab_bringup.helpers import forage
+from sinthlab_bringup.helpers import maze_gen
 from sinthlab_bringup.helpers import switch_rails
 
 SESSION_STATES = {0: "IDLE", 1: "MONITORING_WAIT", 2: "MONITORING_READY",
@@ -239,6 +242,7 @@ class DemoBridge:
             self._bandit: Optional[DepletingBandit] = None  # N-choice, built at the first trial
             self._reaches: Optional[free_reach.ReachSchedule] = None  # Cued Reaches, free: built at the first trial
             self._forage_rng: Optional[random.Random] = None          # Foraging: the probe draws, per run
+            self._maze_walk = None                                    # the generated maze: (t0, points, s) of the walk
             self._phase, self._phase_arg, self._phase_t = "starting", None, time.time()
         threading.Thread(target=self._loop, args=(self._run_id,), daemon=True).start()
 
@@ -417,7 +421,8 @@ class DemoBridge:
             centre_out = self._effective.get("centre_out.enabled", self._params.get("centre_out.enabled"))
             free = "free_reach.cue" in self._params
             foraging = "forage.n_zones" in self._params
-            if not centre_out and not free and not foraging:
+            mazing = "maze.turns" in self._params
+            if not centre_out and not free and not foraging and not mazing:
                 if not go() or not self._sleep(run_id, random.uniform(2.0, 4.5)):
                     return False
             if self._exp.key == "maze":
@@ -426,6 +431,59 @@ class DemoBridge:
                     return False
                 self._phase_to("goal", None, "Maze solved! Playing goal cue; waiting for release before reset.")
                 self._reward("goal")
+            elif mazing:
+                # The generated maze: a simulated monkey who walks the route at 8 cm/s, and turns into a dead end
+                # less often as the session goes on (actions/maze_monitor.py, helpers/maze_gen.py).
+                e = {**self._params, **self._effective}
+                maze = maze_gen.maze_for(e, self._subject or "")
+                if self._meta is not None:
+                    self._meta["maze"] = maze.record()
+                route = maze.route_pts()
+                walk, events = [route[:1]], []
+                k = random.randint(1, len(maze.branches)) if maze.branches and random.random() < 0.7 * 0.85 ** self._trial else 0
+                if k:
+                    dpts = maze.dead_end_pts(k)
+                    j = int(np.argmin(np.linalg.norm(route - dpts[0], axis=1)))
+                    walk = [route[:j + 1], dpts[1:], dpts[::-1][1:], route[j + 1:]]
+                    at = float(np.sum(np.linalg.norm(np.diff(route[:j + 1], axis=0), axis=1)))
+                    b_len = float(np.sum(np.linalg.norm(np.diff(dpts, axis=0), axis=1)))
+                    events = [(at, "maze_branch"), (at + b_len, "dead_end"), (at + 2 * b_len, "maze_route")]
+                else:
+                    walk, events = [route], []
+                pts = np.concatenate(walk)
+                cum = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
+                speed = 0.08
+                if not go():
+                    return False
+                t0 = time.time()
+                self._maze_walk = (t0, pts, cum, speed)
+                limit = float(e.get("response_timeout_sec", 60.0))
+                done = 0.0
+                for at, token in events:
+                    if at / speed > limit:
+                        break
+                    if not self._sleep(run_id, at / speed - done):
+                        return False
+                    done = at / speed
+                    self._phase_to(token, k, "")
+                total = float(cum[-1]) / speed
+                if total > limit:
+                    if not self._sleep(run_id, limit - done):
+                        return False
+                    self._phase_to("response_timeout", None, "Maze: time up.")
+                else:
+                    if not self._sleep(run_id, total - done):
+                        return False
+                    if self._meta is not None:
+                        self._meta["maze_result"] = {"goal": True, "t_goal_s": round(total, 3),
+                                                     "branches_entered": [k] if k else [],
+                                                     "dead_ends_reached": [k] if k else [],
+                                                     "path_m": round(float(cum[-1]), 4),
+                                                     "route_len_m": round(maze.route_len_m, 4),
+                                                     "farthest_route_m": round(maze.route_len_m, 4)}
+                    self._phase_to("goal", None, "Maze: goal reached -- reward.")
+                    self._reward("goal")
+                self._maze_walk = None
             elif "n_choice.p_max" in self._effective:
                 # N-choice: a simulated chooser that prefers directions that have been paying.
                 e = self._effective
@@ -671,7 +729,15 @@ class DemoBridge:
         import math
         rail = switch_rails.effective({**self._params, **self._effective})
         axis = rail[0] if rail else "none"
-        if self._exp.node == "free_move_orchestrator" and axis in ("y", "z"):
+        walk = getattr(self, "_maze_walk", None)
+        if walk is not None:                      # the generated maze: along the simulated walk
+            t0, pts, cum, speed = walk
+            s = min(float(cum[-1]), (time.time() - t0) * speed)
+            i = min(len(cum) - 2, int(np.searchsorted(cum, s, side="right")) - 1)
+            k = (s - cum[i]) / max(cum[i + 1] - cum[i], 1e-9)
+            a, b = pts[i] + (pts[i + 1] - pts[i]) * k
+            off = [0.0, float(a), float(b)]
+        elif self._exp.node == "free_move_orchestrator" and axis in ("y", "z"):
             lo, hi = rail[1], rail[2]
             v = (hi if math.sin(0.8 * t) >= 0 else -lo) * math.sin(0.8 * t)
             off = [0.0, v, 0.0] if axis == "y" else [0.0, 0.0, v]
