@@ -139,7 +139,7 @@
       physical_arrival_timeout_sec: 1.5  # stop waiting for the measured arm after this long, with a warning [s] (the soft spring can sag past the tolerance)
     # PARK -- where the arm waits between trials, out of the monkey's reach: the apple pulled back over
     # the robot's base and raised, at ~(0.2, 0, 1.1) m in every experiment. The run's FIRST move goes here
-    # from wherever the arm is (the SmartPad app's ready pose, or where a previous run left it); then
+    # from wherever the arm is (a park pose: where the SmartPad app and every run leave it); then
     # every trial is park -> start -> trial -> park. Pausing holds here.
     # This is the elbow-NEGATIVE posture (A4 < 0), like this experiment's start. The maze family parks at
     # the same place with the elbow the other way. Start and park must bend the elbow the same way, or
@@ -153,7 +153,7 @@
       move_to_pos_j_max: 20.0  # joint jerk limit [rad/s^3]
       speed_scale: 1.0  # Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long.
       early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
-      first_move_speed_scale: 1.0  # speed scale of the run's FIRST move here (per-run); this family never crosses the straight elbow, so no need to crawl
+      first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park (per-run): slow, since after a maze-family run the arm starts at the other park and crosses a straight elbow
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       wait_for_physical_arrival: true  # Wait for the measured arm position to reach the target
       cartesian_move_tolerance: 0.03  # Maximum distance from the park target at arrival [m]
