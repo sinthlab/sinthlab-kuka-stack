@@ -45,7 +45,7 @@
     # maze.forks dead ends. EVERY FORK IS A T: where the route comes down and turns sideways, a dead end goes
     # sideways the other way, so the leg he comes down ends in a wall and he must push left or right. Every
     # corner, the T's included, is an arc of maze.corner_radius_m (0 = sharp corners, as the original maze had).
-    # maze.junction_play_m gives each junction room to move about in, so neither choice feels constrained. The
+    # A straight bar joins the T's two exits; maze.junction_room opens the head of the T to move about in. The
     # layout is live: change the radius, the turns or the seed between trials, no restart. The dashboard draws it.
     #
     # HOW: the free-move admittance on the maze's rails (actions/admittance_move.py): along a rail only the
@@ -79,7 +79,7 @@
       cell_m: 0.035  # the grid the rails run on: every straight leg is a whole number of cells [m]
       branch_cells: 2  # a dead end is at most this many cells long
       seed: 0  # which maze: 0 = today's (from the date and the monkey); any other number always gives the same maze
-      junction_play_m: 0.0  # room to move about at each junction, narrowing to none 3 cm along each branch, so neither choice feels constrained; 0 = the rails meet at a point [m]
+      junction_room: true  # true = the head of each T (the area its two arcs and the bar enclose) is open to move about in, so neither choice feels constrained; needs corner_radius_m > 0
       end_tol_m: 0.01  # this close to the end of the route counts as the goal (and to a dead end's end as reaching it) [m]
       left_m: 0.12  # the area: how far the maze may reach to the left of the start (base -Y) [m]. Per-run
       right_m: 0.12  # the area: how far to the right (base +Y) [m]. Per-run

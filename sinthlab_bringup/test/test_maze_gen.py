@@ -43,7 +43,7 @@ def maze(turns=3, forks=1, r=0.015, seed=7, **kw):
 
 
 def route_pts(m):
-    return np.concatenate([e.pts if i == 0 else e.pts[1:] for i, e in enumerate(e for e in m.edges if e.path == 0)])
+    return m.route_pts()
 
 
 def turn_deg(pts):
@@ -59,7 +59,8 @@ def test_every_maze_has_what_was_asked_and_stays_in_its_area(turns, forks, r):
     for seed in (1, 2, 3, 20261201042):
         m = mg.generate(s, seed)
         assert len(m.corners) == turns and len(m.branches) == forks
-        assert m.node_kind.count("junction") == len({b.root for b in m.branches}) == forks
+        assert m.node_kind.count("junction") == len({b.root for b in m.branches}) * (3 if r > 0 else 1)
+        assert len(m.rooms) == (forks if r > 0 else 0)
         assert m.node_kind.count("dead_end") == forks
         pts = np.concatenate([e.pts for e in m.edges])
         assert pts[:, 0].min() >= -s.left_m - 1e-9 and pts[:, 0].max() <= s.right_m + 1e-9
@@ -142,7 +143,7 @@ def test_the_record_and_the_drawing():
     assert rec["route_cells"][0] == [0, 0] and rec["goal"] == pytest.approx(list(m.node_xy[1]), abs=1e-4)
     d = m.drawing()
     assert {n["kind"] for n in d["nodes"]} == {"start", "goal", "junction", "dead_end"}
-    assert sum(e["path"] == 0 for e in d["edges"]) == 2 and d["forks"] == 1
+    assert sum(e["path"] == 0 for e in d["edges"]) == 4 and d["forks"] == 1     # in, the T's arc, out, its bar
 
 
 # ---------------------------------------------------------------- holding the arm to it
@@ -294,12 +295,12 @@ def test_a_hand_pushing_along_the_route_takes_the_arm_to_the_goal(monkeypatch, r
 
 def test_a_push_into_a_dead_end_follows_it_to_its_wall(monkeypatch):
     m, j = fork_maze()
-    dead = next(e for e in m.edges if e.path == 1)
+    dead = m.dead_end_pts(1)
     route = route_pts(m)
     k = int(np.argmin(np.linalg.norm(route - m.node_xy[j], axis=1)))
-    plan = np.concatenate([route[:k + 1], dead.pts[1:], [dead.pts[-1] + (dead.pts[-1] - dead.pts[-2]) * 10]])
+    plan = np.concatenate([route[:k + 1], dead[1:], [dead[-1] + (dead[-1] - dead[-2]) * 10]])
     path, adm = maze_run(monkeypatch, m, plan, sec=12.0)
-    assert np.linalg.norm(path[-1] - dead.pts[-1]) < 0.006          # at the dead end's end, pushing on: held there
+    assert np.linalg.norm(path[-1] - dead[-1]) < 0.006              # at the dead end's end, pushing on: held there
     assert adm._track.path() == 1
 
 
@@ -416,38 +417,71 @@ def test_a_square_push_turns_at_a_sharp_t_and_resting_there_does_not():
     assert t.path() == 1 and float(np.linalg.norm(q - J)) > 0.01
 
 
-# ---------------------------------------------------------------- junction play
-def test_junction_play_is_room_round_the_junction_that_narrows_along_each_branch():
-    m = maze(turns=2, forks=1, r=0.015, seed=3, junction_play_m=0.015)
+# ---------------------------------------------------------------- the head of a T, and its room
+def test_a_rounded_t_has_a_bar_and_its_room_lies_between_rails_already_there():
+    m = maze(turns=2, forks=1, r=0.015, seed=3, junction_room=True)
+    room = m.rooms[0]
+    bar = m.edges[room["edges"][1]]
+    assert bar.path == 0 and abs(bar.pts[0][1] - bar.pts[-1][1]) < 1e-9          # straight, along the exits' row
+    assert abs(float(np.linalg.norm(bar.pts[-1] - bar.pts[0])) - 2 * 0.015) < 1e-6
+    assert dist_to_maze(m, room["poly"]).max() < 1e-9                             # every edge of it is a rail
+    assert len(m.drawing()["rooms"]) == 1 and maze(turns=2, forks=1, r=0.015, seed=3).drawing()["rooms"] == []
+
+
+def test_inside_the_room_the_apple_goes_where_it_is_pushed_and_the_marks_stay():
+    m = maze(turns=2, forks=1, r=0.015, seed=3, junction_room=True)
     t, J, dead, onward = at_the_t(m)
-    q = t.project(J + [0.0, -0.008])                           # 8 mm below the head of the T: room there
-    assert np.allclose(q, J + [0.0, -0.008])
-    q = t.project(J + [0.0, -0.03])                            # 3 cm: held at the edge of the room
-    assert 0.008 < float(np.linalg.norm(q - J)) and dist_to_maze(m, [q])[0] <= 0.015 + 1e-9
-    assert not np.allclose(q, J + [0.0, -0.03])
-    assert t.path() == 0                                        # wandering in the room commits to nothing
-    for _ in range(20):
-        t.project(J + dead * 0.01 + [0.0, -0.01])
-        t.project(J + onward * 0.01 + [0.0, -0.01])
-        assert t.path() == 0
-    m0 = maze(turns=2, forks=1, r=0.015, seed=3)                # the same maze without play: on the rail
-    t0, _, _, _ = at_the_t(m0)
-    assert np.linalg.norm(t0.project(J + [0.0, -0.008]) - J) < 1e-9
+    P = J + [0.0, -0.015]                                       # the grid point, the bar's middle
+    for q in (J + [0.0, -0.005], P + [0.0, 0.002] + dead * 0.004, P + [0.0, 0.002] + onward * 0.004):
+        assert np.allclose(t.project(q, force=[0.0, -6.0]), q) and t.in_room() and t.path() == 0
+    p = t.project(J + [0.0, -0.03], force=[0.0, -6.0])                          # below the bar: held on it
+    assert abs(p[1] - (J[1] - 0.015)) < 1e-9 and not t.in_room()
+    q = p.copy()
+    for _ in range(20):                                         # along the bar and out into the dead end
+        q = t.project(q + dead * 0.003, force=dead * 6.0)
+    assert t.path() == 1 and np.linalg.norm(q - J) > 0.02
 
 
-@pytest.mark.parametrize("play", [0.0, 0.01, 0.02])
-def test_with_or_without_play_a_hand_takes_either_branch(monkeypatch, play):
+@pytest.mark.parametrize("room", [False, True])
+def test_back_out_of_a_dead_end_straight_along_the_bar_to_the_goal(monkeypatch, room):
+    """The frustration on the rig: coming back out of a dead end meant going back up round its curve to the stem.
+    Now he pushes straight on along the head of the T into the route."""
+    m = maze(turns=2, forks=1, r=0.015, seed=3, junction_room=room)
+    dead = next(e for e in m.edges if e.path == 1 and m.node_kind[e.b] == "dead_end")
+    bar = m.edges[m.rooms[0]["edges"][1]]
+    route = route_pts(m)
+    k = int(np.argmin(np.linalg.norm(route - bar.pts[-1], axis=1)))
+    plan = np.concatenate([dead.pts[::-1], bar.pts[1:], route[k + 1:]])
+    t = mg.MazeTrack(m)                                         # start the arm at the dead end's end
+    for a, c in zip(np.concatenate([route[:int(np.argmin(np.linalg.norm(route - dead.pts[0], axis=1))) + 1],
+                                    next(e for e in m.edges if e.path == 1 and e.b != dead.b).pts[1:],
+                                    dead.pts[1:]])[:-1],
+                    np.concatenate([route[1:int(np.argmin(np.linalg.norm(route - dead.pts[0], axis=1))) + 1],
+                                    next(e for e in m.edges if e.path == 1 and e.b != dead.b).pts[1:],
+                                    dead.pts[1:]])):
+        t.project(c, force=c - a)
+    assert t.path() == 1
+    top = float(m.rooms[0]["poly"][:, 1].max())
+    highest = -1.0
+    for a, c in zip(plan[:-1], plan[1:]):                       # straight back and on: never up round the curve
+        q = t.project(c, force=(c - a) * 1000)
+        highest = max(highest, float(q[1]))
+    assert t.path() == 0 and np.linalg.norm(q - m.node_xy[1]) < 1e-6
+    assert highest < top - 0.01
+
+
+@pytest.mark.parametrize("room", [False, True])
+def test_with_or_without_the_room_a_hand_takes_either_branch(monkeypatch, room):
     for want in (1, 0):
-        m = maze(turns=2, forks=1, r=0.015, seed=3, junction_play_m=play)
+        m = maze(turns=2, forks=1, r=0.015, seed=3, junction_room=room)
         route = route_pts(m)
-        dead = next(e for e in m.edges if e.path == 1)
-        k = int(np.argmin(np.linalg.norm(route - dead.pts[0], axis=1)))
-        plan = (np.concatenate([route[:k + 1], dead.pts[1:], [dead.pts[-1] + (dead.pts[-1] - dead.pts[-2]) * 10]])
-                if want else route)
+        dead = m.dead_end_pts(1)
+        k = int(np.argmin(np.linalg.norm(route - dead[0], axis=1)))
+        plan = np.concatenate([route[:k + 1], dead[1:], [dead[-1] + (dead[-1] - dead[-2]) * 10]]) if want else route
         path, adm = maze_run(monkeypatch, m, plan, sec=15.0)
-        end = dead.pts[-1] if want else m.node_xy[1]
-        assert np.linalg.norm(path[-1] - end) < 0.006 and adm._track.path() == want, (play, want)
-        assert dist_to_maze(m, path).max() < 0.012 + play
+        end = dead[-1] if want else m.node_xy[1]
+        assert np.linalg.norm(path[-1] - end) < 0.006 and adm._track.path() == want, (room, want)
+        assert dist_to_maze(m, path).max() < 0.012 + (0.015 if room else 0.0)
 
 
 def test_the_monitor_reads_the_edge_the_arm_is_held_to(monkeypatch):

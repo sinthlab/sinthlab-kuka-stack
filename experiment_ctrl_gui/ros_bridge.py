@@ -438,25 +438,21 @@ class DemoBridge:
                 maze = maze_gen.maze_for(e, self._subject or "")
                 if self._meta is not None:
                     self._meta["maze"] = maze.record()
-                route = np.concatenate([x.pts if i == 0 else x.pts[1:] for i, x in
-                                        enumerate(x for x in maze.edges if x.path == 0)])
+                route = maze.route_pts()
                 walk, events = [route[:1]], []
-                dead = [x for x in maze.edges if x.path > 0]
-                detour = random.choice(dead) if dead and random.random() < 0.7 * 0.85 ** self._trial else None
-                if detour is not None:
-                    j = int(np.argmin(np.linalg.norm(route - detour.pts[0], axis=1)))
-                    walk = [route[:j + 1], detour.pts[1:], detour.pts[::-1][1:], route[j + 1:]]
-                    events = [(float(np.sum(np.linalg.norm(np.diff(route[:j + 1], axis=0), axis=1))), "maze_branch"),
-                              (None, "dead_end"), (None, "maze_route")]
+                k = random.randint(1, len(maze.branches)) if maze.branches and random.random() < 0.7 * 0.85 ** self._trial else 0
+                if k:
+                    dpts = maze.dead_end_pts(k)
+                    j = int(np.argmin(np.linalg.norm(route - dpts[0], axis=1)))
+                    walk = [route[:j + 1], dpts[1:], dpts[::-1][1:], route[j + 1:]]
+                    at = float(np.sum(np.linalg.norm(np.diff(route[:j + 1], axis=0), axis=1)))
+                    b_len = float(np.sum(np.linalg.norm(np.diff(dpts, axis=0), axis=1)))
+                    events = [(at, "maze_branch"), (at + b_len, "dead_end"), (at + 2 * b_len, "maze_route")]
                 else:
-                    walk = [route]
+                    walk, events = [route], []
                 pts = np.concatenate(walk)
                 cum = np.r_[0.0, np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))]
                 speed = 0.08
-                if events:
-                    b_len = float(np.sum(np.linalg.norm(np.diff(detour.pts, axis=0), axis=1)))
-                    events = [(events[0][0], "maze_branch"), (events[0][0] + b_len, "dead_end"),
-                              (events[0][0] + 2 * b_len, "maze_route")]
                 if not go():
                     return False
                 t0 = time.time()
@@ -469,7 +465,7 @@ class DemoBridge:
                     if not self._sleep(run_id, at / speed - done):
                         return False
                     done = at / speed
-                    self._phase_to(token, detour.path, "")
+                    self._phase_to(token, k, "")
                 total = float(cum[-1]) / speed
                 if total > limit:
                     if not self._sleep(run_id, limit - done):
@@ -480,8 +476,8 @@ class DemoBridge:
                         return False
                     if self._meta is not None:
                         self._meta["maze_result"] = {"goal": True, "t_goal_s": round(total, 3),
-                                                     "branches_entered": [detour.path] if detour else [],
-                                                     "dead_ends_reached": [detour.path] if detour else [],
+                                                     "branches_entered": [k] if k else [],
+                                                     "dead_ends_reached": [k] if k else [],
                                                      "path_m": round(float(cum[-1]), 4),
                                                      "route_len_m": round(maze.route_len_m, 4),
                                                      "farthest_route_m": round(maze.route_len_m, 4)}
