@@ -7,6 +7,7 @@ import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
 import java.net.SocketTimeoutException;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -18,6 +19,7 @@ import javax.inject.Inject;
 import com.kuka.roboticsAPI.applicationModel.RoboticsAPIApplication;
 import com.kuka.roboticsAPI.deviceModel.JointPosition;
 import com.kuka.roboticsAPI.deviceModel.LBR;
+import com.kuka.roboticsAPI.executionModel.CommandInvalidException;
 import com.kuka.roboticsAPI.geometricModel.CartDOF;
 import com.kuka.roboticsAPI.geometricModel.Tool;
 import com.kuka.roboticsAPI.uiModel.ApplicationDialogType;
@@ -51,9 +53,23 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  *      Until 2026-12 the app always went zero -> a "ready" pose [0, 10, 0, -80, 0, 90, 0] that bowed
  *      forward and down, sweeping the apple ~0.69 m toward the monkey at ~0.8 m high: it broke the end
  *      effector on the monkey chair. Every start-up move now stays above and behind the trial start.
- *   2. Open FRI and wait up to 60 s for the ROS 2 client. This comes after the PTPs, so the first
- *      state ROS reads -- and the start of its first move -- is a park pose.
+ *   2. Wait for the ROS 2 client over FRI (dashboard Start), with no time limit per run. This comes
+ *      after the PTPs, so the first state ROS reads -- and the start of its first move -- is a park pose.
  *   3. Hold the pose in Cartesian impedance with the FRI overlay; ROS moves the equilibrium.
+ *   4. When the run ends (ROS goes away: the dashboard's Stop parks the arm first, then ends the launch),
+ *      go back to step 1 and wait for the next run. Started ONCE PER SESSION on the SmartPad; each
+ *      dashboard Start just reconnects.
+ *
+ * KEPT ALIVE ACROSS RUNS (see KEEP_ALIVE below). Between runs the arm holds the apple-pluck park in
+ * position control, out of reach. If a run ends with the arm away from both parks (a fault, a safety
+ * stop, Stop pressed twice, a ROS crash), nothing moves until someone answers a SmartPad dialog: Move to
+ * park (via mechanical zero) / End app. With no run for IDLE_LIMIT_MS (30 min) the app ends by itself.
+ * Each FRI session is new: the app opens one, waits AWAIT_STEP_S for ROS, closes it and opens the next,
+ * and between two it looks at the dashboard's settings line. The line names the task selected, so
+ * browsing tasks changes nothing here; only a Start on a task whose settings differ from the app's makes
+ * the dashboard add "start=<id>" to its line and hold the launch. The app then shows ONE dialog with that
+ * task's settings: Use / Keep current / End app. After Use the app reports the new settings and the
+ * dashboard launches by itself; after Keep current it does not launch.
  *
  * SETTINGS FROM THE DASHBOARD: as it starts, the app listens on UDP SETTINGS_IN_PORT (30003) for up to
  * SETTINGS_WAIT_MS for one line from the dashboard (experiment_ctrl_gui/smartpad_sender.py) with the
@@ -66,12 +82,15 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * The dashboard's values live in each task's YAML (smartpad.*).
  *
  * CANCEL: every set-up question has a "Cancel" choice, which ends the app before anything moves. Once
- * running, the app is ended with the SmartPAD's own stop. Neither is a safety function: the E-stop is
- * the E-stop.
+ * running, between runs too, the app is ended with the SmartPAD's own stop (or End app in a dialog).
+ * Neither is a safety function: the E-stop is the E-stop.
  *
  * SETTINGS REPORT: once the selections are made, the app sends them to the ROS computer (the remote
  * IP chosen) once a second, as one JSON line (with "source": "dashboard" or "smartpad", and the
- * dashboard's "task" if it sent them) over UDP to SETTINGS_PORT, until it ends. ROS records
+ * dashboard's "task" if it sent them) over UDP to SETTINGS_PORT for ROS and to STATUS_PORT for the
+ * dashboard, until it ends. It also says what the app is doing ("state": parking / waiting / asking /
+ * running), how many runs it has served ("runs"; the run in progress is that number) and its answer to
+ * the dashboard's last start request ("answered", "answer"). ROS records
  * them once per run (smartpad_params.json in the run's folder; "startup": "park" marks an app with the
  * park start-up, an older app sends no "startup") and checks them against the experiment
  * (sinthlab_bringup/helpers/smartpad_link.py). Repeated only so the report gets through. Best effort: if the network drops the packets, the
@@ -124,6 +143,24 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     private static final String TRY_AGAIN = "Try again";
     private String settings_source_ = "smartpad";         // "dashboard" or "smartpad", for the report
     private String settings_task_ = "";                   // the dashboard's task label, if it sent the settings
+    private int[] choices_ = null;                        // the settings in use, as indices (applySelections)
+
+    // KEEP_ALIVE (class doc, step 4). STATUS_PORT must equal STATUS_PORT in experiment_ctrl_gui/smartpad_sender.py.
+    private static final int STATUS_PORT = 30004;
+    private static final long IDLE_LIMIT_MS = 30L * 60L * 1000L;   // no run for this long: the app ends
+    private static final int AWAIT_STEP_S = 5;            // one FRI session's wait for ROS; then the next
+    private static final long LINE_FRESH_MS = 3000;       // a settings line older than this is ignored
+    private static final String KEEP_CURRENT = "Keep current";
+    private static final String END_APP = "End app";
+    private static final String MOVE_TO_PARK = "Move to park";
+    private volatile String state_ = "starting";          // for the report: parking, waiting, asking, running
+    private volatile int runs_ = 0;                       // ROS runs served since the app started
+    private volatile String answered_ = "";               // the dashboard's last start request answered here
+    private volatile String answer_ = "";                 // use, keep or invalid
+    private volatile String latest_line_ = null;          // the dashboard's latest settings line (listener)
+    private volatile long latest_line_ms_ = 0;
+    private volatile boolean listening_ = false;
+    private DatagramSocket listen_socket_ = null;
 
     // FRI Networking Parameters
     private String client_name_;
@@ -251,6 +288,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
      * dashboard's line (configure()).
      */
     private void applySelections(int[] c) {
+        choices_ = c.clone();
         send_period_ = Integer.valueOf(send_periods_[c[0]]);
         getLogger().info("Send period set to: " + send_period_);
         client_name_ = client_names_[c[1]];
@@ -500,19 +538,29 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         lbr_.move(ptp(new JointPosition(rad)).setJointVelocityRel(STARTUP_VEL_REL));
     }
 
-    /**
-     * Send the selections to the ROS computer once a second until the app ends (see the class doc).
-     * One JSON line per packet; a failed send is logged once and the app carries on.
-     */
-    private void startSettingsReport() {
-        final String json = String.format(Locale.ROOT,
+    /** The report (class doc), as one JSON line, built anew every second: it changes between runs. */
+    private String reportJson() {
+        return String.format(Locale.ROOT,
             "{\"app\": \"LbrImpedanceControlServer\", \"stiffness_profile\": \"%s\", "
             + "\"stiffness\": [%.1f, %.1f, %.1f, %.1f, %.1f, %.1f], \"damping\": %.2f, "
             + "\"nullspace_stiffness\": %.1f, \"nullspace_damping\": %.2f, \"send_period_ms\": %d, "
-            + "\"tool\": \"%s\", \"startup\": \"park\", \"source\": \"%s\", \"task\": \"%s\"}",
+            + "\"remote_ip\": \"%s\", \"tool\": \"%s\", \"startup\": \"park\", \"source\": \"%s\", "
+            + "\"task\": \"%s\", \"keep_alive\": true, \"state\": \"%s\", \"runs\": %d, "
+            + "\"answered\": \"%s\", \"answer\": \"%s\"}",
             profile_name_, K[0], K[1], K[2], K[3], K[4], K[5], D[0], ns_stiffness, ns_damping_used_,
-            send_period_, EE_TOOL_TEMPLATE, settings_source_,
-            settings_task_.replace("\\", "\\\\").replace("\"", "\\\""));
+            send_period_, client_name_, EE_TOOL_TEMPLATE, settings_source_, jsonText(settings_task_),
+            state_, runs_, jsonText(answered_), answer_);
+    }
+
+    private static String jsonText(String s) {
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
+    }
+
+    /**
+     * Send the report to the ROS computer (SETTINGS_PORT) and the dashboard (STATUS_PORT) once a second
+     * until the app ends (see the class doc). A failed send is logged once and the app carries on.
+     */
+    private void startSettingsReport() {
         reporting_ = true;
         Thread t = new Thread(new Runnable() {
             @Override
@@ -521,17 +569,17 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                 boolean warned = false;
                 try {
                     socket = new DatagramSocket();
-                    byte[] data = json.getBytes("UTF-8");
-                    DatagramPacket packet = new DatagramPacket(
-                        data, data.length, InetAddress.getByName(client_name_), SETTINGS_PORT);
                     while (reporting_) {
                         try {
-                            socket.send(packet);
+                            byte[] data = reportJson().getBytes("UTF-8");
+                            InetAddress to = InetAddress.getByName(client_name_);
+                            socket.send(new DatagramPacket(data, data.length, to, SETTINGS_PORT));
+                            socket.send(new DatagramPacket(data, data.length, to, STATUS_PORT));
                         } catch (Exception e) {
                             if (!warned) {
                                 warned = true;
-                                getLogger().warn("Settings report to " + client_name_ + ":" + SETTINGS_PORT
-                                                 + " failed (" + e + "); the app carries on without it.");
+                                getLogger().warn("Settings report to " + client_name_ + ":" + SETTINGS_PORT + "/"
+                                                 + STATUS_PORT + " failed (" + e + "); the app carries on without it.");
                             }
                         }
                         Thread.sleep(SETTINGS_PERIOD_MS);
@@ -547,8 +595,50 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         }, "settings-report");
         t.setDaemon(true);
         t.start();
-        getLogger().info("Reporting the SmartPad settings to " + client_name_ + ":" + SETTINGS_PORT + " every "
-                         + SETTINGS_PERIOD_MS + " ms.");
+        getLogger().info("Reporting the SmartPad settings to " + client_name_ + ":" + SETTINGS_PORT + " (ROS) and :"
+                         + STATUS_PORT + " (dashboard) every " + SETTINGS_PERIOD_MS + " ms.");
+    }
+
+    /**
+     * Keep the dashboard's latest settings line (UDP SETTINGS_IN_PORT) for the waits between runs. Started
+     * after configure(), which reads the port itself. Optional: without it, the app keeps its settings.
+     */
+    private void startSettingsListener() {
+        try {
+            listen_socket_ = new DatagramSocket(SETTINGS_IN_PORT);
+            listen_socket_.setSoTimeout(1000);
+        } catch (Exception e) {
+            getLogger().warn("Cannot listen for the dashboard's settings between runs (" + e
+                             + "); the app keeps its settings until it ends.");
+            return;
+        }
+        listening_ = true;
+        Thread t = new Thread(new Runnable() {
+            @Override
+            public void run() {
+                byte[] buf = new byte[2048];
+                while (listening_) {
+                    try {
+                        DatagramPacket packet = new DatagramPacket(buf, buf.length);
+                        listen_socket_.receive(packet);
+                        String text = new String(packet.getData(), 0, packet.getLength(), "US-ASCII").trim();
+                        if (text.startsWith(SETTINGS_MAGIC + ";")) {
+                            latest_line_ = text;
+                            latest_line_ms_ = System.currentTimeMillis();
+                        }
+                    } catch (SocketTimeoutException e) {
+                        // nothing this second
+                    } catch (Exception e) {
+                        if (listening_) {
+                            getLogger().warn("Settings listener stopped: " + e);
+                        }
+                        return;
+                    }
+                }
+            }
+        }, "settings-listener");
+        t.setDaemon(true);
+        t.start();
     }
 
     /**
@@ -574,17 +664,12 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         }
     }
 
-    /**
-     * Initializes the Fast Robot Interface connection. Returns false if ROS did not connect within 60 s.
-     */
-    public boolean configure_fri() {
+    /** A new FRI session for the ROS 2 client, with the settings in use. Not yet awaited. */
+    private void openFri() {
         fri_configuration_ = FRIConfiguration.createRemoteConfiguration(lbr_, client_name_);
         fri_configuration_.setSendPeriodMilliSec(send_period_);
-
-        getLogger().info("Creating FRI connection to " + fri_configuration_.getHostName());
-
         fri_session_ = new FRISession(fri_configuration_);
-        
+
         // We configure FRI to accept POSITION commands from ROS 2.
         // Because the robot is in Cartesian Impedance Mode, these positions act
         // as the "target equilibrium" resting point of the virtual springs, not rigid setpoints.
@@ -593,27 +678,130 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         fri_session_.addFRISessionListener(new IFRISessionListener() {
             @Override
             public void onFRISessionStateChanged(FRIChannelInformation info) {
-                getLogger().info("Session State change " + info.getFRISessionState().toString());
+                if ("running".equals(state_)) {       // not every few seconds while waiting
+                    getLogger().info("Session State change " + info.getFRISessionState().toString());
+                }
             }
 
             @Override
             public void onFRIConnectionQualityChanged(FRIChannelInformation info) {
-                getLogger().info("Quality change signalled " + info.getQuality());
-                getLogger().info("Jitter " + info.getJitter());
-                getLogger().info("Latency " + info.getLatency());
+                if ("running".equals(state_)) {
+                    getLogger().info("Quality change signalled " + info.getQuality());
+                    getLogger().info("Jitter " + info.getJitter());
+                    getLogger().info("Latency " + info.getLatency());
+                }
             }
         });
+    }
 
-        // Block and wait for ROS 2 node to spin up and connect
+    private void closeFri() {
+        if (fri_session_ != null) {
+            try {
+                fri_session_.close();
+            } catch (Exception e) {
+                getLogger().warn("Closing the FRI session: " + e);
+            }
+            fri_session_ = null;
+        }
+    }
+
+    /**
+     * Wait for the ROS 2 client (KEEP_ALIVE in the class doc): one FRI session after another, each awaited
+     * AWAIT_STEP_S, with the dashboard's start requests answered in between. Returns true once ROS is
+     * connected; false if the app should end (no run for IDLE_LIMIT_MS, or End app).
+     */
+    private boolean awaitRos(long idleSince) {
+        getLogger().info("Waiting for ROS (Start on the dashboard), connecting to " + client_name_
+                         + ". The app ends after " + (IDLE_LIMIT_MS / 60000) + " min with no run.");
+        while (true) {
+            if (System.currentTimeMillis() - idleSince > IDLE_LIMIT_MS) {
+                getLogger().info("No run for " + (IDLE_LIMIT_MS / 60000) + " min: ending the app. "
+                                 + "Start it again on the SmartPad for the next run.");
+                return false;
+            }
+            if (!answerStartRequest()) {
+                return false;
+            }
+            openFri();
+            try {
+                fri_session_.await(AWAIT_STEP_S, TimeUnit.SECONDS);
+                getLogger().info("FRI connection established.");
+                return true;
+            } catch (TimeoutException e) {
+                closeFri();
+            }
+        }
+    }
+
+    /**
+     * The dashboard asks to start a task with other settings ("start=<id>" in its line; class doc): ONE
+     * dialog, Use / Keep current / End app, answered once per request. Returns false for End app.
+     */
+    private boolean answerStartRequest() {
+        String line = latest_line_;
+        if (line == null || System.currentTimeMillis() - latest_line_ms_ > LINE_FRESH_MS) {
+            return true;
+        }
+        String start = startOf(line);
+        if (start.length() == 0 || start.equals(answered_)) {
+            return true;                    // browsing, or already answered
+        }
+        Map<String, String> f;
+        int[] c;
         try {
-            fri_session_.await(60, TimeUnit.SECONDS);
-        } catch (final TimeoutException e) {
-            getLogger().error("Connection timeout: Could not find ROS 2 client after 60 seconds.");
+            f = settingsFields(line);
+            c = settingsChoices(f);
+        } catch (IllegalArgumentException e) {
+            getLogger().warn("Start request from the dashboard not used (" + e.getMessage() + "); keeping the settings.");
+            answered_ = start;
+            answer_ = "invalid";
+            return true;
+        }
+        if (Arrays.equals(c, choices_)) {
+            return true;                    // the same settings: the dashboard launches by itself
+        }
+        String task = f.containsKey("task") ? f.get("task") : "?";
+        String text = "The dashboard wants to start " + task + " with other settings:\n\n"
+            + "FRI send period: " + send_periods_[c[0]] + " ms\n"
+            + "Remote IP: " + client_names_[c[1]] + "\n"
+            + "Stiffness: " + stiffness_profiles_[c[2]] + "\n"
+            + "Damping: " + damping_options_[c[3]] + "\n"
+            + "Elbow stiffness: " + ns_stiffness_options_[c[4]] + " Nm/rad\n\n"
+            + "Now: " + profile_name_ + (settings_task_.length() > 0 ? " (" + settings_task_ + ")" : "") + ".";
+        state_ = "asking";
+        int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION, text, USE, KEEP_CURRENT, END_APP);
+        state_ = "waiting";
+        if (i == 2) {
+            getLogger().info("Ended from the dashboard's start request.");
             return false;
         }
-
-        getLogger().info("FRI connection established.");
+        if (i == 0) {
+            getLogger().info("Using the dashboard's settings for " + task + ".");
+            settings_source_ = "dashboard";
+            settings_task_ = task;
+            applySelections(c);
+            answer_ = "use";
+        } else {
+            getLogger().info("Keeping the current settings; the dashboard will not start " + task + ".");
+            answer_ = "keep";
+        }
+        answered_ = start;
         return true;
+    }
+
+    private static String startOf(String line) {
+        int i = line.indexOf(";start=");
+        if (i < 0) {
+            return "";
+        }
+        int end = line.indexOf(';', i + 1);
+        return end < 0 ? line.substring(i + 7) : line.substring(i + 7, end);
+    }
+
+    /** True if the arm is within PARK_TOL_DEG of either park pose. */
+    private boolean atPark() {
+        JointPosition now = lbr_.getCurrentJointPosition();
+        return near(now, PARK_ELBOW_NEG_DEG) || near(now, PARK_ELBOW_POS_DEG);
     }
 
     @Override
@@ -628,6 +816,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
 
         if (configure()) {
             startSettingsReport();
+            startSettingsListener();
         }
     }
 
@@ -636,29 +825,63 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         if (cancelled_) {
             return;                 // Cancel chosen in a set-up question
         }
-        // To a park pose in position control BEFORE ROS connects -- see the class doc.
-        moveToStartupPose();
-        if (!configure_fri()) {
-            return;                 // no ROS client: end rather than hold with nobody commanding
+        long idleSince = System.currentTimeMillis();
+        while (true) {
+            // To a park pose in position control BEFORE ROS connects -- see the class doc. Between runs too:
+            // ROS must take over right after a PTP onto the apple-pluck park (HANDOVER).
+            state_ = "parking";
+            moveToStartupPose();
+            state_ = "waiting";
+            if (!awaitRos(idleSince)) {
+                return;
+            }
+            runs_++;
+            state_ = "running";
+            getLogger().info("Run " + runs_ + " of this app session: ROS has taken over.");
+            try {
+                // Hold, with the overlay: ROS 2 moves the equilibrium. Ends when ROS goes away.
+                lbr_.getFlange().move(
+                    positionHold(control_mode_, -1, TimeUnit.SECONDS)
+                    .addMotionOverlay(fri_overlay_)
+                );
+            } catch (CommandInvalidException e) {
+                getLogger().info("Run " + runs_ + " ended: the FRI client went away (" + e.getMessage() + ").");
+            } finally {
+                closeFri();
+            }
+            idleSince = System.currentTimeMillis();
+            if (!atPark()) {
+                // Away from both parks: a fault, a safety stop, Stop pressed twice, a crash. The monkey may be
+                // in reach, so nothing moves without someone at the SmartPad.
+                state_ = "asking";
+                int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION,
+                    "Run " + runs_ + " ended with the arm away from park.\n\n"
+                    + MOVE_TO_PARK + " goes to mechanical zero, then the Apple Pluck park, in position control. "
+                    + "Clear the space around the arm first.",
+                    MOVE_TO_PARK, END_APP);
+                if (i != 0) {
+                    getLogger().info("Ended after run " + runs_ + " (arm away from park).");
+                    return;
+                }
+                idleSince = System.currentTimeMillis();
+            }
         }
-
-        // Execute the motion holding command. The overlay lets ROS 2 update the target dynamically.
-        lbr_.getFlange().move(
-            positionHold(control_mode_, -1, TimeUnit.SECONDS)
-            .addMotionOverlay(fri_overlay_)
-        );
     }
-    
+
     @Override
     public void dispose() {
         reporting_ = false;
+        listening_ = false;
+        if (listen_socket_ != null) {
+            listen_socket_.close();
+        }
         if (ttl_ != null) {
             ttl_.close();           // every output low
         }
         if (fri_session_ != null) {
             getLogger().info("Disposing FRI session.");
-            fri_session_.close();
         }
+        closeFri();
         super.dispose();
     }
 }
