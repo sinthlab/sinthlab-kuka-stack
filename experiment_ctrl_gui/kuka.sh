@@ -4,7 +4,7 @@
 # same for all of them. Install and examples: README, "Rig shortcuts".
 #
 #   kuka main                 ~/lbr-stack on main, dashboard on :8080, recordings in the real data folder
-#   kuka test                 ~/lbr-test-full on zach_testing, dashboard on :8081, recordings in its test-recordings/
+#   kuka test                 ~/lbr-test-full on the branch it has (the last one tried), dashboard on :8081, recordings in test-recordings/
 #   kuka test <branch>        the test workspace on another branch (a PR's branch, say): fetched, switched to, pulled
 #   kuka <target> --no-pull   skip the git step: rebuild and start what is checked out (no branch with it)
 #   kuka <target> --build-all build every package in the workspace, not only this repo's
@@ -29,9 +29,9 @@ kuka() {
 
   local ws branch port data fixed
   case "$target" in
-    #     workspace                                     default branch  port  data folder ("" = real)        branch fixed
+    #     workspace                                     default branch ("" = the one checked out)  port  data folder ("" = real)  branch fixed
     main) ws="${KUKA_MAIN_WS:-$HOME/lbr-stack}";      branch=main;           port=8080; data="";                       fixed=1 ;;
-    test) ws="${KUKA_TEST_WS:-$HOME/lbr-test-full}";  branch=zach_testing;   port=8081; data="$ws/test-recordings";    fixed=0 ;;
+    test) ws="${KUKA_TEST_WS:-$HOME/lbr-test-full}";  branch="";             port=8081; data="$ws/test-recordings";    fixed=0 ;;
     *) echo "kuka: unknown target '$target' (main | test). kuka --help for the options." >&2; return 1 ;;
   esac
 
@@ -57,6 +57,13 @@ kuka() {
 
   local repo="$ws/src/sinthlab-kuka-stack"
   [[ -e "$repo/.git" ]] || { echo "kuka: no checkout at $repo (set KUKA_$(echo "$target" | tr a-z A-Z)_WS?)" >&2; return 1; }
+  if [[ -z "$branch" ]]; then                     # no branch given: the one the workspace has, pulled again
+    branch="$(git -C "$repo" rev-parse --abbrev-ref HEAD)"
+    if [[ "$branch" == HEAD ]]; then
+      echo "kuka: $repo is not on a branch. Name one: kuka $target <branch> (kuka $target main for main)." >&2
+      return 1
+    fi
+  fi
 
   # colcon needs ROS loaded to build (without it: "No module named 'ament_package'"). Sourced before the
   # strict mode below: ROS's setup scripts are not written for set -e / pipefail.
@@ -71,7 +78,10 @@ kuka() {
       return 1
     fi
     echo "kuka $target: $branch -> $repo"
-    git -C "$repo" fetch origin "$branch"
+    if ! git -C "$repo" fetch origin "$branch"; then
+      echo "kuka: no branch '$branch' on GitHub (deleted after its PR merged?). Name another: kuka $target <branch>, or kuka $target main." >&2
+      return 1
+    fi
     [[ "$(git -C "$repo" rev-parse --abbrev-ref HEAD)" == "$branch" ]] || git -C "$repo" switch "$branch"
     git -C "$repo" pull --ff-only origin "$branch"
   fi
