@@ -35,14 +35,21 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * position targets via FRI from the ROS 2 driver.
  *
  * Start-up order (run()):
- *   1. ALWAYS, with no prompt: joint PTP to MECHANICAL ZERO, then to the READY pose, in plain
- *      POSITION control. Whatever posture the arm was left in, every experiment then starts its
- *      move_to_start from the same well-conditioned pose. Starting from an arbitrary posture can put
- *      the arm in or near a singular configuration, where the Cartesian impedance spring cannot act
- *      in some directions, so ROS joint targets are tracked badly or the arm locks up. The cabinet's
- *      own position controller has no such problem, so this is done BEFORE impedance is switched on.
+ *   1. With no prompt, make sure the arm is at a PARK pose, in plain POSITION control: if it is already
+ *      within PARK_TOL_DEG of the apple-pluck park, a short joint PTP onto that exact pose; at the
+ *      maze-family park, a joint PTP straight across to the apple-pluck park (high over the base; see
+ *      HANDOVER below); otherwise joint PTP to MECHANICAL ZERO, then to the START-UP POSE, the
+ *      apple-pluck park pose:
+ *      pulled back over the base and raised, out of the monkey's reach, and well conditioned. Starting
+ *      Cartesian impedance in an arbitrary posture can put the arm in or near a singular
+ *      configuration, where the spring cannot act in some directions, so ROS joint targets are tracked
+ *      badly or the arm locks up. The cabinet's own position controller has no such problem, so this
+ *      is done BEFORE impedance is switched on.
+ *      Until 2026-12 the app always went zero -> a "ready" pose [0, 10, 0, -80, 0, 90, 0] that bowed
+ *      forward and down, sweeping the apple ~0.69 m toward the monkey at ~0.8 m high: it broke the end
+ *      effector on the monkey chair. Every start-up move now stays above and behind the trial start.
  *   2. Open FRI and wait up to 60 s for the ROS 2 client. This comes after the PTPs, so the first
- *      state ROS reads -- and the start of its first move -- is the ready pose.
+ *      state ROS reads -- and the start of its first move -- is a park pose.
  *   3. Hold the pose in Cartesian impedance with the FRI overlay; ROS moves the equilibrium.
  *
  * CANCEL: every set-up question has a "Cancel" choice, which ends the app before anything moves. Once
@@ -51,7 +58,8 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  *
  * SETTINGS REPORT: once the selections are made, the app sends them to the ROS computer (the remote
  * IP chosen) once a second, as one JSON line over UDP to SETTINGS_PORT, until it ends. ROS records
- * them once per run (smartpad_params.json in the run's folder) and checks them against the experiment
+ * them once per run (smartpad_params.json in the run's folder; "startup": "park" marks an app with the
+ * park start-up, an older app sends no "startup") and checks them against the experiment
  * (sinthlab_bringup/helpers/smartpad_link.py). Repeated only so the report gets through. Best effort: if the network drops the packets, the
  * app runs exactly as before and ROS reports that it has heard nothing.
  *
@@ -147,13 +155,23 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         { 1000.0, 1000.0, 2500.0, 120.0, 120.0, 120.0 }
     };
 
-    // Start-up sequence, every run: MECHANICAL ZERO (a known, repeatable posture whatever the arm was
-    // left in), then the READY POSE -- the restricted-plane start: well conditioned (smallest singular
-    // value of the Jacobian 0.206, against 0.0 when straight), and every experiment's start is
-    // reachable from it. Degrees, A1..A7.
+    // Start-up sequence (class doc, step 1). Degrees, A1..A7.
+    // The two park poses, as in the experiments' YAMLs (move_to_park.target_joint_position): the same
+    // place, about 0.2 m in front of the base and 1.1 m up, with the elbow bent either way. Already
+    // within PARK_TOL_DEG of one (every joint), the app goes straight to the apple-pluck park (HANDOVER,
+    // moveToStartupPose).
+    private static final double[] PARK_ELBOW_NEG_DEG = { 0.0, -55.0, 0.0, -95.0, 0.0, 10.0, 0.0 };     // apple pluck, Restricted Plane
+    private static final double[] PARK_ELBOW_POS_DEG = { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7 };  // maze, rails, Free Move, ...
+    // 5 deg, not less: ROS accepts park within 0.15 rad of the command and the impedance spring sags a few
+    // cm, so the measured arm at park can be a few degrees off. Anything this close is still out of reach.
+    private static final double PARK_TOL_DEG = 5.0;
+    // Anywhere else: MECHANICAL ZERO (a known route whatever the arm was left in), then the START-UP
+    // POSE = the elbow-negative park. On the way the apple stays within 0.19 m in front of the base and
+    // at least 0.92 m up; smallest singular value of the Jacobian 0.235 (0.0 = singular). Tasks that park
+    // elbow-positive cross the straight elbow on their first ROS move (first_move_speed_scale), up here.
     private static final double[] ZERO_POSE_DEG = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
-    private static final double[] READY_POSE_DEG = { 0.0, 10.0, 0.0, -80.0, 0.0, 90.0, 0.0 };
-    private static final double READY_VEL_REL = 0.2;   // PTP speed, fraction of the joint limits
+    private static final double[] STARTUP_POSE_DEG = PARK_ELBOW_NEG_DEG;
+    private static final double STARTUP_VEL_REL = 0.2;   // PTP speed, fraction of the joint limits
 
     // Damping ratio. The cabinet damps the flange's actual velocity, so along a rail it is felt as drag
     // that grows with speed; lower = lighter to move, but walls and returns may ring. 0.1 is Sunrise's
@@ -259,15 +277,39 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     }
 
     /**
-     * Mechanical zero, then the ready pose, both as joint PTPs in position control. Always runs, with
-     * no prompt -- see the class doc for why.
+     * Leave the arm at a park pose, in position control, with no prompt (class doc, step 1): nothing if
+     * it is already at either one, else mechanical zero, then the start-up pose.
      */
-    private void moveToReadyViaZero() {
+    private void moveToStartupPose() {
+        JointPosition now = lbr_.getCurrentJointPosition();
+        // HANDOVER. ROS always takes over at the apple-pluck park, right after a PTP under the position
+        // controller. ROS checks the external torque on every joint (2 Nm, lbr_system_config.yaml) as it
+        // switches the arm into impedance. On the rig (2026-12-02) Navin's maze failed that check when ROS
+        // took over at the maze-family park (A2 2.2 Nm), with and without a short PTP onto it first, and
+        // started when ROS took over at the apple-pluck park. So from the maze-family park the arm crosses to the
+        // apple-pluck park here: a joint PTP that keeps the apple within 0.20 m in front of the base and at
+        // least 1.10 m up, and the maze-family task's first move crosses back (first_move_speed_scale).
+        if (near(now, PARK_ELBOW_NEG_DEG) || near(now, PARK_ELBOW_POS_DEG)) {
+            getLogger().info("Already at a park pose: moving onto the Apple Pluck park in position control.");
+            ptpDeg(STARTUP_POSE_DEG);
+            getLogger().info("At the start-up pose.");
+            return;
+        }
         getLogger().info("Moving to mechanical zero in position control...");
         ptpDeg(ZERO_POSE_DEG);
-        getLogger().info("Moving to the ready pose [0, 10, 0, -80, 0, 90, 0] in position control...");
-        ptpDeg(READY_POSE_DEG);
-        getLogger().info("At the ready pose.");
+        getLogger().info("Moving to the start-up pose (park) [0, -55, 0, -95, 0, 10, 0] in position control...");
+        ptpDeg(STARTUP_POSE_DEG);
+        getLogger().info("At the start-up pose.");
+    }
+
+    /** True if every joint of `q` is within PARK_TOL_DEG of `deg`. */
+    private static boolean near(JointPosition q, double[] deg) {
+        for (int i = 0; i < deg.length; i++) {
+            if (Math.abs(Math.toDegrees(q.get(i)) - deg[i]) > PARK_TOL_DEG) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private void ptpDeg(double[] deg) {
@@ -275,7 +317,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         for (int i = 0; i < rad.length; i++) {
             rad[i] = Math.toRadians(deg[i]);
         }
-        lbr_.move(ptp(new JointPosition(rad)).setJointVelocityRel(READY_VEL_REL));
+        lbr_.move(ptp(new JointPosition(rad)).setJointVelocityRel(STARTUP_VEL_REL));
     }
 
     /**
@@ -287,7 +329,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             "{\"app\": \"LbrImpedanceControlServer\", \"stiffness_profile\": \"%s\", "
             + "\"stiffness\": [%.1f, %.1f, %.1f, %.1f, %.1f, %.1f], \"damping\": %.2f, "
             + "\"nullspace_stiffness\": %.1f, \"nullspace_damping\": %.2f, \"send_period_ms\": %d, "
-            + "\"tool\": \"%s\"}",
+            + "\"tool\": \"%s\", \"startup\": \"park\"}",
             profile_name_, K[0], K[1], K[2], K[3], K[4], K[5], D[0], ns_stiffness, ns_damping_used_,
             send_period_, EE_TOOL_TEMPLATE);
         reporting_ = true;
@@ -413,8 +455,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         if (cancelled_) {
             return;                 // Cancel chosen in a set-up question
         }
-        // Zero, then ready, in position control BEFORE ROS connects -- see the class doc.
-        moveToReadyViaZero();
+        // To a park pose in position control BEFORE ROS connects -- see the class doc.
+        moveToStartupPose();
         if (!configure_fri()) {
             return;                 // no ROS client: end rather than hold with nobody commanding
         }

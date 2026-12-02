@@ -136,9 +136,10 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
 2. **Prepare the SmartPad.** Start `LbrImpedanceControlServer` and make the selections listed under
    *Before you start*: FRI send period, remote IP, stiffness profile, damping, elbow stiffness (each
    question also offers **Cancel**). The app
-   then **always** moves the arm to mechanical zero and on to the ready pose `[0, 10, 0, −80, 0, 90, 0]`
-   (no prompt; hold the enabling switch while it moves; see
-   [Start-up posture](#start-up-posture-zero-then-ready)). It then waits about 60 s for ROS.
+   then makes sure the arm is parked, out of reach: if it is already at a park pose (where every run
+   leaves it) it goes straight to the Apple Pluck park pose (from the maze-family park, high over the base); otherwise it goes to mechanical zero and on to the Apple Pluck park pose
+   `[0, −55, 0, −95, 0, 10, 0]` (no prompt; hold the enabling switch while it moves; see
+   [Start-up posture](#start-up-posture)). It then waits about 60 s for ROS.
    - **Cue over the serial link** (`visual_cue.trigger: serial`): the StarTech adapter must be
      attached to WSL — `ls /dev/ttyUSB*` shows `/dev/ttyUSB0`. After any WSL restart or crash, or a
      Windows reboot, [re-attach it](in_electric_flange_data_path/README.md#re-attach-after-wsl-restarts-or-crashes) first.
@@ -650,10 +651,16 @@ ros2 launch sinthlab_bringup iiwa7_moveit_apple.launch.py mode:=gazebo rviz:=tru
 > ⚠️ **Safety first.** On the first run of any scenario, operate in **T1** (reduced speed) with a
 > hand on the E‑stop. The arm is actively controlled the moment a SmartPad application is running.
 >
-> **Start-up posture.** Every time `LbrImpedanceControlServer` starts, it moves the arm to mechanical
-> zero and then to the ready pose `[0, 10, 0, −80, 0, 90, 0]`, in position control and without asking;
-> each experiment's `move_to_start` then begins from there. **Keep the space above the arm clear**: at
-> zero the arm stands fully upright. Why: [Start-up posture](#start-up-posture-zero-then-ready).
+> **Start-up posture.** Every time `LbrImpedanceControlServer` starts, it makes sure the arm is at a
+> park pose, in position control and without asking: already parked, it goes straight to the Apple Pluck park (high over the base); otherwise it goes
+> to mechanical zero and then to the Apple Pluck park pose `[0, −55, 0, −95, 0, 10, 0]`. Each experiment's
+> first move then begins from there. **Keep the space above the arm clear**: at zero the arm stands fully
+> upright. Why: [Start-up posture](#start-up-posture).
+>
+> ⚠️ **Older copies of the app** (before December 2026) instead always bow forward to a "ready" pose
+> `[0, 10, 0, −80, 0, 90, 0]`, sweeping the apple ~0.69 m toward the monkey at ~0.8 m high; this broke
+> the end effector on the monkey chair. Start one only with the chair empty. An app with the park
+> start-up reports `"startup": "park"` in its settings (`smartpad_params.json` in each run's folder).
 
 ### Running from the dashboard
 The [dashboard](#quick-start-the-experiment-dashboard) runs exactly the launches below, with the
@@ -1378,7 +1385,7 @@ Work up the ladder and stop at the first rung that feels wrong.
    ```bash
    ros2 launch sinthlab_bringup iiwa7_maze.launch.py
    ```
-3. The arm drives from the ready pose (where the SmartPad app always leaves it) to ▶START.
+3. The arm drives from park (where the SmartPad app and every run leave it) to ▶START.
 4. The arm settles for 3 s, the fixture anchors on where it **rests**, the go cue plays, and the rails go
    live. Drive to the goal (or let the 30 s response time-out expire).
 
@@ -2253,16 +2260,27 @@ flowchart LR
   So a change never lands mid-trial. The dashboard ([`experiment_ctrl_gui/`](experiment_ctrl_gui/README.md))
   is built on these interfaces, and anything else can use them too.
 
-  <a id="start-up-posture-zero-then-ready"></a>**Start-up posture: zero, then ready — always.** Every
-  time the **Sunrise app** starts, before ROS is involved and with no prompt, it does two joint PTPs in
+  <a id="start-up-posture"></a>**Start-up posture: at park, out of reach.** Every time the **Sunrise
+  app** starts, before ROS is involved and with no prompt, it makes sure the arm is at a park pose, in
   plain position control:
 
   ```
-  wherever the arm was left  ->  mechanical zero [0, 0, 0, 0, 0, 0, 0]  ->  ready [0, 10, 0, −80, 0, 90, 0]
+  already within 5° of either park pose (every joint)  ->  straight to the Apple Pluck park [0, −55, 0, −95, 0, 10, 0]
+  anywhere else  ->  mechanical zero [0, 0, 0, 0, 0, 0, 0]  ->  Apple Pluck park [0, −55, 0, −95, 0, 10, 0]
   ```
 
-  and only then opens FRI and switches Cartesian impedance on. ROS's first move (`move_to_start`) then
-  always begins from the ready pose.
+  and only then opens FRI and switches Cartesian impedance on. ROS's first move (`move_to_park`) then
+  begins from the Apple Pluck park every time. ROS checks the external torque on every joint (2 Nm) as it
+  switches the arm into impedance. On the rig (2026-12-02) a maze start failed that check when ROS took over
+  at the maze-family park (A2 2.2 Nm), and passed at the Apple Pluck park, so the app always hands over there:
+  after a maze-family run it crosses back to the Apple Pluck park (the apple within 0.20 m in front of the
+  base and at least 1.10 m up), and the task's first move crosses again, slowly (`first_move_speed_scale`).
+
+  *Out of reach all the way.* From zero to park the apple stays within 0.19 m in front of the base and at
+  least 0.92 m up, above and behind the trial start (~0.5–0.6 m out, ~1.05 m up). Until December 2026 the
+  app always went zero → a "ready" pose `[0, 10, 0, −80, 0, 90, 0]` that bowed forward and down: the
+  apple swept out to ~0.69 m at ~0.82 m high, past the trial start and into the monkey chair, and ROS's
+  first move from there to the maze-family park swept the same space. That broke the end effector.
 
   *Why.* The arm could otherwise be left in any posture — a previous experiment's start, a jog, a
   half-finished move — and the joint path from there to the next experiment's start is different every
@@ -2271,9 +2289,8 @@ flowchart LR
   cabinet's Cartesian impedance cannot act in some directions, so ROS's joint targets are tracked
   badly or the arm locks up. The cabinet's own **position** controller has no such problem, so the app
   leaves any such posture in position control. Going through zero gives one known, repeatable route
-  every time, and the ready pose is well conditioned (smallest singular value 0.206) with every
-  experiment's start reachable from it. There is no "stay here" option: the move always happens, so
-  every run starts from the same posture.
+  from anywhere, and the park poses are well conditioned (smallest singular value 0.235 and 0.24) with
+  every experiment's start reachable from the park on its side of the elbow.
 
   *What to watch.* At zero the arm stands fully upright, so keep the space above it clear, and hold the
   enabling switch while it moves (T1). Separately, the dashboard and orchestrator refuse a *start pose*
@@ -2305,12 +2322,11 @@ flowchart LR
   A park pose whose elbow bends the other way from the start is **refused** — by the dashboard, at a
   live start-pose change, and at start-up.
 
-  *The first move.* The SmartPad app always leaves the arm at its ready pose (elbow −). For the maze
-  family the run's first move, ready → park, therefore **passes the straight elbow once** — as every
-  maze-family run did before parking existed (ready → maze start). It runs slowly for that,
-  `move_to_park.first_move_speed_scale` (0.5 in the maze family; 1.0 for apple pluck and Restricted
-  Plane, whose first move stays on one side of the elbow), and a live speed change during it applies
-  only after it. Every later move stays on one side. The move from park to the start runs at
+  *The first move.* The run's first move goes from the park pose the arm is at to this experiment's.
+  When they differ (the SmartPad app's start-up pose is the elbow − park, and a run of the other family
+  leaves the arm at its own park), it **passes the straight elbow once**, at park height over the base,
+  out of reach. It runs slowly for that, `move_to_park.first_move_speed_scale` (0.5 in every experiment),
+  and a live speed change during it applies only after it. Every later move stays on one side. The move from park to the start runs at
   `move_to_start.speed_scale` 0.7 (live) — a little slower than the other moves.
 
   *The wait at park.* After reaching park — the first time and after every trial — the arm waits
@@ -2381,7 +2397,7 @@ sequenceDiagram
 
     Op->>CAB: Start LbrImpedanceControlServer, pick the scenario's stiffness profile
     Note over Op,CAB: hold the enabling switch
-    CAB->>CAB: joint PTP to mechanical zero, then to ready [0, 10, 0, −80, 0, 90, 0]<br/>(always, position control)
+    CAB->>CAB: already at a park pose: PTP to the Apple Pluck park; else joint PTP to mechanical zero,<br/>then to the Apple Pluck park [0, −55, 0, −95, 0, 10, 0] (position control)
     Note over CAB: opens FRI, waits ~60 s for the FRI client
     Op->>ROS: ros2 launch sinthlab_bringup iiwa7_*.launch.py
     ROS->>CM: start ros2_control_node (FRI client) + robot_state_publisher
@@ -3434,12 +3450,12 @@ are all in [`reward_and_sync_box/README.md`](reward_and_sync_box/README.md#sync-
      including one started from a terminal. From a terminal alone, check and clean with
      `ps -ef | grep -E "ros2_control_node|spawner|_orchestrator|robot_state_publisher" | grep -v grep`
      and `pkill -f "ros2_control_node|controller_manager/spawner|_orchestrator.py|robot_state_publisher"`.
-  2. **The app's 60 s window ran out.** After (re)starting, the app moves to zero and the ready pose,
+  2. **The app's 60 s window ran out.** After (re)starting, the app moves to park (via zero) if it is not there already,
      then waits 60 s for ROS; if nothing connects it **ends** (SmartPad log: *Connection timeout:
      Could not find ROS 2 client after 60 seconds*). Restart the app and Start the experiment within
      the window.
   3. **Started too early** — before the app reached *Creating FRI connection to …* (still moving to
-     zero / ready). Stop, wait for that line on the SmartPad, Start again.
+     zero / park). Stop, wait for that line on the SmartPad, Start again.
 - **Visual cues over the serial link stop after WSL restarts or crashes.** The StarTech adapter is
   detached from WSL whenever WSL stops. Restart the dashboard (`run_gui.sh` attaches it again), or
   re-attach it with usbipd (detach → unbind → bind → attach if a plain `attach` fails):

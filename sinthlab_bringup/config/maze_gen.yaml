@@ -102,13 +102,14 @@
       physical_arrival_timeout_sec: 0.0  # Wait this long for the measured arm position to reach the target [s]. Use 0 for no timeout.
     # PARK -- where the arm waits between trials, out of the monkey's reach: the apple pulled back over
     # the robot's base and raised, at ~(0.2, 0, 1.1) m in every experiment. The run's FIRST move goes here
-    # from wherever the arm is (the SmartPad app's ready pose, or where a previous run left it); then
+    # from wherever the arm is (a park pose: where the SmartPad app and every run leave it); then
     # every trial is park -> start -> trial -> park. Pausing holds here.
     # This is the elbow-POSITIVE posture (A4 > 0), like this experiment's start. The apple / plane family
     # parks at the same place with the elbow the other way. Start and park must bend the elbow the same way, or
     # every park <-> start move passes a straight, singular elbow (refused by the dashboard and at start-up).
-    # The SmartPad app leaves the arm at its ready pose, elbow NEGATIVE: so the run's first move (ready ->
-    # park) passes the straight elbow once. It runs slowly for that (first_move_speed_scale).
+    # The SmartPad app always leaves the arm at the other family's park (elbow NEGATIVE), so the run's
+    # first move passes the straight elbow once, out of reach at park height.
+    # It runs slowly for that (first_move_speed_scale).
     move_to_park:  # joint-space move to the park pose: before the first trial and after every trial
       update_rate: 200  # Action loop rate [Hz]
       target_joint_position: [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]  # park pose A1..A7 [deg] (per-run)
@@ -120,7 +121,7 @@
       move_to_pos_j_max: 20.0  # joint jerk limit [rad/s^3]
       speed_scale: 1.0  # Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long.
       early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
-      first_move_speed_scale: 0.5  # Speed multiplier for the initial move from ready to park. This move crosses a straight elbow posture.
+      first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park from the other family's park. That move crosses a straight elbow posture.
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       debug_log_enabled: false  # Enable periodic debug logging for this action
       debug_log_rate_hz: 2.0  # Debug log frequency [Hz]

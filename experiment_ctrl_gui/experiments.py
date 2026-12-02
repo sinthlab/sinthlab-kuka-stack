@@ -80,7 +80,7 @@ class Experiment:
             "Cartesian stiffness (K diagonal)": self.stiffness_profile,
             "Damping ratio (D0)": "0.7 (Standard)",
             "Null-space (elbow) stiffness": "30 (Standard)",
-            "Then, automatically": ("arm moves to mechanical zero, then the ready pose; "
+            "Then, automatically": ("arm goes to the Apple Pluck park (via mechanical zero unless already parked); "
                                     "keep the space above the arm clear"),
         }
 
