@@ -436,6 +436,8 @@ SMARTPAD_HELP = {
     "Null-space (elbow) stiffness": "how firmly the cabinet holds the elbow posture [Nm/rad]; lower = lighter to move",
     "Cartesian stiffness (K diagonal)": "stiffness profile {X, Y, Z, A, B, C} chosen at the SmartPad for this experiment",
 }
+SMARTPAD_SOURCE = ("the task YAML's smartpad.* (Per-run tab), sent to the app by the dashboard "
+                   "(smartpad_sender.py); confirm with Use on the SmartPad")
 LAUNCH_HELP = {
     "robot_type": "robot model used for the description (URDF)",
     "robot_name": "ROS namespace of the arm: topics are /<robot_name>/...",
@@ -457,9 +459,10 @@ def _documented_rows(path: Path, block: str, params: dict) -> List[dict]:
 def read_fixed_config(exp: ex.Experiment, p: "ExperimentParams") -> List[dict]:
     """Hardware, FRI and controller configuration: read-only in the dashboard."""
     sections = [{
-        "title": "SmartPad (FRI) — select these when starting the app",
-        "source": "KUKA SmartPad dialogs",
-        "rows": [{"name": k, "value": v, "help": SMARTPAD_HELP.get(k, "")} for k, v in exp.smartpad().items()],
+        "title": "SmartPad (FRI): sent to the app; tap Use (or select these if it asks)",
+        "source": SMARTPAD_SOURCE,
+        "rows": [{"name": k, "value": v, "help": SMARTPAD_HELP.get(k, "")}
+                 for k, v in exp.smartpad(p.current()).items()],
     }, {
         "title": "Launch arguments",
         "source": f"sinthlab_bringup/launch/{exp.launch_file} → experiment_base.launch.py",

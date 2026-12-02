@@ -273,13 +273,20 @@ class DemoBridge:
             "pause_note": getattr(self, "_pause_note", None) if getattr(self, "_paused", False) else None,
             "pending": dict(self._pending), "live": dict(self._effective),
             "nsp_sync": bool(self._effective.get("nsp_sync.enabled", False)), "_rx": time.time(),
-            # As the real app would report it, set up as the checklist says.
-            "smartpad": {"received": True, "from": "demo", "settings": {
-                "app": "LbrImpedanceControlServer", "stiffness_profile": self._exp.stiffness_profile,
-                "stiffness": ex.SMARTPAD_PROFILES[self._exp.stiffness_profile], "damping": 0.7,
-                "nullspace_stiffness": 30.0, "nullspace_damping": 0.7, "send_period_ms": 10}},
+            # As the real app would report it, having used the settings the dashboard sent (smartpad.*).
+            "smartpad": {"received": True, "from": "demo", "settings": self._smartpad_report()},
         }
         self._on_status(self._status)
+
+    def _smartpad_report(self) -> dict:
+        p = self._params
+        profile = str(p.get("smartpad.stiffness_profile", self._exp.stiffness_profile))
+        damping = float(p.get("smartpad.damping", 0.7))
+        return {"app": "LbrImpedanceControlServer", "stiffness_profile": profile,
+                "stiffness": ex.SMARTPAD_PROFILES.get(profile, []), "damping": damping,
+                "nullspace_stiffness": float(p.get("smartpad.nullspace_stiffness", 30.0)),
+                "nullspace_damping": max(0.3, damping), "send_period_ms": int(p.get("smartpad.send_period_ms", 10)),
+                "tool": "SinthLabIiwa7EE", "startup": "park", "source": "dashboard", "task": self._exp.label}
 
     def _phase_to(self, phase: str, arg=None, log: Optional[str] = None) -> None:
         self._phase, self._phase_arg, self._phase_t = phase, arg, time.time()

@@ -352,7 +352,7 @@ function renderParadigmTabs(e, box, rk) {
 async function select(key) {
   const rk = runningKey();
   if (rk && key !== rk) { toast(`Stop ${expLabel(rk)} before selecting another task.`, "err"); key = rk; }
-  S.selected = key; store.set("exp", key);
+  S.selected = key; store.set("exp", key); postSelected();
   if (exp(key)?.card) store.set(`variant.${exp(key).card}`, key);   // the card reopens on this rail
   if (!runningKey()) { SV.data = SV.hist = null; setTimeout(() => refreshSession(true), 0); }
   S.group = exp(key)?.group ?? S.group;
@@ -361,12 +361,28 @@ async function select(key) {
   renderExperiments();          // the paradigm tabs need the parameters
   renderControls();
 }
+// The SmartPad app's settings for a task: from its loaded parameters (today's edits), else the experiment list.
+function smartpadOf(key) { return S.params[key]?.smartpad || exp(key)?.smartpad || {}; }
+// Tell the server which task is selected: the dashboard sends that task's SmartPad settings to the app
+// (smartpad_sender.py) while nothing runs. Also repeated if the server forgot (restarted).
+function postSelected() {
+  if (!S.selected || runningKey()) return;
+  S.selectPosted = Date.now();
+  api("/api/select", { experiment: S.selected }).catch(() => { /* the next state update retries */ });
+}
 function renderChecklist() {
   const e = exp(S.selected); if (!e) return;
-  const sp = Object.entries(e.smartpad).map(([k, v]) => `<li>${esc(k)}: <code>${esc(v)}</code></li>`).join("");
-  $("#checklist-sum").textContent = `SmartPad: ${e.smartpad["Cartesian stiffness (K diagonal)"]} · damping 0.7 · elbow 30 · ${e.launch_file}`;
+  const want = smartpadOf(e.key);
+  const sp = Object.entries(want).map(([k, v]) => `<li>${esc(k)}: <code>${esc(v)}</code></li>`).join("");
+  const send = S.app?.smartpad_sending;
+  const num = (v) => esc(String(v ?? "").split(" ")[0]);
+  $("#checklist-sum").textContent = `SmartPad: ${want["Cartesian stiffness (K diagonal)"] ?? ""} · damping ${num(want["Damping ratio (D0)"])} · elbow ${num(want["Null-space (elbow) stiffness"])} · ${e.launch_file}`;
+  const sending = !send ? `<strong>Not sending them now</strong> (see the log): the app will ask its five questions; select the settings below.`
+    : send.demo ? `Demo: nothing is sent; on the rig the dashboard sends <strong>${esc(send.task)}</strong>'s settings.`
+    : `Sending <strong>${esc(send.task)}</strong>'s settings to the cabinet (<code>${esc(send.to)}</code>) every second.`;
+  S.checklistSig = JSON.stringify([e.key, want, send]);
   $("#checklist").innerHTML = `
-    <li>Start the app on the SmartPad and select the following settings.<ul>${sp}</ul></li>
+    <li>Start <code>LbrImpedanceControlServer</code> on the SmartPad. The dashboard sends it this task's settings: check them in its one dialog and tap <strong>Use</strong>. If it asks five questions instead, it did not get them: select these.<ul>${sp}</ul><span class="muted small">${sending}</span></li>
     <li>Press <strong>Start</strong> within about 60 seconds, while the app is waiting for ROS.</li>
     <li>For visual cues over Wi-Fi, first connect this computer to <code>KUKA_NEOPIXEL</code>.</li>
     <li>Runs <code>ros2 launch sinthlab_bringup ${esc(e.launch_file)}</code>. Recordings are saved to <code>YYYYMMDD_&lt;subject&gt;_${esc(e.task_slug)}_HHMMSS/</code>.</li>`;
@@ -516,7 +532,7 @@ function renderSmartpadReport(s) {
     box.innerHTML = `<strong>SmartPad report unavailable.</strong> ${esc(r.reason)}. Trial records show these settings as unavailable.`;
     return;
   }
-  const g = r.settings, want = e ? e.smartpad : {};
+  const g = r.settings, want = e ? smartpadOf(e.key) : {};
   const num = (v) => parseFloat(String(v));
   const diffs = [];
   if (want["Cartesian stiffness (K diagonal)"] && g.stiffness_profile !== want["Cartesian stiffness (K diagonal)"])
@@ -526,8 +542,10 @@ function renderSmartpadReport(s) {
   if (want["Null-space (elbow) stiffness"] && Math.abs(num(g.nullspace_stiffness) - num(want["Null-space (elbow) stiffness"])) > 1e-6)
     diffs.push(`elbow ${g.nullspace_stiffness}, checklist says ${num(want["Null-space (elbow) stiffness"])}`);
   box.className = `sp-report ${diffs.length ? "warn" : "ok"}`;
+  const how = g.source === "dashboard" ? `, sent by the dashboard${g.task ? ` for ${esc(g.task)}` : ""}`
+    : g.source === "smartpad" ? ", chosen on the SmartPad" : "";
   box.innerHTML = `<strong>Reported SmartPad settings</strong> ${esc(g.stiffness_profile)} <code>[${(g.stiffness || []).join(", ")}]</code>, ` +
-    `damping ${esc(g.damping)}, elbow ${esc(g.nullspace_stiffness)}` +
+    `damping ${esc(g.damping)}, elbow ${esc(g.nullspace_stiffness)}${how}` +
     (diffs.length ? `<br><strong>Differs from the checklist:</strong> ${diffs.map(esc).join("; ")}.` : ". These settings match the checklist.");
 }
 function noteEvent(s) {
@@ -608,6 +626,7 @@ async function loadParams(key, force = false) {
     catch (e) { toast(`Could not load parameters: ${e.message}`, "err"); return; }
   }
   S.renderSig = ""; renderParams();
+  if (key === S.selected) renderChecklist();
 }
 function paramMode() { return isRunningSelected() ? "running" : "idle"; }
 
@@ -1239,6 +1258,8 @@ function onState(a) {
   if (key && key !== prevKey && key !== S.selected) { select(key); return; }
   renderControls();
   sessionOnState();
+  if (!key && a.smartpad_sending?.key !== S.selected && Date.now() - (S.selectPosted || 0) > 5000) postSelected();
+  if (JSON.stringify([S.selected, smartpadOf(S.selected), a.smartpad_sending]) !== S.checklistSig) renderChecklist();
   // The paradigm tabs follow a live switch (the rails): re-render when the running or waiting one changes.
   const para = key ? JSON.stringify(runningParadigm(key)) : null;
   if (key !== prevKey || para !== S.paradigmSig || editsChanged) renderExperiments();
@@ -1741,6 +1762,7 @@ async function init() {
   await loadProfile();
   try { S.cal = await api("/api/reward/calibration"); } catch { S.cal = null; }
   if (runningKey()) S.selected = runningKey();     // open on whatever is running
+  postSelected();
   renderExperiments(); renderChecklist();
   await loadParams(S.selected);
   renderExperiments();          // the paradigm tabs need the parameters

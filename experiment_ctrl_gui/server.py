@@ -23,7 +23,7 @@ import time
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 from urllib.parse import parse_qs, urlparse
 
 HERE = Path(__file__).resolve().parent
@@ -45,6 +45,8 @@ import reward_volume  # noqa: E402
 import calibration  # noqa: E402
 from live_view import LiveView  # noqa: E402
 import ttl  # noqa: E402
+import smartpad_sender  # noqa: E402
+from sinthlab_bringup.helpers import stiffness_profiles  # noqa: E402
 from postprocess import PostProcessor  # noqa: E402
 from runner import LaunchRunner  # noqa: E402
 from session_history import SessionHistory  # noqa: E402
@@ -95,6 +97,12 @@ class App:
         self.post = PostProcessor(self.broadcast, self.runner.emit, self._busy)
         self.calib = calibration.Calibrator(demo, self._busy, self.runner.emit)
         self.live_view = LiveView(self.bridge)
+        # The SmartPad app's settings (smartpad_sender.py): the task selected on the page, or the run's.
+        self.selected: Optional[str] = None
+        self._run_smartpad: Optional[Tuple[str, str, Dict[str, object]]] = None
+        self._smartpad_problem: Optional[str] = None
+        self.smartpad = (None if demo else
+                         smartpad_sender.SmartPadSender(self.smartpad_target, self.runner.emit))
         threading.Thread(target=self._ticker, daemon=True).start()
         threading.Thread(target=self._live_ticker, daemon=True).start()
 
@@ -124,6 +132,34 @@ class App:
         while True:
             time.sleep(1.0)
             self.broadcast("state", self.state())
+
+    def smartpad_target(self, quiet: bool = False) -> Optional[Tuple[str, str, Dict[str, object]]]:
+        """What the dashboard sends the SmartPad app (smartpad_sender.py): the settings the run started
+        with while it runs, else the selected task's, with today's edits. None if there is nothing to send
+        (no task selected yet, or its smartpad.* values are not among the app's; said once in the log,
+        unless `quiet`)."""
+        if self.runner.running() and self._run_smartpad:
+            return self._run_smartpad
+        key = self.selected
+        if key not in self.params:
+            return None
+        values = self.params[key].current()
+        problem = stiffness_profiles.settings_problem(values)
+        if not quiet and problem != self._smartpad_problem:
+            self._smartpad_problem = problem
+            if problem:
+                self.runner.emit(f"SmartPad settings for {ex.BY_KEY[key].label} not sent: {problem}. "
+                                 f"The app will ask its questions instead.", "warn")
+        if problem:
+            return None
+        return key, ex.BY_KEY[key].label, {k: values[k] for k in stiffness_profiles.SETTINGS}
+
+    def select(self, key: str) -> dict:
+        """The task selected on the page: its SmartPad settings are sent while nothing runs."""
+        if key not in self.params:
+            raise KeyError(f"unknown experiment {key}")
+        self.selected = key
+        return {"ok": True}
 
     def maze_subject(self) -> str:
         """The monkey today's maze is drawn for (maze.seed 0): the running one's, else the one selected."""
@@ -208,7 +244,20 @@ class App:
             "subject": self.subject,
             "profile": ({"version": self.profile["version"], "updated": self.profile["updated"]}
                         if self.profile else None),
+            "smartpad_sending": self._smartpad_sending(),
         }
+
+    def _smartpad_sending(self) -> Optional[dict]:
+        """For the checklist: which task's settings go to the SmartPad app now, and where."""
+        t = None
+        try:
+            t = self.smartpad_target(quiet=True)
+        except Exception:      # a half-loaded YAML: say nothing this second
+            pass
+        if t is None:
+            return None
+        return {"key": t[0], "task": t[1], "to": f"{smartpad_sender.CABINET_IP}:{smartpad_sender.PORT}",
+                "demo": self.demo}
 
     # ------------------------------------------------------------------ the monkey and its profile
     def select_subject(self, subject: str, clear_edits: bool = False) -> dict:
@@ -432,6 +481,9 @@ class App:
         problem = maze_gen.params_problem(current, subject)  # the generated maze: its layout must fit the area
         if problem:
             raise ValueError(f"Not starting: {problem}.")
+        problem = stiffness_profiles.settings_problem(current)   # what the SmartPad app is sent
+        if problem:
+            raise ValueError(f"Not starting: {problem}. Change it on the Per-run tab.")
         overrides = p.launch_overrides()          # edited YAML (+ CLIK posture) or nothing
         params_file = overrides.get("params_file")
         if self.demo:
@@ -442,6 +494,8 @@ class App:
             cmd += [f"subject:={subject}"]          # recorded with every trial (TrialRecorder)
         self.stopping = False
         self._run_subject = subject
+        self.selected = key
+        self._run_smartpad = (key, exp.label, {k: current[k] for k in stiffness_profiles.SETTINGS})
         self.runner.start(key, cmd, params_file)
         self.runner.emit(f"Subject: {subject}" + (f" (profile {p.profile_tag()})" if p.profile_tag() else ""), "gui")
         self._run_profile = dict(self.profile) if p.profile_tag() else None
@@ -636,7 +690,8 @@ def make_handler(app: App):
                 return self._json([{
                     "key": e.key, "label": e.label, "summary": e.summary,
                     "launch_file": e.launch_file, "params_yaml": e.params_yaml, "node": e.node,
-                    "task_slug": ex.outcome_tables.task_slug(e.key), "smartpad": e.smartpad(), "group": e.group,
+                    "task_slug": ex.outcome_tables.task_slug(e.key), "group": e.group,
+                    "smartpad": e.smartpad(app.params[e.key].current()),
                     "paradigms": [{"key": k, "label": lab} for k, lab in e.paradigms],
                     "paradigm_param": e.paradigm_param,
                     # Cards holding several experiments (experiments.CARDS): the card and this one's variant.
@@ -663,6 +718,7 @@ def make_handler(app: App):
                 p.reload()
                 return self._json({"params": p.describe(), "groups": p.groups(),
                                    "fixed": read_fixed_config(ex.BY_KEY[key], p),
+                                   "smartpad": ex.BY_KEY[key].smartpad(p.current()),
                                    "start_height": _start_height(p)})
             if path == "/api/logs":
                 return self._json(list(app.runner.lines))
@@ -771,6 +827,8 @@ def make_handler(app: App):
                 return app.stop()
             if path in ("/api/pause", "/api/resume"):
                 return app.pause(resume=path == "/api/resume")
+            if path == "/api/select":           # the task selected on the page (the SmartPad settings sent)
+                return app.select(str(body.get("experiment", "")))
             if path == "/api/subject":
                 return app.select_subject(str(body.get("subject", "")), bool(body.get("clear_edits")))
             if path == "/api/profile/save":
