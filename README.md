@@ -137,7 +137,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
    *Before you start*: FRI send period, remote IP, stiffness profile, damping, elbow stiffness (each
    question also offers **Cancel**). The app
    then makes sure the arm is parked, out of reach: if it is already at a park pose (where every run
-   leaves it) it only settles onto that exact pose (a few degrees at most); otherwise it goes to mechanical zero and on to the Apple Pluck park pose
+   leaves it) it goes straight to the Apple Pluck park pose (from the maze-family park, high over the base); otherwise it goes to mechanical zero and on to the Apple Pluck park pose
    `[0, −55, 0, −95, 0, 10, 0]` (no prompt; hold the enabling switch while it moves; see
    [Start-up posture](#start-up-posture)). It then waits about 60 s for ROS.
    - **Cue over the serial link** (`visual_cue.trigger: serial`): the StarTech adapter must be
@@ -652,7 +652,7 @@ ros2 launch sinthlab_bringup iiwa7_moveit_apple.launch.py mode:=gazebo rviz:=tru
 > hand on the E‑stop. The arm is actively controlled the moment a SmartPad application is running.
 >
 > **Start-up posture.** Every time `LbrImpedanceControlServer` starts, it makes sure the arm is at a
-> park pose, in position control and without asking: already parked, it settles onto that exact pose (a few degrees at most); otherwise it goes
+> park pose, in position control and without asking: already parked, it goes straight to the Apple Pluck park (high over the base); otherwise it goes
 > to mechanical zero and then to the Apple Pluck park pose `[0, −55, 0, −95, 0, 10, 0]`. Each experiment's
 > first move then begins from there. **Keep the space above the arm clear**: at zero the arm stands fully
 > upright. Why: [Start-up posture](#start-up-posture).
@@ -2265,16 +2265,16 @@ flowchart LR
   plain position control:
 
   ```
-  already within 5° of either park pose (every joint)  ->  a short move onto that exact pose
+  already within 5° of either park pose (every joint)  ->  straight to the Apple Pluck park [0, −55, 0, −95, 0, 10, 0]
   anywhere else  ->  mechanical zero [0, 0, 0, 0, 0, 0, 0]  ->  Apple Pluck park [0, −55, 0, −95, 0, 10, 0]
   ```
 
   and only then opens FRI and switches Cartesian impedance on. ROS's first move (`move_to_park`) then
-  begins from a park pose. Every run ends at park (Stop parks first), so a normal restart moves the arm
-  only the few degrees onto the exact park pose. That short move matters: ROS checks the external torque
-  on every joint (2 Nm) as it switches the arm into impedance, and an arm that comes straight off its
-  brakes into the spring at park read 2.2 Nm on A2 (2026-12-02); one that has just finished a move under
-  the position controller, as it always did before, does not.
+  begins from the Apple Pluck park every time. ROS checks the external torque on every joint (2 Nm) as it
+  switches the arm into impedance. On the rig (2026-12-02) a maze start failed that check when ROS took over
+  at the maze-family park (A2 2.2 Nm), and passed at the Apple Pluck park, so the app always hands over there:
+  after a maze-family run it crosses back to the Apple Pluck park (the apple within 0.20 m in front of the
+  base and at least 1.10 m up), and the task's first move crosses again, slowly (`first_move_speed_scale`).
 
   *Out of reach all the way.* From zero to park the apple stays within 0.19 m in front of the base and at
   least 0.92 m up, above and behind the trial start (~0.5–0.6 m out, ~1.05 m up). Until December 2026 the
@@ -2397,7 +2397,7 @@ sequenceDiagram
 
     Op->>CAB: Start LbrImpedanceControlServer, pick the scenario's stiffness profile
     Note over Op,CAB: hold the enabling switch
-    CAB->>CAB: already at a park pose: a short PTP onto it; else joint PTP to mechanical zero,<br/>then to the Apple Pluck park [0, −55, 0, −95, 0, 10, 0] (position control)
+    CAB->>CAB: already at a park pose: PTP to the Apple Pluck park; else joint PTP to mechanical zero,<br/>then to the Apple Pluck park [0, −55, 0, −95, 0, 10, 0] (position control)
     Note over CAB: opens FRI, waits ~60 s for the FRI client
     Op->>ROS: ros2 launch sinthlab_bringup iiwa7_*.launch.py
     ROS->>CM: start ros2_control_node (FRI client) + robot_state_publisher

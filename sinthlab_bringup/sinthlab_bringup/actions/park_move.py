@@ -2,8 +2,8 @@
 """Move to the PARK pose (`move_to_park`): out of the monkey's reach, between trials.
 
 Every experiment runs   park -> (hold_sec) -> start -> trial -> park -> (hold_sec) -> start -> ...
-The run's first move goes to park from wherever the arm is -- normally a park pose: the SmartPad app's
-start-up pose (the elbow-negative park) or where a previous run left it -- at `first_move_speed_scale`
+The run's first move goes to park from wherever the arm is -- normally the SmartPad app's start-up pose
+(the elbow-negative park, where the app always hands over) -- at `first_move_speed_scale`
 (slow: from the other family's park that move passes a straight elbow, see below); every later move
 uses `speed_scale` as usual.
 

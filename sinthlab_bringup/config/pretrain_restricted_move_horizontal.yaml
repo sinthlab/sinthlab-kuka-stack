@@ -81,8 +81,8 @@
     # This is the elbow-POSITIVE posture (A4 > 0), like this experiment's start. The apple / plane family
     # parks at the same place with the elbow the other way. Start and park must bend the elbow the same way, or
     # every park <-> start move passes a straight, singular elbow (refused by the dashboard and at start-up).
-    # The SmartPad app starts the arm at the other family's park (elbow NEGATIVE) unless it is already
-    # parked here, so the run's first move can pass the straight elbow once, out of reach at park height.
+    # The SmartPad app always leaves the arm at the other family's park (elbow NEGATIVE), so the run's
+    # first move passes the straight elbow once, out of reach at park height.
     # It runs slowly for that (first_move_speed_scale).
     move_to_park:  # joint-space move to the park pose: before the first trial and after every trial
       update_rate: 200  # Action loop rate [Hz]

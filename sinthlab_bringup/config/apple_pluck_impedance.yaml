@@ -153,7 +153,7 @@
       move_to_pos_j_max: 20.0  # joint jerk limit [rad/s^3]
       speed_scale: 1.0  # Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long.
       early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
-      first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park (per-run): slow, since after a maze-family run the arm starts at the other park and crosses a straight elbow
+      first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park (per-run): kept slow: if the arm starts at the other park (not after a SmartPad app start), it crosses a straight elbow
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       wait_for_physical_arrival: true  # Wait for the measured arm position to reach the target
       cartesian_move_tolerance: 0.03  # Maximum distance from the park target at arrival [m]
