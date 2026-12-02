@@ -36,7 +36,8 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  *
  * Start-up order (run()):
  *   1. With no prompt, make sure the arm is at a PARK pose, in plain POSITION control: if it is already
- *      within PARK_TOL_DEG of either park pose (where every ROS run leaves it), it does not move;
+ *      within PARK_TOL_DEG of either park pose (where every ROS run leaves it), a short joint PTP onto
+ *      that exact pose (a few degrees at most; see SETTLE below);
  *      otherwise joint PTP to MECHANICAL ZERO, then to the START-UP POSE, the apple-pluck park pose:
  *      pulled back over the base and raised, out of the monkey's reach, and well conditioned. Starting
  *      Cartesian impedance in an arbitrary posture can put the arm in or near a singular
@@ -156,7 +157,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     // Start-up sequence (class doc, step 1). Degrees, A1..A7.
     // The two park poses, as in the experiments' YAMLs (move_to_park.target_joint_position): the same
     // place, about 0.2 m in front of the base and 1.1 m up, with the elbow bent either way. Already
-    // within PARK_TOL_DEG of one (every joint), the app does not move at all.
+    // within PARK_TOL_DEG of one (every joint), the app only settles onto it (SETTLE, moveToStartupPose).
     private static final double[] PARK_ELBOW_NEG_DEG = { 0.0, -55.0, 0.0, -95.0, 0.0, 10.0, 0.0 };     // apple pluck, Restricted Plane
     private static final double[] PARK_ELBOW_POS_DEG = { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7 };  // maze, rails, Free Move, ...
     // 5 deg, not less: ROS accepts park within 0.15 rad of the command and the impedance spring sags a few
@@ -279,8 +280,18 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
      */
     private void moveToStartupPose() {
         JointPosition now = lbr_.getCurrentJointPosition();
-        if (near(now, PARK_ELBOW_NEG_DEG) || near(now, PARK_ELBOW_POS_DEG)) {
-            getLogger().info("Already at a park pose: no start-up move.");
+        // SETTLE. Already parked: still a joint PTP, onto the exact park pose (at most PARK_TOL_DEG per
+        // joint, out of reach), so ROS takes over an arm that has just finished a move under the position
+        // controller, as it always did before the park start-up. Without it the first motion of the app is
+        // the impedance hold itself, the arm comes off its brakes straight into the spring, and ROS's
+        // external-torque check on activation (2 Nm per joint, lbr_system_config.yaml) can read the
+        // transient: A2 2.2 Nm on a maze start, 2026-12-02, against 0.7 Nm at rest in the same pose.
+        double[] park = near(now, PARK_ELBOW_NEG_DEG) ? PARK_ELBOW_NEG_DEG
+                : near(now, PARK_ELBOW_POS_DEG) ? PARK_ELBOW_POS_DEG : null;
+        if (park != null) {
+            getLogger().info("Already at a park pose: settling onto it in position control (a few degrees at most).");
+            ptpDeg(park);
+            getLogger().info("At the park pose.");
             return;
         }
         getLogger().info("Moving to mechanical zero in position control...");
