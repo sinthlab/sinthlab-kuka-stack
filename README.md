@@ -133,7 +133,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
 
 ### Running an experiment
 1. **Select a task.** The task menu groups experiments and [pre-training tasks](#pre-training--free-move-reach-map-restricted-move-cued-reaches). Use the tabs beside the task name to choose a mode or rail, if offered.
-2. **Prepare the SmartPad.** Start `LbrImpedanceControlServer`. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness), so it shows them in one dialog: check the task name and values and tap **Use**. If it asks five questions instead, it did not get them (the log says why): make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app
+2. **Prepare the SmartPad.** Start `LbrImpedanceControlServer`. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness), so it shows them in one dialog: check the task name and values and tap **Use**. If it says no settings arrived, check the dashboard is open with the task selected and tap **Try again**; to choose by hand, tap **Choose manually** and make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app
    then makes sure the arm is parked, out of reach: if it is already at a park pose (where every run
    leaves it) it goes straight to the Apple Pluck park pose (from the maze-family park, high over the base); otherwise it goes to mechanical zero and on to the Apple Pluck park pose
    `[0, −55, 0, −95, 0, 10, 0]` (no prompt; hold the enabling switch while it moves; see
@@ -841,7 +841,7 @@ pose in `config/apple_pluck_impedance.yaml`.
 1. On the KUKA SmartPad, start the **`LbrImpedanceControlServer`** application. It opens five
    selection dialogs in sequence — choose:
 
-   With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only if nothing arrived, or after **Choose manually**.
+   With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only after **Choose manually**, or if the dashboard's values are not among its choices.
 
    | Prompt | Select |
    |--------|--------|
@@ -932,7 +932,7 @@ the manifold it stays put, so the spring pulls the arm back.
 **Steps to run:**
 1. On the KUKA SmartPad, start the **`LbrImpedanceControlServer`** application. It opens five dialogs:
 
-   With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only if nothing arrived, or after **Choose manually**.
+   With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only after **Choose manually**, or if the dashboard's values are not among its choices.
 
    | Prompt | Select |
    |--------|--------|
@@ -1363,7 +1363,7 @@ Work up the ladder and stop at the first rung that feels wrong.
 **Steps to run:**
 1. On the KUKA SmartPad, start the **`LbrImpedanceControlServer`** application:
 
-   With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only if nothing arrived, or after **Choose manually**.
+   With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only after **Choose manually**, or if the dashboard's values are not among its choices.
 
    | Prompt | Select |
    |--------|--------|
@@ -2390,7 +2390,7 @@ flowchart LR
   ```
 
   - **Which task.** While a run is going, the settings it started with; otherwise the task selected on the page, with today's edits. *Before you start* says which task is being sent. Because the dashboard sends all the time, it does not matter whether the app or the dashboard starts first.
-  - **On the SmartPad.** As it starts, the app listens on 30003 for up to 3 s. With a valid line it shows the task name and the five values in one dialog: **Use**, **Choose manually** (the five questions, as before) or **Cancel**. With no line, or a value that is not one of its own choices, it logs why and asks the five questions. Starting the app stays a SmartPad action.
+  - **On the SmartPad.** As it starts, the app listens on 30003 for up to 3 s. With a valid line it shows the task name and the five values in one dialog: **Use**, **Choose manually** (the five questions, as before) or **Cancel**. With no line it says so and offers **Try again** (open the dashboard, select the task, then tap it), **Choose manually** or **Cancel**. With a value that is not one of its own choices it logs why and asks the five questions. Starting the app stays a SmartPad action.
   - **Checks.** Start refuses a task whose `smartpad.*` values are not among the app's. Free-move tasks still check the reported profile before every go cue, so a different profile chosen by hand is caught as before.
   - **Not sent** in demo mode, and only one dashboard should run at a time (two would both send). The port is `SETTINGS_IN_PORT` in the Java app and `PORT` in `smartpad_sender.py`; keep them equal. Sunrise opens UDP 30000 to 30010 to applications (30001: settings report, 30002: TTL commands, 30003: these settings).
 

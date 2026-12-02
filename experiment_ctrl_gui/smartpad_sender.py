@@ -8,8 +8,8 @@ of the task running, else the task selected on the page:
 
 (one line). They come from the task's YAML, `smartpad.*` (helpers/stiffness_profiles.py lists the choices),
 with today's per-run edits. LbrImpedanceControlServer listens for a few seconds as it starts; with a line it
-shows the settings in ONE dialog (Use / Choose manually / Cancel), without one it asks its five questions as
-before. Starting the app stays a SmartPad action. Sending all the time means the order does not matter:
+shows the settings in ONE dialog (Use / Choose manually / Cancel); without one it offers Try again / Choose
+manually (its five questions, as before) / Cancel. Starting the app stays a SmartPad action. Sending all the time means the order does not matter:
 start the app first or the dashboard first.
 
 Best effort, like the app's settings report (helpers/smartpad_link.py) and the TTL commands (ttl.py): a

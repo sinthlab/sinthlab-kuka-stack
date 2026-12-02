@@ -377,12 +377,12 @@ function renderChecklist() {
   const send = S.app?.smartpad_sending;
   const num = (v) => esc(String(v ?? "").split(" ")[0]);
   $("#checklist-sum").textContent = `SmartPad: ${want["Cartesian stiffness (K diagonal)"] ?? ""} · damping ${num(want["Damping ratio (D0)"])} · elbow ${num(want["Null-space (elbow) stiffness"])} · ${e.launch_file}`;
-  const sending = !send ? `<strong>Not sending them now</strong> (see the log): the app will ask its five questions; select the settings below.`
+  const sending = !send ? `<strong>Not sending them now</strong> (see the log): on the SmartPad, tap <strong>Choose manually</strong> and select the settings below.`
     : send.demo ? `Demo: nothing is sent; on the rig the dashboard sends <strong>${esc(send.task)}</strong>'s settings.`
     : `Sending <strong>${esc(send.task)}</strong>'s settings to the cabinet (<code>${esc(send.to)}</code>) every second.`;
   S.checklistSig = JSON.stringify([e.key, want, send]);
   $("#checklist").innerHTML = `
-    <li>Start <code>LbrImpedanceControlServer</code> on the SmartPad. The dashboard sends it this task's settings: check them in its one dialog and tap <strong>Use</strong>. If it asks five questions instead, it did not get them: select these.<ul>${sp}</ul><span class="muted small">${sending}</span></li>
+    <li>Start <code>LbrImpedanceControlServer</code> on the SmartPad. The dashboard sends it this task's settings: check them in its one dialog and tap <strong>Use</strong>. If it says nothing arrived, tap <strong>Try again</strong>; to choose by hand, tap <strong>Choose manually</strong> and select these.<ul>${sp}</ul><span class="muted small">${sending}</span></li>
     <li>Press <strong>Start</strong> within about 60 seconds, while the app is waiting for ROS.</li>
     <li>For visual cues over Wi-Fi, first connect this computer to <code>KUKA_NEOPIXEL</code>.</li>
     <li>Runs <code>ros2 launch sinthlab_bringup ${esc(e.launch_file)}</code>. Recordings are saved to <code>YYYYMMDD_&lt;subject&gt;_${esc(e.task_slug)}_HHMMSS/</code>.</li>`;
