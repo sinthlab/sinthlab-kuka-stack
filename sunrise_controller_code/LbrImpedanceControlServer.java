@@ -59,9 +59,10 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * SETTINGS_WAIT_MS for one line from the dashboard (experiment_ctrl_gui/smartpad_sender.py) with the
  * settings of the task running there, else the task selected: the FRI send period, remote IP, stiffness
  * profile, damping and elbow stiffness. Each must be one of this app's own choices. With a valid line,
- * ONE dialog shows them for that task: Use / Choose manually / Cancel. With no line, or an invalid one
- * (the reason is logged), or "Choose manually", the app asks its five questions as before. The dashboard
- * sends once a second all the time, so it does not matter whether the app or the dashboard starts first.
+ * ONE dialog shows them for that task: Use / Choose manually / Cancel. With no line, a dialog says so:
+ * Try again (start the dashboard, then tap it) / Choose manually / Cancel. With an invalid line (the
+ * reason is logged) or "Choose manually", the app asks its five questions as before. The dashboard sends
+ * once a second all the time, so the app and the dashboard can start in either order.
  * The dashboard's values live in each task's YAML (smartpad.*).
  *
  * CANCEL: every set-up question has a "Cancel" choice, which ends the app before anything moves. Once
@@ -120,6 +121,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     private static final int SETTINGS_WAIT_MS = 3000;     // the dashboard sends once a second
     private static final String USE = "Use";
     private static final String CHOOSE_MANUALLY = "Choose manually";
+    private static final String TRY_AGAIN = "Try again";
     private String settings_source_ = "smartpad";         // "dashboard" or "smartpad", for the report
     private String settings_task_ = "";                   // the dashboard's task label, if it sent the settings
 
@@ -283,6 +285,21 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
      */
     private boolean configure() {
         String line = receiveSettingsLine();
+        while (line == null) {
+            int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION,
+                "No settings from the dashboard (UDP " + SETTINGS_IN_PORT + ").\n"
+                + "Open the dashboard on the ROS computer and select the task, then tap " + TRY_AGAIN + ".",
+                TRY_AGAIN, CHOOSE_MANUALLY, CANCEL);
+            if (i == 2) {
+                cancelled_ = true;
+                getLogger().info("Cancelled while waiting for the dashboard's settings.");
+                return false;
+            }
+            if (i != 0) {
+                break;
+            }
+            line = receiveSettingsLine();
+        }
         if (line != null) {
             int[] c;
             Map<String, String> f;
@@ -351,9 +368,9 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                     return text;
                 }
             }
-            getLogger().info("No settings from the dashboard; asking on the SmartPad.");
+            getLogger().info("No settings from the dashboard within " + SETTINGS_WAIT_MS + " ms.");
         } catch (Exception e) {
-            getLogger().warn("Cannot receive settings from the dashboard (" + e + "); asking on the SmartPad.");
+            getLogger().warn("Cannot receive settings from the dashboard (" + e + ").");
         } finally {
             if (socket != null) {
                 socket.close();
