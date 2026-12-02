@@ -96,10 +96,10 @@
     # from the spring's equilibrium, which is at or behind the hand, so the arm heads straight back
     # toward park. Snatch off: the release (the pull-back fades, the arm follows the hand freely and
     # coasts on in the pull direction until it stops, then parks; see resistance above). The same
-    # settings as Cued Reaches.
+    # settings as Cued Reaches, with the same 0.5 s default hold.
     force_release:  # what the arm does after the snap
       snatch: true  # true = after snatch_after_sec the arm parks at once, taking the apple from the hand; false = the release (no pull-back until the arm rests, then park)
-      snatch_after_sec: 0.0  # with snatch: how long the arm holds after the snap cue before it leaves [s]
+      snatch_after_sec: 0.5  # with snatch: how long the arm holds after the snap cue before it leaves, so the snap cue, tone and reward pulses finish first [s]
 
     # Apple-pluck drives a joint position controller (LBRJointPositionCommandController) via the
     # MoveToPositionJointSpace action; the cabinet (LbrImpedanceControlServer) provides compliance.

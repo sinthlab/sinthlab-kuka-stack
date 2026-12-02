@@ -132,9 +132,11 @@ class ApplePluckOrchestratorNode(rclpyNode):
         )
         self._apply_settle()
         # Felt stiffness of the pull, below the SmartPad profile (live: resistance.stiffness_n_per_m),
-        # from the moment the monitor arms. At the threshold it RELEASES: the equilibrium follows the arm,
-        # so the apple is "plucked" -- no pull-back -- until the arm comes to rest. Never toward a
-        # straight elbow or below the floor (resistance_softener.py).
+        # from the moment the monitor arms. With force_release.snatch on (the default) the softened
+        # resistance holds past the threshold until the snatch parks the arm. Only with the snatch off does
+        # it RELEASE at the threshold: the equilibrium follows the arm, so the apple is "plucked" -- no
+        # pull-back -- until the arm comes to rest. Never toward a straight elbow or below the floor
+        # (resistance_softener.py).
         self.resistance = ResistanceSoftener(self, param_prefix="resistance")
         self._park_wait_timeout = float(get_required_param(self, "resistance.park_wait_timeout_sec"))
         self._park_wait = None       # timer: park once the arm is ready (_park_when)
@@ -355,7 +357,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
             self.snatch_wait.set_duration(max(0.02, self._snatch_sec))
             self.snatch_wait.start()
             return
-        self.get_logger().info("Threshold reached — the apple is plucked: the pull-back is released.")
+        self.get_logger().info("Threshold reached. The apple is plucked: the pull-back is released.")
         self.resistance.release()   # the equilibrium follows the arm: no pull-back
         self.recorder.mark("freeze")
 

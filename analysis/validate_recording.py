@@ -69,10 +69,22 @@ MAZE_ENDINGS = ("goal", "response_timeout", "timeout", "safety_trip")   # "timeo
 BUMP_GRASPED = ["grasp", "perturb_delay_start", "perturb_applied", "armed", "snap", "cue_snap", "freeze"]
 
 
+# Tokens that end a trial during the snatch's hold, before the arm leaves (`snatch` then never comes).
+SNATCH_ABORTS = ("safety_trip", "stop_requested", "paused")
+
+
 def snatch_or_release(tokens, got):
-    """Apple pluck after the snap: the release (`freeze`) or, with force_release.snatch, the snatch
-    (`snatch`): expect whichever the trial ran."""
-    return ["snatch" if t == "freeze" and "snatch" in got else t for t in tokens]
+    """Apple pluck after the snap: the release (`freeze`) or, with force_release.snatch, the snatch:
+    `snatch_wait` (the hold), then `snatch` -- unless the trial was ended during the hold (a safety trip,
+    Stop or Pause after `snatch_wait`). Expect whichever the trial ran."""
+    if "snatch_wait" not in got:
+        return list(tokens)
+    after = got[got.index("snatch_wait") + 1:]
+    aborted = any(t in SNATCH_ABORTS for t in after)
+    out = []
+    for t in tokens:
+        out += (["snatch_wait"] if aborted else ["snatch_wait", "snatch"]) if t == "freeze" else [t]
+    return out
 
 
 HEALTHY = {"session": (4, "COMMANDING_ACTIVE"), "safety": (0, "NORMAL_OPERATION"),

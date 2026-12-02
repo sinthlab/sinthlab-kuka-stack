@@ -235,7 +235,7 @@ from the page; stop it with Ctrl-C in its own terminal.
 
 | Experiment | Extra live parameters |
 |---|---|
-| Apple Pluck | `response_timeout_sec`; **the resistance** `resistance.stiffness_n_per_m` (slider + text box in steps of 10, from 50 N/m up to the SmartPad's profile; see [Resistance](#resistance--the-felt-stiffness-of-the-pull)), `…displacement.cartesian_displacement_threshold_m`, `…displacement.force_release_shutdown_delay_sec` (with the snatch off), **after the snap** `force_release.snatch` and `force_release.snatch_after_sec` (see [the snatch](#resistance--the-felt-stiffness-of-the-pull)), **the start pose** (`move_to_start.target_joint_position`; its elbow must bend the same way as the park pose's) |
+| Apple Pluck | `response_timeout_sec`; **the resistance** `resistance.stiffness_n_per_m` (slider + text box in steps of 10, from 50 N/m up to the SmartPad's profile; see [Resistance](#resistance--the-felt-stiffness-of-the-pull)), `…displacement.cartesian_displacement_threshold_m`, `…displacement.force_release_shutdown_delay_sec` (with the snatch off), **after the snap** `force_release.snatch` and `force_release.snatch_after_sec` (the hold before the arm leaves, 0.5 s by default; see [the snatch](#resistance--the-felt-stiffness-of-the-pull)), **the start pose** (`move_to_start.target_joint_position`; its elbow must bend the same way as the park pose's) |
 | Apple Pluck — **perturb and perturb bump paradigms** (shown under *Pluck perturb* / *Pluck perturb bump*) | the perturbation: `perturb_start.polar_r_m` (capped per plane; **0 = an unperturbed trial**), `perturb_start.polar_theta_deg`, `perturb_start.polar_plane`; **when** (perturb only, after the go cue): `perturb_start.start_delay_mode` (`fixed` / `random`), `start_delay_sec` (fixed), `start_delay_min_sec` / `start_delay_max_sec` (random); `perturb_start.baseline_settle_sec` (perturb only); and its speed `perturb_start.speed_scale` (perturb only; applies at once) |
 | Apple Pluck — **perturb bump paradigm only** (shown under *Pluck perturb bump*) | the grasp: `grasp.threshold_n`, `grasp.hold_sec`; **when**, after the grasp: `grasp.delay_mode` (`fixed` / `random`), `grasp.delay_sec` (fixed, default **0** — at once), `grasp.delay_min_sec` / `grasp.delay_max_sec` (random); **how fast** the bump moves: `grasp.bump_speed_scale` (slider, 0.25–3, default 3; applies at once) |
 | Apple Pluck — **random start paradigm only** (shown under *Pluck random start*) | none live. The start positions `random_start.positions.*` (`[a, b]` m from the start pose) and `random_start.plane` are **per-run**. The start pose above is their origin: changing it moves them all |
@@ -890,15 +890,9 @@ threshold, the equilibrium follows a fraction *f* of the pull, so the spring is 
 It works in joint space on the same joint controller, measured from the settled pose at `armed`,
 so the resting sag is unchanged ([`resistance_softener.py`](sinthlab_bringup/sinthlab_bringup/actions/resistance_softener.py)).
 
-**At the threshold the apple is snatched back** (`force_release.snatch: true`, the default; live). The snap cue sounds, the resistance holds as during the pull for `force_release.snatch_after_sec` (0 s by default), and then the arm leaves for park at once, at the quick retreat's speed (`move_to_park.early_touch_speed_scale`), taking the apple from the hand (events `snatch_wait`, `snatch`, `recover_start`). The park move starts from the spring's equilibrium, which during the pull is at or behind the hand, so the arm heads straight back toward park. It waits only if the elbow has been pulled toward straight (a threshold set far out), until it bends again or `resistance.park_wait_timeout_sec` (5 s). The same settings as Cued Reaches.
+**At the threshold the apple is snatched back** (`force_release.snatch: true`, the default; live). The snap cue sounds, the resistance holds as during the pull for `force_release.snatch_after_sec` (0.5 s by default, so the snap cue, tone and reward pulses finish first), and then the arm leaves for park at once, at the quick retreat's speed (`move_to_park.early_touch_speed_scale`), taking the apple from the hand (events `snatch_wait`, `snatch`, `recover_start`). The park move starts from the spring's equilibrium, which during the pull is at or behind the hand, so the arm heads straight back toward park. It waits only if the elbow has been pulled toward straight (a threshold set far out), until it bends again or `resistance.park_wait_timeout_sec` (5 s). These are the same two settings as in Cued Reaches, with the same 0.5 s default hold.
 
-**With the snatch off, the apple is plucked (the release).** Over 0.3 s the pull-back fades to nothing: the equilibrium
-follows the arm completely (keeping the resting sag, so the arm still carries its own weight), and the
-hand feels no force. The arm coasts on in the direction of the pull until it stops (on the rig one such trial ran the apple into the wall, which is why the snatch is the default). Once the arm has been still for 0.3 s the equilibrium holds there, so it cannot
-creep; if the hand moves it again, it follows again. After
-`force_release_shutdown_delay_sec` (0.8 s) the arm parks as soon as it is at rest with the elbow bent,
-or after `resistance.park_wait_timeout_sec` (5 s) anyway, with a warning (event `release_wait`
-marks the start of that wait).
+**With the snatch off, the apple is plucked (the release).** Over 0.3 s the pull-back fades to nothing: the equilibrium follows the arm completely (keeping the resting sag, so the arm still carries its own weight), and the hand feels no force. The arm coasts on in the direction of the pull until it stops (on the rig one such trial ran the apple into the wall, which is why the snatch is the default). Once the arm has been still for 0.3 s the equilibrium holds there, so it cannot creep; if the hand moves it again, it follows again. After `force_release_shutdown_delay_sec` (0.8 s) the arm parks as soon as it is at rest with the elbow bent, or after `resistance.park_wait_timeout_sec` (5 s) anyway, with a warning (event `release_wait` marks the start of that wait).
 
 **The elbow wall.** A pull toward the monkey straightens the elbow (A4 → 0), and a straight elbow can
 fold back the wrong way and stay there (see *Room for the pull* above). So the equilibrium never
@@ -2516,7 +2510,7 @@ stateDiagram-v2
     GoCue --> Monitor : audio + visual cue [cue_go]
     Monitor --> Snap : baseline locked, pull softened to the resistance [armed]<br/>pull ≥ threshold (0.1 m, norm) [snap, trial_end]
     Snap --> Snatch : snap cue [cue_snap], the resistance holds [snatch_wait]
-    Snatch --> Park : snatch_after_sec (0 s), quick retreat from the equilibrium [snatch, recover_start]
+    Snatch --> Park : snatch_after_sec (0.5 s), quick retreat from the equilibrium [snatch, recover_start]
     Snap --> Plucked : snatch off: snap cue [cue_snap], the pull-back fades to nothing [freeze]
     Plucked --> Settle : force_release_shutdown_delay_sec (0.8 s) [release_wait]
     Settle --> Park : the arm at rest, elbow bent (or 5 s) [recover_start]
@@ -2563,7 +2557,7 @@ stateDiagram-v2
     PerturbDelay --> Perturb : start_delay_sec (1.5 s) [perturb_delay_start]
     Perturb --> Monitor : polar (r, θ) move done [perturb_applied]
     Monitor --> Snap : settle baseline_settle_sec (1 s), pull softened to the resistance [armed]<br/>pull ≥ threshold [snap, trial_end]
-    Snap --> Park : snap cue, snatch_after_sec, quick retreat [snatch_wait, snatch, recover_start]
+    Snap --> Park : snap cue, snatch_after_sec (0.5 s), quick retreat [snatch_wait, snatch, recover_start]
     Snap --> Plucked : snatch off: snap cue, pull-back released [freeze]
     Plucked --> Park : dwell, then the arm at rest with the elbow bent [release_wait, recover_start]
     Monitor --> Park : no pluck within response_timeout_sec (30 s) of armed [response_timeout, trial_end]
@@ -2585,7 +2579,7 @@ stateDiagram-v2
     Delay --> Perturb : grasp.delay_* (default 0, at once) [perturb_delay_start]
     Perturb --> Monitor : polar (r, θ) move done [perturb_applied]
     Monitor --> Snap : baseline = perturbed spring position, at once [armed]<br/>pull ≥ threshold [snap, trial_end]
-    Snap --> Park : snap cue, snatch_after_sec, quick retreat [snatch_wait, snatch, recover_start]
+    Snap --> Park : snap cue, snatch_after_sec (0.5 s), quick retreat [snatch_wait, snatch, recover_start]
     Snap --> Plucked : snatch off: snap cue, pull-back released [freeze]
     Plucked --> Park : dwell, then the arm at rest with the elbow bent [release_wait, recover_start]
     Monitor --> Park : no pluck within response_timeout_sec (30 s) of armed [response_timeout, trial_end]
@@ -2876,9 +2870,9 @@ trial ends there without reward: `response_timeout`, `trial_end`, the move to pa
 | `on_monitor_snap()` | `trial_end` | trial index | right after `snap`; also right after `response_timeout`, `safety_trip`, `early_touch` or `stop_requested` when one of those ends the trial |
 | `on_monitor_snap()` | `cue_snap` | — | the snap cues have been fired |
 | `on_monitor_snap()` | `snatch_wait` | hold, s | with `force_release.snatch`: the hold (`snatch_after_sec`) before the arm leaves |
-| `on_snatch()` | `snatch` | — | the hold is over: the quick retreat to park begins, whether or not the hand holds on; then `recover_start` |
-| `on_monitor_snap()` | `freeze` | — | snatch off: the pull-back is released: the equilibrium follows the arm (`resistance.release()`). The token keeps its old name so older recordings and `validate_recording.py` still match |
-| `on_monitor_complete()` | `release_wait` | — | snatch off: the dwell is over; waiting for the arm to rest with the elbow bent |
+| `on_snatch()` | `snatch` | none | the hold is over: the quick retreat to park begins, whether or not the hand holds on; then `recover_start` |
+| `on_monitor_snap()` | `freeze` | none | snatch off: the pull-back is released: the equilibrium follows the arm (`resistance.release()`). The token keeps its old name so older recordings and `validate_recording.py` still match |
+| `on_monitor_complete()` | `release_wait` | none | snatch off: the dwell is over; waiting for the arm to rest with the elbow bent |
 | `on_monitor_complete()` | `recover_start` | — | the hold has elapsed; the move back to start begins |
 | `_check_elbow()` | `elbow_flipped` | A4, deg | at `at_start` or before the park: the elbow bends the wrong way (the run carries on) |
 | `on_response_timeout()` | `response_timeout` | — | no pluck within `response_timeout_sec` of `armed`; followed by `trial_end`, `recover_start` and the park |

@@ -27,7 +27,7 @@ def _apple_pluck_class(monkeypatch):
     return module, module.ApplePluckOrchestratorNode
 
 
-def _node(cls, snatch: bool, sec: float = 0.0):
+def _node(cls, snatch: bool, sec: float = 0.5):
     node = Mock()
     node._stopping = node._ended = node._snatching = False
     node._snatch, node._snatch_sec = snatch, sec
@@ -48,11 +48,11 @@ def test_snatch_parks_at_once_from_the_equilibrium(monkeypatch):
     cls.on_monitor_snap(node)
     node.resistance.release.assert_not_called()          # no release: the arm never follows the hand freely
     node.audio_cue_snap.start.assert_called_once()
-    node.snatch_wait.set_duration.assert_called_once_with(0.02)
+    node.snatch_wait.set_duration.assert_called_once_with(0.5)
     node.snatch_wait.start.assert_called_once()
     node.move_park.start.assert_not_called()             # not before the hold is up
     assert call("snap", 0.1) in node.recorder.mark.call_args_list
-    assert node.recorder.mark.call_args_list[-1] == call("snatch_wait", 0.0)
+    assert node.recorder.mark.call_args_list[-1] == call("snatch_wait", 0.5)
     cls.on_snatch(node)
     node.monitor.stop.assert_called_once()
     node.move_park.retreat.assert_called_once()          # the quick retreat's speed
@@ -118,3 +118,20 @@ def test_validator_accepts_snatch_or_release(ending, valid, monkeypatch):
         assert all(got.count(t) == 1 for t in order) == valid
     bump = validator.snatch_or_release(validator.BUMP_GRASPED, events)
     assert ("snatch" in bump) == (ending == "snatch")
+
+
+@pytest.mark.parametrize("abort", ["safety_trip", "stop_requested", "paused"])
+def test_validator_accepts_an_abort_during_the_snatch_hold(abort, monkeypatch):
+    """Ended during the 0.5 s hold (after snatch_wait, before on_snatch): no `snatch`, and no `freeze`."""
+    monkeypatch.syspath_prepend(str(ROOT / "analysis"))
+    import validate_recording as validator
+    events = ["trial_start", "at_start", "quiet_end", "cue_go", "armed", "snap", "trial_end", "cue_snap",
+              "snatch_wait", abort, "recover_start"]
+    order = validator.snatch_or_release(validator.ORDER["apple_pluck"], events)
+    assert "freeze" not in order and "snatch" not in order and "snatch_wait" in order
+    assert all(events.count(t) == 1 for t in order)
+    idx = [events.index(t) for t in order if t != "trial_end"]
+    assert idx == sorted(idx)
+    missing = events[:9] + ["recover_start"]          # neither snatch nor an abort: still a failure
+    order = validator.snatch_or_release(validator.ORDER["apple_pluck"], missing)
+    assert not all(missing.count(t) == 1 for t in order)
