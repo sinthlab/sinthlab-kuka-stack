@@ -24,6 +24,7 @@ def dashboard(tmp_path, monkeypatch):
     monkeypatch.setattr(server.install_check, "problem", lambda *_: None)
     monkeypatch.setattr(server.App, "_ticker", lambda *_: None)
     monkeypatch.setattr(server.App, "_live_ticker", lambda *_: None)
+    monkeypatch.setattr(server.smartpad_sender, "SmartPadSender", Mock())   # nothing sent to the cabinet
 
     def create():
         bridge = SimpleNamespace(available=True, reason="", status=lambda: None, robot=lambda: {},

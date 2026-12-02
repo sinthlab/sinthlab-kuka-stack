@@ -6,7 +6,10 @@ import static com.kuka.roboticsAPI.motionModel.BasicMotions.ptp;
 import java.net.DatagramPacket;
 import java.net.DatagramSocket;
 import java.net.InetAddress;
+import java.net.SocketTimeoutException;
+import java.util.HashMap;
 import java.util.Locale;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 
@@ -52,12 +55,23 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  *      state ROS reads -- and the start of its first move -- is a park pose.
  *   3. Hold the pose in Cartesian impedance with the FRI overlay; ROS moves the equilibrium.
  *
+ * SETTINGS FROM THE DASHBOARD: as it starts, the app listens on UDP SETTINGS_IN_PORT (30003) for up to
+ * SETTINGS_WAIT_MS for one line from the dashboard (experiment_ctrl_gui/smartpad_sender.py) with the
+ * settings of the task running there, else the task selected: the FRI send period, remote IP, stiffness
+ * profile, damping and elbow stiffness. Each must be one of this app's own choices. With a valid line,
+ * ONE dialog shows them for that task: Use / Choose manually / Cancel. With no line, a dialog says so:
+ * Try again (start the dashboard, then tap it) / Choose manually / Cancel. With an invalid line (the
+ * reason is logged) or "Choose manually", the app asks its five questions as before. The dashboard sends
+ * once a second all the time, so the app and the dashboard can start in either order.
+ * The dashboard's values live in each task's YAML (smartpad.*).
+ *
  * CANCEL: every set-up question has a "Cancel" choice, which ends the app before anything moves. Once
  * running, the app is ended with the SmartPAD's own stop. Neither is a safety function: the E-stop is
  * the E-stop.
  *
  * SETTINGS REPORT: once the selections are made, the app sends them to the ROS computer (the remote
- * IP chosen) once a second, as one JSON line over UDP to SETTINGS_PORT, until it ends. ROS records
+ * IP chosen) once a second, as one JSON line (with "source": "dashboard" or "smartpad", and the
+ * dashboard's "task" if it sent them) over UDP to SETTINGS_PORT, until it ends. ROS records
  * them once per run (smartpad_params.json in the run's folder; "startup": "park" marks an app with the
  * park start-up, an older app sends no "startup") and checks them against the experiment
  * (sinthlab_bringup/helpers/smartpad_link.py). Repeated only so the report gets through. Best effort: if the network drops the packets, the
@@ -99,6 +113,17 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     // Cancel: the last choice of every set-up question; ends the app before anything moves.
     private static final String CANCEL = "Cancel";
     private boolean cancelled_ = false;
+
+    // Settings from the dashboard (class doc). SETTINGS_IN_PORT and SETTINGS_MAGIC must equal PORT and
+    // MAGIC in experiment_ctrl_gui/smartpad_sender.py. Sunrise opens UDP 30000-30010 to applications.
+    private static final int SETTINGS_IN_PORT = 30003;
+    private static final String SETTINGS_MAGIC = "SINTHLAB_SETTINGS v1";
+    private static final int SETTINGS_WAIT_MS = 3000;     // the dashboard sends once a second
+    private static final String USE = "Use";
+    private static final String CHOOSE_MANUALLY = "Choose manually";
+    private static final String TRY_AGAIN = "Try again";
+    private String settings_source_ = "smartpad";         // "dashboard" or "smartpad", for the report
+    private String settings_task_ = "";                   // the dashboard's task label, if it sent the settings
 
     // FRI Networking Parameters
     private String client_name_;
@@ -208,39 +233,38 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
      * Prompts the user on the SmartPAD to configure the connection. Returns false if Cancel was chosen.
      */
     public boolean request_user_config() {
-        // Ask for Send Period
-        int selectedButtonIndex = ask("Select the desired FRI send period [ms]:", send_periods_);
-        if (selectedButtonIndex < 0) return false;
-        send_period_ = Integer.valueOf(send_periods_[selectedButtonIndex]);
+        int[] c = new int[5];
+        if ((c[0] = ask("Select the desired FRI send period [ms]:", send_periods_)) < 0) return false;
+        if ((c[1] = ask("Select your remote IP address:", client_names_)) < 0) return false;
+        if ((c[2] = ask("Select Cartesian Stiffness (K diagonal):", stiffness_profiles_)) < 0) return false;
+        if ((c[3] = ask("Select Damping Ratio (D0):", damping_options_)) < 0) return false;
+        if ((c[4] = ask("Select Null-space (elbow) Stiffness [Nm/rad]:", ns_stiffness_options_)) < 0) return false;
+        settings_source_ = "smartpad";
+        settings_task_ = "";
+        applySelections(c);
+        return true;
+    }
+
+    /**
+     * Set up the app from one choice per set-up question: c = indices into send_periods_, client_names_,
+     * stiffness_profiles_, damping_vals_ and ns_stiffness_vals_ -- from the five dialogs or from the
+     * dashboard's line (configure()).
+     */
+    private void applySelections(int[] c) {
+        send_period_ = Integer.valueOf(send_periods_[c[0]]);
         getLogger().info("Send period set to: " + send_period_);
-
-        // Ask for Remote IP
-        selectedButtonIndex = ask("Select your remote IP address:", client_names_);
-        if (selectedButtonIndex < 0) return false;
-        client_name_ = client_names_[selectedButtonIndex];
+        client_name_ = client_names_[c[1]];
         getLogger().info("Remote address set to: " + client_name_);
-
-        // Ask for Stiffness Profile
-        selectedButtonIndex = ask("Select Cartesian Stiffness (K diagonal):", stiffness_profiles_);
-        if (selectedButtonIndex < 0) return false;
-        K = stiffness_vals_[selectedButtonIndex];
-        profile_name_ = stiffness_profiles_[selectedButtonIndex];
-        getLogger().info("Stiffness Profile set to: " + stiffness_profiles_[selectedButtonIndex]);
-
-        // Ask for Damping Ratio
-        selectedButtonIndex = ask("Select Damping Ratio (D0):", damping_options_);
-        if (selectedButtonIndex < 0) return false;
-        double d0 = damping_vals_[selectedButtonIndex];
+        K = stiffness_vals_[c[2]];
+        profile_name_ = stiffness_profiles_[c[2]];
+        getLogger().info("Stiffness Profile set to: " + profile_name_);
+        double d0 = damping_vals_[c[3]];
         for (int i = 0; i < 6; i++) {
             D[i] = d0;
         }
         ns_damping = d0;
         getLogger().info("Damping Ratio set to: " + d0);
-
-        // Ask for Null-space (elbow) Stiffness
-        selectedButtonIndex = ask("Select Null-space (elbow) Stiffness [Nm/rad]:", ns_stiffness_options_);
-        if (selectedButtonIndex < 0) return false;
-        ns_stiffness = ns_stiffness_vals_[selectedButtonIndex];
+        ns_stiffness = ns_stiffness_vals_[c[4]];
         getLogger().info("Null-space stiffness set to: " + ns_stiffness);
 
         // Setup the Cartesian Impedance Control Mode with per-axis stiffness & damping
@@ -253,7 +277,163 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         ns_damping_used_ = Math.max(NS_DAMPING_MIN, Math.min(ns_damping, 1.0));
         getLogger().info("Damping " + d0 + " (elbow damping " + ns_damping_used_
                          + "), null-space stiffness " + ns_stiffness);
-        return true;
+    }
+
+    /**
+     * The settings, from the dashboard if it sent a valid line (one dialog), else from the five questions
+     * (class doc). Returns false if Cancel was chosen.
+     */
+    private boolean configure() {
+        String line = receiveSettingsLine();
+        while (line == null) {
+            int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION,
+                "No settings from the dashboard (UDP " + SETTINGS_IN_PORT + ").\n"
+                + "Open the dashboard on the ROS computer and select the task, then tap " + TRY_AGAIN + ".",
+                TRY_AGAIN, CHOOSE_MANUALLY, CANCEL);
+            if (i == 2) {
+                cancelled_ = true;
+                getLogger().info("Cancelled while waiting for the dashboard's settings.");
+                return false;
+            }
+            if (i != 0) {
+                break;
+            }
+            line = receiveSettingsLine();
+        }
+        if (line != null) {
+            int[] c;
+            Map<String, String> f;
+            try {
+                f = settingsFields(line);
+                c = settingsChoices(f);
+            } catch (IllegalArgumentException e) {
+                getLogger().warn("Settings from the dashboard not used (" + e.getMessage()
+                                 + "); asking on the SmartPad instead.");
+                return request_user_config();
+            }
+            String task = f.containsKey("task") ? f.get("task") : "?";
+            String text = "Settings from the dashboard for " + task + ":\n\n"
+                + "FRI send period: " + send_periods_[c[0]] + " ms\n"
+                + "Remote IP: " + client_names_[c[1]] + "\n"
+                + "Stiffness: " + stiffness_profiles_[c[2]] + "\n"
+                + "Damping: " + damping_options_[c[3]] + "\n"
+                + "Elbow stiffness: " + ns_stiffness_options_[c[4]] + " Nm/rad";
+            int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION, text,
+                                                     USE, CHOOSE_MANUALLY, CANCEL);
+            if (i == 0) {
+                getLogger().info("Using the dashboard's settings for " + task + ".");
+                settings_source_ = "dashboard";
+                settings_task_ = task;
+                applySelections(c);
+                return true;
+            }
+            if (i == 2) {
+                cancelled_ = true;
+                getLogger().info("Cancelled from the dashboard's settings.");
+                return false;
+            }
+            getLogger().info("Choosing the settings manually.");
+        }
+        return request_user_config();
+    }
+
+    /**
+     * Wait up to SETTINGS_WAIT_MS for the dashboard's line on UDP SETTINGS_IN_PORT. Returns it, or null
+     * (nothing came, or the port could not be opened; logged). Other datagrams are ignored.
+     */
+    private String receiveSettingsLine() {
+        DatagramSocket socket = null;
+        try {
+            socket = new DatagramSocket(SETTINGS_IN_PORT);
+            long deadline = System.currentTimeMillis() + SETTINGS_WAIT_MS;
+            byte[] buf = new byte[2048];
+            getLogger().info("Waiting up to " + SETTINGS_WAIT_MS + " ms for settings from the dashboard on UDP "
+                             + SETTINGS_IN_PORT + "...");
+            while (true) {
+                long left = deadline - System.currentTimeMillis();
+                if (left <= 0) {
+                    break;
+                }
+                socket.setSoTimeout((int) left);
+                DatagramPacket packet = new DatagramPacket(buf, buf.length);
+                try {
+                    socket.receive(packet);
+                } catch (SocketTimeoutException e) {
+                    break;
+                }
+                String text = new String(packet.getData(), 0, packet.getLength(), "US-ASCII").trim();
+                if (text.startsWith(SETTINGS_MAGIC + ";")) {
+                    getLogger().info("Settings from the dashboard at " + packet.getAddress().getHostAddress()
+                                     + ": " + text);
+                    return text;
+                }
+            }
+            getLogger().info("No settings from the dashboard within " + SETTINGS_WAIT_MS + " ms.");
+        } catch (Exception e) {
+            getLogger().warn("Cannot receive settings from the dashboard (" + e + ").");
+        } finally {
+            if (socket != null) {
+                socket.close();
+            }
+        }
+        return null;
+    }
+
+    /** The dashboard's line as key -> value ("k=v" fields after the magic, separated by ';'). */
+    private static Map<String, String> settingsFields(String line) {
+        Map<String, String> f = new HashMap<String, String>();
+        String[] parts = line.split(";");
+        for (int i = 1; i < parts.length; i++) {
+            int eq = parts[i].indexOf('=');
+            if (eq <= 0) {
+                throw new IllegalArgumentException("bad field '" + parts[i] + "'");
+            }
+            f.put(parts[i].substring(0, eq), parts[i].substring(eq + 1));
+        }
+        return f;
+    }
+
+    /** The dashboard's values as indices into the app's own choices (applySelections); any other value is refused. */
+    private int[] settingsChoices(Map<String, String> f) {
+        int[] c = new int[5];
+        c[0] = choiceIndex("period", send_periods_, need(f, "period"));
+        c[1] = choiceIndex("ip", client_names_, need(f, "ip"));
+        c[2] = choiceIndex("profile", stiffness_profiles_, need(f, "profile"));
+        c[3] = valueIndex("damping", damping_vals_, need(f, "damping"));
+        c[4] = valueIndex("elbow", ns_stiffness_vals_, need(f, "elbow"));
+        return c;
+    }
+
+    private static String need(Map<String, String> f, String key) {
+        String v = f.get(key);
+        if (v == null) {
+            throw new IllegalArgumentException("no " + key);
+        }
+        return v;
+    }
+
+    private static int choiceIndex(String key, String[] choices, String value) {
+        for (int i = 0; i < choices.length; i++) {
+            if (choices[i].equals(value)) {
+                return i;
+            }
+        }
+        throw new IllegalArgumentException(key + " '" + value + "' is not one of the app's choices");
+    }
+
+    private static int valueIndex(String key, double[] values, String value) {
+        double v;
+        try {
+            v = Double.parseDouble(value);
+        } catch (NumberFormatException e) {
+            throw new IllegalArgumentException(key + " '" + value + "' is not a number");
+        }
+        for (int i = 0; i < values.length; i++) {
+            if (Math.abs(values[i] - v) < 1e-6) {
+                return i;
+            }
+        }
+        throw new IllegalArgumentException(key + " '" + value + "' is not one of the app's choices");
     }
 
     /**
@@ -329,9 +509,10 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             "{\"app\": \"LbrImpedanceControlServer\", \"stiffness_profile\": \"%s\", "
             + "\"stiffness\": [%.1f, %.1f, %.1f, %.1f, %.1f, %.1f], \"damping\": %.2f, "
             + "\"nullspace_stiffness\": %.1f, \"nullspace_damping\": %.2f, \"send_period_ms\": %d, "
-            + "\"tool\": \"%s\", \"startup\": \"park\"}",
+            + "\"tool\": \"%s\", \"startup\": \"park\", \"source\": \"%s\", \"task\": \"%s\"}",
             profile_name_, K[0], K[1], K[2], K[3], K[4], K[5], D[0], ns_stiffness, ns_damping_used_,
-            send_period_, EE_TOOL_TEMPLATE);
+            send_period_, EE_TOOL_TEMPLATE, settings_source_,
+            settings_task_.replace("\\", "\\\\").replace("\"", "\\\""));
         reporting_ = true;
         Thread t = new Thread(new Runnable() {
             @Override
@@ -445,7 +626,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         getLogger().info("Attached tool template '" + EE_TOOL_TEMPLATE + "' to the flange.");
         startTtlOutputs();
 
-        if (request_user_config()) {
+        if (configure()) {
             startSettingsReport();
         }
     }

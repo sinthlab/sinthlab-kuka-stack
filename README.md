@@ -135,9 +135,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
 
 ### Running an experiment
 1. **Select a task.** The task menu groups experiments and [pre-training tasks](#pre-training--free-move-reach-map-restricted-move-cued-reaches). Use the tabs beside the task name to choose a mode or rail, if offered.
-2. **Prepare the SmartPad.** Start `LbrImpedanceControlServer` and make the selections listed under
-   *Before you start*: FRI send period, remote IP, stiffness profile, damping, elbow stiffness (each
-   question also offers **Cancel**). The app
+2. **Prepare the SmartPad.** Start `LbrImpedanceControlServer`. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness), so it shows them in one dialog: check the task name and values and tap **Use**. If it says no settings arrived, check the dashboard is open with the task selected and tap **Try again**; to choose by hand, tap **Choose manually** and make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app
    then makes sure the arm is parked, out of reach: if it is already at a park pose (where every run
    leaves it) it goes straight to the Apple Pluck park pose (from the maze-family park, high over the base); otherwise it goes to mechanical zero and on to the Apple Pluck park pose
    `[0, −55, 0, −95, 0, 10, 0]` (no prompt; hold the enabling switch while it moves; see
@@ -185,7 +183,7 @@ from the page; stop it with Ctrl-C in its own terminal.
 |---|---|---|
 | **Live** | Any time, **including while running**; normally applies from the next trial | cue switches, colours, tones and timing; NSP sync; move speeds; the pull threshold and hold; the perturbation; the start pose (apple pluck); the maze timeout ([full list](#live-parameters)) |
 | **Per-run** | Before **Start**, then **locked for the run** | everything else in the experiment YAML: the start pose in restricted plane / maze, rails, checkpoints and goal, move tolerances, safety limits, the fixture profile, the displacement axis, frames, debug logging |
-| **Fixed** | Not from the dashboard: at the SmartPad or in the file named | what every experiment shares: SmartPad (FRI) selections, launch arguments, `iiwa7_hardware_controllers.yaml`, the CLIK redundancy posture |
+| **Fixed** | Not from the dashboard: in the file named | what every experiment shares: launch arguments, `iiwa7_hardware_controllers.yaml`, the CLIK redundancy posture. The SmartPad (FRI) selections are listed here as the app shows them, but they are per-run parameters, `smartpad.*` in each task's YAML, which the dashboard sends to the app ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)) |
 
 - **Your edits never change the package YAML.** They go into a copy for that run, and every
   recorded trial's sidecar keeps the full parameter set it ran with, live changes included.
@@ -845,6 +843,8 @@ pose in `config/apple_pluck_impedance.yaml`.
 1. On the KUKA SmartPad, start the **`LbrImpedanceControlServer`** application. It opens five
    selection dialogs in sequence — choose:
 
+   With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only after **Choose manually**, or if the dashboard's values are not among its choices.
+
    | Prompt | Select |
    |--------|--------|
    | FRI send period [ms] | `10` |
@@ -933,6 +933,8 @@ the manifold it stays put, so the spring pulls the arm back.
 
 **Steps to run:**
 1. On the KUKA SmartPad, start the **`LbrImpedanceControlServer`** application. It opens five dialogs:
+
+   With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only after **Choose manually**, or if the dashboard's values are not among its choices.
 
    | Prompt | Select |
    |--------|--------|
@@ -1362,6 +1364,8 @@ Work up the ladder and stop at the first rung that feels wrong.
 
 **Steps to run:**
 1. On the KUKA SmartPad, start the **`LbrImpedanceControlServer`** application:
+
+   With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only after **Choose manually**, or if the dashboard's values are not among its choices.
 
    | Prompt | Select |
    |--------|--------|
@@ -2379,7 +2383,18 @@ flowchart LR
 
   It is best effort: if no report arrives (an older app on the cabinet, the network, a firewall), the
   experiment runs exactly as before and the sidecar says `received: false` with the reason. The port
-  is `SETTINGS_PORT` on both sides (the Java app and `smartpad_link.py`); keep them equal.
+  is `SETTINGS_PORT` on both sides (the Java app and `smartpad_link.py`); keep them equal. The report also says where the settings came from: `"source": "dashboard"` with the dashboard's `"task"`, or `"source": "smartpad"` when they were chosen in the five dialogs.
+
+  <a id="smartpad-settings-from-the-dashboard"></a>**SmartPad settings from the dashboard.** The app's five settings are task settings, so each task's YAML holds them as per-run parameters under `smartpad:` (`send_period_ms`, `remote_ip`, `stiffness_profile`, `damping`, `nullspace_stiffness`), and they can be changed for a run on the Per-run tab. Only the values the app itself offers are accepted; [`helpers/stiffness_profiles.py`](sinthlab_bringup/sinthlab_bringup/helpers/stiffness_profiles.py) lists them, and a test checks that its lists equal the Java arrays. The dashboard ([`smartpad_sender.py`](experiment_ctrl_gui/smartpad_sender.py)) sends them to the cabinet (`172.31.1.147`, or `$KUKA_CABINET_IP`), UDP port **30003**, once a second, as one line:
+
+  ```
+  SINTHLAB_SETTINGS v1;key=maze_gen;task=Maze - Generated;period=10;ip=172.31.1.148;profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0
+  ```
+
+  - **Which task.** While a run is going, the settings it started with; otherwise the task selected on the page, with today's edits. *Before you start* says which task is being sent. Because the dashboard sends all the time, it does not matter whether the app or the dashboard starts first.
+  - **On the SmartPad.** As it starts, the app listens on 30003 for up to 3 s. With a valid line it shows the task name and the five values in one dialog: **Use**, **Choose manually** (the five questions, as before) or **Cancel**. With no line it says so and offers **Try again** (open the dashboard, select the task, then tap it), **Choose manually** or **Cancel**. With a value that is not one of its own choices it logs why and asks the five questions. Starting the app stays a SmartPad action.
+  - **Checks.** Start refuses a task whose `smartpad.*` values are not among the app's. Free-move tasks still check the reported profile before every go cue, so a different profile chosen by hand is caught as before.
+  - **Not sent** in demo mode, and only one dashboard should run at a time (two would both send). The port is `SETTINGS_IN_PORT` in the Java app and `PORT` in `smartpad_sender.py`; keep them equal. Sunrise opens UDP 30000 to 30010 to applications (30001: settings report, 30002: TTL commands, 30003: these settings).
 
   A trial is then literally a chain of actions — e.g. apple‑pluck:
   `move_to_start → quiet_window → audio_cue → monitor → (snap cue) → move_park → repeat`.
