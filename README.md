@@ -849,7 +849,7 @@ pose in `config/apple_pluck_impedance.yaml`.
    |--------|--------|
    | FRI send period [ms] | `10` |
    | Remote IP address | `172.31.1.148` (your ROS / WSL2 laptop IP) |
-   | Cartesian stiffness (K diagonal) | `Uniform 100` — the base the resistance slider softens; see [Resistance](#resistance--the-felt-stiffness-of-the-pull) |
+   | Cartesian stiffness (K diagonal) | `Uniform 400`, the base the resistance slider softens; see [Resistance](#resistance--the-felt-stiffness-of-the-pull) |
    | Damping ratio (D0) | `0.7 (Standard)` |
    | Null-space (elbow) stiffness | `30 (Standard)` |
 
@@ -880,8 +880,8 @@ Like every live setting it applies **from the next trial**, and each trial's sid
 resistance it ran with (`resistance`: base, felt stiffness, fraction followed).
 
 **How.** ROS cannot change the cabinet's stiffness — the SmartPad fixes it when the app starts, and FRI
-streams only the spring's equilibrium. So the SmartPad runs the **base** (by default `Uniform 100`:
-100 N/m, rotation 300), and ROS can **soften** it: from the moment the monitor arms until the
+streams only the spring's equilibrium. So the SmartPad runs the **base** (`Uniform 400`:
+400 N/m, rotation 300), and ROS can **soften** it: from the moment the monitor arms until the
 threshold, the equilibrium follows a fraction *f* of the pull, so the spring is stretched by only
 (1 − *f*) of it:
 
@@ -890,7 +890,7 @@ threshold, the equilibrium follows a fraction *f* of the pull, so the spring is 
 It works in joint space on the same joint controller, measured from the settled pose at `armed`,
 so the resting sag is unchanged ([`resistance_softener.py`](sinthlab_bringup/sinthlab_bringup/actions/resistance_softener.py)).
 
-**At the threshold the apple is snatched back** (`force_release.snatch: true`, the default; live). The snap cue sounds, the resistance holds as during the pull for `force_release.snatch_after_sec` (0.5 s by default, so the snap cue, tone and reward pulses finish first), and then the arm leaves for park at once, at the quick retreat's speed (`move_to_park.early_touch_speed_scale`), taking the apple from the hand (events `snatch_wait`, `snatch`, `recover_start`). The park move starts from the spring's equilibrium, which during the pull is at or behind the hand, so the arm heads straight back toward park. It waits only if the elbow has been pulled toward straight (a threshold set far out), until it bends again or `resistance.park_wait_timeout_sec` (5 s). These are the same two settings as in Cued Reaches, with the same 0.5 s default hold.
+**At the threshold the apple is snatched back** (`force_release.snatch: true`, the default; live). The snap cue sounds, the resistance holds as during the pull for `force_release.snatch_after_sec` (0.5 s by default, so the snap cue, tone and reward pulses finish first), and then the arm leaves for park at once, at the quick retreat's speed (`move_to_park.early_touch_speed_scale`), taking the apple from the hand (events `snatch_wait`, `snatch`, `recover_start`). The park move starts from the spring's equilibrium, which during the pull is at or behind the hand, so the arm heads straight back toward park. It waits only if the elbow has been pulled toward straight (a threshold set far out), until it bends again or `resistance.park_wait_timeout_sec` (5 s). How hard the arm takes the apple is the SmartPad base's: on Uniform 400 the spring pulls 4 N per cm of lag (on Uniform 100 only 1 N per cm, so the snatch was slow and a pull toward the body held the apple back). These are the same two settings as in Cued Reaches, with the same 0.5 s default hold.
 
 **With the snatch off, the apple is plucked (the release).** Over 0.3 s the pull-back fades to nothing: the equilibrium follows the arm completely (keeping the resting sag, so the arm still carries its own weight), and the hand feels no force. The arm coasts on in the direction of the pull until it stops (on the rig one such trial ran the apple into the wall, which is why the snatch is the default). Once the arm has been still for 0.3 s the equilibrium holds there, so it cannot creep; if the hand moves it again, it follows again. After `force_release_shutdown_delay_sec` (0.8 s) the arm parks as soon as it is at rest with the elbow bent, or after `resistance.park_wait_timeout_sec` (5 s) anyway, with a warning (event `release_wait` marks the start of that wait).
 
@@ -900,8 +900,8 @@ follows the arm closer to straight than `resistance.elbow_min_deg` (35°) — du
 the snap — nor closer than 14° to any joint's limit (A2/A4/A6 stop at ±105°: inside the cabinet's
 ±112° axis-range monitors on A2/A4, and at A6's ±105° one), and never below [the floor](#the-floor--a-height-the-end-effector-never-goes-below).
 From there the full base spring resists. **That is a real wall only on a stiff base**: on Uniform 400
-it holds 4 N per cm; on Uniform 100 only 1 N per cm, which a determined pull goes through. So for
-apple pluck, prefer **Uniform 400 with `resistance.stiffness_n_per_m` 100**: the pull feels as on
+it holds 4 N per cm; on Uniform 100 only 1 N per cm, which a determined pull goes through. So
+apple pluck runs **Uniform 400 with `resistance.stiffness_n_per_m` 100**: the pull feels as on
 Uniform 100, and the walls are 4× firmer. If the elbow does end up folded the wrong way, the trial
 records `elbow_flipped` and the log says so; the run carries on, and restarting the SmartPad app
 re-homes the arm.
@@ -909,7 +909,7 @@ re-homes the arm.
 - **It can only soften:** at most the base, and never below **50 N/m** during the pull — that much
   spring always remains until the snap releases it.
 - **The base follows the SmartPad.** Setting the slider to the base switches softening off: the arm
-  feels the bare profile — which is the default (100 on Uniform 100).
+  feels the bare profile. The default is 100 N/m on Uniform 400 (*f* = 0.75).
 - **Quick pulls feel somewhat stiffer** than the setting: the equilibrium follows from ROS at
   100 Hz, slightly behind the arm. Slow, steady pulls get the setting. The further below the base you
   go, the stronger this is (at 50 on a 1000 base, ROS follows 95 % of the pull): **choose a base near
@@ -996,7 +996,7 @@ perturb run**, set `polar_r_m` to 0.
 
 | Knob | Effect |
 |---|---|
-| `polar_r_m` | How far the apple is displaced [m]. Default `0.10` (on a held apple at Uniform 100, ~10 N). **Capped per plane:** frontal 0.125, horizontal 0.175, sagittal 0.10 m, so every direction stays ≥ 36° from every joint limit, and a further 15 cm pull toward the monkey still has room. The arm's conditioning drops toward the caps (smallest singular value ~0.08 at r 0.10, ~0.064 at the frontal cap): a smaller r is crisper. Larger r also tilts the flange more. |
+| `polar_r_m` | How far the apple is displaced [m]. Default `0.10` (on a held apple ~40 N at Uniform 400, ~10 N at Uniform 100). **Capped per plane:** frontal 0.125, horizontal 0.175, sagittal 0.10 m, so every direction stays ≥ 36° from every joint limit, and a further 15 cm pull toward the monkey still has room. The arm's conditioning drops toward the caps (smallest singular value ~0.08 at r 0.10, ~0.064 at the frontal cap): a smaller r is crisper. Larger r also tilts the flange more. |
 | `polar_plane` | `frontal` (default) — the plane **facing the monkey**, so the apple never moves toward or away from it. `horizontal` / `sagittal` — θ = 0 points **at** the monkey. |
 | `polar_theta_deg` | Direction in that plane. For `frontal`: `0` = +Y (sideways), `90` = up, `180` = −Y, `270` = down. |
 | `speed_scale` | **How fast** (live slider, applies at once): 0.5 = twice as slow, 2 = twice as fast. See [Move speed](#move-speed). |
@@ -1020,7 +1020,7 @@ The physical apple follows the anchor through the impedance spring, so it lags a
    |--------|--------|
    | FRI send period [ms] | `10` |
    | Remote IP address | `172.31.1.148` (your ROS / WSL2 laptop IP) |
-   | Cartesian stiffness (K diagonal) | `Uniform 100` — the base the resistance slider softens; see [Resistance](#resistance--the-felt-stiffness-of-the-pull) |
+   | Cartesian stiffness (K diagonal) | `Uniform 400`, the base the resistance slider softens; see [Resistance](#resistance--the-felt-stiffness-of-the-pull) |
    | Damping ratio (D0) | `0.7 (Standard)` |
    | Null-space (elbow) stiffness | `30 (Standard)` |
 
@@ -1079,8 +1079,8 @@ it stretches (K × displacement), so the bump reads as a slow lean. At r = 0.10 
 | 3 *(default)* | **65 ms** | **105 ms** | 310 ms |
 
 3 is the cap: perturb's base limits × 3 / 9 / 27 give a 18 rad/s², j 135 rad/s³, within the fastest
-perturbation validated (a 20, j 150). The force the hand feels is the spring's: ~10 N for 10 cm on
-Uniform 100. Grasp detection adds `hold_sec` (30 ms) plus the time the grasp force takes to rise to
+perturbation validated (a 20, j 150). The force the hand feels is the spring's: ~40 N for 10 cm on
+Uniform 400 (~10 N on Uniform 100). Grasp detection adds `hold_sec` (30 ms) plus the time the grasp force takes to rise to
 `threshold_n`.
 
 **When.** By default the bump follows the grasp **at once** (`grasp.delay_sec: 0`). `grasp.delay_mode`

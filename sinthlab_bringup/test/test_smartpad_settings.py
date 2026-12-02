@@ -89,9 +89,9 @@ def test_sender_sends_the_target_and_skips_none():
     s._target, s._log, s._address = (lambda: target[0]), Mock(), rx.getsockname()
     s._sock, s._last_error, s.last_line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), None, None
     assert s.send_once() is None
-    target[0] = ("apple_pluck", "Apple Pluck", {**VALUES, "smartpad.stiffness_profile": "Uniform 100"})
+    target[0] = ("apple_pluck", "Apple Pluck", {**VALUES, "smartpad.stiffness_profile": "Uniform 400"})
     sent = s.send_once()
-    assert rx.recv(2048).decode() == sent and "profile=Uniform 100" in sent
+    assert rx.recv(2048).decode() == sent and "profile=Uniform 400" in sent
 
 
 def test_checklist_shows_the_tasks_values_as_the_app_names_them():
@@ -100,7 +100,7 @@ def test_checklist_shows_the_tasks_values_as_the_app_names_them():
     assert rows["Damping ratio (D0)"] == "0.2 (Light)"
     assert rows["Null-space (elbow) stiffness"] == "15 (Light)"
     assert rows["Remote IP address"] == "172.31.1.148 (this ROS computer)"
-    assert ex.BY_KEY["apple_pluck"].smartpad()["Cartesian stiffness (K diagonal)"] == "Uniform 100"
+    assert ex.BY_KEY["apple_pluck"].smartpad()["Cartesian stiffness (K diagonal)"] == "Uniform 400"
 
 
 @pytest.fixture
@@ -130,7 +130,7 @@ def test_server_sends_the_selected_task_then_the_run(app):
     assert a.smartpad_target() is None                      # nothing selected yet
     post("/api/select", experiment="apple_pluck")
     key, label, values = a.smartpad_target()
-    assert (key, values["smartpad.stiffness_profile"]) == ("apple_pluck", "Uniform 100")
+    assert (key, values["smartpad.stiffness_profile"]) == ("apple_pluck", "Uniform 400")
     post("/api/subject", subject="M1")
     post("/api/params/maze_gen", name="smartpad.damping", value=0.3)       # a per-run edit is sent
     post("/api/start", experiment="maze_gen", subject="M1")

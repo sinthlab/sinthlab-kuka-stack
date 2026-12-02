@@ -8,7 +8,7 @@
     smartpad:  # the SmartPad app's settings for this task
       send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
       remote_ip: 172.31.1.148  # where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100
-      stiffness_profile: "Uniform 100"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
+      stiffness_profile: "Uniform 400"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
       damping: 0.7  # Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0
       nullspace_stiffness: 30.0  # elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5
 
@@ -66,8 +66,10 @@
     #
     # >>> THE BASE is the profile picked on the SmartPad: the app reports it to ROS, and the run uses the
     #     reported stiffness (Uniform 100 -> 100 N/m, Uniform 400 -> 400 N/m). The felt-stiffness slider
-    #     then runs from 50 N/m up to it, in steps of 10, once the run has started. For a stiffer range,
-    #     or a firmer elbow wall and floor, pick "Uniform 400". The further below the base you go, the
+    #     then runs from 50 N/m up to it, in steps of 10, once the run has started. Apple Pluck runs on
+    #     "Uniform 400": a firmer elbow wall and floor, and a snatch the hand cannot simply hold back (on
+    #     Uniform 100 the spring pulls only 1 N per cm, so the snatch was slow and a pull toward the body
+    #     held the apple). The further below the base you go, the
     #     more a quick pull feels like the base (see below): choose a base near the stiffest you will
     #     actually use. base_stiffness_n_per_m below is used only until the SmartPad report arrives.
     #     A felt stiffness equal to the base switches the softening off: the arm feels the bare profile.
@@ -75,8 +77,8 @@
     # slightly behind the arm), and at a fixed damping ratio a stiffer base is more damped -- pick a
     # lower damping ratio on the SmartPad if pulls feel viscous.
     resistance:  # felt stiffness of the pull
-      base_stiffness_n_per_m: 100.0  # fallback base until the SmartPad app reports its profile [N/m] (per-run)
-      stiffness_n_per_m: 100.0  # felt stiffness of the pull [N/m] (live, from the next trial): 50 up to the base
+      base_stiffness_n_per_m: 400.0  # fallback base until the SmartPad app reports its profile [N/m] (per-run): Uniform 400, as smartpad.stiffness_profile
+      stiffness_n_per_m: 100.0  # felt stiffness of the pull [N/m] (live, from the next trial): 50 up to the base; 100 on the 400 base feels like the old Uniform 100
       # THE ELBOW WALL. A pull toward the monkey straightens the elbow (A4 -> 0); a straight elbow can
       # fold back the wrong way and stay there. The equilibrium never follows the arm closer to straight
       # than this, so from there the full base spring resists. That is a real wall only on a stiff base:
@@ -181,7 +183,7 @@
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       wait_for_physical_arrival: true  # Wait for the measured arm position to reach the target
       cartesian_move_tolerance: 0.03  # Maximum distance from the park target at arrival [m]
-      physical_arrival_timeout_sec: 10.0  # Wait this long for the measured arm position to reach the target before issuing a warning [s]
+      physical_arrival_timeout_sec: 1.5  # stop waiting for the measured arm to reach park after this long, with a warning [s]; the hold at park (hold_sec) follows either way
       debug_log_enabled: false  # Enable periodic debug logging for this action
       debug_log_rate_hz: 2.0  # Debug log frequency [Hz]
     # ==== PERTURB PARADIGMS ONLY: the displacement of the apple (live) ====
@@ -208,7 +210,7 @@
       #   Position-only IK lets the apple's axis tilt: up to ~31 / 26 / 19 deg at the caps. The caps live in
       #   sinthlab_bringup/helpers/live_params.py (PERTURB_R_MAX); the dashboard and the orchestrator
       #   both enforce them, and the action warns if a solution still lands within 5 deg of a limit.
-      polar_r_m: 0.10  # perturbation distance from the start [m] (~10 N on a held apple at Uniform 100)
+      polar_r_m: 0.10  # perturbation distance from the start [m] (~40 N on a held apple at Uniform 400, ~10 N at Uniform 100)
       polar_theta_deg: 0.0  # perturbation direction within polar_plane [deg] (frontal: 0 = +Y, 90 = up)
       polar_plane: frontal  # plane theta turns in: frontal (Y-Z) | horizontal (X-Y) | sagittal (X-Z)
       joint_move_tolerance: 0.01  # Maximum joint error at the target [rad]

@@ -100,7 +100,7 @@ EXPERIMENTS: List[Experiment] = [
                    ("perturb_bump", "Pluck perturb bump"), ("random_start", "Pluck random start")],
         launch_file="iiwa7_apple_pluck_impedance_control.launch.py",
         params_yaml="apple_pluck_impedance.yaml", node="apple_pluck_orchestrator",
-        stiffness_profile="Uniform 100",
+        stiffness_profile="Uniform 400",
         ros_controller="lbr_joint_position_command_controller",
         launch_args={"ctrl": "lbr_joint_position_command_controller"},
         task_settings=("apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m",
