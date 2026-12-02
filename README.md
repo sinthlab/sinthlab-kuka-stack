@@ -86,12 +86,14 @@ One command updates a workspace, rebuilds it and starts its dashboard: [`experim
 | Command | Workspace | Branch | Dashboard | Recordings |
 |---|---|---|---|---|
 | `kuka main` | `~/lbr-stack` | `main` only | http://localhost:8080 | the real data folder |
-| `kuka test` | `~/lbr-test-full` | `zach_testing` | http://localhost:8081 | `~/lbr-test-full/test-recordings` |
-| `kuka test <branch>` | `~/lbr-test-full` | that branch (a PR's, say): fetched, switched to, pulled | http://localhost:8081 | as above |
+| `kuka test <branch>` | `~/lbr-test-full` | that branch (a PR's, say): fetched, switched to, pulled | http://localhost:8081 | `~/lbr-test-full/test-recordings` |
+| `kuka test` | `~/lbr-test-full` | the branch it already has (the last one tried), pulled again | http://localhost:8081 | as above |
 
 Each run loads ROS (colcon needs it to build), checks the checkout has no uncommitted edits, pulls with `--ff-only`, builds every ROS package in this repo (`sinthlab_bringup`, `sinthlab_description` and the vendored controllers, the compiled CLIK among them) and starts `run_gui.sh`. It stops at the first step that fails, so the dashboard never starts on a half-updated workspace. Options: `--no-pull` (rebuild and start what is checked out; takes no branch), `--build-all` (every package in the workspace, the lbr stack included), and anything after `--` goes to the dashboard (`kuka test -- --port 8082`). `KUKA_MAIN_WS` / `KUKA_TEST_WS` move a workspace. To add a target, add one line to the `case` in `kuka.sh`.
 
 Run one dashboard at a time: both launch the connection to the arm.
+
+There is no shared testing branch: each feature lives on its own branch off `main` with its own PR, and `kuka test <branch>` tries it on the arm. To try two unmerged branches together, merge them into a throwaway `test/<date>` branch, test that, and delete it after; it never gets a PR. Once a branch's PR has merged, GitHub deletes the branch, so `kuka test` alone then says so: name the next branch, or `kuka test main`.
 
 **Install, once, on the rig.** The command runs the copy in `~/lbr-stack`, which changes only when `main` does, so the line first pulls `main` there: until `~/lbr-stack` has `kuka.sh`, the link points at nothing and bash answers `kuka: command not found`.
 
@@ -99,7 +101,7 @@ Run one dashboard at a time: both launch the connection to the arm.
 git -C ~/lbr-stack/src/sinthlab-kuka-stack pull --ff-only && mkdir -p ~/bin && ln -sf ~/lbr-stack/src/sinthlab-kuka-stack/experiment_ctrl_gui/kuka.sh ~/bin/kuka
 ```
 
-Open a new terminal (Ubuntu puts `~/bin` on the path at login), then `kuka main` or `kuka test`. For a double-click from Windows, copy [`kuka-main.bat`](experiment_ctrl_gui/windows/kuka-main.bat) and [`kuka-test.bat`](experiment_ctrl_gui/windows/kuka-test.bat) to the desktop; if WSL has more than one distro (`wsl -l -v`), add `-d <name>` after `wsl.exe` in each.
+Open a new terminal (Ubuntu puts `~/bin` on the path at login), then `kuka main` or `kuka test <branch>`. For a double-click from Windows, copy [`kuka-main.bat`](experiment_ctrl_gui/windows/kuka-main.bat) and [`kuka-test.bat`](experiment_ctrl_gui/windows/kuka-test.bat) to the desktop (`kuka-test.bat` asks for the branch; Enter re-tests the last one); if WSL has more than one distro (`wsl -l -v`), add `-d <name>` after `wsl.exe` in each.
 
 ### Dashboard layout
 
