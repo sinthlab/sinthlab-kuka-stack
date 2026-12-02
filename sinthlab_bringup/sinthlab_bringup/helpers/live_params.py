@@ -20,6 +20,8 @@ import ipaddress
 from fnmatch import fnmatch
 from typing import Dict, List, Optional, Tuple
 
+from sinthlab_bringup.helpers import stiffness_profiles as _sp
+
 # Cue and sync switches every experiment has.
 _COMMON = [
     "quiet_window_sec",            # pause at the start pose before the go cue
@@ -421,6 +423,12 @@ _K, _K_BASE = "resistance.stiffness_n_per_m", "resistance.base_stiffness_n_per_m
 
 # Parameters with a fixed set of values. The dashboard renders these as a drop-down.
 CHOICES: Dict[str, List[str]] = {
+    # The SmartPad app's settings (helpers/stiffness_profiles.py): only values the app itself offers.
+    "smartpad.send_period_ms": [str(v) for v in _sp.SEND_PERIODS_MS],
+    "smartpad.remote_ip": list(_sp.REMOTE_IPS),
+    "smartpad.stiffness_profile": list(_sp.SMARTPAD_PROFILES),
+    "smartpad.damping": [str(v) for v in _sp.DAMPINGS],
+    "smartpad.nullspace_stiffness": [str(v) for v in _sp.NULLSPACE_STIFFNESSES],
     "rails.axis": ["horizontal", "vertical"],                            # helpers/switch_rails.AXES
     "perturb_start.polar_plane": ["frontal", "horizontal", "sagittal"],
     "*.cartesian_axis": ["norm", "x", "y", "z"],

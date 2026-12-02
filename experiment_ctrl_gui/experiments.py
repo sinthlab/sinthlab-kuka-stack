@@ -9,8 +9,10 @@ Three tiers, shown as three tabs in the dashboard:
   PER-RUN  everything else in the experiment YAML -- poses and maze geometry included: edit before
            Start, then locked for the whole run (the orchestrator reads them once, at start-up).
            Sensitive ones carry a CAUTION note saying what else depends on them.
-  FIXED    the configuration every experiment shares and that is not in the experiment YAML: SmartPad
-           (FRI) selections, launch arguments, iiwa7_hardware_controllers.yaml, the CLIK posture.
+  FIXED    the configuration every experiment shares and that is not in the experiment YAML: launch
+           arguments, iiwa7_hardware_controllers.yaml, the CLIK posture. The SmartPad app's selections
+           are per-run parameters, `smartpad.*` in each YAML, which the dashboard sends to the app
+           (smartpad_sender.py); the All settings tab lists them under FIXED too, as the app shows them.
 """
 from __future__ import annotations
 
@@ -28,7 +30,8 @@ ANALYSIS = REPO / "analysis"
 # The live list is shared with the orchestrators. It is plain Python (no ROS import), so load it
 # from the source tree whether or not ROS is sourced.
 sys.path.insert(0, str(BRINGUP))
-from sinthlab_bringup.helpers.stiffness_profiles import SMARTPAD_PROFILES, required_profile
+from sinthlab_bringup.helpers import stiffness_profiles as sp  # noqa: E402
+from sinthlab_bringup.helpers.stiffness_profiles import SMARTPAD_PROFILES, required_profile  # noqa: E402
 from sinthlab_bringup.helpers import live_params  # noqa: E402
 from sinthlab_bringup.helpers import outcome_tables  # noqa: E402
 
@@ -47,7 +50,7 @@ class Experiment:
     launch_file: str
     params_yaml: str               # file name under sinthlab_bringup/config
     node: str                      # orchestrator node name (namespace /<robot_name>)
-    stiffness_profile: str         # SmartPad "Cartesian stiffness (K diagonal)" selection
+    stiffness_profile: str         # the SmartPad stiffness profile this task needs; its YAML's smartpad.stiffness_profile must match (tested)
     ros_controller: str
     launch_args: Dict[str, str] = field(default_factory=dict)
     clik_nullspace: Optional[str] = None
@@ -71,15 +74,19 @@ class Experiment:
     # else is under All settings. Empty (Navin's experiments): the card opens on All settings.
     task_settings: Tuple[str, ...] = ()
 
-    def smartpad(self) -> Dict[str, str]:
-        """The SmartPad selections, in the order LbrImpedanceControlServer asks for them."""
+    def smartpad(self, values: Optional[Dict[str, object]] = None) -> Dict[str, str]:
+        """The SmartPad selections, in the order LbrImpedanceControlServer asks for them: the task's
+        smartpad.* values (`values`, the YAML with today's edits), else the usual ones."""
+        v = values or {}
+        ip = str(v.get("smartpad.remote_ip", "172.31.1.148"))
         return {
             "SmartPad application": "LbrImpedanceControlServer",
-            "FRI send period [ms]": "10",
-            "Remote IP address": "172.31.1.148 (this ROS computer)",
-            "Cartesian stiffness (K diagonal)": self.stiffness_profile,
-            "Damping ratio (D0)": "0.7 (Standard)",
-            "Null-space (elbow) stiffness": "30 (Standard)",
+            "FRI send period [ms]": str(v.get("smartpad.send_period_ms", 10)),
+            "Remote IP address": ip + (" (this ROS computer)" if ip == "172.31.1.148" else ""),
+            "Cartesian stiffness (K diagonal)": str(v.get("smartpad.stiffness_profile", self.stiffness_profile)),
+            "Damping ratio (D0)": sp.option(v.get("smartpad.damping", 0.7), sp.DAMPINGS, sp.DAMPING_OPTIONS),
+            "Null-space (elbow) stiffness": sp.option(v.get("smartpad.nullspace_stiffness", 30.0),
+                                                      sp.NULLSPACE_STIFFNESSES, sp.NULLSPACE_OPTIONS),
             "Then, automatically": ("arm goes to the Apple Pluck park (via mechanical zero unless already parked); "
                                     "keep the space above the arm clear"),
         }
