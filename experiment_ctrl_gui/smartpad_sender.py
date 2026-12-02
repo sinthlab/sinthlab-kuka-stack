@@ -13,10 +13,13 @@ manually (its five questions, as before) / Cancel. Starting the app stays a Smar
 start the app first or the dashboard first.
 
 The app then stays alive across runs (started once per session; it ends after 30 min with no run). It sends
-its report (helpers/smartpad_link.py) to this computer on STATUS_PORT too: AppStatus keeps the latest. A
-dashboard Start on a task whose settings the app does not hold does not launch ROS yet (start_gate): the line
-gets "start=<id>" and the app shows ONE dialog, Use / Keep current / End app. After Use the app reports the
-new settings and the dashboard launches; after Keep current it does not. Browsing tasks never asks anything.
+its report (helpers/smartpad_link.py) on STATUS_PORT to whoever sends it this line: AppStatus keeps the
+latest, from the cabinet only. Every dashboard Start puts "start=<id>" on the line (a new id per Start, kept
+for the run). A Start on a task whose settings the app does not hold does not launch ROS yet (start_gate):
+the app shows ONE dialog, Use / Keep current / End app. After Use the app reports the new settings and the
+dashboard launches; after Keep current it does not. Browsing tasks never asks anything. With no report
+(an older app, or none heard) the dashboard launches at once, and the app itself refuses a connection
+whose start=<id> names other settings than its own, then asks.
 
 Best effort, like the app's settings report (helpers/smartpad_link.py) and the TTL commands (ttl.py): a
 lost packet is followed by the next one a second later, and nothing else depends on it. Not sent in demo
@@ -99,7 +102,8 @@ def start_gate(report: Optional[dict], age: float, values: Dict[str, object], to
     Start's id (sent as start=<id>), `waiting` True once the Start is pending.
 
     No current report, or one from an app without keep_alive (an older app, or none running): launch as
-    before, and the app's own dialogs do the rest. Once pending, a report that stops means the app ended:
+    before. The line still carries start=<id>, so an app that stays alive but cannot be heard refuses the
+    connection if it holds other settings, and asks. Once pending, a report that stops means the app ended:
     declined. The app answered this Start with Keep current (or found the settings invalid): declined. It
     holds other settings: wait for Use on the SmartPad. It is parking, asking or still serving a run: wait.
     """
@@ -126,13 +130,18 @@ def start_gate(report: Optional[dict], age: float, values: Dict[str, object], to
 
 
 class AppStatus:
-    """Listens on STATUS_PORT for the SmartPad app's report and keeps the latest. If the port cannot be
+    """Listens on STATUS_PORT for the SmartPad app's report and keeps the latest, from `source` (the
+    cabinet) only: a report decides whether Start launches, and the page shows it. If the port cannot be
     bound, latest() stays empty and every Start launches as before."""
 
-    def __init__(self, log: Callable[[str, str], None], port: int = STATUS_PORT) -> None:
+    def __init__(self, log: Callable[[str, str], None], port: int = STATUS_PORT, source: str = CABINET_IP) -> None:
+        self._log = log
+        self._source = source
+        self._ignored: set = set()
         self._lock = threading.Lock()
         self._report: Optional[dict] = None
         self._rx = 0.0
+        self.port: Optional[int] = None
         try:
             self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
             self._sock.bind(("", port))
@@ -140,17 +149,33 @@ class AppStatus:
             log(f"SmartPad app status: cannot listen on UDP {port} ({exc}); Start launches without "
                 f"checking what the app holds.", "warn")
             return
+        self.port = self._sock.getsockname()[1]
         threading.Thread(target=self._listen, name="smartpad-status", daemon=True).start()
 
     def _listen(self) -> None:
         while True:
             try:
-                data, _ = self._sock.recvfrom(4096)
-                report = json.loads(data.decode("utf-8"))
-            except (OSError, ValueError, UnicodeDecodeError):
+                data, (host, _port) = self._sock.recvfrom(4096)
+            except OSError:
                 continue
-            if isinstance(report, dict):
-                self.receive(report)
+            self.accept(host, data)
+
+    def accept(self, host: str, data: bytes) -> bool:
+        """Keep `data` as the latest report if it came from the cabinet and is a JSON object."""
+        if host != self._source:
+            if host not in self._ignored:       # say it once per sender
+                self._ignored.add(host)
+                self._log(f"SmartPad app status: ignored a report from {host}; only {self._source} (the cabinet, "
+                          f"KUKA_CABINET_IP) is listened to.", "warn")
+            return False
+        try:
+            report = json.loads(data.decode("utf-8"))
+        except (ValueError, UnicodeDecodeError):
+            return False
+        if not isinstance(report, dict):
+            return False
+        self.receive(report)
+        return True
 
     def receive(self, report: dict) -> None:
         with self._lock:

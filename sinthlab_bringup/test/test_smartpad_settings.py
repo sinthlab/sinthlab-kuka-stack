@@ -60,8 +60,10 @@ def test_the_apps_report_and_answers_are_what_the_dashboard_reads():
     for state in ("parking", "waiting", "asking", "running"):
         assert f'state_ = "{state}"' in JAVA, state
     for answer in ("use", "keep", "invalid"):
-        assert f'answer_ = "{answer}"' in JAVA, answer
+        assert f'answer_ = new String[] {{ start, "{answer}" }}' in JAVA, answer
     assert 'indexOf(";start=")' in JAVA
+    assert "String why = startLineRefusal();" in JAVA          # refuses ROS for a Start with other settings
+    assert "dash != null ? dash : to, STATUS_PORT" in JAVA     # the report goes to the dashboard that sent the line
     assert "IDLE_LIMIT_MS = 30L * 60L * 1000L" in JAVA
 
 
@@ -150,6 +152,19 @@ def test_app_status_keeps_the_latest_report():
     assert report["runs"] == 3 and 0 <= age < 1
 
 
+def test_app_status_listens_to_the_cabinet_only():
+    log = Mock()
+    st = smartpad_sender.AppStatus(log, port=0, source="127.0.0.1")
+    tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    tx.sendto(b'{"runs": 4}', ("127.0.0.1", st.port))          # from the "cabinet"
+    assert _wait_for(lambda: (st.latest()[0] or {}).get("runs") == 4)
+    other = smartpad_sender.AppStatus(log, port=0, source="10.9.9.9")
+    assert not other.accept("127.0.0.1", b'{"keep_alive": true, "state": "waiting"}')
+    assert not other.accept("127.0.0.1", b'{"runs": 5}') and other.latest() == (None, float("inf"))
+    assert log.call_count == 1 and "ignored a report from 127.0.0.1" in log.call_args[0][0]   # said once
+    assert not st.accept("127.0.0.1", b"not json") and not st.accept("127.0.0.1", b"[1, 2]")
+
+
 def test_sender_sends_the_target_and_skips_none():
     rx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
     rx.bind(("127.0.0.1", 0))
@@ -197,6 +212,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(a.runner, "start", start)
     post = server.make_handler(a)._post
     a.launched = []
+    monkeypatch.setattr(a.runner, "emit", Mock())
     monkeypatch.setattr(a.runner, "start", lambda key, *args: (a.launched.append(key), start(key, *args)))
     return a, (lambda path, **body: post(None, path, body))
 
@@ -242,7 +258,10 @@ def test_start_launches_at_once_when_the_app_holds_the_tasks_settings_or_is_sile
     post("/api/subject", subject="M1")
     assert post("/api/start", experiment="maze_gen", subject="M1") == {"ok": True}    # no report: as before
     assert a.launched == ["maze_gen"]
+    token = a._start_token()                # but the line still names this Start, for the whole run,
+    assert token and smartpad_sender.line(*a.smartpad_target(), start=token).endswith(f"start={token}")
     a.runner.proc, a.runner.state = None, "idle"
+    assert a._start_token() is None         # so an app nobody hears refuses a connection for other settings
     a.app_status.receive(_report())
     assert post("/api/start", experiment="maze_gen", subject="M1") == {"ok": True}
     assert a.launched == ["maze_gen", "maze_gen"] and a.state()["smartpad_app"]["state"] == "waiting"
@@ -259,14 +278,14 @@ def test_start_with_other_settings_waits_for_use_then_launches(app):
     assert st["pending_start"]["key"] == "maze_gen" and "Tap Use" in st["pending_start"]["message"]
     post("/api/select", experiment="apple_pluck")           # browsing while it waits: the request stays
     key, _, _ = a.smartpad_target()
-    token = a._pending_token()
+    token = a._start_token()
     assert key == "maze_gen" and token
     assert smartpad_sender.line(*a.smartpad_target(), start=token).endswith(f"start={token}")
     with pytest.raises(RuntimeError, match="Cancel start"):
         post("/api/start", experiment="maze_gen", subject="M1")
     a.app_status.receive(_report(answered=token, answer="use", state="waiting"))     # Use tapped
     assert _wait_for(lambda: a.launched == ["maze_gen"])
-    assert a.state()["pending_start"] is None and a._pending_token() is None
+    assert a.state()["pending_start"] is None and a._start_token() == token     # kept for the run
 
 
 def test_keep_current_declines_the_start(app):
@@ -274,10 +293,28 @@ def test_keep_current_declines_the_start(app):
     post("/api/subject", subject="M1")
     a.app_status.receive(_report(stiffness_profile="Uniform 100"))
     post("/api/start", experiment="maze_gen", subject="M1")
-    token = a._pending_token()
+    token = a._start_token()
     a.app_status.receive(_report(stiffness_profile="Uniform 100", answered=token, answer="keep"))
-    assert _wait_for(lambda: a._pending is None)
-    assert a.launched == [] and not a.runner.running()
+    assert _wait_for(lambda: any("Keep current" in str(c) for c in a.runner.emit.call_args_list))
+    assert a.launched == [] and not a.runner.running() and a._pending is None
+
+
+def test_cancel_start_drops_a_pending_start_and_only_that(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    with pytest.raises(RuntimeError, match="No Start is waiting"):
+        post("/api/cancel_start")
+    a.app_status.receive(_report(state="parking"))          # the app is still moving to park
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    with pytest.raises(RuntimeError, match="Cancel start before changing the monkey"):
+        post("/api/subject", subject="M2")
+    assert post("/api/cancel_start")["message"] == "nothing was launched"
+    a.app_status.receive(_report())                          # it would launch now, but the start is gone
+    assert not _wait_for(lambda: a.launched, timeout=0.2)
+    post("/api/start", experiment="maze_gen", subject="M1")   # launches at once now
+    with pytest.raises(RuntimeError, match="No Start is waiting"):
+        post("/api/cancel_start")           # a page a second behind: the run is not stopped
+    assert a.launched == ["maze_gen"] and a.runner.running()
 
 
 def test_stop_cancels_a_pending_start(app):
@@ -291,3 +328,25 @@ def test_stop_cancels_a_pending_start(app):
     assert a.state()["pending_start"] is None
     with pytest.raises(RuntimeError, match="nothing is running"):
         post("/api/stop")
+
+
+def test_a_pending_start_runs_starts_checks_again_before_it_launches(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(state="parking"))
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    a.bridge.status = lambda: {"experiment": "apple_pluck", "node": "terminal", "_rx": time.time()}
+    a.app_status.receive(_report())                          # ready, but a run from a terminal started meanwhile
+    assert _wait_for(lambda: any("outside the dashboard" in str(c) for c in a.runner.emit.call_args_list))
+    assert a.launched == [] and a._pending is None
+
+
+def test_a_pending_start_is_dropped_if_its_smartpad_settings_change(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(state="parking"))
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    post("/api/params/maze_gen", name="smartpad.damping", value=0.3)
+    a.app_status.receive(_report())
+    assert _wait_for(lambda: any("changed while it waited" in str(c) for c in a.runner.emit.call_args_list))
+    assert a.launched == [] and a._pending is None

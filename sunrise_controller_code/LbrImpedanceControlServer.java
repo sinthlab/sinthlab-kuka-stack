@@ -66,12 +66,19 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * position control, out of reach. If a run ends with the arm away from both parks (a fault, a safety
  * stop, Stop pressed twice, a ROS crash), nothing moves until someone answers a SmartPad dialog: Move to
  * park (via mechanical zero) / End app. With no run for IDLE_LIMIT_MS (30 min) the app ends by itself.
- * Each FRI session is new: the app opens one, waits AWAIT_STEP_S for ROS, closes it and opens the next,
- * and between two it looks at the dashboard's settings line. The line names the task selected, so
- * browsing tasks changes nothing here; only a Start on a task whose settings differ from the app's makes
- * the dashboard add "start=<id>" to its line and hold the launch. The app then shows ONE dialog with that
- * task's settings: Use / Keep current / End app. After Use the app reports the new settings and the
- * dashboard launches by itself; after Keep current it does not launch.
+ * While it waits, the app keeps ONE FRI session open and awaits ROS on it AWAIT_STEP_S at a time; between
+ * two awaits it looks at the dashboard's settings line. (If awaiting a timed-out session again fails on
+ * the cabinet, it falls back to a new session each time, closing the old one only while no client is
+ * connecting: SESSION_STATE.) A new session is opened after each run, and after Use changes the send
+ * period or remote IP, which are the session's own settings. The line names the task selected, so
+ * browsing tasks changes nothing here. Every dashboard Start adds "start=<id>" to its line (a new id per
+ * Start, kept for the run). If the app holds that task's settings, nothing happens and ROS connects. If not,
+ * the dashboard holds the launch and the app shows ONE dialog with the task's settings: Use / Keep current /
+ * End app. After Use the app reports the new settings and the dashboard launches by itself; after Keep
+ * current it does not launch. If ROS connects while the line asks for other settings (a dashboard that
+ * cannot hear this app's report launches at once), the app closes that session and asks, rather than run
+ * with the wrong settings; the operator then starts the run again. With no line from the dashboard at all,
+ * the app runs with the settings in use, as an app started by hand always has.
  *
  * SETTINGS FROM THE DASHBOARD: as it starts, the app listens on UDP SETTINGS_IN_PORT (30003) for up to
  * SETTINGS_WAIT_MS for one line from the dashboard (experiment_ctrl_gui/smartpad_sender.py) with the
@@ -150,15 +157,23 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     // KEEP_ALIVE (class doc, step 4). STATUS_PORT must equal STATUS_PORT in experiment_ctrl_gui/smartpad_sender.py.
     private static final int STATUS_PORT = 30004;
     private static final long IDLE_LIMIT_MS = 30L * 60L * 1000L;   // no run for this long: the app ends
-    private static final int AWAIT_STEP_S = 5;            // one FRI session's wait for ROS; then the next
+    private static final int AWAIT_STEP_S = 1;            // one await for ROS; then the dashboard's line again
     private static final long LINE_FRESH_MS = 3000;       // a settings line older than this is ignored
     private static final String KEEP_CURRENT = "Keep current";
     private static final String END_APP = "End app";
     private static final String MOVE_TO_PARK = "Move to park";
     private volatile String state_ = "starting";          // for the report: parking, waiting, asking, running, ending
     private volatile int runs_ = 0;                       // ROS runs served since the app started
-    private volatile String answered_ = "";               // the dashboard's last start request answered here
-    private volatile String answer_ = "";                 // use, keep or invalid
+    // The dashboard's last start request answered here and the answer (use, keep or invalid), swapped as one
+    // pair so a report never pairs a new id with the previous answer.
+    private volatile String[] answer_ = { "", "" };
+    private String refused_start_ = "";                   // the start id whose ROS connection was last refused (logged once)
+    private volatile InetAddress dashboard_ = null;       // who sent the latest line: the report goes there on STATUS_PORT
+    // SESSION_STATE: the open session's state, from its listener ("IDLE" = no client). reawait_ok_ turns false
+    // if awaiting a timed-out session again fails; awaits_ counts the awaits on the open session.
+    private volatile String fri_state_ = "IDLE";
+    private boolean reawait_ok_ = true;
+    private int awaits_ = 0;
     private volatile String latest_line_ = null;          // the dashboard's latest settings line (listener)
     private volatile long latest_line_ms_ = 0;
     private volatile boolean listening_ = false;
@@ -403,6 +418,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                 }
                 String text = new String(packet.getData(), 0, packet.getLength(), "US-ASCII").trim();
                 if (text.startsWith(SETTINGS_MAGIC + ";")) {
+                    dashboard_ = packet.getAddress();
                     getLogger().info("Settings from the dashboard at " + packet.getAddress().getHostAddress()
                                      + ": " + text);
                     return text;
@@ -543,6 +559,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
 
     /** The report (class doc), as one JSON line, built anew every second: it changes between runs. */
     private String reportJson() {
+        String[] answer = answer_;
         return String.format(Locale.ROOT,
             "{\"app\": \"LbrImpedanceControlServer\", \"stiffness_profile\": \"%s\", "
             + "\"stiffness\": [%.1f, %.1f, %.1f, %.1f, %.1f, %.1f], \"damping\": %.2f, "
@@ -552,7 +569,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             + "\"answered\": \"%s\", \"answer\": \"%s\"}",
             profile_name_, K[0], K[1], K[2], K[3], K[4], K[5], D[0], ns_stiffness, ns_damping_used_,
             send_period_, client_name_, EE_TOOL_TEMPLATE, settings_source_, jsonText(settings_task_),
-            state_, runs_, jsonText(answered_), answer_);
+            state_, runs_, jsonText(answer[0]), answer[1]);
     }
 
     private static String jsonText(String s) {
@@ -577,7 +594,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                             byte[] data = reportJson().getBytes("UTF-8");
                             InetAddress to = InetAddress.getByName(client_name_);
                             socket.send(new DatagramPacket(data, data.length, to, SETTINGS_PORT));
-                            socket.send(new DatagramPacket(data, data.length, to, STATUS_PORT));
+                            InetAddress dash = dashboard_;      // the dashboard, wherever the ROS client is
+                            socket.send(new DatagramPacket(data, data.length, dash != null ? dash : to, STATUS_PORT));
                         } catch (Exception e) {
                             if (!warned) {
                                 warned = true;
@@ -626,6 +644,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                         listen_socket_.receive(packet);
                         String text = new String(packet.getData(), 0, packet.getLength(), "US-ASCII").trim();
                         if (text.startsWith(SETTINGS_MAGIC + ";")) {
+                            dashboard_ = packet.getAddress();
                             latest_line_ = text;
                             latest_line_ms_ = System.currentTimeMillis();
                         }
@@ -672,6 +691,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         fri_configuration_ = FRIConfiguration.createRemoteConfiguration(lbr_, client_name_);
         fri_configuration_.setSendPeriodMilliSec(send_period_);
         fri_session_ = new FRISession(fri_configuration_);
+        fri_state_ = "IDLE";
+        awaits_ = 0;
 
         // We configure FRI to accept POSITION commands from ROS 2.
         // Because the robot is in Cartesian Impedance Mode, these positions act
@@ -681,7 +702,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         fri_session_.addFRISessionListener(new IFRISessionListener() {
             @Override
             public void onFRISessionStateChanged(FRIChannelInformation info) {
-                if ("running".equals(state_)) {       // not every few seconds while waiting
+                fri_state_ = String.valueOf(info.getFRISessionState());
+                if ("running".equals(state_)) {       // not every second while waiting
                     getLogger().info("Session State change " + info.getFRISessionState().toString());
                 }
             }
@@ -709,9 +731,10 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     }
 
     /**
-     * Wait for the ROS 2 client (KEEP_ALIVE in the class doc): one FRI session after another, each awaited
-     * AWAIT_STEP_S, with the dashboard's start requests answered in between. Returns true once ROS is
-     * connected; false if the app should end (no run for IDLE_LIMIT_MS, or End app).
+     * Wait for the ROS 2 client (KEEP_ALIVE in the class doc): one FRI session, awaited AWAIT_STEP_S at a
+     * time, with the dashboard's start requests answered in between. Returns true once ROS is connected
+     * with settings the dashboard's line agrees with; false if the app should end (no run for
+     * IDLE_LIMIT_MS, or End app).
      */
     private boolean awaitRos(long idleSince) {
         getLogger().info("Waiting for ROS (Start on the dashboard), connecting to " + client_name_
@@ -725,15 +748,70 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             if (!answerStartRequest()) {
                 return false;
             }
-            openFri();
-            try {
-                fri_session_.await(AWAIT_STEP_S, TimeUnit.SECONDS);
-                getLogger().info("FRI connection established.");
-                return true;
-            } catch (TimeoutException e) {
-                closeFri();
+            if (fri_session_ == null) {
+                openFri();
             }
+            try {
+                awaits_++;
+                fri_session_.await(AWAIT_STEP_S, TimeUnit.SECONDS);
+            } catch (TimeoutException e) {
+                if (!reawait_ok_ && "IDLE".equals(fri_state_)) {
+                    closeFri();             // fallback: a new session next time, only while no client is connecting
+                }
+                continue;
+            } catch (RuntimeException e) {
+                if (awaits_ <= 1) {
+                    throw e;                // the first await on a new session: a real fault, end as before
+                }
+                if (reawait_ok_) {
+                    reawait_ok_ = false;
+                    getLogger().warn("Awaiting the same FRI session again failed (" + e + "); from now on a new "
+                                     + "session after each wait, never while a client is connecting.");
+                }
+                closeFri();
+                continue;
+            }
+            String why = startLineRefusal();
+            if (why != null) {
+                closeFri();                 // ROS came for other settings: ask first (answerStartRequest)
+                continue;
+            }
+            getLogger().info("FRI connection established.");
+            return true;
         }
+    }
+
+    /**
+     * After ROS connected: null if the dashboard's line agrees with the settings in use, else why not. A
+     * Start ("start=<id>") for other settings must not run with these (class doc, KEEP_ALIVE). No fresh line,
+     * or one without a Start (a launch from a terminal), accepts the connection.
+     */
+    private String startLineRefusal() {
+        String line = latest_line_;
+        if (line == null || System.currentTimeMillis() - latest_line_ms_ > LINE_FRESH_MS) {
+            return null;
+        }
+        String start = startOf(line);
+        if (start.length() == 0) {
+            return null;
+        }
+        int[] c = null;
+        try {
+            c = settingsChoices(settingsFields(line));
+        } catch (IllegalArgumentException e) {
+            // invalid: refused below
+        }
+        if (c != null && Arrays.equals(c, choices_)) {
+            return null;
+        }
+        String why = "ROS connected for a dashboard Start with other settings than the app's ("
+                     + (start.equals(answer_[0]) ? "answered " + answer_[1] : "not yet answered")
+                     + "): session closed. Stop on the dashboard, then Start again.";
+        if (!start.equals(refused_start_)) {
+            refused_start_ = start;
+            getLogger().warn(why);
+        }
+        return why;
     }
 
     /**
@@ -746,7 +824,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             return true;
         }
         String start = startOf(line);
-        if (start.length() == 0 || start.equals(answered_)) {
+        if (start.length() == 0 || start.equals(answer_[0])) {
             return true;                    // browsing, or already answered
         }
         Map<String, String> f;
@@ -756,8 +834,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             c = settingsChoices(f);
         } catch (IllegalArgumentException e) {
             getLogger().warn("Start request from the dashboard not used (" + e.getMessage() + "); keeping the settings.");
-            answered_ = start;
-            answer_ = "invalid";
+            answer_ = new String[] { start, "invalid" };
             return true;
         }
         if (Arrays.equals(c, choices_)) {
@@ -780,15 +857,18 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         }
         if (i == 0) {
             getLogger().info("Using the dashboard's settings for " + task + ".");
+            boolean sessionChanged = c[0] != choices_[0] || c[1] != choices_[1];
             settings_source_ = "dashboard";
             settings_task_ = task;
             applySelections(c);
-            answer_ = "use";
+            if (sessionChanged) {
+                closeFri();                 // send period and remote IP belong to the session: open a new one
+            }
+            answer_ = new String[] { start, "use" };
         } else {
             getLogger().info("Keeping the current settings; the dashboard will not start " + task + ".");
-            answer_ = "keep";
+            answer_ = new String[] { start, "keep" };
         }
-        answered_ = start;
         return true;
     }
 

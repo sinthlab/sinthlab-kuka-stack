@@ -376,7 +376,7 @@ function appLine(p) {
   if (!p.alive) return "SmartPad app: not reporting. Start it on the SmartPad.";
   if (!p.keep_alive) return "SmartPad app: an older version, which ends after each run.";
   const doing = { waiting: "waiting for Start", parking: "moving to park", asking: "showing a dialog", running: "serving a run" }[p.state] ?? p.state;
-  return `SmartPad app: ${esc(doing)}, holds <strong>${esc(p.profile)}</strong>${p.task ? ` (${esc(p.task)})` : ""}, ${p.runs} run${p.runs === 1 ? "" : "s"} so far.`;
+  return `SmartPad app: ${esc(doing)}, holds <strong>${esc(p.profile)}</strong>${p.task ? ` (${esc(p.task)})` : ""}, ${Number(p.runs) || 0} run${Number(p.runs) === 1 ? "" : "s"} so far.`;
 }
 function checklistSig() {
   const p = S.app?.smartpad_app;
@@ -1799,7 +1799,7 @@ async function init() {
 
   $("#btn-start").onclick = openStartDialog;
   $("#btn-stop").onclick = () => {
-    if (S.app?.pending_start) return act(() => api("/api/stop", {}), "Start cancelled");
+    if (S.app?.pending_start) return act(() => api("/api/cancel_start", {}), "Start cancelled");
     const q = S.app && S.app.stopping_now
       ? "Skip parking and stop the launch now? The FRI session will close at the arm’s current position."
       : "End the current trial and stop the run? The trial is saved as stop_requested. The arm moves to park before the launch stops.";
