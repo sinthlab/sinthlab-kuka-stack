@@ -135,11 +135,11 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
 
 ### Running an experiment
 1. **Select a task.** The task menu groups experiments and [pre-training tasks](#pre-training--free-move-reach-map-restricted-move-cued-reaches). Use the tabs beside the task name to choose a mode or rail, if offered.
-2. **Prepare the SmartPad.** Start `LbrImpedanceControlServer`. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness), so it shows them in one dialog: check the task name and values and tap **Use**. If it says no settings arrived, check the dashboard is open with the task selected and tap **Try again**; to choose by hand, tap **Choose manually** and make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app
+2. **Prepare the SmartPad (once per session).** If `LbrImpedanceControlServer` is not running yet, start it; *Before you start* shows whether it is reporting and what it holds. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness), so it shows them in one dialog: check the task name and values and tap **Use**. If it says no settings arrived, check the dashboard is open with the task selected and tap **Try again**; to choose by hand, tap **Choose manually** and make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app
    then makes sure the arm is parked, out of reach: if it is already at a park pose (where every run
    leaves it) it goes straight to the Apple Pluck park pose (from the maze-family park, high over the base); otherwise it goes to mechanical zero and on to the Apple Pluck park pose
    `[0, −55, 0, −95, 0, 10, 0]` (no prompt; hold the enabling switch while it moves; see
-   [Start-up posture](#start-up-posture)). It then waits about 60 s for ROS.
+   [Start-up posture](#start-up-posture)). It then waits for ROS, and stays alive across runs: each Start just reconnects, and it ends after 30 min with no run ([The app stays alive across runs](#smartpad-app-stays-alive)).
    - **Cue over the serial link** (`visual_cue.trigger: serial`): the StarTech adapter must be
      attached to WSL — `ls /dev/ttyUSB*` shows `/dev/ttyUSB0`. After any WSL restart or crash, or a
      Windows reboot, [re-attach it](in_electric_flange_data_path/README.md#re-attach-after-wsl-restarts-or-crashes) first.
@@ -150,6 +150,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
    parameters if you changed any. The status card then follows each trial, e.g.
    `start → at start → quiet → go cue → armed → threshold → park → end`. Before the first trial the
    arm makes one slow move to the [park pose](#park-pose--out-of-reach-between-trials), out of reach.
+   If the SmartPad app holds another task's settings, nothing launches yet: the run pill reads *Waiting for the SmartPad* and the app shows this task's settings in one dialog. Tap **Use** and the run starts by itself; **Keep current** on the SmartPad, or **Cancel start** on the dashboard, drops the Start.
 5. **Change live settings** under **All settings → Live**. Most changes take effect at the next trial and show a purple `next trial` badge until then. Move speed changes take effect at the next move, which can occur within the current trial. Accepted edits carry over for the same monkey and task after Stop or a dashboard restart. Use **Reset edits** between runs to clear them.
 6. **⏸ Pause** ends the trial in progress at once and parks the arm, like Stop, but the run goes on: the
    arm holds at park, out of reach, until **▶ Resume** starts the next trial. Nothing is relaunched — the
@@ -162,6 +163,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
    trial is saved, marked `stop_requested`. While it parks the button reads **Parking… (press to
    skip)**: a second press Ctrl-Cs at once, wherever the arm is. If the orchestrator does not
    answer, or the arm has not parked within 60 s, the launch is stopped anyway.
+   - **The SmartPad app stays alive.** Once the launch has ended with the arm at park, the app moves onto the Apple Pluck park in position control and waits for the next Start, with no prompt. If the run ended with the arm away from park (Stop pressed twice, a fault, a safety stop, a crash), the app asks on the SmartPad instead: **Move to park** (via mechanical zero) or **End app**. Nothing moves until someone taps.
    - **However a run ends** — any Stop, a finished run or a crash — the dashboard then ends every node
      the launch left behind, so a lingering process can never block the next run.
    - **From a terminal**, Ctrl-C reaches every process at once, so nothing parks first. To park, call
@@ -330,7 +332,8 @@ None of these are committed to git.
 - **"ROS ✗" in the top bar.** The dashboard was started without ROS sourced, so use `run_gui.sh`.
   Start, Stop and the log still work, but live changes and robot state need ROS.
 - **"Robot: no state".** Nothing is publishing `/lbr/lbr_state` yet: the launch has not connected
-  to FRI, or the SmartPad app is not running or timed out. Restart the app, then Start.
+  to FRI, or the SmartPad app is not running (it ends after 30 min with no run, or after **End app**). *Before you start* says whether the app is reporting. Start it on the SmartPad, then Start.
+- **The run pill reads "Waiting for the SmartPad".** The app holds other settings (tap **Use** on the SmartPad), or it is still parking or showing a dialog. Hover over the pill for the reason; **Cancel start** drops the Start.
 - **The run pill stays on "Starting…".** The orchestrator has not reported yet. Look in the log for
   its first lines or an exception.
 - **A live change is refused.** The message gives the reason: not a live parameter, out of range, or
@@ -651,11 +654,11 @@ ros2 launch sinthlab_bringup iiwa7_moveit_apple.launch.py mode:=gazebo rviz:=tru
 > ⚠️ **Safety first.** On the first run of any scenario, operate in **T1** (reduced speed) with a
 > hand on the E‑stop. The arm is actively controlled the moment a SmartPad application is running.
 >
-> **Start-up posture.** Every time `LbrImpedanceControlServer` starts, it makes sure the arm is at a
+> **Start-up posture.** Every time `LbrImpedanceControlServer` starts, and after every run that ends at a park (the app [stays alive across runs](#smartpad-app-stays-alive)), it makes sure the arm is at a
 > park pose, in position control and without asking: already parked, it goes straight to the Apple Pluck park (high over the base); otherwise it goes
 > to mechanical zero and then to the Apple Pluck park pose `[0, −55, 0, −95, 0, 10, 0]`. Each experiment's
 > first move then begins from there. **Keep the space above the arm clear**: at zero the arm stands fully
-> upright. Why: [Start-up posture](#start-up-posture).
+> upright. In T1/T2 the move between runs needs the enabling switch, like any move. Why: [Start-up posture](#start-up-posture).
 >
 > ⚠️ **Older copies of the app** (before December 2026) instead always bow forward to a "ready" pose
 > `[0, 10, 0, −80, 0, 90, 0]`, sweeping the apple ~0.69 m toward the monkey at ~0.8 m high; this broke
@@ -857,7 +860,7 @@ pose in `config/apple_pluck_impedance.yaml`.
    stiffness profiles are named by their values: `Uniform 100`, `Uniform 400` (a stiffer base for the
    resistance slider), `Uniform 1000` and `Z lock 2500, X/Y 1000, rot 120`. Other damping ratios (`0.1`, `0.2`,
    `0.3`, `1.0`) and elbow stiffnesses (`15`, `5`) are available if you want to change the feel.*
-   The app then waits (~60 s) for the ROS client to connect.
+   The app then waits for the ROS client to connect, and stays alive across runs: start it once per session ([The app stays alive across runs](#smartpad-app-stays-alive)).
 2. **Launch the experiment** — this connects ROS to the waiting FRI app and starts the trial loop
    (nothing happens until you run this):
    ```bash
@@ -944,7 +947,7 @@ the manifold it stays put, so the spring pulls the arm back.
    | Damping ratio (D0) | `0.7 (Standard)` |
    | Null-space (elbow) stiffness | `30 (Standard)` |
 
-   The app then waits (~60 s) for the ROS client to connect.
+   The app then waits for the ROS client to connect, and stays alive across runs: start it once per session ([The app stays alive across runs](#smartpad-app-stays-alive)).
 2. **Launch the experiment** — this connects ROS to the waiting FRI app and starts it:
    ```bash
    ros2 launch sinthlab_bringup iiwa7_move_restricted_plane.launch.py
@@ -1028,7 +1031,7 @@ The physical apple follows the anchor through the impedance spring, so it lags a
    | Damping ratio (D0) | `0.7 (Standard)` |
    | Null-space (elbow) stiffness | `30 (Standard)` |
 
-   The app then waits (~60 s) for the ROS client to connect.
+   The app then waits for the ROS client to connect, and stays alive across runs: start it once per session ([The app stays alive across runs](#smartpad-app-stays-alive)).
 2. **Launch the experiment** — this connects ROS to the waiting FRI app and starts it:
    ```bash
    ros2 launch sinthlab_bringup iiwa7_apple_pluck_impedance_control.launch.py paradigm:=perturb
@@ -2267,7 +2270,7 @@ flowchart LR
   is built on these interfaces, and anything else can use them too.
 
   <a id="start-up-posture"></a>**Start-up posture: at park, out of reach.** Every time the **Sunrise
-  app** starts, before ROS is involved and with no prompt, it makes sure the arm is at a park pose, in
+  app** starts, and again after every run that ends with the arm at a park, before ROS is involved and with no prompt, it makes sure the arm is at a park pose, in
   plain position control:
 
   ```
@@ -2363,12 +2366,12 @@ flowchart LR
   <a id="smartpad-app-close-and-settings-report"></a>**Cancelling the app.** Every set-up question has a
   **Cancel** choice, which ends the app before anything moves. Once it is running, end it with the
   SmartPad's own stop; ROS sees the FRI session end. Neither is a safety function — the E-stop is the
-  E-stop. If ROS does not connect within 60 s, the app ends rather than holding with no client.
+  E-stop. Between runs the app holds the Apple Pluck park in position control; with no run for 30 min it ends by itself.
 
   **The app reports its settings to ROS.** FRI carries robot state only, so ROS cannot see what was
   chosen on the SmartPad. Once the dialogs are answered, the app sends its selections — profile name,
   the stiffness values, damping, elbow stiffness and damping, FRI send period, tool — as one JSON line
-  over UDP to the chosen remote IP, port **30001**, once a second until it ends. The selections
+  over UDP to the chosen remote IP, port **30001** (and **30004** for the dashboard), once a second until it ends. The selections
   cannot change during a run; the report is repeated only so it gets through (ROS starts after the
   app, and UDP can drop a packet). Whether the app is still running is FRI's to say, not this.
   [`helpers/smartpad_link.py`](sinthlab_bringup/sinthlab_bringup/helpers/smartpad_link.py) listens
@@ -2394,7 +2397,15 @@ flowchart LR
   - **Which task.** While a run is going, the settings it started with; otherwise the task selected on the page, with today's edits. *Before you start* says which task is being sent. Because the dashboard sends all the time, it does not matter whether the app or the dashboard starts first.
   - **On the SmartPad.** As it starts, the app listens on 30003 for up to 3 s. With a valid line it shows the task name and the five values in one dialog: **Use**, **Choose manually** (the five questions, as before) or **Cancel**. With no line it says so and offers **Try again** (open the dashboard, select the task, then tap it), **Choose manually** or **Cancel**. With a value that is not one of its own choices it logs why and asks the five questions. Starting the app stays a SmartPad action.
   - **Checks.** Start refuses a task whose `smartpad.*` values are not among the app's. Free-move tasks still check the reported profile before every go cue, so a different profile chosen by hand is caught as before.
-  - **Not sent** in demo mode, and only one dashboard should run at a time (two would both send). The port is `SETTINGS_IN_PORT` in the Java app and `PORT` in `smartpad_sender.py`; keep them equal. Sunrise opens UDP 30000 to 30010 to applications (30001: settings report, 30002: TTL commands, 30003: these settings).
+  - **Not sent** in demo mode, and only one dashboard should run at a time (two would both send). The port is `SETTINGS_IN_PORT` in the Java app and `PORT` in `smartpad_sender.py`; keep them equal. Sunrise opens UDP 30000 to 30010 to applications (30001: settings report, 30002: TTL commands, 30003: these settings, 30004: the report again, for the dashboard).
+
+  <a id="smartpad-app-stays-alive"></a>**The app stays alive across runs.** Restarting the app costs its dialogs and its start-up moves, so it is started once per session on the SmartPad, and each dashboard Start just reconnects. Starting it stays a SmartPad action: the dashboard never starts it.
+
+  - **Between runs.** When ROS goes away (the dashboard's Stop parks the arm first, then ends the launch) and the arm is within 5° of either park, the app moves onto the Apple Pluck park in position control, with no prompt, and waits for the next run: ROS always takes over right after that move ([Start-up posture](#start-up-posture)). If the arm is away from both parks (Stop pressed twice, a fault, a safety stop, a crash), the monkey may be in reach, so nothing moves until someone answers on the SmartPad: **Move to park** (mechanical zero, then the Apple Pluck park; clear the space first) or **End app**. In T1/T2 the move needs the enabling switch, like any move.
+  - **Waiting for ROS.** The app opens an FRI session, waits 5 s for ROS, closes it and opens the next; with no run for **30 min** it ends by itself. Between two sessions it reads the dashboard's latest line.
+  - **Changed settings.** While nothing runs, the dashboard keeps sending the selected task's settings and the app just follows the line, so browsing tasks never asks anything. Only Start matters. If the app's report shows it holds the task's settings and is waiting, the dashboard launches at once. If it holds other settings, the dashboard does not launch yet: it adds `start=<id>` to its line (a new id for each Start) and the run pill reads *Waiting for the SmartPad*. The app shows that task's settings in **one** dialog: **Use** (it takes them, reports them, and the dashboard launches by itself), **Keep current** (nothing launches) or **End app**. **Cancel start** on the dashboard drops the Start; if the dialog is still open, the app still takes the settings on **Use**, but nothing launches. While the app is still parking, showing a dialog or serving the last run, a Start waits for it the same way.
+  - **Status.** The app's report says what it is doing (`state`: `parking`, `waiting`, `asking`, `running`, `ending`), how many runs it has served (`runs`) and its answer to the last start request (`answered`, `answer`: `use`, `keep`, `invalid`). *Before you start* shows it. With no report (no app running, or an older app that ends after each run), Start launches as before. If the dashboard cannot listen on 30004, it says so in the log and launches as before.
+  - **What is assumed until the rig shows it.** When ROS goes away during the overlay hold, the app expects a `CommandInvalidException` and parks; any other exception ends the app as before, and the SmartPad log names it. Closing an FRI session and opening a new one many times in one app run, a PTP right after the aborted overlay, and the ROS client reconnecting to a fresh session are what the first rig test checks.
 
   A trial is then literally a chain of actions — e.g. apple‑pluck:
   `move_to_start → quiet_window → audio_cue → monitor → (snap cue) → move_park → repeat`.
@@ -2415,7 +2426,7 @@ sequenceDiagram
     Op->>CAB: Start LbrImpedanceControlServer, pick the scenario's stiffness profile
     Note over Op,CAB: hold the enabling switch
     CAB->>CAB: already at a park pose: PTP to the Apple Pluck park; else joint PTP to mechanical zero,<br/>then to the Apple Pluck park [0, −55, 0, −95, 0, 10, 0] (position control)
-    Note over CAB: opens FRI, waits ~60 s for the FRI client
+    Note over CAB: opens FRI, waits for the FRI client (stays alive across runs; ends after 30 min with no run)
     Op->>ROS: ros2 launch sinthlab_bringup iiwa7_*.launch.py
     ROS->>CM: start ros2_control_node (FRI client) + robot_state_publisher
     CM-->>CAB: FRI session → COMMANDING_ACTIVE
@@ -3467,12 +3478,8 @@ are all in [`reward_and_sync_box/README.md`](reward_and_sync_box/README.md#sync-
      including one started from a terminal. From a terminal alone, check and clean with
      `ps -ef | grep -E "ros2_control_node|spawner|_orchestrator|robot_state_publisher" | grep -v grep`
      and `pkill -f "ros2_control_node|controller_manager/spawner|_orchestrator.py|robot_state_publisher"`.
-  2. **The app's 60 s window ran out.** After (re)starting, the app moves to park (via zero) if it is not there already,
-     then waits 60 s for ROS; if nothing connects it **ends** (SmartPad log: *Connection timeout:
-     Could not find ROS 2 client after 60 seconds*). Restart the app and Start the experiment within
-     the window.
-  3. **Started too early** — before the app reached *Creating FRI connection to …* (still moving to
-     zero / park). Stop, wait for that line on the SmartPad, Start again.
+  2. **The app is not running.** It ends after 30 min with no run (SmartPad log: *No run for 30 min: ending the app*), after **End app**, or on an exception. *Before you start* says whether it is reporting. Start it on the SmartPad, then Start. (An app older than December 2026 waits only 60 s for ROS, then ends.)
+  3. **Started too early**: before the app reached *Waiting for ROS* (still moving to zero / park). The dashboard waits for that by itself when the app reports its state; with an older app, Stop, wait for *Creating FRI connection to …* on the SmartPad, and Start again.
 - **Visual cues over the serial link stop after WSL restarts or crashes.** The StarTech adapter is
   detached from WSL whenever WSL stops. Restart the dashboard (`run_gui.sh` attaches it again), or
   re-attach it with usbipd (detach → unbind → bind → attach if a plain `attach` fails):

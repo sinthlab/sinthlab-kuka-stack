@@ -7,11 +7,20 @@ a second until it ends:
 
     {"app": "LbrImpedanceControlServer", "stiffness_profile": "Uniform 100",
      "stiffness": [100, 100, 100, 300, 300, 300], "damping": 0.7, "nullspace_stiffness": 30,
-     "nullspace_damping": 0.7, "send_period_ms": 10, "tool": "SinthLabIiwa7EE"}
+     "nullspace_damping": 0.7, "send_period_ms": 10, "remote_ip": "172.31.1.148", "tool": "SinthLabIiwa7EE",
+     "startup": "park", "source": "dashboard", "task": "Apple Pluck", "keep_alive": true,
+     "state": "running", "runs": 2, "answered": "", "answer": ""}
+
+The app stays alive across runs (started once per session on the SmartPad), so the report also says what
+it is doing (`state`: parking / waiting / asking / running), how many runs it has served (`runs`; the run
+in progress is that number) and its answer to the dashboard's last start request (`answered`, `answer`:
+use / keep / invalid). The dashboard reads the same line on its own port (experiment_ctrl_gui/
+smartpad_sender.py, STATUS_PORT). An older app sends none of these fields.
 
 SmartPadLink listens in a background thread and keeps the latest report -- what the app last said it
-runs with. The selections cannot change during a run, so the report never goes out of date; it is
-repeated only so it gets through (ROS starts after the app, and UDP can drop a packet).
+runs with. The selections can change only between runs (a new launch, so a new SmartPadLink), so the report
+does not go out of date during a run: only `state` changes, and only once the run has ended. It is
+repeated so it gets through (UDP can drop a packet).
 
 It is written ONCE PER RUN to `smartpad_params.json` in the run's folder (write_to: TrialRecorder
 names the folder) -- rewritten when a report arrives, so it holds the report however late in the run

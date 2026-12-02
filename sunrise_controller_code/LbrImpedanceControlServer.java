@@ -53,12 +53,14 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  *      Until 2026-12 the app always went zero -> a "ready" pose [0, 10, 0, -80, 0, 90, 0] that bowed
  *      forward and down, sweeping the apple ~0.69 m toward the monkey at ~0.8 m high: it broke the end
  *      effector on the monkey chair. Every start-up move now stays above and behind the trial start.
- *   2. Wait for the ROS 2 client over FRI (dashboard Start), with no time limit per run. This comes
- *      after the PTPs, so the first state ROS reads -- and the start of its first move -- is a park pose.
+ *   2. Wait for the ROS 2 client over FRI (dashboard Start), up to IDLE_LIMIT_MS (30 min) after the app
+ *      started or the last run ended. This comes after the PTPs, so the first state ROS reads -- and the
+ *      start of its first move -- is a park pose.
  *   3. Hold the pose in Cartesian impedance with the FRI overlay; ROS moves the equilibrium.
- *   4. When the run ends (ROS goes away: the dashboard's Stop parks the arm first, then ends the launch),
- *      go back to step 1 and wait for the next run. Started ONCE PER SESSION on the SmartPad; each
- *      dashboard Start just reconnects.
+ *   4. When the run ends (ROS goes away: the dashboard's Stop parks the arm first, then ends the launch)
+ *      with the arm at a park, go back to step 1, with no prompt, and wait for the next run. Started ONCE
+ *      PER SESSION on the SmartPad; each dashboard Start just reconnects. In T1/T2 the between-run PTP
+ *      needs the enabling switch, like any move.
  *
  * KEPT ALIVE ACROSS RUNS (see KEEP_ALIVE below). Between runs the arm holds the apple-pluck park in
  * position control, out of reach. If a run ends with the arm away from both parks (a fault, a safety
@@ -89,7 +91,7 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * IP chosen) once a second, as one JSON line (with "source": "dashboard" or "smartpad", and the
  * dashboard's "task" if it sent them) over UDP to SETTINGS_PORT for ROS and to STATUS_PORT for the
  * dashboard, until it ends. It also says what the app is doing ("state": parking / waiting / asking /
- * running), how many runs it has served ("runs"; the run in progress is that number) and its answer to
+ * running / ending), how many runs it has served ("runs"; the run in progress is that number) and its answer to
  * the dashboard's last start request ("answered", "answer"). ROS records
  * them once per run (smartpad_params.json in the run's folder; "startup": "park" marks an app with the
  * park start-up, an older app sends no "startup") and checks them against the experiment
@@ -153,7 +155,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     private static final String KEEP_CURRENT = "Keep current";
     private static final String END_APP = "End app";
     private static final String MOVE_TO_PARK = "Move to park";
-    private volatile String state_ = "starting";          // for the report: parking, waiting, asking, running
+    private volatile String state_ = "starting";          // for the report: parking, waiting, asking, running, ending
     private volatile int runs_ = 0;                       // ROS runs served since the app started
     private volatile String answered_ = "";               // the dashboard's last start request answered here
     private volatile String answer_ = "";                 // use, keep or invalid
@@ -495,8 +497,9 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     }
 
     /**
-     * Leave the arm at a park pose, in position control, with no prompt (class doc, step 1): nothing if
-     * it is already at either one, else mechanical zero, then the start-up pose.
+     * Leave the arm at the apple-pluck park in position control, with no prompt (class doc, steps 1 and 4):
+     * from either park a single PTP onto it, else mechanical zero, then the start-up pose. Runs at start-up
+     * and after every run that ended at a park; a run that ends away from park asks first (run()).
      */
     private void moveToStartupPose() {
         JointPosition now = lbr_.getCurrentJointPosition();
@@ -833,6 +836,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             moveToStartupPose();
             state_ = "waiting";
             if (!awaitRos(idleSince)) {
+                state_ = "ending";          // not "waiting" while the report runs on until dispose()
                 return;
             }
             runs_++;
@@ -860,6 +864,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                     + "Clear the space around the arm first.",
                     MOVE_TO_PARK, END_APP);
                 if (i != 0) {
+                    state_ = "ending";
                     getLogger().info("Ended after run " + runs_ + " (arm away from park).");
                     return;
                 }

@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -55,6 +56,7 @@ STATIC = HERE / "static"
 STATUS_STALE_SEC = 3.0         # the orchestrator heartbeats every 1 s
 LIVE_VIEW_HZ = 15.0            # the live view's position updates
 STOP_PARK_TIMEOUT_SEC = 60.0   # Stop: end the launch anyway if the arm has not parked by then
+PENDING_POLL_SEC = 0.25       # a Start waiting for the SmartPad app checks its report this often
 CSRF_HEADER = "X-Experiment-Ctrl"   # a cross-site page cannot send a custom header without CORS
 
 
@@ -101,8 +103,13 @@ class App:
         self.selected: Optional[str] = None
         self._run_smartpad: Optional[Tuple[str, str, Dict[str, object]]] = None
         self._smartpad_problem: Optional[str] = None
+        # A Start waiting for the app to take its settings (smartpad_sender.start_gate), and the app's report.
+        self._pending: Optional[dict] = None
+        self._pending_lock = threading.Lock()
+        self.app_status = None if demo else smartpad_sender.AppStatus(self.runner.emit)
         self.smartpad = (None if demo else
-                         smartpad_sender.SmartPadSender(self.smartpad_target, self.runner.emit))
+                         smartpad_sender.SmartPadSender(self.smartpad_target, self.runner.emit,
+                                                        token=self._pending_token))
         threading.Thread(target=self._ticker, daemon=True).start()
         threading.Thread(target=self._live_ticker, daemon=True).start()
 
@@ -137,7 +144,10 @@ class App:
         """What the dashboard sends the SmartPad app (smartpad_sender.py): the settings the run started
         with while it runs, else the selected task's, with today's edits. None if there is nothing to send
         (no task selected yet, or its smartpad.* values are not among the app's; said once in the log,
-        unless `quiet`)."""
+        unless `quiet`). A Start waiting for the app sends its own task's settings, with its id (_pending_token)."""
+        pending = self._pending
+        if pending:
+            return pending["key"], pending["label"], pending["values"]
         if self.runner.running() and self._run_smartpad:
             return self._run_smartpad
         key = self.selected
@@ -153,6 +163,10 @@ class App:
         if problem:
             return None
         return key, ex.BY_KEY[key].label, {k: values[k] for k in stiffness_profiles.SETTINGS}
+
+    def _pending_token(self) -> Optional[str]:
+        pending = self._pending
+        return pending["token"] if pending else None
 
     def select(self, key: str) -> dict:
         """The task selected on the page: its SmartPad settings are sent while nothing runs."""
@@ -245,7 +259,24 @@ class App:
             "profile": ({"version": self.profile["version"], "updated": self.profile["updated"]}
                         if self.profile else None),
             "smartpad_sending": self._smartpad_sending(),
+            "smartpad_app": self._smartpad_app(),
+            "pending_start": self._pending_state(),
         }
+
+    def _pending_state(self) -> Optional[dict]:
+        pending = self._pending
+        return {"key": pending["key"], "task": pending["label"], "message": pending["message"]} if pending else None
+
+    def _smartpad_app(self) -> Optional[dict]:
+        """For the checklist: what the SmartPad app last reported on smartpad_sender.STATUS_PORT. None in demo."""
+        if self.app_status is None:
+            return None
+        report, age = self.app_status.latest()
+        if report is None:
+            return {"alive": False}
+        return {"alive": age <= smartpad_sender.REPORT_FRESH_SEC, "keep_alive": bool(report.get("keep_alive")),
+                "state": report.get("state"), "profile": report.get("stiffness_profile"),
+                "task": report.get("task"), "runs": report.get("runs"), "age": round(age, 1)}
 
     def _smartpad_sending(self) -> Optional[dict]:
         """For the checklist: which task's settings go to the SmartPad app now, and where."""
@@ -438,6 +469,10 @@ class App:
 
     def start(self, key: str, subject: str = "") -> dict:
         exp = ex.BY_KEY[key]
+        pending = self._pending
+        if pending:
+            raise RuntimeError(f"{pending['label']} is waiting for the SmartPad app ({pending['message']}) "
+                               f"Press Cancel start first.")
         subject = check_subject(subject or self.subject)
         if subject != self.subject:
             self.select_subject(subject)
@@ -492,21 +527,73 @@ class App:
             cmd = ["ros2", "launch", "sinthlab_bringup", exp.launch_file]
             cmd += [f"{k}:={v}" for k, v in overrides.items()]
             cmd += [f"subject:={subject}"]          # recorded with every trial (TrialRecorder)
-        self.stopping = False
-        self._run_subject = subject
-        self.selected = key
-        self._run_smartpad = (key, exp.label, {k: current[k] for k in stiffness_profiles.SETTINGS})
-        self.runner.start(key, cmd, params_file)
-        self.runner.emit(f"Subject: {subject}" + (f" (profile {p.profile_tag()})" if p.profile_tag() else ""), "gui")
-        self._run_profile = dict(self.profile) if p.profile_tag() else None
-        if p.edits:
-            self.runner.emit(f"Per-run edits: {json.dumps(p.edits)} -> {params_file}", "gui")
-        if "clik_nullspace_cfg" in overrides:
-            self.runner.emit(f"CLIK posture follows the edited start pose -> "
-                             f"{overrides['clik_nullspace_cfg']}", "gui")
-        if isinstance(self.bridge, DemoBridge):
-            self.bridge.launch_started(exp, current, subject)
+        values = {k: current[k] for k in stiffness_profiles.SETTINGS}
+        profile_tag, profile, edits = p.profile_tag(), self.profile, dict(p.edits)
+
+        def launch() -> None:
+            self.stopping = False
+            self._run_subject = subject
+            self.selected = key
+            self._run_smartpad = (key, exp.label, values)
+            self.runner.start(key, cmd, params_file)
+            self.runner.emit(f"Subject: {subject}" + (f" (profile {profile_tag})" if profile_tag else ""), "gui")
+            self._run_profile = dict(profile) if profile_tag else None
+            if edits:
+                self.runner.emit(f"Per-run edits: {json.dumps(edits)} -> {params_file}", "gui")
+            if "clik_nullspace_cfg" in overrides:
+                self.runner.emit(f"CLIK posture follows the edited start pose -> "
+                                 f"{overrides['clik_nullspace_cfg']}", "gui")
+            if isinstance(self.bridge, DemoBridge):
+                self.bridge.launch_started(exp, current, subject)
+
+        # The SmartPad app stays alive across runs: launch only once it holds this task's settings.
+        if self.app_status is not None:
+            token = uuid.uuid4().hex[:12]       # unique across dashboard restarts: the app answers each id once
+            report, age = self.app_status.latest()
+            verdict, msg = smartpad_sender.start_gate(report, age, values, token)
+            if verdict != "launch":
+                pending = {"key": key, "label": exp.label, "values": values, "token": token,
+                           "message": msg, "launch": launch}
+                with self._pending_lock:
+                    self._pending = pending
+                self.runner.emit(f"{exp.label}: {msg} The run starts by itself; Cancel start to drop it.", "gui")
+                threading.Thread(target=self._watch_pending, args=(pending,), name="pending-start",
+                                 daemon=True).start()
+                return {"ok": True, "pending": True, "message": msg}
+        launch()
         return {"ok": True}
+
+    def _watch_pending(self, pending: dict) -> None:
+        """Launch a pending Start once the app holds its settings and waits for ROS; drop it if the app
+        declines (Keep current), stops reporting, or Cancel start is pressed."""
+        while True:
+            time.sleep(PENDING_POLL_SEC)
+            if self._pending is not pending:
+                return                                  # cancelled
+            report, age = self.app_status.latest()
+            verdict, msg = smartpad_sender.start_gate(report, age, pending["values"], pending["token"], waiting=True)
+            if verdict == "wait":
+                if msg != pending["message"]:
+                    pending["message"] = msg
+                    self.runner.emit(f"{pending['label']}: {msg}", "gui")
+                continue
+            with self.settings_lock:
+                with self._pending_lock:
+                    if self._pending is not pending:
+                        return
+                    self._pending = None
+                if verdict == "declined":
+                    self.runner.emit(f"{pending['label']}: {msg}", "warn")
+                    return
+                if self.runner.state != "idle" or self.runner.running() or self.calib.running():
+                    self.runner.emit(f"{pending['label']} not started: something else is running now.", "warn")
+                    return
+                self.runner.emit(f"{pending['label']}: {msg} Starting.", "gui")
+                try:
+                    pending["launch"]()
+                except Exception as exc:                # the thread must say why, not die silently
+                    self.runner.emit(f"{pending['label']} not started: {exc}", "warn")
+                return
 
     def pause(self, resume: bool = False) -> dict:
         """Pause: end the trial now, park, and hold until Resume -- the launch, FRI and the SmartPad app keep
@@ -523,6 +610,11 @@ class App:
         return {"ok": True, "message": msg}
 
     def stop(self) -> dict:
+        with self._pending_lock:
+            pending, self._pending = self._pending, None
+        if pending:                 # Cancel start: nothing was launched
+            self.runner.emit(f"Start of {pending['label']} cancelled; nothing was launched.", "gui")
+            return {"ok": True, "message": "nothing was launched"}
         exp = self.running_experiment()
         if not self.runner.running():
             if exp:
