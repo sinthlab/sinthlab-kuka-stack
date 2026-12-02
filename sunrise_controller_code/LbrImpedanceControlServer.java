@@ -312,7 +312,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                 return request_user_config();
             }
             String task = f.containsKey("task") ? f.get("task") : "?";
-            String text = "Settings from the dashboard for " + task + ":\n"
+            String text = "Settings from the dashboard for " + task + ":\n\n"
                 + "FRI send period: " + send_periods_[c[0]] + " ms\n"
                 + "Remote IP: " + client_names_[c[1]] + "\n"
                 + "Stiffness: " + stiffness_profiles_[c[2]] + "\n"
