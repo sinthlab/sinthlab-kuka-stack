@@ -705,7 +705,7 @@ class DemoBridge:
             else:
                 thr = self._effective.get(
                     "apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m", 0.1)
-                self._phase_to("snap", thr, f"Threshold reached ({thr} m) — freezing the arm at its current pose.")
+                self._phase_to("snap", thr, f"Threshold reached ({thr} m).")
                 self._reward("snap")
             if not self._sleep(run_id, 1.0):
                 return False

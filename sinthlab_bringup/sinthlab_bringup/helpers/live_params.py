@@ -107,6 +107,9 @@ LIVE_PARAMS: Dict[str, List[str]] = {
     # Every paradigm. perturb_start.* act only in perturb / perturb_bump, grasp.* only in perturb_bump.
     "apple_pluck": _COMMON + _REWARD + _PULL + _SPEED + _POSE + _RESIST + [
         "response_timeout_sec",    # no pluck in time -> the trial ends, no reward, park
+        # After the snap: park at once, taking the apple from the hand (snatch), or the release.
+        "force_release.snatch",
+        "force_release.snatch_after_sec",
         "perturb_start.baseline_settle_sec",
         # The perturbation itself -- the manipulated variable, so it is the one most worth varying
         # trial to trial. Recorded per trial in the sidecar's `perturbation` block.

@@ -68,6 +68,13 @@ MAZE_ENDINGS = ("goal", "response_timeout", "timeout", "safety_trip")   # "timeo
 # A perturb_bump trial either times out waiting for the grasp, or runs these, in order.
 BUMP_GRASPED = ["grasp", "perturb_delay_start", "perturb_applied", "armed", "snap", "cue_snap", "freeze"]
 
+
+def snatch_or_release(tokens, got):
+    """Apple pluck after the snap: the release (`freeze`) or, with force_release.snatch, the snatch
+    (`snatch`): expect whichever the trial ran."""
+    return ["snatch" if t == "freeze" and "snatch" in got else t for t in tokens]
+
+
 HEALTHY = {"session": (4, "COMMANDING_ACTIVE"), "safety": (0, "NORMAL_OPERATION"),
            "drive": (2, "ACTIVE")}
 
@@ -295,6 +302,7 @@ def validate(path) -> bool:
         r.note("ended by the response time-out (no response in time, no reward)")
         order = [t for t in order if t not in ("snap", "cue_snap", "freeze")]
         order.insert(order.index("trial_end") if "trial_end" in order else len(order), "response_timeout")
+    order = snatch_or_release(order, got)
     for tok in order:
         r.check(got.count(tok) == 1, f"'{tok}' appears exactly once (found {got.count(tok)})")
     # trial_end: at the outcome now, at park in recordings made before -- its place is not checked.
@@ -374,7 +382,8 @@ def validate(path) -> bool:
             r.check("grasp" not in got and "perturb_applied" not in got,
                     "no grasp within the timeout: no perturbation either")
         else:
-            grasped = [t for t in BUMP_GRASPED if not (timed_out and t in ("snap", "cue_snap", "freeze"))]
+            grasped = snatch_or_release([t for t in BUMP_GRASPED
+                                         if not (timed_out and t in ("snap", "cue_snap", "freeze"))], got)
             for tok in grasped:
                 r.check(got.count(tok) == 1, f"'{tok}' appears exactly once (found {got.count(tok)})")
             seq = [got.index(t) for t in grasped if t in got]

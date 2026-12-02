@@ -98,6 +98,7 @@ EXPERIMENTS: List[Experiment] = [
         launch_args={"ctrl": "lbr_joint_position_command_controller"},
         task_settings=("apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m",
                        "resistance.stiffness_n_per_m", "response_timeout_sec", "quiet_window_sec",
+                       "force_release.snatch", "force_release.snatch_after_sec",
                        "perturb_start.polar_r_m", "perturb_start.polar_theta_deg", "perturb_start.polar_plane",
                        "perturb_start.start_delay_sec", "grasp.threshold_n", "grasp.delay_sec"),
     ),

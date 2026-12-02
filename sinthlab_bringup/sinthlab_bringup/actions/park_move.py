@@ -14,9 +14,9 @@ impedance cannot follow. A park pose on the other side from the start is refused
 The joint-space move between them must also keep the end effector above the floor all the way
 (helpers/floor.py) -- checked at start-up and on every live edit of either pose (check_live).
 
-AFTER AN EARLY TOUCH (penalize) the park move runs at move_to_park.early_touch_speed_scale instead of
-speed_scale (live, 1.25 by default): the arm leaves the hand at once rather than lingering. Only that one
-move; the next park move is back at speed_scale.
+AFTER AN EARLY TOUCH (penalize), or a snatch (retreat), the park move runs at
+move_to_park.early_touch_speed_scale instead of speed_scale (live, 1.25 by default): the arm leaves the
+hand at once rather than lingering. Only that one move; the next park move is back at speed_scale.
 """
 from __future__ import annotations
 
@@ -88,7 +88,8 @@ class ParkMove(MoveToPositionJointSpace):
 
     def retreat(self) -> None:
         """Make the next park move a quick retreat (move_to_park.early_touch_speed_scale), with no time-out:
-        the snatch after a trial's outcome (force_release.snatch), taking the apple from the hand."""
+        the snatch after a trial's outcome (force_release.snatch; Cued Reaches, Apple Pluck), taking the apple
+        from the hand."""
         self._retreat = True
 
     def start(self) -> None:
@@ -100,7 +101,7 @@ class ParkMove(MoveToPositionJointSpace):
             if self._scale_after is None:
                 self._scale_after = self._speed_scale
             self._speed_scale = fast
-            self._node.get_logger().info(f"Early touch: parking at speed scale {fast:g}.")
+            self._node.get_logger().info(f"Quick retreat: parking at speed scale {fast:g}.")
         super().start()
 
     def wait_then(self, fn: Callable[[], None]) -> None:
