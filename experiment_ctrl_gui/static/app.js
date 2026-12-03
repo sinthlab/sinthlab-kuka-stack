@@ -1467,6 +1467,8 @@ function juiceOf(d) {
 const SESSION_TASKS = ["free_move", "restricted_move_horizontal", "restricted_move_vertical", "reach_map"];
 const LAST_N = 20;
 const isOperatorStop = (r) => r.outcome === "stop_requested" || r.outcome === "paused";
+// A Foraging probe: nothing to complete or reward (run_summary._is_probe). Older rows have no probe column.
+const isProbe = (r) => String(r.probe) === "1" || r.outcome === "probe_end";
 const median = (xs) => { const v = xs.filter(Number.isFinite).sort((a, b) => a - b); if (!v.length) return NaN;
   const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
 const fmtS = (x) => (Number.isFinite(x) ? (x >= 100 ? `${Math.round(x)} s` : `${x.toFixed(1)} s`) : "–");
@@ -1485,7 +1487,8 @@ function renderMonitor() {
     return;
   }
   if (!d.running && d.summary) { renderRunSummary(d, key, all); return; }
-  const rows = all.filter((r) => !isOperatorStop(r));          // the monkey's trials
+  const rows = all.filter((r) => !isOperatorStop(r) && !isProbe(r));   // the monkey's trials, as the run summary counts them
+  const probes = all.filter((r) => !isOperatorStop(r) && isProbe(r)).length;
   const last = all[all.length - 1], session = SESSION_TASKS.includes(key);
   const recent = rows.slice(-LAST_N);
   const rewarded = recent.filter((r) => num(r.n_rewards) > 0).length;
@@ -1500,7 +1503,7 @@ function renderMonitor() {
       fmtDur((d.running ? Date.now() / 1000 : (Number.isFinite(tEnd) ? tEnd : t0)) - t0)}</span>` : "–";
   const row1 = [
     ["Experiment time", clock, "", "Since the first trial started (a finished run: its first trial to its last)"],
-    [session ? "Sessions" : "Trials", rows.length],
+    [session ? "Sessions" : "Trials", rows.length, "", probes ? `Not counting ${probes} probe${probes === 1 ? "" : "s"}` : ""],
     session ? ["Rewards", rows.reduce((sum, r) => sum + (num(r.n_rewards) || 0), 0)]
             : ["Rewarded · last 20", recent.length ? `${rewarded}/${recent.length}` : "–"],
     ["Juice", juice.ml == null ? "–" : `${juice.unsure ? "≈ " : ""}${fmtMl(juice.ml)}`],

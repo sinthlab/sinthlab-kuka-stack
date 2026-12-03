@@ -151,6 +151,15 @@ def test_foraging_probes_cut_short_by_the_search_limit_stay_out_of_performance()
     assert rows[2]["outcome"] == "response_timeout"                                      # the record as it was
 
 
+def test_a_probe_that_aborts_still_counts_as_aborted():
+    """The go cue and the safety stop can end a trial after it was chosen as a probe."""
+    rows = [row(1, "forage_done", all_found=1, n_found=2, n_zones=2, t_all_s=10, probe=0),
+            row(2, "go_cue_failed", probe=1), row(3, "safety_trip", probe=1), row(4, "safety_trip", probe=0)]
+    s = rs.summarize(rows, "forage", "Foraging", {"frontal": "Plane"})
+    assert (s["trials"], s["probes"]) == (2, 2)
+    assert "aborted 3" in s["notes"]
+
+
 def test_empty_and_only_stopped():
     assert rs.summarize([], "maze") is None
     s = rs.summarize([row(1, "stop_requested")], "maze", "Maze")

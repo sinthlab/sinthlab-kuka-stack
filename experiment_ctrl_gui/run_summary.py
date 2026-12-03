@@ -9,6 +9,7 @@ this instead: every trial of the run, as counts and percentages to write down, a
                his, and are left out; a Foraging probe has no response to complete and is left out too
                (flagged probe = 1, or, in older records, known only by its probe_end outcome), whatever
                it ended with: an older probe cut short by the search limit ended in response_timeout.
+               Aborted trials (go cue failed, safety trip) count as aborted whether or not they were probes.
     Correct    only where the task has a right answer: of the completed trials of that kind, those he got
                right (Cued Reaches cued on a rail: the first end reached; Cued Reaches Free, cued: the
                reach in the cued direction; Color Rule: the end the colour means; N-Choice: a best
@@ -173,8 +174,9 @@ def summarize(rows: Sequence[dict], experiment: str, label: str = "",
         return None
     rows = [{k: "" if v is None else str(v) for k, v in r.items()} for r in rows]   # as read from the CSV
     stops = [r for r in rows if r.get("outcome") in OPERATOR]
-    probes = [r for r in rows if r.get("outcome") not in OPERATOR and _is_probe(r)]
-    trials = [r for r in rows if r.get("outcome") not in OPERATOR and not _is_probe(r)]
+    ran = [r for r in rows if r.get("outcome") not in OPERATOR]
+    probes = [r for r in ran if _is_probe(r)]
+    trials = [r for r in ran if not _is_probe(r)]
     done = [r for r in trials if r.get("outcome") in COMPLETE]
     rule = _correct_rule(experiment)
     scored = [r for r in done if rule[2](r)] if rule else []
@@ -201,7 +203,7 @@ def summarize(rows: Sequence[dict], experiment: str, label: str = "",
     count = lambda outs: sum(r.get("outcome") in outs for r in trials)   # noqa: E731
     misses = {"no response": count(NO_RESPONSE), "early touch": count(("early_touch",)),
               "wrong end": count(("reach_wrong",)) if experiment in CENTRE_OUT else 0,
-              "aborted": count(ABORTED)}
+              "aborted": sum(r.get("outcome") in ABORTED for r in ran)}   # a probe can abort too (go cue, safety)
     details = _details(experiment, trials)
 
     out = {
