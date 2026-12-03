@@ -35,14 +35,22 @@ _BEEP_COMMAND = base64.b64encode(_BEEP_LOOP.encode("utf-16le")).decode("ascii")
 _MAX_QUEUE_AGE_SEC = 0.15
 # The go, reward and wrong-choice tones each keep a ready player, so each starts on time (helpers/standard_cues.py).
 _TIMING_CUES = {"audio_cue_play", "audio_cue_reward", "audio_cue_wrong"}
+# A late go or wrong-choice tone is dropped: it would mark the wrong moment. A reward tone is never dropped: two
+# rewards close together (two Foraging zones, a maze fork then the goal) each play, the second after the first.
+_NO_AGE_LIMIT = {"audio_cue_reward"}
 
 
 class _BeepPlayer:
-    """Run Windows tones off the ROS executor. Drop a tone that would start late."""
+    """Run Windows tones off the ROS executor. Drop a tone that would start more than max_age_sec late (None:
+    play every tone, however long it waited)."""
 
-    def __init__(self):
+    def __init__(self, max_age_sec: Optional[float] = _MAX_QUEUE_AGE_SEC):
         self.jobs = queue.SimpleQueue()
+        self.max_age_sec = max_age_sec
         threading.Thread(target=self._run, name="audio_cues", daemon=True).start()
+
+    def too_late(self, queued_at: float, now: float) -> bool:
+        return self.max_age_sec is not None and now - queued_at > self.max_age_sec
 
     def _run(self):
         proc = None
@@ -56,7 +64,7 @@ class _BeepPlayer:
                     )
                 if frequency is None:
                     continue
-                if time.monotonic() - queued_at > _MAX_QUEUE_AGE_SEC:
+                if self.too_late(queued_at, time.monotonic()):
                     log.warn("Audio cue skipped because playback was delayed.")
                     continue
                 proc.stdin.write(f"{frequency} {duration}\n".encode("ascii"))
@@ -98,7 +106,8 @@ class AudioCue:
     def warmup(cls, channel="audio_cue_play") -> None:
         """Start the shared Windows player while the experiment initializes."""
         if channel not in cls._players:
-            player = cls._players[channel] = _BeepPlayer()
+            player = cls._players[channel] = _BeepPlayer(
+                None if channel in _NO_AGE_LIMIT else _MAX_QUEUE_AGE_SEC)
             player.jobs.put((time.monotonic(), None, None, None, None, None))
 
     def __init__(self, node: rclpyNode, *, param_prefix: str = "", on_complete: Callable[[], None],

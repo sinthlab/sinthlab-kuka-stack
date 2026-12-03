@@ -156,8 +156,9 @@ class RestrictedPlaneOrchestratorNode(rclpyNode):
         self.response_timeout.stop()
         self._trial_over("snap")
         self.restricted_plane.stop()
-        self.audio_cue_snap.start()
-        self.visual_cue_snap.start()
+        if self.control.pays("snap"):       # the reward cue only with the juice (helpers/standard_cues.py)
+            self.audio_cue_snap.start()
+            self.visual_cue_snap.start()
 
     def on_early_touch(self, why: str):
         """The apple was moved or pushed during the quiet window (actions/quiet_gate.py): end the trial

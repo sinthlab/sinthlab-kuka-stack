@@ -128,3 +128,21 @@ def test_saved_values_are_checked_again_before_start(dashboard):
     assert not app.runner.running()
     post(f"/api/params/{TASK}/reset")
     start(post)
+
+
+def test_a_saved_non_standard_cue_colour_is_discarded_not_left_to_block_start(dashboard):
+    """A dimmer white reward saved for a monkey before the cues were fixed: the row is hidden and the value
+    would be refused, so it is dropped on load, with a warning, and Start goes ahead."""
+    app, _ = dashboard()
+    path = app.params[TASK].live_edits_path("M1")
+    path.parent.mkdir(parents=True)
+    path.write_text('{"ring_cue.colours.reward": [0, 0, 0, 120], "reward_pulse.pulse_ms": 350}')
+
+    app, post = dashboard()
+    emitted = []
+    app.runner.emit = lambda text, kind="gui": emitted.append((text, kind))
+    post("/api/subject", subject="M1")
+    assert app.params[TASK].live_edits == {REWARD: 350}
+    assert any("ring_cue.colours.reward" in text and kind == "warn" for text, kind in emitted)
+    start(post)
+    assert app.runner.running()

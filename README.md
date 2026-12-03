@@ -221,7 +221,7 @@ from the page; stop it with Ctrl-C in its own terminal.
 | `quiet_gate.enabled`, `quiet_gate.move_m`, `quiet_gate.force_n`, `quiet_gate.penalty_sec` | the [guarded quiet window](#the-quiet-window--hands-off-until-the-go-cue): touching the apple before the go cue ends the trial with no reward and a penalty wait (on, 3 cm, 5 N, 5 s) |
 | `move_to_park.hold_sec` | wait at park before each trial's move to the start [s] (default 2.0) |
 | `move_to_park.target_joint_position` | the park pose, A1..A7 [deg]; first used when the next trial ends. Checked against the limits, and A4 must keep the start's sign |
-| `audio_cue.enabled` | master switch for every beep; off, the trial runs the same but silent. The tones themselves are [the same in every task](#the-cues--the-same-in-every-task) and not settings |
+| `audio_cue.enabled` | master switch for every beep; off, the trial runs the same but silent. The tones themselves are [the same in every task](#the-cues-the-same-in-every-task) and not settings |
 | `visual_cue.enabled` | master switch for the NeoPixel ring |
 | `visual_cue.trigger` | how cues reach the ring: `serial` (the RS-422 link) or `wifi` (the board's access point); the experiment is the same either way |
 | `visual_cue.colours.<site>` | `[r, g, b, w]` per cue site |
@@ -707,28 +707,19 @@ what ROS streams into it:
 >    everywhere). Lock the constrained axis hard and keep the free axes firm enough for
 >    walls; the interior stays free by (1).
 
-### The cues — the same in every task
-A monkey moves between tasks over training, so each cue means the same thing in all of them: the same sound
-and the same light in every task ([`standard_cues.py`](sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py)).
+### The cues: the same in every task
+A monkey moves between tasks over training, so each cue means the same thing in all of them: the same sound and the same light in every task ([`standard_cues.py`](sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py)).
 
 | Cue | Tone | Ring | When |
 |---|---|---|---|
 | **Go** | 1500 Hz, 800 ms (`audio_cue_play`) | green, out at the go (or later, `ring_cue.off_at`) | the trial's go |
-| **Reward** | 800 Hz, 350 ms (`audio_cue_reward`) | the whole ring white | with every reward that is given: a correct reach or choice, a paid N-Choice ray, the maze goal or a fork, a Foraging zone, a long move, Apple Pluck's snap, a timed session's end |
+| **Reward** | 800 Hz, 350 ms (`audio_cue_reward`) | the whole ring white | with every reward that is given: a correct reach or choice, a paid N-Choice ray, the maze goal or a paid fork, a Foraging zone, a long move, Apple Pluck's snap, a timed session's end |
 | **Wrong choice** | 400 Hz, 600 ms (`audio_cue_wrong`) | dark | a choice that was not paid: `reach_wrong` (Cued Reaches one choice, Color Rule, Cued Reaches Free) and `choice_unrewarded` (N-Choice). Only tasks with choices have it |
-| **Early touch** | 220 Hz, 350 ms | flashes yellow | the apple moved in the quiet window |
+| **Early touch** | 220 Hz, 350 ms | flashes yellow (`quiet_gate.flash_colour`) | the apple moved in the quiet window |
 
-Nothing else plays a tone: a time-out, a Foraging probe's end and a session end that pays nothing leave the ring
-dark and silent. Cued, can correct plays nothing at the wrong end (the trial goes on). The tones are not settings:
-the dashboard shows them, and the go and reward colours, read-only under Fixed and refuses an edit;
-`audio_cue.enabled` (live) mutes every tone.
+No reward given (the reward pulse off, a maze fork with `reward_pulse.maze_checkpoints` off) means no reward cue either. Nothing else plays a tone: a time-out, a Foraging probe's end and a session end that pays nothing leave the ring dark and silent. Cued, can correct plays nothing at the wrong end (the trial goes on). The cues are not settings: the dashboard shows the tones and the go, reward and early-touch colours read-only under Fixed, refuses an edit, and drops a value saved for a monkey (with a warning in the log). `audio_cue.enabled` (live) mutes every tone; `quiet_gate.flashes` and `flash_sec` stay settings.
 
-**A requirement for every task, including new ones.** A task YAML has the go and reward tones, the wrong-choice tone
-if it has choices (a `centre_out`, `n_choice` or `free_reach` block), the green go and white reward colours, and no
-other `audio_cue_<name>` tone. CI checks every YAML in `sinthlab_bringup/config`
-([`test_standard_cues.py`](sinthlab_bringup/test/test_standard_cues.py)). A new outcome plays its tone through the
-orchestrator's outcome (in the free-move tasks, `helpers.standard_cues.outcome_tone`), never a tone of its own. To
-change a cue, change `standard_cues.py` and every YAML in one commit.
+**A requirement for every task, including new ones.** A task YAML has the go and reward tones, the wrong-choice tone if it has choices (a `centre_out`, `n_choice` or `free_reach` block), the green go, white reward and yellow early-touch colours, and no other `audio_cue_<name>` tone. CI checks every task YAML in `sinthlab_bringup/config` ([`test_standard_cues.py`](sinthlab_bringup/test/test_standard_cues.py)). A new outcome plays its tone through the orchestrator's outcome (in the free-move tasks, `helpers.standard_cues.outcome_tone`), never a tone of its own. To change a cue, change `standard_cues.py` and every YAML in one commit.
 
 ### The quiet window — hands off until the go cue
 Every experiment waits `quiet_window_sec` at the start before its go cue, and takes its resting
@@ -739,7 +730,7 @@ corrupts the trial that follows, so the window is **guarded**
 or pushed before the go cue,
 
 1. the trial **ends without reward** — event `early_touch`, no go cue;
-2. the ring **flashes yellow** twice with the low tone (`quiet_gate.flashes`, `flash_colour`, `flash_sec`),
+2. the ring **flashes yellow** twice with the low tone (`quiet_gate.flashes`, `flash_sec`; the colour and tone are [fixed](#the-cues-the-same-in-every-task)),
    and the arm **parks**, quicker than usual (`move_to_park.early_touch_speed_scale`);
 3. a **penalty wait** (`quiet_gate.penalty_sec`, on top of `move_to_park.hold_sec`) runs before the next
    trial — shaping "wait for the go cue".
@@ -3596,8 +3587,7 @@ description on its own line: what it is, with units, e.g. `polar_r_m: 0.05  # pe
 from the start [m]`. Longer reasoning goes in comment lines directly above the key. The dashboard
 shows both, under each parameter and in its hover help. Add a new parameter the same way.
 
-**A new task uses the standard cues.** The same go, reward and wrong-choice cues as every other task
-([The cues](#the-cues--the-same-in-every-task)); `sinthlab_bringup/test/test_standard_cues.py` fails until it does.
+**A new task uses the standard cues.** The same go, reward, wrong-choice and early-touch cues as every other task ([The cues](#the-cues-the-same-in-every-task)); `sinthlab_bringup/test/test_standard_cues.py` fails until it does.
 
 ---
 

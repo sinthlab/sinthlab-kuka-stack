@@ -277,6 +277,9 @@ class App:
                 except (OSError, ValueError) as exc:
                     p.live_edits = {}
                     self.runner.emit(f"Could not load {subject}'s live edits for {p.exp.label}: {exc}", "warn")
+                if getattr(p, "discarded_edits", None):
+                    self.runner.emit(f"Discarded {subject}'s saved {', '.join(p.discarded_edits)} for {p.exp.label}: "
+                                     "the go and reward cues are the same in every task (standard_cues.py)", "warn")
         self.subject = subject
         self.profile = profile
         self._apply_profile()

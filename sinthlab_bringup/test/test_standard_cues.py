@@ -33,12 +33,19 @@ def flat(path):
     return dict(walk(root))
 
 
-TASK_YAMLS = sorted(p for p in CONFIG.glob("*.yaml") if "audio_cue_play" in p.read_text())
+TASK_YAMLS = sorted(p for p in CONFIG.glob("*.yaml") if sc.is_task(flat(p)))
 
 
 def test_there_are_task_yamls_to_check():
     names = {p.name for p in TASK_YAMLS}
     assert {"colour_rule.yaml", "n_choice.yaml", "apple_pluck_impedance.yaml", "maze_params.yaml"} <= names
+    others = {p.name for p in CONFIG.glob("*.yaml")} - names        # the controllers and the CLIK postures
+    assert others and all(n.startswith(("clik_nullspace", "iiwa7_hardware")) for n in others), others
+
+
+def test_a_task_without_a_go_tone_fails():
+    f = {k: v for k, v in _good(False).items() if not k.startswith("audio_cue_play")}
+    assert sc.cue_problems(f) == ["audio_cue_play is missing"]
 
 
 @pytest.mark.parametrize("path", TASK_YAMLS, ids=lambda p: p.name)
@@ -69,7 +76,8 @@ def test_the_tasks_with_choices_have_the_wrong_choice_tone(name, choices):
 def _good(choices=True):
     f = {"audio_cue_play.frequency_hz": 1500, "audio_cue_play.duration_ms": 800,
          "audio_cue_reward.frequency_hz": 800, "audio_cue_reward.duration_ms": 350,
-         "ring_cue.colours.go": [0, 255, 0, 0], "ring_cue.colours.reward": [0, 0, 0, 255]}
+         "ring_cue.colours.go": [0, 255, 0, 0], "ring_cue.colours.reward": [0, 0, 0, 255],
+         "quiet_gate.flash_colour": [255, 200, 0, 0]}
     if choices:
         f.update({"centre_out.enabled": True,
                   "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 600})
@@ -78,7 +86,7 @@ def _good(choices=True):
 
 def test_the_check_names_what_departs():
     assert sc.cue_problems(_good()) == [] and sc.cue_problems(_good(False)) == []
-    assert sc.cue_problems({"session_sec": 0}) == []           # not a task YAML: nothing to check
+    assert sc.cue_problems({"nullspace_desired_configuration": [0] * 7}) == []   # not a task's: nothing to check
     cases = [
         ({"audio_cue_play.duration_ms": 1500}, "audio_cue_play.duration_ms"),
         ({"audio_cue_reward.frequency_hz": 1800}, "audio_cue_reward.frequency_hz"),
@@ -86,6 +94,7 @@ def test_the_check_names_what_departs():
         ({"audio_cue_snap.frequency_hz": 2000, "audio_cue_snap.duration_ms": 500}, "audio_cue_snap"),
         ({"ring_cue.colours.reward": [0, 0, 255, 0]}, "ring_cue.colours.reward"),
         ({"ring_cue.colours.go": [255, 0, 0, 0]}, "ring_cue.colours.go"),
+        ({"quiet_gate.flash_colour": [255, 0, 0, 0]}, "quiet_gate.flash_colour"),
     ]
     for change, named in cases:
         problems = sc.cue_problems({**_good(), **change})
@@ -146,7 +155,48 @@ def test_the_dashboard_shows_the_cues_read_only():
     cues = next(s for s in fixed if s["title"].startswith("Cues"))
     assert {r["name"]: r["value"] for r in cues["rows"]} == {
         **{f"{block}.{leaf}": v for block, tone in sc.TONES.items() for leaf, v in tone.items()},
-        "ring_cue.colours.go": sc.GREEN, "ring_cue.colours.reward": sc.WHITE}
+        "ring_cue.colours.go": sc.GREEN, "ring_cue.colours.reward": sc.WHITE, "quiet_gate.flash_colour": sc.YELLOW}
     assert rows["ring_cue.colours.reward"]["hidden"] and rows["ring_cue.colours.go"]["hidden"]
     with pytest.raises(ValueError, match="standard cue"):
         p.set_edit("audio_cue_reward.frequency_hz", 1800)
+
+
+def _orchestrator(monkeypatch, name):
+    """An orchestrator's class with every action and the experiment control substituted (no ROS)."""
+    import importlib.util
+    from unittest.mock import MagicMock
+    import test_centre_out_monitor  # noqa: F401  (stands in for rclpy)
+    import sinthlab_bringup.actions as actions_pkg
+    for f in Path(actions_pkg.__file__).parent.glob("*.py"):
+        monkeypatch.setitem(sys.modules, f"sinthlab_bringup.actions.{f.stem}", MagicMock())
+    monkeypatch.setitem(sys.modules, "sinthlab_bringup.helpers.experiment_control", MagicMock())
+    path = ROOT / f"sinthlab_bringup/orchestrators/{name}_orchestrator.py"
+    spec = importlib.util.spec_from_file_location(f"{name}_cue_test", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return next(v for k, v in vars(module).items() if k.endswith("OrchestratorNode"))
+
+
+@pytest.mark.parametrize("paid", [True, False])
+def test_navins_tasks_play_the_reward_cue_only_with_the_juice(monkeypatch, paid):
+    """Apple Pluck's and Restricted Plane's snap, the fixed maze's checkpoints and goal: the reward tone and the
+    white ring only when the reward is given (reward_pulse.enabled, reward_pulse.maze_checkpoints)."""
+    from unittest.mock import Mock
+    for name in ("apple_pluck", "restricted_plane"):
+        cls = _orchestrator(monkeypatch, name)
+        node = Mock(_snatch=False)
+        node.control.pays.side_effect = lambda token: paid and token == "snap"
+        node.monitor.current_disp.return_value = 0.1
+        cls.on_monitor_snap(node)
+        assert node.audio_cue_snap.start.call_count == node.visual_cue_snap.start.call_count == int(paid), name
+    cls = _orchestrator(monkeypatch, "maze")
+    node = Mock(_trial_ending=False)
+    node.control.pays.side_effect = lambda token: paid and token in ("checkpoint", "goal")
+    cls.on_checkpoint_reward(node, 0)
+    assert node.reward_cue.start.call_count == node.reward_cue_visual.start.call_count == int(paid)
+    cls._end_trial(node, "goal")
+    assert node.reward_cue.start.call_count == 2 * int(paid)
+    assert node.goal_cue_visual.start.call_count == int(paid)
+    node._trial_ending = False
+    cls._end_trial(node, "response_timeout")                 # a time-out: no tone, ever
+    assert node.reward_cue.start.call_count == 2 * int(paid)

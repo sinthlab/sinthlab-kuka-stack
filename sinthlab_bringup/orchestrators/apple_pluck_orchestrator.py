@@ -326,8 +326,9 @@ class ApplePluckOrchestratorNode(rclpyNode):
         self.get_logger().info("Threshold reached — the apple is plucked: the pull-back is released.")
         self.response_timeout.stop()
         self._trial_over("snap", round(self.monitor.current_disp(), 6))
-        self.audio_cue_snap.start()
-        self.visual_cue_snap.start()
+        if self.control.pays("snap"):       # the reward cue only with the juice (helpers/standard_cues.py)
+            self.audio_cue_snap.start()
+            self.visual_cue_snap.start()
         self.recorder.mark("cue_snap")
         self.resistance.release()   # the equilibrium follows the arm: no pull-back
         self.recorder.mark("freeze")

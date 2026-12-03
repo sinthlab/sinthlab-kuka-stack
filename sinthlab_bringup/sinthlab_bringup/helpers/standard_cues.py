@@ -8,12 +8,14 @@ must mean the same thing in all of them, so its sound and its light are the same
     reward        the 800 Hz tone (350 ms) and the whole ring white, with every reward that is given
     wrong choice  the 400 Hz tone (600 ms) and the ring dark: a choice was made and it was not paid
                   (a wrong reach, a wrong end in the Colour Rule, an N-Choice ray that did not pay)
-    early touch   the 220 Hz tone (350 ms) and the ring flashing yellow (quiet_gate.flash_colour)
+    early touch   the 220 Hz tone (350 ms) and the ring flashing yellow (quiet_gate.flash_colour; how many
+                  flashes and how long, quiet_gate.flashes and flash_sec, stay task settings)
 
 A task YAML carries the tones as `audio_cue_play` (go), `audio_cue_reward` and, for a task with choices,
-`audio_cue_wrong`, and no other `audio_cue_<name>` tone. The values, and the go and reward colours, must equal
-the ones here: CI checks every YAML in sinthlab_bringup/config (test/test_standard_cues.py), and the dashboard
-shows them read-only (Fixed) and refuses an edit of them. To change a standard cue, change it here and in every YAML in the same commit.
+`audio_cue_wrong`, and no other `audio_cue_<name>` tone. The values, and the go, reward and early-touch
+colours, must equal the ones here: CI checks every task YAML in sinthlab_bringup/config
+(test/test_standard_cues.py), and the dashboard shows them read-only (Fixed), refuses an edit of them and
+drops a value saved for a monkey. To change a standard cue, change it here and in every YAML in one commit.
 
 A time-out, a probe's end, a session's end without pay: no tone (the ring goes dark). Pure Python, no ROS.
 """
@@ -31,6 +33,8 @@ TONES = {"audio_cue_play": GO_TONE, "audio_cue_reward": REWARD_TONE, "audio_cue_
 
 GREEN = [0, 255, 0, 0]
 WHITE = [0, 0, 0, 255]
+YELLOW = [255, 200, 0, 0]
+EARLY_TOUCH_COLOUR = "quiet_gate.flash_colour"     # how many flashes and how long stay task settings
 # Where a task sets the go cue's and the reward cue's colour: the free-move tasks' ring_cue, and the
 # visual_cue sites of Apple Pluck, Restricted Plane and the fixed maze.
 GO_COLOURS = ("ring_cue.colours.go", "visual_cue.colours.play")
@@ -55,8 +59,8 @@ def outcome_tone(outcome: str, paid: bool) -> Optional[str]:
 
 
 def is_standard(name: str) -> bool:
-    """A standard cue's parameter -- a tone's frequency or length (`audio_cue_reward.frequency_hz`), the go or
-    reward colour (`ring_cue.colours.reward`): fixed, the same in every task, not a task setting."""
+    """A standard cue's parameter -- a tone's frequency or length (`audio_cue_reward.frequency_hz`), the go,
+    reward or early-touch colour (`ring_cue.colours.reward`): fixed, the same in every task, not a setting."""
     return standard_value(name) is not None
 
 
@@ -66,6 +70,8 @@ def standard_value(name: str):
         return GREEN
     if name in REWARD_COLOURS:
         return WHITE
+    if name == EARLY_TOUCH_COLOUR:
+        return YELLOW
     block, _, leaf = name.rpartition(".")
     return TONES.get(block, {}).get(leaf)
 
@@ -75,10 +81,17 @@ def has_choices(flat: Dict[str, object]) -> bool:
     return any(name.split(".", 1)[0] in CHOICE_BLOCKS for name in flat)
 
 
+def is_task(flat: Dict[str, object]) -> bool:
+    """Whether parameters (dotted names) are a task's: any cue, reward or quiet-window setting. The controller
+    and CLIK posture YAMLs have none."""
+    return any(name.startswith(("audio_cue", "visual_cue.", "ring_cue.", "reward_pulse.", "quiet_gate."))
+               or name == "quiet_window_sec" for name in flat)
+
+
 def cue_problems(flat: Dict[str, object]) -> List[str]:
     """What in one task's parameters (dotted names -> values) departs from the standard cues; empty if
-    nothing. Only a task YAML (one with a go tone) is checked."""
-    if "audio_cue_play.frequency_hz" not in flat:
+    nothing, or if they are not a task's (is_task)."""
+    if not is_task(flat):
         return []
     out: List[str] = []
     choices = has_choices(flat)
@@ -111,4 +124,9 @@ def cue_problems(flat: Dict[str, object]) -> List[str]:
     for name in reward:
         if list(flat[name]) != WHITE:
             out.append(f"{name} is {flat[name]}; the reward cue is white {WHITE} in every task")
+    if EARLY_TOUCH_COLOUR not in flat:
+        out.append(f"no early-touch colour ({EARLY_TOUCH_COLOUR})")
+    elif list(flat[EARLY_TOUCH_COLOUR]) != YELLOW:
+        out.append(f"{EARLY_TOUCH_COLOUR} is {flat[EARLY_TOUCH_COLOUR]}; the early-touch cue is yellow {YELLOW} "
+                   "in every task")
     return out

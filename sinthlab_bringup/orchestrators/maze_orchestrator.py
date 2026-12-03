@@ -109,7 +109,7 @@ class MazeOrchestratorNode(rclpyNode):
         # Haptic guidance: the apple buzzes harder as it nears a reward point not yet passed (a fork,
         # then the goal) -- actions/haptic_guidance.py.
         self.haptic = HapticGuidance(self, self.checkpoint_monitor.distance_to_next_reward)
-        # The reward tone at each checkpoint and at the goal, the same in every task (helpers/standard_cues.py).
+        # The reward tone at each paid checkpoint and at the goal, the same in every task (helpers/standard_cues.py).
         # A time-out plays no tone (the ring goes dark), as in every task.
         self.reward_cue = AudioCue(self, param_prefix="audio_cue_reward", on_complete=lambda: None)
         self.reward_cue_visual = VisualCue(self, label="reward", on_complete=lambda: None)
@@ -176,8 +176,9 @@ class MazeOrchestratorNode(rclpyNode):
     def on_checkpoint_reward(self, index):
         self.get_logger().info(f"Reward at checkpoint {index}.")
         self.recorder.mark("checkpoint", index)
-        self.reward_cue.start()
-        self.reward_cue_visual.start()
+        if self.control.pays("checkpoint"):    # the reward cue only with the juice (helpers/standard_cues.py)
+            self.reward_cue.start()
+            self.reward_cue_visual.start()
 
     def on_goal_reached(self):
         self._end_trial("goal")
@@ -218,9 +219,10 @@ class MazeOrchestratorNode(rclpyNode):
             self.switch_to_joint.start()
             return
         if reason == "goal":
-            self.get_logger().info("Maze solved! Playing the reward cue; waiting for release before reset.")
-            self.reward_cue.start()
-            self.goal_cue_visual.start()
+            self.get_logger().info("Maze solved! Waiting for release before reset.")
+            if self.control.pays("goal"):      # the reward cue only with the juice (helpers/standard_cues.py)
+                self.reward_cue.start()
+                self.goal_cue_visual.start()
         else:
             self.get_logger().info("Timeout reached. Ring dark, no tone; waiting for release before reset.")
             self.timeout_cue_visual.start()

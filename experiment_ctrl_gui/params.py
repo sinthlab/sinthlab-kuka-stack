@@ -208,14 +208,20 @@ class ExperimentParams:
         return ex.DATA / "live-edits" / subject / f"{self.exp.key}.json"
 
     def load_live_edits(self, subject: str) -> Dict[str, object]:
+        self.discarded_edits: List[str] = []    # saved values of standard cues, dropped (see below)
         try:
             stored = json.loads(self.live_edits_path(subject).read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
         if not isinstance(stored, dict):
             raise ValueError("expected a mapping of parameter names to values")
+        # A saved value of a standard cue (the go or reward colour, from before the cues were fixed) is dropped,
+        # as is any setting no longer live: the cues are the same in every task (standard_cues).
+        self.discarded_edits = sorted(name for name in stored if ex.standard_cues.is_standard(name)
+                                      and stored[name] != ex.standard_cues.standard_value(name))
         return {name: value for name, value in stored.items()
-                if name in self.defaults and ex.tier(self.exp, name) == "live"}
+                if name in self.defaults and ex.tier(self.exp, name) == "live"
+                and not ex.standard_cues.is_standard(name)}
 
     def save_live_edits(self, subject: str) -> None:
         path = self.live_edits_path(subject)
