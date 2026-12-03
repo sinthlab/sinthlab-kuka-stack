@@ -65,6 +65,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from sinthlab_bringup.helpers.forage import day_seed   # noqa: F401  (today's maze: the same seed rule)
+from sinthlab_bringup.helpers.reach_targets import MIN_TRAVEL_M
 
 DS_M = 0.002            # the polylines' spacing [m]
 WINDOW_M = 0.02         # each step looks this far along the edge either side of where the arm was [m]
@@ -128,6 +129,12 @@ def settings_problem(s: MazeSettings) -> Optional[str]:
                 f"({s.cell_m:g}), so a corner's arc stays clear of the next corridor")
     if s.end_tol_m <= 0.0:
         return "maze.end_tol_m must be positive"
+    short = shortest_branch_m(s)
+    if short is not None and short - s.end_tol_m < MIN_TRAVEL_M - 1e-9:
+        return (f"maze.end_tol_m ({s.end_tol_m * 100:g} cm) is too long for the shortest dead end these settings can "
+                f"draw ({short * 100:.1f} cm from its junction): reaching a dead end must take at least "
+                f"{MIN_TRAVEL_M * 1000:g} mm more than entering it. Use a tolerance of at most "
+                f"{max(0.0, short - MIN_TRAVEL_M) * 100:.1f} cm, or a larger maze.cell_m")
     if min(s.left_m, s.right_m) < 0.0 or s.depth_m <= 0.0:
         return "maze.left_m and maze.right_m must not be negative, and maze.depth_m must be positive"
     return None
@@ -256,7 +263,7 @@ def _branches(s: MazeSettings, rng: random.Random, nodes: List[Tuple[int, int]],
     out: List[Branch] = []
     cands = [i for i in corners if _dir(nodes[i - 1], nodes[i]) == "D"]
     rng.shuffle(cands)
-    lo = _cells(r + END_STRAIGHT_M, cell)                      # the arc, then some straight
+    lo = _min_branch_cells(s)                                  # the arc, then some straight
     if lo > s.branch_cells:
         return None
     for i in cands:
@@ -273,6 +280,39 @@ def _branches(s: MazeSettings, rng: random.Random, nodes: List[Tuple[int, int]],
     return out if len(out) == s.forks else None
 
 
+def _min_branch_cells(s: MazeSettings) -> int:
+    """The fewest cells a dead end has: its arc, then some straight."""
+    return _cells(s.corner_radius_m + END_STRAIGHT_M, s.cell_m)
+
+
+def shortest_branch_m(s: MazeSettings) -> Optional[float]:
+    """The shortest dead end these settings can draw, along it from its junction to its end [m], built from the same
+    arc and straight as _build; None with no forks (or when none fit). maze.end_tol_m is checked against it, so
+    every maze the settings give, on any day, keeps entering a dead end distinct from reaching its end."""
+    if s.forks <= 0 or _min_branch_cells(s) > s.branch_cells:
+        return None
+    r, P = s.corner_radius_m, np.zeros(2)
+    pts = [P - r * np.array(DIRS["D"], float)]          # the junction: one radius above the grid point
+    if r > 0:
+        pts += _arc(P, "D", "L", r)
+    pts += _line(pts[-1], P + np.array(DIRS["L"], float) * s.cell_m * _min_branch_cells(s))
+    return float(_path_s(np.array(pts))[-1])
+
+
+def tolerance_problem(maze: Maze) -> Optional[str]:
+    """None if the goal and every dead end of this maze lie at least MIN_TRAVEL_M beyond maze.end_tol_m of where
+    they are entered (the start, a junction), else the reason."""
+    tol = maze.settings.end_tol_m
+    if maze.route_len_m - tol < MIN_TRAVEL_M - 1e-9:
+        return (f"maze.end_tol_m ({tol * 100:g} cm) is too long for a route of {maze.route_len_m * 100:.1f} cm: the "
+                f"goal would count within {MIN_TRAVEL_M * 1000:g} mm of the start")
+    for k, length in enumerate(maze.branch_len_m, start=1):
+        if length - tol < MIN_TRAVEL_M - 1e-9:
+            return (f"maze.end_tol_m ({tol * 100:g} cm) is too long for dead end {k} ({length * 100:.1f} cm): "
+                    f"reaching it would count within {MIN_TRAVEL_M * 1000:g} mm of entering it")
+    return None
+
+
 def generate(s: MazeSettings, seed: int, tries: int = 3000) -> Maze:
     """The maze for these settings and this seed (always the same for the same two); raises ValueError with the
     reason if none fits."""
@@ -281,6 +321,7 @@ def generate(s: MazeSettings, seed: int, tries: int = 3000) -> Maze:
         raise ValueError(problem)
     rng = random.Random(seed)
     route_ok = False
+    too_short: Optional[str] = None
     for _ in range(tries):
         got = _route(s, rng)
         if got is None:
@@ -292,7 +333,12 @@ def generate(s: MazeSettings, seed: int, tries: int = 3000) -> Maze:
             continue
         maze = Maze(s, seed, nodes, corners, branches)
         _build(maze)
+        too_short = tolerance_problem(maze)
+        if too_short:                   # a short route (the branches were checked in settings_problem): draw again
+            continue
         return maze
+    if too_short:
+        raise ValueError(f"{too_short}: use a smaller maze.end_tol_m, or more turns or a larger maze.cell_m")
     nl, nr, nj = _grid_bounds(s)
     if not route_ok:
         raise ValueError(
