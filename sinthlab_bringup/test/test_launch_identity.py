@@ -240,7 +240,7 @@ def test_a_start_that_does_not_launch_gives_the_valve_back(dash, monkeypatch, fa
         app.status_box["value"] = {"experiment": "maze", "node": "/lbr/maze", "_rx": time.time()}
     with pytest.raises((RuntimeError, ValueError, OSError)):
         app.start(TASK, "M1")
-    assert app.valve.holder() is None and app._launch is None
+    assert app.valve.holder() is None and app._run_launch is None
     if failure == "terminal_run":                       # the calibration's own check still refuses
         with pytest.raises(RuntimeError, match="maze is running"):
             app.calib.prime("", 4, 120, 1)
@@ -260,7 +260,7 @@ def test_a_launch_that_ends_at_once_gives_the_valve_back(dash):
 
     app.runner.start = exits_at_once
     app.start(TASK, "M1")
-    assert app.valve.holder() is None and app._launch is None
+    assert app.valve.holder() is None and app._run_launch is None
 
 
 def test_a_second_start_while_one_is_checked_is_refused(dash):
@@ -449,7 +449,7 @@ def test_between_runs_the_dashboards_last_run_and_terminal_runs(dash):
     assert app.data_folder() == str(mine)                # the last run's folder, for Validate
     # A run launched from a terminal afterwards (no Start id) is in the history and is now the latest.
     terminal = old_run("M1", WHEN, start_id=None)
-    app._last_launch = None
+    app._last_run_launch = None
     assert app.run_trials(TASK)["run"] == terminal.name
 
 

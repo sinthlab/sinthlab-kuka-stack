@@ -112,8 +112,8 @@ class App:
         self.profile: Optional[dict] = None
         self._run_subject: Optional[str] = None
         # The Start under way or running (its id, valve claim, run folder), and the last one that ended.
-        self._launch: Optional[RunLaunch] = None
-        self._last_launch: Optional[RunLaunch] = None
+        self._run_launch: Optional[RunLaunch] = None
+        self._last_run_launch: Optional[RunLaunch] = None
         self._launch_lock = threading.Lock()
         # One user of the juice valve at a time: a run, from Start's first check, or a calibration job.
         self.valve = valve.ValveOwner()
@@ -422,7 +422,7 @@ class App:
     def data_folder(self) -> Optional[str]:
         """The run folder of the dashboard's run (running, or the last one), found by its Start id: never
         another recording of the same monkey and task, however recently it was copied or changed."""
-        launch = self._launch if self._launch and self._launch.started_at else self._last_launch
+        launch = self._run_launch if self._run_launch and self._run_launch.started_at else self._last_run_launch
         folder = launch.find_folder() if launch else None
         return str(folder) if folder else None
 
@@ -431,7 +431,7 @@ class App:
         dashboard's own last run if it is one, else the run of that task and monkey that STARTED last (its
         folder name), so a copied older recording, or another monkey's, never stands in for it."""
         subject = self.subject or None
-        last = self._last_launch
+        last = self._last_run_launch
         if last and last.key == key and (subject is None or last.subject == subject):
             folder = last.find_folder()
             if folder:
@@ -483,26 +483,26 @@ class App:
             raise RuntimeError(f"{h.label} is using the valve: try again in a moment") from None
         launch = RunLaunch(run_identity.new_start_id(), key, subject, claim)
         with self._launch_lock:
-            self._launch = launch
+            self._run_launch = launch
         return launch
 
     def _drop_launch(self, launch: RunLaunch) -> None:
         """A Start that did not launch (a check refused it, an error, a cancel): forget it, free the valve."""
         with self._launch_lock:
-            if self._launch is launch:
-                self._launch = None
+            if self._run_launch is launch:
+                self._run_launch = None
         launch.claim.release()
 
     def _ended_launch(self) -> Optional[RunLaunch]:
         """The dashboard's launch, once its process has ended (taken once). None while a Start is still
         being checked, or its launch runs."""
         with self._launch_lock:
-            launch = self._launch
+            launch = self._run_launch
             if launch is None or launch.proc is None:
                 return None
             if self.runner.proc is launch.proc and launch.proc.poll() is None:
                 return None
-            self._launch, self._last_launch = None, launch
+            self._run_launch, self._last_run_launch = None, launch
             return launch
 
     def _finish_launch(self, launch: RunLaunch) -> None:
