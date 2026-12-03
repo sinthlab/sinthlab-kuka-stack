@@ -75,12 +75,12 @@ def test_the_tasks_with_choices_have_the_wrong_choice_tone(name, choices):
 
 def _good(choices=True):
     f = {"audio_cue_play.frequency_hz": 1500, "audio_cue_play.duration_ms": 800,
-         "audio_cue_reward.frequency_hz": 800, "audio_cue_reward.duration_ms": 350,
+         "audio_cue_reward.frequency_hz": 800, "audio_cue_reward.duration_ms": 600,
          "ring_cue.colours.go": [0, 255, 0, 0], "ring_cue.colours.reward": [0, 0, 0, 255],
          "quiet_gate.flash_colour": [255, 200, 0, 0]}
     if choices:
         f.update({"centre_out.enabled": True,
-                  "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 600})
+                  "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 350})
     return f
 
 
@@ -102,7 +102,7 @@ def test_the_check_names_what_departs():
     missing = {k: v for k, v in _good().items() if not k.startswith("audio_cue_wrong")}
     assert sc.cue_problems(missing) == [
         "audio_cue_wrong is missing (a task with choices plays the wrong-choice tone)"]
-    extra = {**_good(False), "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 600}
+    extra = {**_good(False), "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 350}
     assert len(sc.cue_problems(extra)) == 1 and sc.cue_problems(extra)[0].startswith("audio_cue_wrong: only")
 
 

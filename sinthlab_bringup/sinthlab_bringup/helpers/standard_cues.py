@@ -5,8 +5,8 @@ must mean the same thing in all of them, so its sound and its light are the same
 
     go            the 1500 Hz tone (800 ms) and the ring green (it goes out at the go, or later with
                   ring_cue.off_at)
-    reward        the 800 Hz tone (350 ms) and the whole ring white, with every reward that is given
-    wrong choice  the 400 Hz tone (600 ms) and the ring dark: a choice was made and it was not paid
+    reward        the 800 Hz tone (600 ms) and the whole ring white, with every reward that is given
+    wrong choice  the 400 Hz tone (350 ms) and the ring dark: a choice was made and it was not paid
                   (a wrong reach, a wrong end in the Colour Rule, an N-Choice ray that did not pay)
     early touch   the 220 Hz tone (350 ms) and the ring flashing yellow (quiet_gate.flash_colour; how many
                   flashes and how long, quiet_gate.flashes and flash_sec, stay task settings)
@@ -24,8 +24,8 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 GO_TONE = {"frequency_hz": 1500, "duration_ms": 800}
-REWARD_TONE = {"frequency_hz": 800, "duration_ms": 350}
-WRONG_TONE = {"frequency_hz": 400, "duration_ms": 600}
+REWARD_TONE = {"frequency_hz": 800, "duration_ms": 600}
+WRONG_TONE = {"frequency_hz": 400, "duration_ms": 350}
 EARLY_TOUCH_TONE = {"frequency_hz": 220, "duration_ms": 350}
 
 # The YAML block of each tone a task may have.
