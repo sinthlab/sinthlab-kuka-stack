@@ -3159,7 +3159,10 @@ row when the run ends.
 
 **The subject.** The dashboard asks for a subject ID at every Start (`test` for a run without an
 animal) and passes it as the launch argument `subject:=<id>`; from a terminal, add `subject:=<id>` to
-the `ros2 launch` line.
+the `ros2 launch` line. The launch hands it to the orchestrator as a string, exactly as typed: `001` and `1`
+are different subjects, and `0`, `False` or `null` are IDs like any other. The dashboard also passes
+`start_id:=<id>`, which the recorder writes into the run folder (`run_launch.json`) so the dashboard finds
+this run's folder and no other; from a terminal it is left out.
 
 **The data folder** is `~/lbr-stack/src/sinthlab-kuka-stack/analysis`, or `$SINTHLAB_DATA_DIR` if set,
 for the recorder and the dashboard alike, so a dashboard started from a test checkout (`~/lbr-test`)
@@ -3442,7 +3445,7 @@ analysis/
       ...
 ```
 
-The subject comes from the dashboard or the `subject:=` launch argument. A launch without a subject uses `unknown`. Task names use hyphens between words, such as `color-rule` and `n-choice`. Launches with the same name in the same second get a suffix such as `-02`. Each folder holds one CSV and one JSON sidecar per trial.
+The subject comes from the dashboard or the `subject:=` launch argument. A launch without a subject uses `unknown`. Task names use hyphens between words, such as `color-rule` and `n-choice`. Launches with the same name in the same second get a suffix such as `-02`. Each folder holds one CSV and one JSON sidecar per trial, and `run_launch.json`: the subject, task and start time, and the dashboard's Start id (`null` for a launch from a terminal).
 
 **All of it is gitignored** (run folders and any loose `analysis/*.csv` / `*.meta.json`). Recorded data is never version-controlled.
 
