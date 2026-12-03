@@ -231,7 +231,7 @@ def test_server_neither_sends_nor_starts_a_profile_the_guard_rejects(app):
 
 
 # ---------------------------------------------------------------- whose settings are sent
-def _report(a, experiment, age=0.0):
+def _heartbeat(a, experiment, age=0.0):
     """The bridge's experiment status: `experiment`'s last heartbeat, received `age` s ago (now by default)."""
     import time
     rx = time.time() - age
@@ -245,15 +245,15 @@ def test_sender_sends_nothing_while_a_run_outside_the_dashboard_reports(app):
     a.runner.emit = Mock()
     post("/api/select", experiment="free_move")
     assert a.smartpad_target()[0] == "free_move"           # idle: the selected task
-    _report(a, "n_choice")
+    _heartbeat(a, "n_choice")
     assert a.running_experiment().key == "n_choice"
     assert a.smartpad_target() is None and a.smartpad_target() is None
     assert a.state()["external"] and a.state()["smartpad_sending"] is None
     said = [c.args[0] for c in a.runner.emit.call_args_list]
     assert len(said) == 1 and "N-Choice is running outside the dashboard" in said[0]   # once, not every second
-    _report(a, "someone_elses_task")                        # not one of ours: still nothing
+    _heartbeat(a, "someone_elses_task")                     # not one of ours: still nothing
     assert a.smartpad_target() is None
-    _report(a, "n_choice", age=server.STATUS_STALE_SEC + 1)  # stale: it has ended, back to the selected task
+    _heartbeat(a, "n_choice", age=server.STATUS_STALE_SEC + 1)  # stale: it has ended, back to the selected task
     assert a.smartpad_target()[0] == "free_move"
 
 
@@ -262,14 +262,14 @@ def test_sender_keeps_our_runs_settings_while_it_runs_stops_and_winds_down(app):
     post("/api/subject", subject="M1")
     post("/api/start", experiment="n_choice", subject="M1")
     post("/api/select", experiment="free_move")
-    _report(a, "n_choice")
+    _heartbeat(a, "n_choice")
     assert a.smartpad_target()[0] == "n_choice"            # running
     a.runner.proc, a.runner.state = SimpleNamespace(poll=lambda: 0), "stopping"
     assert a.smartpad_target()[0] == "n_choice"            # stopping, launch process already gone
     a.runner.proc, a.runner.state = None, "idle"
     a._on_runner_state()
     assert a.smartpad_target()[0] == "n_choice"            # its last heartbeat, still fresh
-    _report(a, "n_choice", age=-0.5)                        # a heartbeat after our launch ended: not ours
+    _heartbeat(a, "n_choice", age=-0.5)                     # a heartbeat after our launch ended: not ours
     assert a.smartpad_target() is None
     a.bridge.status = lambda: None
     assert a.smartpad_target()[0] == "free_move"           # idle again: the selected task
