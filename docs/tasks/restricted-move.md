@@ -8,7 +8,7 @@ Move freely along one rail. Completing the timed session earns a reward.
 
 - **What he learns:** to move the arm along one straight rail, one leg of the maze. It goes wherever he pushes it along the rail and stays wherever he lets go; across the rail the cabinet spring holds it.
 - **One trial** is one free-movement **session** on the rail, for **Session length** (`session_sec`) or until **Stop**. There is no target and no cue to follow.
-- **Juice:** once, when a timed session runs its full `session_sec`. With `session_sec` 0 (the default) he gets no juice at all.
+- **Juice:** once, when a timed session runs its full `session_sec`. With `session_sec` 0 (the default) he gets no juice at all, on purpose: an untimed session gets him used to handling the arm without a trial structure (Zach, 2026-12-03).
 - **Variants:** **Horizontal** (left and right, ±0.15 m) and **Vertical** (up and down, ±0.07 m), two experiments on one card, chosen per run.
 - **Where it sits:** pre-training, after Free Move and before Cued Reaches on the same rail. Cued Reaches uses the same rails, with one reach to an end per trial; this task has no reach and no ends to reach.
 - **Arm:** the free-move node on `free_move.rail_axis` `y` (Horizontal, from the maze start) or `z` (Vertical, from 5 cm lower, the middle of the arm's vertical span). SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30.
@@ -55,7 +55,7 @@ On the current ring quarter 3 (left) is dark, a hardware fault, so Horizontal's 
 
 **Between sessions, as he learns**
 
-- **Session length** (`session_sec`): above 0, or he gets no juice. Start short and lengthen it as he keeps moving the arm for longer. A timed session also gives live changes a session boundary to apply at.
+- **Session length** (`session_sec`): 0 (the default) for an untimed, unrewarded session; above 0 to pay at the end of each timed session. Start short and lengthen it as he keeps moving the arm for longer. A timed session also gives live changes a session boundary to apply at.
 - `quiet_window_sec`, or the staircase `quiet_ramp.*`: lengthen the wait as he learns to hold still.
 
 **Live, during a run**
@@ -67,7 +67,7 @@ On the current ring quarter 3 (left) is dark, a hardware fault, so Horizontal's 
 Suggested; not yet tried with a monkey.
 
 1. **Before this task:** Free Move (handling, feel saved to his profile) and the Reach Map (reach saved).
-2. **Horizontal,** timed sessions, then **Vertical**.
+2. **Horizontal,** then **Vertical**: untimed, unrewarded sessions to get him used to the rail.
 3. **Then:** Cued Reaches on the same rail, where the go cue lights an end and a reach to it pays.
 
 No criterion for moving on has been set.
@@ -116,10 +116,11 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 ## Open questions and history
 
 - 2026-12-03: page written.
+- 2026-12-03 (Zach): an untimed session (`session_sec` 0, the default) pays nothing, on purpose. Free Move's **Session** tab and Restricted Move are for getting him used to handling the arm, without a trial structure; the more controlled tasks (Cued Reaches, Color Rule) may take over their training role. A timed session still pays at its end.
 - 2026-11-25: the pre-task calibration of the tare, in every free-move task.
 - 2026-11-23: Restricted Move made a card of its own (Zach): Free Move on a rail, a session per trial, rewarded at its end. Reaches to the rail's ends went to Cued Reaches.
 - 2026-09-30: the horizontal and vertical rails added as pre-training (Move Horizontal and Move Vertical, Navin Modi).
-- Open (Zach): with the default `session_sec` 0 he never gets juice. Should the default be a timed session?
+- Open (Zach): whether the unrewarded tasks get a heading of their own on the dashboard (for example Acclimatization), apart from the rewarded ones, or whether Pre-training is renamed Training with these under it.
 - Open: no criterion for moving on to Cued Reaches.
 - Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in either YAML).
 - Open: `response_timeout_sec`'s YAML comment says a time-out "holds for release before park"; in this task it parks at once.

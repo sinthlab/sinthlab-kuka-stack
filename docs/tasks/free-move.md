@@ -8,7 +8,7 @@ Move freely within the workspace. Reward the session or individual movements.
 
 - **What he learns:** to hold the apple and move the arm. It goes wherever he pushes it and stays wherever he lets go. There is no goal and no cue to follow.
 - **One trial** is one free-movement **session**: after the go tone he moves the arm anywhere inside a box around the start, for **Session length** (`session_sec`) or until **Stop**.
-- **Juice:** on **Session**, once, when a timed session runs its full `session_sec`. On **Long moves**, for every movement of at least **Shortest rewarded move** (`long_move.min_m`, 0.10 m), as it ends. With `session_sec` 0 (the default) on **Session**, he gets no juice at all.
+- **Juice:** on **Session**, once, when a timed session runs its full `session_sec`. On **Long moves**, for every movement of at least **Shortest rewarded move** (`long_move.min_m`, 0.10 m), as it ends. With `session_sec` 0 (the default) on **Session**, he gets no juice at all, on purpose: an untimed session gets him used to handling the arm without a trial structure (Zach, 2026-12-03).
 - **Variants:** two tabs, **Session** and **Long moves**, switchable during a run (from the next session).
 - **Where it sits:** the first pre-training task. It leads to Restricted Move, the Reach Map and Cued Reaches. The feel tuned here is saved to the monkey's profile and used by every free-move task.
 - **Arm:** the free-move node at the maze start (end effector about (0.38, 0.01, 1.03) m, tool along +X toward him), in the `standard` box (8 × 36 × 13 cm). SmartPad "Uniform 1000", damping 0.7, elbow 30.
@@ -106,7 +106,7 @@ The feel, the pacing (quiet window and its guard, time to respond) and the rewar
 
 **Between sessions, as he learns**
 
-- **Session length** (`session_sec`): above 0 on **Session**, or he gets no juice. A timed session also gives live changes a session boundary to apply at.
+- **Session length** (`session_sec`): 0 (the default) for an untimed, unrewarded session on **Session**; above 0 to pay at the end of each timed session. A timed session also gives live changes a session boundary to apply at.
 - **Shortest rewarded move** (`long_move.min_m`, **Long moves**): raise it as he learns. Too high and the rewards stop.
 - `quiet_window_sec`, or the staircase `quiet_ramp.*`: lengthen the wait as he learns to hold still.
 
@@ -119,7 +119,7 @@ Everything above except the box. Live changes apply from the next session, never
 Suggested; not yet tried with a monkey.
 
 1. **Prerequisites:** none. This is the first task with the arm.
-2. **Session,** timed: sessions of free handling, the damping lowered as he gets confident (not below about 40).
+2. **Session,** untimed and unrewarded: free handling to get him used to the arm, the damping lowered as he gets confident (not below about 40).
 3. **Long moves,** once he moves the arm: start at `min_m` 0.10 m and raise it live as his movements lengthen. `movements.csv` shows the lengths.
 4. **Then:** the Reach Map, to set his profile's reach, and Restricted Move or Cued Reaches on a rail: the horizontal rail, then the vertical rail, then the [Maze](maze.md).
 
@@ -174,6 +174,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 ## Open questions and history
 
 - 2026-12-03: page written.
+- 2026-12-03 (Zach): an untimed session (`session_sec` 0, the default) pays nothing, on purpose. Free Move's **Session** tab and Restricted Move are for getting him used to handling the arm, without a trial structure; the more controlled tasks (Cued Reaches, Color Rule) may take over their training role. A timed session still pays at its end.
 - 2026-12-02: the dashboard sends the SmartPad app its settings; the app asks for one confirmation.
 - 2026-11-25: the pre-task calibration of the tare at the start pose, in every free-move task. Before it the same day, each trial's tare checked against the run's usual one, after the arm crept with a monkey on the horizontal rail.
 - 2026-11-25: quiet window 0.5 s by default, with an optional staircase (off); an early touch parks quickly with two yellow flashes.
@@ -182,7 +183,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 - 2026-10-26: recordings of the arm moved by hand set the damping (50 N s/m) and the acceleration limit (4 m/s²).
 - 2026-10-13: the hand's force computed from the joint torques instead of the estimated wrench (Navin Modi).
 - 2026-09-30: pre-training tasks added, Free Move among them (Navin Modi).
-- Open (Zach): on **Session** with the default `session_sec` 0 he never gets juice. Should the default be a timed session?
+- Open (Zach): whether the unrewarded tasks get a heading of their own on the dashboard (for example Acclimatization), apart from the rewarded ones, or whether Pre-training is renamed Training with these under it.
 - Open (Zach): live changes (the tab, `long_move.min_m`) apply from the next session, so during an untimed session they need **Pause** and **Resume**. Intended, or should the long-move settings apply within a session?
 - Open: no criterion for moving from **Session** to **Long moves**, or on to the rail tasks.
 - Not built yet: **Touch and hold**, where the arm holds still and the reward comes for holding the apple (a force above a level for a time). It would teach contact and needs only the force reading.
