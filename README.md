@@ -3095,14 +3095,18 @@ a simulated cabinet. Recalibrate after changing the valve, tubing, spout, fluid 
 amount on top of its width, and the line may not recover between drops, so a burst is not N single
 pulses. The fit is then microlitres per reward against each pulse's width, and `ms` says which
 `count`, `gap_ms` and `pulse_ms` to set. Keep each burst setting in its own sweep file. `trials.csv`
-counts every opening (`reward_pulses`) and the total valve time.
+counts every opening commanded (`reward_pulses`), the total valve time, and each reward as pulses
+commanded/scheduled (`reward_bursts`: Stop cancels a burst's pulses not yet sent, so a cut burst reads `1/3`;
+Pause lets an earned burst finish). Commanded is not proof the valve opened: the NSP's SYNC line is.
 
 **The calibration the dashboard uses.** Commit each calibration's files (the sweep CSVs, plans and the
 `fit --model interp` profiles, one per burst setting) to `analysis/reward_calibrations/<date>_<setup>/`, with
 a README saying what was measured. The dashboard (`experiment_ctrl_gui/reward_volume.py`) reads the newest
 folder: every task's Reward section shows mL per reward (⚠ outside the calibrated widths, or for a burst
 whose gap differs from its calibration), can set the valve time from a volume, and the Run monitor shows the
-juice given and the rate per hour. Current: `2026-11-23_gravity_reservoir`, provisional (the gravity-fed
+juice given and the rate per hour. A reward with no calibration for its pulse count makes the juice
+`unknown`; a run that mixes calibrated and uncalibrated rewards shows the calibrated subtotal (`≥`), and the
+copied summary says how many rewards it covers. A burst whose gap differs from its calibration's is marked `≈`. Current: `2026-11-23_gravity_reservoir`, provisional (the gravity-fed
 reservoir's flow falls as it empties, ±10 %): about 0.78–1.69 mL for one pulse of 100–400 ms, and every
 opening costs ~0.45 mL before its width counts. Redo it once the pressure system is in.
 
@@ -3142,8 +3146,9 @@ folder gets plain tables of what happened, written as each trial ends:
 **Common columns:** run, session id, **subject**, experiment, paradigm, trial, times (trial start, go
 cue, outcome, trial end; Unix s on the ROS computer), outcome (`reach`, `reach_wrong`, `snap`, `goal`,
 `response_timeout`, `early_touch`, `safety_trip`, `stop_requested`, …), success (1 / 0 / blank for an
-aborted trial), go-to-outcome latency, reward pulses and total valve-open time (as commanded; the sidecar
-now keeps each pulse under `rewards`), partial, and the code version (git SHA, dirty).
+aborted trial), go-to-outcome latency, rewards, reward pulses and total valve-open time (as commanded; the
+sidecar keeps each reward under `rewards`, with its scheduled `count` and, if Stop cut it short, `issued`),
+each reward's pulses commanded/scheduled, the burst gap, partial, and the code version (git SHA, dirty).
 
 **The sidecar stays the record; the tables are views of it.** They are computed from the sidecars by
 [`helpers/outcome_tables.py`](sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py), so they can

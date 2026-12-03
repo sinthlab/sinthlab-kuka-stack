@@ -105,6 +105,7 @@ class RestrictedPlaneOrchestratorNode(rclpyNode):
             extra_fn=lambda _T: [f"{self.monitor.current_disp():.6f}"],
             on_event=self.control.on_event,
         )
+        self.control.on_rewards_cancelled(self.recorder.note_rewards_cancelled)   # Stop's cut bursts, per trial
         self.go = GoCue(self, self.recorder, self.quiet_window, self.audio_cue, self.on_audio_complete)
 
         # Move speed sliders act at once, from each move's next start (live_params.IMMEDIATE).
