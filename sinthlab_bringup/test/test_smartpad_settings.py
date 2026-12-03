@@ -216,6 +216,24 @@ def test_per_run_edit_refuses_a_profile_the_trial_guard_would_reject():
         p.set_edit(sp.GUARD_PARAM, 1000.0)
 
 
+def test_the_requirement_follows_the_yamls_experiment_which_the_page_cannot_edit():
+    """Central review: the orchestrator's guard names its task by the YAML's `experiment`, the dashboard by
+    its key. Editing `experiment` on Cued Reaches to free_move made the orchestrator want Uniform 1000 while
+    the dashboard still asked for the Z lock. It is read-only now, and the check follows it anyway."""
+    for e in GUARDED:
+        assert params.ExperimentParams(e).current()["experiment"] == e.key
+    p = params.ExperimentParams(ex.BY_KEY["move_horizontal"])
+    with pytest.raises(ValueError, match="experiment cannot be edited"):
+        p.set_edit("experiment", "free_move")
+    assert "experiment" not in p.edits
+    row = next(r for r in p.describe() if r["name"] == "experiment")
+    assert row["read_only"] and row["value"] == "move_horizontal"
+    assert next(r for r in p.describe() if r["name"] == sp.GUARD_PARAM)["read_only"] is None
+    renamed = {**p.current(), "experiment": "free_move", sp.GUARD_PARAM: 1000.0}
+    assert sp.allowed_profiles("move_horizontal", renamed) == ["Uniform 1000"]
+    assert "must be Uniform 1000" in sp.task_settings_problem("move_horizontal", renamed)
+
+
 def test_per_run_dropdown_can_leave_a_profile_the_guard_rejects():
     """Central review: with only the required profile listed, a wrong current one (a YAML or saved edit)
     showed as if the required one were chosen, so choosing it sent nothing and Start kept refusing."""

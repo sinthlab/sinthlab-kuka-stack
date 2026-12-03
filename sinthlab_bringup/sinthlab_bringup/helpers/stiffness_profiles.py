@@ -44,14 +44,15 @@ def guard_requirement(experiment: str, need: float) -> Tuple[Optional[str], Opti
 
 
 def _guard(experiment: str, values: Dict[str, object]) -> Tuple[Optional[str], Optional[str]]:
-    """guard_requirement from a task's parameter values; (None, None) for a task without the guard."""
+    """guard_requirement from a task's parameter values; (None, None) for a task without the guard. The
+    orchestrator names its task by the YAML's `experiment` parameter, so that wins over `experiment`."""
     if GUARD_PARAM not in values:
         return None, None
     try:
         need = float(values[GUARD_PARAM])
     except (TypeError, ValueError):
         return None, f"{GUARD_PARAM} is not a number"
-    name, problem = guard_requirement(experiment, need)
+    name, problem = guard_requirement(str(values.get("experiment", experiment)), need)
     return name, (f"{GUARD_PARAM}: {problem}" if problem else None)
 
 

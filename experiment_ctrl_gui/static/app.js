@@ -780,7 +780,7 @@ function fmtVal(v) { return Array.isArray(v) ? `[${v.join(", ")}]` : typeof v ==
 function paramRow(p, mode, liveVals, pending, groups = {}) {
   const row = document.createElement("div"); row.className = "param";
   const isLiveRunning = p.tier === "live" && mode === "running";
-  const locked = p.tier === "run" && mode === "running";
+  const locked = (p.tier === "run" && mode === "running") || !!p.read_only;   // read_only: never edited here
   if (locked) row.classList.add("locked");
   const value = isLiveRunning && liveVals && p.name in liveVals ? liveVals[p.name] : p.value;
   const pend = isLiveRunning && pending && p.name in pending;

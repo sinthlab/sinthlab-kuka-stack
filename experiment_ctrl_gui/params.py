@@ -187,6 +187,14 @@ def coerce(value, like):
     return str(value)
 
 
+# Parameters the Per-run tab shows but does not edit, with why. `experiment` names the task to the
+# free-move orchestrator, which picks the task's behaviour and its SmartPad requirement from it; the
+# dashboard's checks and records assume it is the task's own (each YAML sets it).
+READ_ONLY: Dict[str, str] = {
+    "experiment": "it names the task the orchestrator runs; choose another task instead",
+}
+
+
 class ExperimentParams:
     """One experiment's YAML: its defaults, the per-run edits made in the dashboard, and the
     classification of every parameter."""
@@ -285,6 +293,7 @@ class ExperimentParams:
                 "profile_field": sources.get(name),
                 "profile_note": notes.get(name, ""),
                 "edited": name in edits,
+                "read_only": READ_ONLY.get(name),
                 "saved_live": name in self.live_edits and name not in self.session_edits,
                 "help": self.desc.get(name, ""),
                 "notes": self._notes_for(name),
@@ -339,6 +348,8 @@ class ExperimentParams:
         """Edit one parameter for the next Start."""
         if name not in self.defaults:
             raise KeyError(f"unknown parameter {name}")
+        if name in READ_ONLY:
+            raise ValueError(f"{name} cannot be edited here: {READ_ONLY[name]}")
         default = self.defaults[name]
         value = coerce(raw, default)
         context = {**self.current(), name: value}
