@@ -257,6 +257,23 @@ def test_the_lock_orders_a_real_timer_against_stop():
     assert c._nsp.sent == [] and burst["issued"] == 1
 
 
+def test_stop_is_read_under_the_lock_a_reward_waits_for():
+    """A reward event on another thread, held at the lock while Stop is accepted: it schedules nothing."""
+    import threading
+    c = control((4, 10, 3, 100))
+    got = []
+    c._reward_lock.acquire()
+    try:
+        t = threading.Thread(target=lambda: got.append(c.on_event("reach", "left")))
+        t.start()
+        time.sleep(0.05)                                   # the event now waits on the lock
+        c._rewards_stopped = True                          # what Stop does under the lock
+    finally:
+        c._reward_lock.release()
+    t.join(1.0)
+    assert got == [None] and c._nsp.sent == [] and c._bursts == {}
+
+
 # ---------------------------------------------------------------- the recording: scheduled vs commanded
 class _Clock:
     def now(self):
@@ -332,6 +349,32 @@ def test_a_burst_that_outlives_its_trial_is_corrected_there_once(tmp_path, monke
     assert [(r["reward_pulses"], r["reward_bursts"], r["reward_ms"]) for r in got] == [("2", "2/3", "200"), ("0", "", "0")]
 
 
+def test_a_failed_rewrite_of_a_saved_sidecar_keeps_the_old_one(tmp_path, monkeypatch):
+    """The saved sidecar is written to a temporary file and swapped in: a write that dies halfway leaves the
+    trial's record as it was (and the warning says to rebuild), never a truncated file."""
+    from sinthlab_bringup.actions import trial_recorder
+    c, timers, hooks, cut = stoppable((4, 100, 3, 300), monkeypatch)
+    rec = recorder(tmp_path, c.on_event)
+    c.on_rewards_cancelled(rec.note_rewards_cancelled)
+    begin(rec, tmp_path, 1)
+    rec.mark("reach", "left")
+    rec.mark("trial_end", 1)
+    rec.stop_and_save()
+    side = tmp_path / "robot_trajectory_1.meta.json"
+    before = side.read_text()
+    begin(rec, tmp_path, 2)
+
+    def dies(obj, f, **kw):
+        f.write('{"trial_index": ')
+        raise OSError("disk full")
+
+    monkeypatch.setattr(trial_recorder.json, "dump", dies)
+    call(c._on_stop)
+    monkeypatch.undo()
+    assert side.read_text() == before and json.loads(before)["rewards"][0].get("issued") is None
+    assert not list(tmp_path.glob("*.tmp"))
+
+
 def test_older_sidecars_count_every_scheduled_pulse():
     base = {"experiment": "move_horizontal", "trial_index": 1, "events": []}
     burst = ot.trial_row(dict(base, rewards=[{"output": 4, "ms": 50, "count": 3, "gap_ms": 300}]))
@@ -351,3 +394,18 @@ def test_replace_trial_refuses_what_it_cannot_match(tmp_path):
     meta["rewards"][0].update(issued=1, cancelled=2)
     assert ot.replace_trial(tmp_path, meta) and rows(tmp_path)[0]["reward_bursts"] == "1/3"
     assert not list(tmp_path.glob(".*.tmp"))
+
+
+def test_replace_trial_finds_the_row_in_a_table_started_beside_an_older_one(tmp_path):
+    """trials.csv was written by another code version, so this run's rows went to trials_<time>.csv."""
+    import csv
+    (tmp_path / "trials.csv").write_text("trial,session_id,n_rewards\n1,s0,1\n")
+    meta = {"experiment": "move_horizontal", "trial_index": 1, "session_id": "s1", "events": [],
+            "rewards": [{"output": 4, "ms": 50, "count": 3, "gap_ms": 300}]}
+    ot.append_trial(tmp_path, meta)
+    [new] = list(tmp_path.glob("trials_*.csv"))
+    meta["rewards"][0].update(issued=1, cancelled=2)
+    assert ot.replace_trial(tmp_path, meta)
+    with new.open(newline="") as f:
+        assert [r["reward_bursts"] for r in csv.DictReader(f)] == ["1/3"]
+    assert (tmp_path / "trials.csv").read_text() == "trial,session_id,n_rewards\n1,s0,1\n"

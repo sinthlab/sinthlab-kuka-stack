@@ -331,22 +331,28 @@ def append_trial(run_folder, meta: dict) -> None:
 
 def replace_trial(run_folder, meta: dict) -> bool:
     """Rewrite one trial's trials.csv row from its (updated) sidecar -- Stop cut short a reward burst that ran
-    past the trial's end. Matched by trial and session; written to a temporary file, then swapped in. False
-    (nothing written) when the table, its columns or that one row are not as expected: rebuild it instead."""
-    path = Path(run_folder) / TRIALS_CSV
-    if not path.exists():
-        return False
+    past the trial's end. Looked for in trials.csv and in any trials_<time>.csv that _append started beside an
+    older-header one; matched by trial and session; written to a temporary file, then swapped in. False
+    (nothing written) when no table with this code's columns holds exactly that one row: rebuild it instead."""
+    folder = Path(run_folder)
     columns = trial_columns(str(meta.get("experiment", "")))
-    with path.open(newline="") as f:
-        reader = csv.DictReader(f)
-        header, rows = reader.fieldnames, list(reader)
-    if header != columns:
-        return False
     trial, session = str(meta.get("trial_index", "")), str(meta.get("session_id", ""))
-    hits = [i for i, r in enumerate(rows) if r.get("trial") == trial and r.get("session_id", "") == session]
-    if len(hits) != 1:
+    stem, suffix = Path(TRIALS_CSV).stem, Path(TRIALS_CSV).suffix
+    found = []
+    for path in [folder / TRIALS_CSV] + sorted(folder.glob(f"{stem}_*{suffix}")):
+        if not path.is_file():
+            continue
+        with path.open(newline="") as f:
+            reader = csv.DictReader(f)
+            header, rows = reader.fieldnames, list(reader)
+        if header != columns:
+            continue
+        found += [(path, rows, i) for i, r in enumerate(rows)
+                  if r.get("trial") == trial and r.get("session_id", "") == session]
+    if len(found) != 1:
         return False
-    rows[hits[0]] = trial_row(meta, Path(run_folder).name)
+    path, rows, i = found[0]
+    rows[i] = trial_row(meta, folder.name)
     tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
     with tmp.open("w", newline="") as f:
         w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")

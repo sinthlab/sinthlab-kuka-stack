@@ -279,13 +279,14 @@ class ExperimentControl:
 
     def _schedule_reward(self, token: str) -> Optional[dict]:
         """Command the reward's first pulse now (unless a sequenced queue delays it) and time the rest.
-        Returns what was scheduled, for the sidecar; None once Stop has been accepted."""
-        if self._rewards_stopped:
-            self._log.warn(f"Reward on {token} not sent: Stop was accepted.")
-            return None
+        Returns what was scheduled, for the sidecar; None once Stop has been accepted. Stop is read under the
+        lock that _on_stop sets it under, so no caller, on any thread, can schedule a reward after Stop."""
         output, ms, count, gap = self._reward
         spacing = (ms + gap) / 1000.0
         with self._reward_lock:
+            if self._rewards_stopped:
+                self._log.warn(f"Reward on {token} not sent: Stop was accepted.")
+                return None
             now = time.monotonic()
             delay = 0.0
             if self._sequence_rewards:
@@ -327,8 +328,10 @@ class ExperimentControl:
                 self._bursts.pop(burst["id"], None)
 
     def _cancel_rewards(self, why: str) -> List[dict]:
-        """Cancel every pulse not yet commanded, and tell the recorder how far each burst got."""
+        """Stop: refuse every later reward, cancel every pulse not yet commanded, and tell the recorder how far
+        each burst got."""
         with self._reward_lock:
+            self._rewards_stopped = True
             self._reward_epoch += 1
             for timer in self._reward_timers:
                 timer.cancel()
@@ -418,7 +421,6 @@ class ExperimentControl:
 
     def _on_stop(self, request, response):
         self._stopped = True
-        self._rewards_stopped = True
         self._cancel_rewards("STOP")
         if self._reward_wait is not None:
             self._node.destroy_timer(self._reward_wait)

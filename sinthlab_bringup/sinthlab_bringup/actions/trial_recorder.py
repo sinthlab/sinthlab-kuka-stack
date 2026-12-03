@@ -277,8 +277,14 @@ class TrialRecorder:
             if not apply(meta):
                 continue
             try:
-                with open(path, "w") as f:
-                    json.dump(meta, f, indent=2, default=str)
+                tmp = f"{path}.{os.getpid()}.tmp"           # then swapped in: a kill mid-write keeps the old record
+                try:
+                    with open(tmp, "w") as f:
+                        json.dump(meta, f, indent=2, default=str)
+                    os.replace(tmp, path)
+                finally:
+                    if os.path.exists(tmp):
+                        os.remove(tmp)
                 if not outcome_tables.replace_trial(self._save_dir, meta):
                     raise RuntimeError("its trials.csv row was not found")
             except Exception as exc:
