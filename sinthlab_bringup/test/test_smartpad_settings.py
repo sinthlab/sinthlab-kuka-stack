@@ -348,6 +348,7 @@ def test_sender_keeps_our_runs_settings_while_it_runs_stops_and_winds_down(app):
     post("/api/start", experiment="n_choice", subject="M1")    # Start is not refused by our own heartbeat
     assert a.runner.running()
     ended = _launch_ends(a, reaped_after=1.0)              # reaped 1 s after the end: nothing of ours after
+    a._on_runner_state()
     _heartbeat_at(a, "n_choice", ended + 2.0)
     assert a.smartpad_target() is None and a.state()["external"]
     with pytest.raises(RuntimeError, match="outside the dashboard"):
