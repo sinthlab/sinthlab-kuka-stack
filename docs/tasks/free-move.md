@@ -2,82 +2,46 @@
 
 Move freely within the workspace. Reward the session or individual movements.
 
-**Status:** To confirm. The admittance was tuned on the rig by hand (recordings of 2026-10-26); the **Long moves** tab
-and the pre-task calibration still have rig checks to do (2026-12-03).
+**Status:** To confirm. The admittance was tuned on the rig by hand (recordings of 2026-10-26); the **Long moves** tab and the pre-task calibration still have rig checks to do (2026-12-03).
 
 ## At a glance
 
-- **What he learns:** to hold the apple and move the arm. It goes wherever he pushes it and stays wherever he lets
-  go. There is no goal and no cue to follow.
-- **One trial** is one free-movement **session**: after the go tone he moves the arm anywhere inside a box around the
-  start, for **Session length** (`session_sec`) or until **Stop**.
-- **Juice:** on **Session**, once, when a timed session runs its full `session_sec`. On **Long moves**, for every
-  movement of at least **Shortest rewarded move** (`long_move.min_m`, 0.10 m), as it ends. With `session_sec` 0 (the
-  default) on **Session**, he gets no juice at all.
+- **What he learns:** to hold the apple and move the arm. It goes wherever he pushes it and stays wherever he lets go. There is no goal and no cue to follow.
+- **One trial** is one free-movement **session**: after the go tone he moves the arm anywhere inside a box around the start, for **Session length** (`session_sec`) or until **Stop**.
+- **Juice:** on **Session**, once, when a timed session runs its full `session_sec`. On **Long moves**, for every movement of at least **Shortest rewarded move** (`long_move.min_m`, 0.10 m), as it ends. With `session_sec` 0 (the default) on **Session**, he gets no juice at all.
 - **Variants:** two tabs, **Session** and **Long moves**, switchable during a run (from the next session).
-- **Where it sits:** the first pre-training task. It leads to Restricted Move, the Reach Map and Cued Reaches. The
-  feel tuned here is saved to the monkey's profile and used by every free-move task.
-- **Arm:** the free-move node at the maze start (end effector about (0.38, 0.01, 1.03) m, tool along +X toward
-  him), in the `standard` box (8 × 36 × 13 cm). SmartPad "Uniform 1000", damping 0.7, elbow 30.
-- **Unusual:** the feel is set on the dashboard (the monkey's profile), not on the SmartPad. At **Start** the arm
-  measures its force reading at the start pose before the monkey is brought in: keep hands off the apple until it
-  says **Calibrated**.
+- **Where it sits:** the first pre-training task. It leads to Restricted Move, the Reach Map and Cued Reaches. The feel tuned here is saved to the monkey's profile and used by every free-move task.
+- **Arm:** the free-move node at the maze start (end effector about (0.38, 0.01, 1.03) m, tool along +X toward him), in the `standard` box (8 × 36 × 13 cm). SmartPad "Uniform 1000", damping 0.7, elbow 30.
+- **Unusual:** the feel is set on the dashboard (the monkey's profile), not on the SmartPad. At **Start** the arm measures its force reading at the start pose before the monkey is brought in: keep hands off the apple until it says **Calibrated**.
 
-This page also describes what every free-move task shares: [the pre-task calibration](#the-pre-task-calibration),
-[the feel](#the-feel), [the box](#the-box) and [the monkey's profile](#the-monkeys-profile). The full reasoning
-behind each is in the root README, [Free Move](../../README.md#free-move--admittance-in-a-box-no-goal).
+This page also describes what every free-move task shares: [the pre-task calibration](#the-pre-task-calibration), [the feel](#the-feel), [the box](#the-box) and [the monkey's profile](#the-monkeys-profile). How the free-move node works (the admittance, where the force comes from, the guards) is in the root README, [The free-move node](../../README.md#68-the-free-move-node-admittance-in-a-box).
 
 ## The trial
 
 A trial is one session. A "trial" row in `trials.csv` is one session, from the wait at park to the next park.
 
-1. **The first move and the calibration (once per run).** The arm moves slowly to park, then runs the
-   [pre-task calibration](#the-pre-task-calibration) and holds at park: bring the monkey in, then press **Resume**.
-2. **Park, then the start.** Event `trial_start`. The arm waits at park for `move_to_park.hold_sec` (2 s), moves to
-   the start pose (`at_start`) and switches to the CLIK (`fixture_active`). It holds still.
-3. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root
-   README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the
-   session as `early_touch`: low tone, yellow flashes, no juice, a quick park and a penalty wait.
-4. **The go cue.** The whole ring lights green for 0.3 s (`cue_preview`), then goes dark with the go tone (1500 Hz,
-   0.8 s; `cue_go`). From `armed` the arm follows his hand. With `ring_cue.off_at: move` the green stays on until he
-   has moved the arm 1 cm (`cue_off`); with `end`, until the session ends.
-5. **The session.** He moves the arm anywhere in [the box](#the-box). On **Long moves**, every movement of at least
-   `long_move.min_m` earns the reward pulse, the reward tone (1800 Hz) and the whole ring white for 1 s as it ends
-   (`long_move`). Each movement is logged (`move_start`, `move_end`).
-6. **No movement.** If he has not moved the arm more than `quiet_gate.move_m` (3 cm) from where it was at the go
-   within `response_timeout_sec` (30 s), the session ends as `response_timeout`, in silence, and the arm parks at
-   once ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)). Once he has moved
-   it, the session runs on.
-7. **The end.** With `session_sec` above 0, the session ends as `session_end` when it runs out. The arm holds where
-   it is. On **Session** the reward pulse fires and the whole ring turns white. The arm waits until he lets go
-   (`release_wait`, `released`: under 3 N for 1 s), the ring goes dark, the end tone (800 Hz) plays as the arm
-   leaves, and it parks. With `session_sec` 0 the session runs until **Pause** or **Stop**.
+1. **The first move and the calibration (once per run).** The arm moves slowly to park, then runs the [pre-task calibration](#the-pre-task-calibration) and holds at park: bring the monkey in, then press **Resume**.
+2. **Park, then the start.** Event `trial_start`. The arm waits at park for `move_to_park.hold_sec` (2 s), moves to the start pose (`at_start`) and switches to the CLIK (`fixture_active`). It holds still.
+3. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as `early_touch`: low tone, yellow flashes, no juice, a quick park and a penalty wait.
+4. **The go cue.** The whole ring lights green for 0.3 s (`cue_preview`), then goes dark with the go tone (1500 Hz, 0.8 s; `cue_go`). From `armed` the arm follows his hand. With `ring_cue.off_at: move` the green stays on until he has moved the arm 1 cm (`cue_off`); with `end`, until the session ends.
+5. **The session.** He moves the arm anywhere in [the box](#the-box). On **Long moves**, every movement of at least `long_move.min_m` earns the reward pulse, the reward tone (1800 Hz) and the whole ring white for 1 s as it ends (`long_move`). Each movement is logged (`move_start`, `move_end`).
+6. **No movement.** If he has not moved the arm more than `quiet_gate.move_m` (3 cm) from where it was at the go within `response_timeout_sec` (30 s), the session ends as `response_timeout`, in silence, and the arm parks at once ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)). Once he has moved it, the session runs on.
+7. **The end.** With `session_sec` above 0, the session ends as `session_end` when it runs out. The arm holds where it is. On **Session** the reward pulse fires and the whole ring turns white. The arm waits until he lets go (`release_wait`, `released`: under 3 N for 1 s), the ring goes dark, the end tone (800 Hz) plays as the arm leaves, and it parks. With `session_sec` 0 the session runs until **Pause** or **Stop**.
 8. **The next session** starts at park, from step 2.
 
-**Pause** and **Stop** end the session at once, with no cue and no release wait, and park the arm (root README,
-[Running an experiment](../../README.md#running-an-experiment)).
+**Pause** and **Stop** end the session at once, with no cue and no release wait, and park the arm (root README, [Running an experiment](../../README.md#running-an-experiment)).
 
 ### The pre-task calibration
 
-Every free-move task subtracts a resting force (the tare) from the arm's force reading. At **Start**, before the
-monkey is there, the arm goes to the start pose and holds there untouched for `tare_calibration.hold_sec` (4 s). The
-mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the whole run. It must be the start pose,
-not park: the error in the reading depends on the arm's posture.
+Every free-move task subtracts a resting force (the tare) from the arm's force reading. At **Start**, before the monkey is there, the arm goes to the start pose and holds there untouched for `tare_calibration.hold_sec` (4 s). The mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the whole run. It must be the start pose, not park: the error in the reading depends on the arm's posture.
 
-- The reading must be steady (every 0.25 s within `tare_calibration.steady_n`, 1.5 N, of the mean) and under
-  `free_move.tare_max_n` (10 N). If not, the run pauses at park ("Calibration failed"); keep clear and press
-  **Resume** to redo it.
-- Once done, the run pauses at park ("Calibrated, waiting") until **Resume** (`tare_calibration.wait_for_resume`).
-  So **Start** can be pressed before the monkey arrives.
+- The reading must be steady (every 0.25 s within `tare_calibration.steady_n`, 1.5 N, of the mean) and under `free_move.tare_max_n` (10 N). If not, the run pauses at park ("Calibration failed"); keep clear and press **Resume** to redo it.
+- Once done, the run pauses at park ("Calibrated, waiting") until **Resume** (`tare_calibration.wait_for_resume`). So **Start** can be pressed before the monkey arrives.
 - **Pause** during the calibration parks the arm, and **Resume** redoes it.
-- Each session still measures the reading in its quiet window and records how far it was from the calibration
-  (`tare.off_n`, `hand_likely` in the sidecar): a record of early grabs, never used for the tare.
-- A run has one calibration. To redo it (a long run in which the arm has warmed up), **Stop**, then **Start** again
-  without the monkey.
+- Each session still measures the reading in its quiet window and records how far it was from the calibration (`tare.off_n`, `hand_likely` in the sidecar): a record of early grabs, never used for the tare.
+- A run has one calibration. To redo it (a long run in which the arm has warmed up), **Stop**, then **Start** again without the monkey.
 
-With `tare_calibration.enabled: false`, each session's quiet window measures the tare instead, checked against the
-median of the run's last 9 (`free_move.tare_tol_n`, 2 N): a hand resting on the apple would otherwise become the
-"zero", and the arm would creep off when he lets go.
+With `tare_calibration.enabled: false`, each session's quiet window measures the tare instead, checked against the median of the run's last 9 (`free_move.tare_tol_n`, 2 N): a hand resting on the apple would otherwise become the "zero", and the arm would creep off when he lets go.
 
 ## Outcomes and reward
 
@@ -90,10 +54,7 @@ median of the run's last 9 (`free_move.tare_tol_n`, 2 N): a hand resting on the 
 | `go_cue_failed` | The ring or the speaker did not confirm the go cue | No | The arm stays at the start; press **Stop** | Aborted |
 | `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | | Aborted |
 
-On **Long moves** the rewards come during the session: the event `long_move` (its length) with the reward pulse, the
-reward tone and the whole ring white for 1 s. A movement pays if it is at least `long_move.min_m` long, at least
-`long_move.min_straightness` straight (0 = not checked) and at least `long_move.min_gap_sec` (1 s) after the last
-reward. `n_rewards` in `trials.csv` counts them; `success` counts only how the session ended.
+On **Long moves** the rewards come during the session: the event `long_move` (its length) with the reward pulse, the reward tone and the whole ring white for 1 s. A movement pays if it is at least `long_move.min_m` long, at least `long_move.min_straightness` straight (0 = not checked) and at least `long_move.min_gap_sec` (1 s) after the last reward. `n_rewards` in `trials.csv` counts them; `success` counts only how the session ended.
 
 ## Variants
 
@@ -102,37 +63,25 @@ reward. `n_rewards` in `trials.csv` counts them; `success` counts only how the s
 | **Session** (default) | `session` | Once per timed session, at its end | First sessions: handling the arm. Set `session_sec` above 0 |
 | **Long moves** | `each_move` | Each movement of at least `long_move.min_m`, as it ends | Once he moves the arm: builds toward the maze's long movements. Raise `min_m` as he learns |
 
-The tab is live: clicking it during a run applies from the next session. With `session_sec` 0 the session in
-progress runs until **Pause** or **Stop**, so the change waits: **Pause**, click the tab, **Resume**. Movements are
-segmented and logged only on **Long moves**.
+The tab is live: clicking it during a run applies from the next session. With `session_sec` 0 the session in progress runs until **Pause** or **Stop**, so the change waits: **Pause**, click the tab, **Resume**. Movements are segmented and logged only on **Long moves**.
+
+A movement runs from one rest to the next. It starts when the arm moves faster than `long_move.start_speed_mps` (0.03 m/s), counts once it has gone `long_move.confirm_m` (2 cm) from where it rested, so a resting hand's bob of about 7 mm never does, and ends once the arm has been slower than `stop_speed_mps` (0.02 m/s) for `stop_sec` (0.3 s). Its length is the straight-line distance from where it started to where it ended; its straightness is that length over the path travelled.
 
 ## Settings to know
 
 ### The feel
 
-The feel comes from the monkey's profile and is live in every free-move task. ROS moves the cabinet spring's
-equilibrium at a speed of force / damping, and the spring pulls the arm after it. Details in the root README,
-[Free Move](../../README.md#free-move--admittance-in-a-box-no-goal).
+The feel comes from the monkey's profile and is live in every free-move task. ROS moves the cabinet spring's equilibrium at a speed of force / damping, and the spring pulls the arm after it. Details in the root README, [The free-move node](../../README.md#68-the-free-move-node-admittance-in-a-box).
 
-- `free_move.damping_ns_per_m` (**Damping**, 50 N s/m): the only resistance; lower is lighter. **Not below about
-  40:** the loop through his hand has about 170 ms of delay, and at 30 the arm moved in stop-go bursts, at 20 it
-  trembled. At 50, 5 N moves the arm about 0.1 m/s.
-- `free_move.deadband_n` (**Force threshold**, 2.5 N): a force below it moves nothing. Raise it if the arm creeps
-  or oscillates when nobody touches it; lower it for a lighter start.
-- `free_move.max_speed_mps` (**Top speed**, 0.35 m/s) and `free_move.accel_limit_mps2` (**Acceleration limit**,
-  4 m/s²): lower acceleration is smoother but laggier; around 1.5 m/s² the arm rocks against the hand.
-- `free_move.low_force_n` (**Light-push range**, 10 N) and `free_move.low_force_damping_ns_per_m` (**Light-push
-  damping**, 100 N s/m): extra damping for light forces, so a resting hand does not make the arm bob. Set the two
-  dampings equal to turn it off.
-- `free_move.jacobian_damping` (0.1, per-run): leave it. If the arm oscillates around the elbow, mostly in Z, first
-  re-determine the tool's load data (root README,
-  [Tool Load Data](../../README.md#tool-load-data-payload-calibration)), then raise `deadband_n`.
+- `free_move.damping_ns_per_m` (**Damping**, 50 N s/m): the only resistance; lower is lighter. **Not below about 40:** the loop through his hand has about 170 ms of delay, and at 30 the arm moved in stop-go bursts, at 20 it trembled. At 50, 5 N moves the arm about 0.1 m/s.
+- `free_move.deadband_n` (**Force threshold**, 2.5 N): a force below it moves nothing. Raise it if the arm creeps or oscillates when nobody touches it; lower it for a lighter start.
+- `free_move.max_speed_mps` (**Top speed**, 0.35 m/s) and `free_move.accel_limit_mps2` (**Acceleration limit**, 4 m/s²): lower acceleration is smoother but laggier; around 1.5 m/s² the arm rocks against the hand.
+- `free_move.low_force_n` (**Light-push range**, 10 N) and `free_move.low_force_damping_ns_per_m` (**Light-push damping**, 100 N s/m): extra damping for light forces, so a resting hand does not make the arm bob. Set the two dampings equal to turn it off.
+- `free_move.jacobian_damping` (0.1, per-run): leave it. If the arm oscillates around the elbow, mostly in Z, first re-determine the tool's load data (root README, [Tool Load Data](../../README.md#tool-load-data-payload-calibration)), then raise `deadband_n`.
 
 ### The box
 
-The equilibrium never leaves a box around the start, a soft wall like the floor: pushing past a face only stretches
-the cabinet spring (10 N per cm). The bounds are offsets from the start, base frame (X toward him, Y sideways, Z up),
-chosen per run with `free_move.box.preset`:
+The equilibrium never leaves a box around the start, a soft wall like the floor: pushing past a face only stretches the cabinet spring (10 N per cm). The bounds are offsets from the start, base frame (X toward him, Y sideways, Z up), chosen per run with `free_move.box.preset`:
 
 | `box.preset` | X back / forward | Y | Z down / up | Size |
 |---|---|---|---|---|
@@ -142,21 +91,11 @@ chosen per run with `free_move.box.preset`:
 | `centred` | ±0.04 | ±0.12 | ±0.02 | 8 × 24 × 4 cm |
 | `custom` | `box.x_min_m` / `x_max_m` | `box.y_min_m` / `y_max_m` | `box.z_min_m` / `z_max_m` | each min ≤ 0 ≤ max |
 
-The arm reaches only about 3 cm up from this start but 12 cm down, so most of the box is below the start, and a
-longer X costs Y or Z. The dashboard checks the box against the start pose at every edit and at **Start**, and the
-node checks it again at start-up: a box that would bend the elbow (A4) under 30°, come within 10° of a joint limit
-or near a singular posture is refused, naming the point (root README, [Guards](../../README.md#guards)). Keep the
-area around the box clear.
+The arm reaches only about 3 cm up from this start but 12 cm down, so most of the box is below the start, and a longer X costs Y or Z. The dashboard checks the box against the start pose at every edit and at **Start**, and the node checks it again at start-up: a box that would bend the elbow (A4) under 30°, come within 10° of a joint limit or near a singular posture is refused, naming the point (root README, [Guards](../../README.md#guards)). Keep the area around the box clear.
 
 ### The monkey's profile
 
-The feel, the pacing (quiet window and its guard, time to respond) and the reward belong to the monkey, not the
-task: one profile per monkey, applied to every task on the free-move node (all but Apple Pluck, Restricted Plane and
-the fixed-rails Maze). Tune the feel here during a run, then **Save to profile**: the next run of any free-move task
-starts with it. A running task keeps the profile it started with. Each save bumps the profile's version; the run's
-parameter file names it, and the recording folder gets `subject_profile.yaml`. The `test` subject has no profile
-and uses the YAML. Details in the dashboard README,
-[Monkey profiles](../../experiment_ctrl_gui/README.md#monkey-profiles).
+The feel, the pacing (quiet window and its guard, time to respond) and the reward belong to the monkey, not the task: one profile per monkey, applied to every task on the free-move node (all but Apple Pluck, Restricted Plane and the fixed-rails Maze). Tune the feel here during a run, then **Save to profile**: the next run of any free-move task starts with it. A running task keeps the profile it started with. Each save bumps the profile's version; the run's parameter file names it, and the recording folder gets `subject_profile.yaml`. The `test` subject has no profile and uses the YAML. Details in the dashboard README, [Monkey profiles](../../experiment_ctrl_gui/README.md#monkey-profiles).
 
 ### When to change what
 
@@ -167,10 +106,8 @@ and uses the YAML. Details in the dashboard README,
 
 **Between sessions, as he learns**
 
-- **Session length** (`session_sec`): above 0 on **Session**, or he gets no juice. A timed session also gives live
-  changes a session boundary to apply at.
-- **Shortest rewarded move** (`long_move.min_m`, **Long moves**): raise it as he learns. Too high and the rewards
-  stop.
+- **Session length** (`session_sec`): above 0 on **Session**, or he gets no juice. A timed session also gives live changes a session boundary to apply at.
+- **Shortest rewarded move** (`long_move.min_m`, **Long moves**): raise it as he learns. Too high and the rewards stop.
 - `quiet_window_sec`, or the staircase `quiet_ramp.*`: lengthen the wait as he learns to hold still.
 
 **Live, during a run**
@@ -183,137 +120,84 @@ Suggested; not yet tried with a monkey.
 
 1. **Prerequisites:** none. This is the first task with the arm.
 2. **Session,** timed: sessions of free handling, the damping lowered as he gets confident (not below about 40).
-3. **Long moves,** once he moves the arm: start at `min_m` 0.10 m and raise it live as his movements lengthen.
-   `movements.csv` shows the lengths.
-4. **Then:** the Reach Map, to set his profile's reach, and Restricted Move or Cued Reaches on a rail (root README,
-   [A suggested progression](../../README.md#a-suggested-progression)).
+3. **Long moves,** once he moves the arm: start at `min_m` 0.10 m and raise it live as his movements lengthen. `movements.csv` shows the lengths.
+4. **Then:** the Reach Map, to set his profile's reach, and Restricted Move or Cued Reaches on a rail: the horizontal rail, then the vertical rail, then the [Maze](maze.md).
 
-No criterion for moving on has been set. If he rests his hand on the apple without moving it, the session ends at
-`response_timeout_sec`; if early touches pile up, shorten `quiet_window_sec` or relax the guard in his profile.
+No criterion for moving on has been set. If he rests his hand on the apple without moving it, the session ends at `response_timeout_sec`; if early touches pile up, shorten `quiet_window_sec` or relax the guard in his profile.
 
 ## Before the first session
 
 Do these without a monkey, from `kuka test`, with a hand on the E-stop:
 
-- [ ] **Sign check (T1).** With `free_move.debug_log_enabled` on (per-run), push the tool gently sideways: the arm
-      must move with the push. If it moves against it, stop at once: the force frame is wrong.
-- [ ] **No creep.** Leave the arm untouched for 10 s: it must not move. Then move it around the space he will use
-      and tune `damping_ns_per_m` and `deadband_n` live.
-- [ ] **The box.** **Start** passes the box check (the log names the box in metres from the start). Pushing past a
-      face is a soft wall, and the arm comes away from it at once.
-- [ ] **The calibration.** At **Start** the arm goes to the start pose, holds about 4 s and parks; the dashboard says
-      **Calibrated, waiting**, and **Resume** starts session 1. Touching the apple during the hold fails it and
-      pauses; **Resume** redoes it. If an untouched arm fails repeatedly, raise `tare_calibration.steady_n` or
-      `settle_sec` (the log line "Pre-task calibration done: tare ... (steady within X N)" gives the real spread).
-- [ ] **Drift.** Over several sessions, the arm stays where it is let go. If it creeps, turn on the debug log, push
-      the arm by hand to a few points, let go and read the force at rest: a reading that changes with position is
-      the cause, not the tare.
-- [ ] **Timed session.** With `session_sec` 60: at the end the ring turns white and the pulse fires, the arm holds
-      until let go, the end tone plays as it leaves, and the next session starts.
-- [ ] **Long moves.** With the debug log on, make a few long and short pushes: the log reports one movement per push
-      with about the right length ("Long move n ... reward" or "Movement x cm ... no reward"). A hand resting on the
-      apple reports none. The reward lands as the movement ends.
-- [ ] **Pause and Resume** mid-session: the arm parks and holds; **Resume** starts the next session; the cut-short
-      one is marked `paused`.
-- [ ] **The profile.** Create a profile for the first monkey, tune the feel here, **Save to profile**, and confirm
-      another free-move task starts with it: the run file header names the profile version, and the recording
-      folder has `subject_profile.yaml`.
+- [ ] **Sign check (T1).** With `free_move.debug_log_enabled` on (per-run), push the tool gently sideways: the arm must move with the push. If it moves against it, stop at once: the force frame is wrong.
+- [ ] **No creep.** Leave the arm untouched for 10 s: it must not move. Then move it around the space he will use and tune `damping_ns_per_m` and `deadband_n` live.
+- [ ] **The box.** **Start** passes the box check (the log names the box in metres from the start). Pushing past a face is a soft wall, and the arm comes away from it at once.
+- [ ] **The calibration.** At **Start** the arm goes to the start pose, holds about 4 s and parks; the dashboard says **Calibrated, waiting**, and **Resume** starts session 1. Touching the apple during the hold fails it and pauses; **Resume** redoes it. If an untouched arm fails repeatedly, raise `tare_calibration.steady_n` or `settle_sec` (the log line "Pre-task calibration done: tare ... (steady within X N)" gives the real spread).
+- [ ] **Drift.** Over several sessions, the arm stays where it is let go. If it creeps, turn on the debug log, push the arm by hand to a few points, let go and read the force at rest: a reading that changes with position is the cause, not the tare.
+- [ ] **Timed session.** With `session_sec` 60: at the end the ring turns white and the pulse fires, the arm holds until let go, the end tone plays as it leaves, and the next session starts.
+- [ ] **Long moves.** With the debug log on, make a few long and short pushes: the log reports one movement per push with about the right length ("Long move n ... reward" or "Movement x cm ... no reward"). A hand resting on the apple reports none. The reward lands as the movement ends.
+- [ ] **Pause and Resume** mid-session: the arm parks and holds; **Resume** starts the next session; the cut-short one is marked `paused`.
+- [ ] **The profile.** Create a profile for the first monkey, tune the feel here, **Save to profile**, and confirm another free-move task starts with it: the run file header names the profile version, and the recording folder has `subject_profile.yaml`.
 
 ## Running a session
 
 - **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**.
-- **The Run pane** shows **Experiment time** (from session 1), **Sessions**, **Rewards**, **Juice**, **Session
-  length** (median of the last 10), **Misses** (no response or early touch) and the **Mode** (the tab).
-- **Watch the arm.** Stop-go bursts or trembling: the damping is too low. Creep when nobody touches it: raise
-  `deadband_n`, or check the tare lines in the log. Bobbing under a resting hand: raise `low_force_damping_ns_per_m`.
-- **Pause**, not **Stop**, for a break or to apply a change during an untimed session: the run, its calibration and
-  the SmartPad app keep going.
+- **The Run pane** shows **Experiment time** (from session 1), **Sessions**, **Rewards**, **Juice**, **Session length** (median of the last 10), **Misses** (no response or early touch) and the **Mode** (the tab).
+- **Watch the arm.** Stop-go bursts or trembling: the damping is too low. Creep when nobody touches it: raise `deadband_n`, or check the tare lines in the log. Bobbing under a resting hand: raise `low_force_damping_ns_per_m`.
+- **Pause**, not **Stop**, for a break or to apply a change during an untimed session: the run, its calibration and the SmartPad app keep going.
 
-Problems seen so far: damping 30 rang and 20 trembled, and an acceleration limit of 1.5 m/s² gave stop-go bursts
-(recordings of 2026-10-26); hence 50 and 4 m/s². A hand resting on the apple during the tare made the arm creep off
-by itself once he let go (with a monkey on the horizontal rail, 2026-11-25); hence the tare check and the pre-task
-calibration.
+Problems seen so far: damping 30 rang and 20 trembled, and an acceleration limit of 1.5 m/s² gave stop-go bursts (recordings of 2026-10-26); hence 50 and 4 m/s². A hand resting on the apple during the tare made the arm creep off by itself once he let go (with a monkey on the horizontal rail, 2026-11-25); hence the tare check and the pre-task calibration.
 
 ## Data
 
-One trial file per session, recorded from `trial_start` at park to the end of the park move (root README,
-[Pre-training](../../README.md#pre-training) under Data Collected).
+One trial file per session, recorded from `trial_start` at park to the end of the park move (root README, [Pre-training](../../README.md#pre-training) under Data Collected).
 
-**Events:** `trial_start`, `at_start`, `fixture_active`, `cue_preview`, `cue_go`, `armed`, then on **Long moves**
-`move_start` (a movement has gone `long_move.confirm_m`), `move_end` (argument
-`length=..;straightness=..;duration=..;peak_speed=..`) and `long_move` (its length) for each rewarded one; then the
-outcome, `trial_end`, `release_wait`, `released`.
+**Events:** `trial_start`, `at_start`, `fixture_active`, `cue_preview`, `cue_go`, `armed`, then on **Long moves** `move_start` (a movement has gone `long_move.confirm_m`), `move_end` (argument `length=..;straightness=..;duration=..;peak_speed=..`) and `long_move` (its length) for each rewarded one; then the outcome, `trial_end`, `release_wait`, `released`.
 
-**Trajectory columns:** `eq_dx`, `eq_dy`, `eq_dz` (the commanded equilibrium minus the start, m) and `f_adm_x`,
-`f_adm_y`, `f_adm_z` (the force that moved it: tared, filtered and past the threshold, N), plus the apple's force
-sensor (`end_effector.fsr_rate_hz`, 100 Hz).
+**Trajectory columns:** `eq_dx`, `eq_dy`, `eq_dz` (the commanded equilibrium minus the start, m) and `f_adm_x`, `f_adm_y`, `f_adm_z` (the force that moved it: tared, filtered and past the threshold, N), plus the apple's force sensor (`end_effector.fsr_rate_hz`, 100 Hz).
 
-**Sidecar:** each session has a `tare` block (the quiet-window reading, the tare used and, with the calibration,
-its record, `off_n` and `hand_likely`) and its `rewards`.
+**Sidecar:** each session has a `tare` block (the quiet-window reading, the tare used and, with the calibration, its record, `off_n` and `hand_likely`) and its `rewards`.
 
-**Learning measure:** on **Long moves**, `movements.csv` (one row per movement: length, straightness, duration, peak
-speed, rewarded) and per session `n_movements`, `n_long_moves`, `mean_length_m`, `max_length_m`. The columns are
-listed in the reference below.
+**Learning measure:** on **Long moves**, `movements.csv` (one row per movement: length, straightness, duration, peak speed, rewarded) and per session `n_movements`, `n_long_moves`, `mean_length_m`, `max_length_m`. The columns are listed in the reference below.
 
 ## Code
 
-- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the
-  session, the calibration, the outcomes (one node for every free-move task).
-- [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): the
-  admittance, the box, the leash, the trail, the let-go glide.
-- [`actions/long_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/long_move.py) and
-  [`helpers/long_moves.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/long_moves.py): the movements and the
-  **Long moves** reward (no ROS; tested in [`test_long_moves.py`](../../sinthlab_bringup/test/test_long_moves.py)).
-- [`helpers/tare_check.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/tare_check.py): the tare check and the
-  pre-task calibration (tested in [`test_tare_check.py`](../../sinthlab_bringup/test/test_tare_check.py)).
-- [`helpers/free_move_box.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/free_move_box.py) and
-  [`helpers/start_grid.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/start_grid.py): the box presets and
-  the posture check.
-- [`actions/safety_stop_monitor.py`](../../sinthlab_bringup/sinthlab_bringup/actions/safety_stop_monitor.py): the
-  speed and distance trips (`free_move_safety.*`).
-- [`experiment_ctrl_gui/profiles.py`](../../experiment_ctrl_gui/profiles.py): the monkey's profile (tested in
-  [`test_profiles.py`](../../sinthlab_bringup/test/test_profiles.py)).
-- [`helpers/outcome_tables.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py),
-  `LongMoveTables`: the table columns.
+- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the session, the calibration, the outcomes (one node for every free-move task).
+- [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): the admittance, the box, the leash, the trail, the let-go glide.
+- [`actions/long_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/long_move.py) and [`helpers/long_moves.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/long_moves.py): the movements and the **Long moves** reward (no ROS; tested in [`test_long_moves.py`](../../sinthlab_bringup/test/test_long_moves.py)).
+- [`helpers/tare_check.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/tare_check.py): the tare check and the pre-task calibration (tested in [`test_tare_check.py`](../../sinthlab_bringup/test/test_tare_check.py)).
+- [`helpers/free_move_box.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/free_move_box.py) and [`helpers/start_grid.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/start_grid.py): the box presets and the posture check.
+- [`actions/safety_stop_monitor.py`](../../sinthlab_bringup/sinthlab_bringup/actions/safety_stop_monitor.py): the speed and distance trips (`free_move_safety.*`).
+- [`experiment_ctrl_gui/profiles.py`](../../experiment_ctrl_gui/profiles.py): the monkey's profile (tested in [`test_profiles.py`](../../sinthlab_bringup/test/test_profiles.py)).
+- [`helpers/outcome_tables.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py), `LongMoveTables`: the table columns.
 
 ## Open questions and history
 
 - 2026-12-03: page written.
 - 2026-12-02: the dashboard sends the SmartPad app its settings; the app asks for one confirmation.
-- 2026-11-25: the pre-task calibration of the tare at the start pose, in every free-move task. Before it the same
-  day, each trial's tare checked against the run's usual one, after the arm crept with a monkey on the horizontal
-  rail.
-- 2026-11-25: quiet window 0.5 s by default, with an optional staircase (off); an early touch parks quickly with two
-  yellow flashes.
+- 2026-11-25: the pre-task calibration of the tare at the start pose, in every free-move task. Before it the same day, each trial's tare checked against the run's usual one, after the arm crept with a monkey on the horizontal rail.
+- 2026-11-25: quiet window 0.5 s by default, with an optional staircase (off); an early touch parks quickly with two yellow flashes.
 - 2026-11-24: one reward cue in every task, the whole ring white.
-- 2026-11-23: **Long moves** tab added; monkey profiles; Free Move, Restricted Move and Cued Reaches made three
-  cards (Zach). Free Move bounded to a box (Navin Modi).
+- 2026-11-23: **Long moves** tab added; monkey profiles; Free Move, Restricted Move and Cued Reaches made three cards (Zach). Free Move bounded to a box (Navin Modi).
 - 2026-10-26: recordings of the arm moved by hand set the damping (50 N s/m) and the acceleration limit (4 m/s²).
 - 2026-10-13: the hand's force computed from the joint torques instead of the estimated wrench (Navin Modi).
 - 2026-09-30: pre-training tasks added, Free Move among them (Navin Modi).
-- Open (Zach): on **Session** with the default `session_sec` 0 he never gets juice. Should the default be a timed
-  session?
-- Open (Zach): live changes (the tab, `long_move.min_m`) apply from the next session, so during an untimed session
-  they need **Pause** and **Resume**. Intended, or should the long-move settings apply within a session?
+- Open (Zach): on **Session** with the default `session_sec` 0 he never gets juice. Should the default be a timed session?
+- Open (Zach): live changes (the tab, `long_move.min_m`) apply from the next session, so during an untimed session they need **Pause** and **Resume**. Intended, or should the long-move settings apply within a session?
 - Open: no criterion for moving from **Session** to **Long moves**, or on to the rail tasks.
-- Open: the root README says the end tone plays before the release wait; the code plays it as the arm leaves for
-  park, after he lets go. The README's pre-training table gives the box as 9 × 40 × 12 cm; the `standard` preset is
-  8 × 36 × 13 cm.
+- Not built yet: **Touch and hold**, where the arm holds still and the reward comes for holding the apple (a force above a level for a time). It would teach contact and needs only the force reading.
 
 ## Settings reference
 
-Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To
-change a description, edit the comment on the key's line in the YAML, then run
-`python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next
-trial; **Per-run** settings are fixed from Start to Stop.
-
 <!-- BEGIN GENERATED: reference (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
+Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run. In this task a trial is a whole session, so a change applies from the next session: with an untimed session (`session_sec` 0), only after **Pause** and **Resume**; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
+
 ### `free_move`
 
 | | |
 |---|---|
 | Dashboard | Pre-training › Free Move |
-| Tabs | **Session** · Long moves (default in bold). They set `long_move.reward`, live: clicking a tab during a run switches from the next trial. |
+| Tabs | **Session** · Long moves (default in bold). They set `long_move.reward`, live: clicking a tab during a run switches from the next session. |
 | Parameter file | [`pretrain_free_move.yaml`](../../sinthlab_bringup/config/pretrain_free_move.yaml) |
 | Launch file | [`iiwa7_pretrain_free_move.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_free_move.launch.py) |
 | Orchestrator node | `free_move_orchestrator` |
@@ -380,7 +264,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `long_move.stop_sec` | `0.3` | 0.05 – 2 | how long the arm must be slow for a movement to end [s] *Only in: Long moves.* |
 | `long_move.confirm_m` | `0.02` | 0.005 – 0.1 | a movement counts (event move_start) once it has gone this far from where it started [m] *Only in: Long moves.* |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
+| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the current session ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |

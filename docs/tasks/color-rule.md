@@ -6,44 +6,29 @@ Ring color cues left or right. The rule reverses without warning at criterion.
 
 ## At a glance
 
-- **What it measures:** learning a color-to-direction rule, then relearning it each time it flips without any signal.
-  Only his outcomes tell him that the rule has changed.
-- **One trial:** the whole ring flashes red or blue, then he pushes the apple to the left or the right end. One
-  choice per trial.
+- **What it measures:** learning a color-to-direction rule, then relearning it each time it flips without any signal. Only his outcomes tell him that the rule has changed.
+- **One trial:** the whole ring flashes red or blue, then he pushes the apple to the left or the right end. One choice per trial.
 - **Juice:** for the end the color means under the current rule. The other end gets no juice and a dark ring.
-- **Reversal:** once he reaches criterion in a block (by default 80 % of the last 20 choices correct, at least 20
-  choices in the block), red and blue swap ends from the next trial. Nothing on the ring or in the tones changes.
-- **Variants:** **Rail** (held to a horizontal rail) or **No rail** (free in the plane facing him), chosen per run.
-  The criterion is the same for both.
-- **Where it sits:** a task of its own under Experiments, not a training step. Some days it is all that runs. He
-  should already make cued left/right reaches reliably (Cued Reaches, Horizontal, **Cued, one choice**).
+- **Reversal:** once he reaches criterion in a block (by default 80 % of the last 20 choices correct, at least 20 choices in the block), red and blue swap ends from the next trial. Nothing on the ring or in the tones changes.
+- **Variants:** **Rail** (held to a horizontal rail) or **No rail** (free in the plane facing him), chosen per run. The criterion is the same for both.
+- **Where it sits:** a task of its own under Experiments, not a training step. Some days it is all that runs. He should already make cued left/right reaches reliably (Cued Reaches, Horizontal, **Cued, one choice**).
 - **Arm:** the free-move node at the maze start, SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30.
-- **Don't** add haptic guidance to this task: the buzz grows toward the correct end, so it would give the answer
-  away. `colour_rule.yaml` has no `haptic` block on purpose.
+- **Don't** add haptic guidance to this task: the buzz grows toward the correct end, so it would give the answer away. `colour_rule.yaml` has no `haptic` block on purpose.
 
 ## The trial
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose.
-2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README,
-   [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as
-   `early_touch`: low tone, yellow flashes, no juice, the arm parks quickly, and a penalty wait follows.
-3. **The cue.** The **whole ring** lights red or blue for about 300 ms (`ring_cue.colours.rule_red` /
-   `rule_blue`). Event `cue_colour` (red / blue), then `target` (the end that color means under the rule in force).
-   Colors are drawn at random, never more than `rule.max_repeats` of the same color in a row.
-4. **The go.** The ring goes dark as the go tone plays (`ring_cue.off_at: go`). The response clock starts at
-   `armed`.
+2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: low tone, yellow flashes, no juice, the arm parks quickly, and a penalty wait follows.
+3. **The cue.** The **whole ring** lights red or blue for about 300 ms (`ring_cue.colours.rule_red` / `rule_blue`). Event `cue_colour` (red / blue), then `target` (the end that color means under the rule in force). Colors are drawn at random, never more than `rule.max_repeats` of the same color in a row.
+4. **The go.** The ring goes dark as the go tone plays (`ring_cue.off_at: go`). The response clock starts at `armed`.
 5. **The choice.**
    - **Rail:** reaching an end of the rail, within `centre_out.end_tol_m` of it.
    - **No rail:** reaching `centre_out.free_reach_m` (0.12 m) to the left or the right of the start.
 
-   Either choice plays the same confirmation tone. The correct end also gets the reward pulse and the reward cue
-   (the whole ring white). The wrong end leaves the ring dark.
-6. **Release and park.** The arm holds where it is until he lets go (`force_release.snatch: false`), then parks.
-   A wrong choice is treated the same way; there is no quick retreat or extra time-out in this task.
-7. **No choice** within `response_timeout_sec` (30 s) ends the trial as `response_timeout`, in silence; the arm
-   waits for release, then parks.
-8. **The rule update.** After a choice, the block's window is updated. If the block now meets the criterion, the
-   mapping flips for the next trial, and that trial's events start with `reversal`.
+   Either choice plays the same confirmation tone. The correct end also gets the reward pulse and the reward cue (the whole ring white). The wrong end leaves the ring dark.
+6. **Release and park.** The arm holds where it is until he lets go (`force_release.snatch: false`), then parks. A wrong choice is treated the same way; there is no quick retreat or extra time-out in this task.
+7. **No choice** within `response_timeout_sec` (30 s) ends the trial as `response_timeout`, in silence; the arm waits for release, then parks.
+8. **The rule update.** After a choice, the block's window is updated. If the block now meets the criterion, the mapping flips for the next trial, and that trial's events start with `reversal`.
 
 ## Outcomes and reward
 
@@ -64,115 +49,83 @@ Only `reach` and `reach_wrong` count toward the criterion. A trial with no choic
 | **Rail** (default) | `y` | Held to one horizontal rail through the start, set by the monkey's reach (±0.15 m by default) | Reaching an end, within `centre_out.end_tol_m` |
 | **No rail** | `frontal` | Free in the plane facing him: left, right, up and down, never toward or away | Reaching `centre_out.free_reach_m` to the left or right |
 
-The tab is chosen before **Start** and holds for the run. With **No rail**, the arm also stays inside Free Move's box
-(`free_move.box.*`, `standard`: up to 1 cm above the start, ±18 cm sideways, 12 cm down). The box keeps an upward
-push away from the singular pose above the start. Keep `free_reach_m` inside the box's sideways reach.
+The tab is chosen before **Start** and holds for the run. With **No rail**, the arm also stays inside Free Move's box (`free_move.box.*`, `standard`: up to 1 cm above the start, ±18 cm sideways, 12 cm down). The box keeps an upward push away from the singular pose above the start. Keep `free_reach_m` inside the box's sideways reach.
 
-Use **Rail** first. Move to **No rail** once he handles the rule on the rail. The dashboard notes when
-`free_reach_m` is beyond the monkey's profile reach.
+Use **Rail** first. Move to **No rail** once he handles the rule on the rail. The dashboard notes when `free_reach_m` is beyond the monkey's profile reach.
 
 ## Settings to know
 
 **Before the first session**
 
-- The monkey's profile sets the feel, the reward and the rail ends (**Rail** only). Tune the feel in Free Move and
-  save it to the profile first; the Color Rule then starts with it.
-- `rule.red_end`: which end red means in block 1. Every run starts at block 1 with this mapping, so a run that
-  never reaches criterion always rewards the same color-to-end pairing.
+- The monkey's profile sets the feel, the reward and the rail ends (**Rail** only). Tune the feel in Free Move and save it to the profile first; the Color Rule then starts with it.
+- `rule.red_end`: which end red means in block 1. Every run starts at block 1 with this mapping, so a run that never reaches criterion always rewards the same color-to-end pairing.
 
 **Between sessions, as he learns**
 
-- `rule.criterion_pct`, `rule.window`, `rule.min_trials`: the criterion. A lower criterion or a shorter window gives
-  more reversals per session; a longer `min_trials` keeps blocks long enough to measure learning.
+- `rule.criterion_pct`, `rule.window`, `rule.min_trials`: the criterion. A lower criterion or a shorter window gives more reversals per session; a longer `min_trials` keeps blocks long enough to measure learning.
 - `centre_out.free_reach_m` (**No rail**): the choice distance. Shorter is easier.
 - `quiet_window_sec`, or the staircase `quiet_ramp.*`: lengthen the wait as he learns to hold still.
 
 **Live, during a run**
 
-All the `rule.*` settings are live. They apply from the next choice, and the block is not reset. The block's count
-and window carry over, so a new criterion can trigger a reversal on the very next choice. The tab
-(**Rail** / **No rail**) is not live.
+All the `rule.*` settings are live. They apply from the next choice, and the block is not reset. The block's count and window carry over, so a new criterion can trigger a reversal on the very next choice. The tab (**Rail** / **No rail**) is not live.
 
 ## Training
 
 Suggested; not yet tried with a monkey.
 
-1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then Cued Reaches, Horizontal,
-   up to **Cued, one choice** with green quarter cues. The ring then tells him where to go; here the whole ring
-   lights, and only its color says which end.
+1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then Cued Reaches, Horizontal, up to **Cued, one choice** with green quarter cues. The ring then tells him where to go; here the whole ring lights, and only its color says which end.
 2. **First sessions, Rail,** with the default criterion.
-3. **Reversals:** follow `choices_to_criterion` in `sessions.csv` across days. It should fall as he learns that
-   the rule flips.
+3. **Reversals:** follow `choices_to_criterion` in `sessions.csv` across days. It should fall as he learns that the rule flips.
 4. **No rail,** once reversals on the rail are routine.
 
-If he keeps choosing one end whatever the color, `chosen_end` in `trials.csv` shows it. Lowering
-`rule.max_repeats` breaks up long runs of one color.
+If he keeps choosing one end whatever the color, `chosen_end` in `trials.csv` shows it. Lowering `rule.max_repeats` breaks up long runs of one color.
 
 ## Before the first session
 
 Do these without a monkey, from `kuka test`:
 
-- [ ] Red and blue are clearly different from where the monkey sits, with three ring quarters lit (quarter 3 is
-      dark on the current ring, a hardware fault).
+- [ ] Red and blue are clearly different from where the monkey sits, with three ring quarters lit (quarter 3 is dark on the current ring, a hardware fault).
 - [ ] A reversal leaves no trace he could perceive: the same tones, the same cue, the same arm feel.
 - [ ] **Rail:** pushing along the rail to each end registers the choice, with the right outcome for the color.
-- [ ] **No rail:** the plane feels free, the arm stays in the box, and 12 cm left and right is comfortable from the
-      chair.
-- [ ] With a monkey's profile selected, Start uses it: the run file header names the profile version, and the
-      recording folder has `subject_profile.yaml`.
+- [ ] **No rail:** the plane feels free, the arm stays in the box, and 12 cm left and right is comfortable from the chair.
+- [ ] With a monkey's profile selected, Start uses it: the run file header names the profile version, and the recording folder has `subject_profile.yaml`.
 
 ## Running a session
 
-- **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the
-  pre-task calibration; see the root README, [Free Move](../../README.md#free-move--admittance-in-a-box-no-goal)).
-  Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
-- **The Run pane** shows the tab (**Mode**), the **Block**, the **Mapping** in force and the **Criterion window**
-  (% correct over the window, as of the last trial).
-- **Pause**, not **Stop**, for a break: the block and its window survive a Pause. A Stop and a new Start begin again
-  at block 1 with `rule.red_end`.
+- **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the [pre-task calibration](free-move.md#the-pre-task-calibration)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
+- **The Run pane** shows the tab (**Mode**), the **Block**, the **Mapping** in force and the **Criterion window** (% correct over the window, as of the last trial).
+- **Pause**, not **Stop**, for a break: the block and its window survive a Pause. A Stop and a new Start begin again at block 1 with `rule.red_end`.
 
 No problems recorded yet; this task has not been run on the rig.
 
 ## Data
 
-**Events:** `reversal` (first trial of a new block; argument = the new mapping), `cue_colour` (red / blue),
-`target` (the end the color means), then `reach` or `reach_wrong` with the end chosen.
+**Events:** `reversal` (first trial of a new block; argument = the new mapping), `cue_colour` (red / blue), `target` (the end the color means), then `reach` or `reach_wrong` with the end chosen.
 
-**Sidecar:** each trial has a `rule` block with the state before the choice: the mapping, the block number, the
-choices so far in the block, and the window's % correct.
+**Sidecar:** each trial has a `rule` block with the state before the choice: the mapping, the block number, the choices so far in the block, and the window's % correct.
 
-**Learning measures:** `correct` per trial; per session, `pct_correct`, `n_reversals` and `choices_to_criterion`
-(mean choices per completed block). The columns are listed in the reference below.
+**Learning measures:** `correct` per trial; per session, `pct_correct`, `n_reversals` and `choices_to_criterion` (mean choices per completed block). The columns are listed in the reference below.
 
 ## Code
 
-- [`helpers/rule_schedule.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/rule_schedule.py): the mapping, the
-  criterion and the reversals (no ROS; tested in
-  [`test_rule_schedule.py`](../../sinthlab_bringup/test/test_rule_schedule.py)).
-- [`actions/centre_out.py`](../../sinthlab_bringup/sinthlab_bringup/actions/centre_out.py): the reach and its ends;
-  `centre_out.target: rule` (fixed in this task; the node refuses another value).
-- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the
-  trial.
-- [`helpers/outcome_tables.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py),
-  `ColourRuleTables`: the table columns.
+- [`helpers/rule_schedule.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/rule_schedule.py): the mapping, the criterion and the reversals (no ROS; tested in [`test_rule_schedule.py`](../../sinthlab_bringup/test/test_rule_schedule.py)).
+- [`actions/centre_out.py`](../../sinthlab_bringup/sinthlab_bringup/actions/centre_out.py): the reach and its ends; `centre_out.target: rule` (fixed in this task; the node refuses another value).
+- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the trial.
+- [`helpers/outcome_tables.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py), `ColourRuleTables`: the table columns.
 
 ## Open questions and history
 
 - 2026-12-03: page written as the example for the task page standard.
 - 2026-11-24: one reward cue in every task, the whole ring white. White because red and blue are this task's cues.
-- 2026-11-23: built as a tab on Move Horizontal, then made a task of its own the same day (Zach): some days it is
-  all that runs. **Rail** and **No rail** added, with the same criterion.
-- Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in
-  `colour_rule.yaml`).
+- 2026-11-23: built as a tab on Move Horizontal, then made a task of its own the same day (Zach): some days it is all that runs. **Rail** and **No rail** added, with the same criterion.
+- Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `colour_rule.yaml`).
 
 ## Settings reference
 
-Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To
-change a description, edit the comment on the key's line in the YAML, then run
-`python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next
-trial; **Per-run** settings are fixed from Start to Stop.
-
 <!-- BEGIN GENERATED: reference (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
+Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next trial; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
+
 ### `colour_rule`
 
 | | |

@@ -2,55 +2,34 @@
 
 Measure reach in each direction and save the results to the monkey’s profile.
 
-**Status:** Built. In `main` with tests and demo mode (checked with a synthetic run); its rig checks are still to
-do (2026-12-03).
+**Status:** Built. In `main` with tests and demo mode (checked with a synthetic run); its rig checks are still to do (2026-12-03).
 
 ## At a glance
 
-- **What it measures:** how far this monkey reaches from the start in each direction of the plane facing him. The
-  map sets his profile's reach, which sets the rail ends of the rail tasks, instead of guessing and adjusting.
-- **One trial** is one free-movement **session**, by default until **Stop**: he moves the arm left, right, up and
-  down in the frontal plane (no movement toward or away from him), inside a box.
-- **Juice:** on **Long moves**, every movement of at least `long_move.min_m` (6 cm), as it ends. On **New best**, a
-  movement that goes farther in its direction than any before it this run.
-- **Variants:** two tabs, **Long moves** (start here) and **New best**, switchable during a run (from the next
-  session).
+- **What it measures:** how far this monkey reaches from the start in each direction of the plane facing him. The map sets his profile's reach, which sets the rail ends of the rail tasks, instead of guessing and adjusting.
+- **One trial** is one free-movement **session**, by default until **Stop**: he moves the arm left, right, up and down in the frontal plane (no movement toward or away from him), inside a box.
+- **Juice:** on **Long moves**, every movement of at least `long_move.min_m` (6 cm), as it ends. On **New best**, a movement that goes farther in its direction than any before it this run.
+- **Variants:** two tabs, **Long moves** (start here) and **New best**, switchable during a run (from the next session).
 - **Where it sits:** pre-training, once or twice per animal, after Free Move and before the rail tasks.
-- **Arm:** the free-move node at the vertical tasks' start (5 cm below the maze start, the middle of the arm's
-  vertical span), `free_move.rail_axis: frontal`, its own box. SmartPad "Z lock 2500, X/Y 1000, rot 120", damping
-  0.7, elbow 30.
-- **Unusual:** the Run pane is the map. **Save** writes the reach to the profile of the monkey recorded in the run,
-  and only to his.
+- **Arm:** the free-move node at the vertical tasks' start (5 cm below the maze start, the middle of the arm's vertical span), `free_move.rail_axis: frontal`, its own box. SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30.
+- **Unusual:** the Run pane is the map. **Save** writes the reach to the profile of the monkey recorded in the run, and only to his.
 
-The admittance, the pre-task calibration and the feel are Free Move's: see
-[Free Move](free-move.md#the-pre-task-calibration).
+The admittance, the pre-task calibration and the feel are Free Move's: see [Free Move](free-move.md#the-pre-task-calibration).
 
 ## The trial
 
-A trial is one session. A "trial" row in `trials.csv` is one session; with `session_sec` 0 a run is usually one
-session, cut short by **Stop** (or by **Pause**, after which **Resume** starts the next).
+A trial is one session. A "trial" row in `trials.csv` is one session; with `session_sec` 0 a run is usually one session, cut short by **Stop** (or by **Pause**, after which **Resume** starts the next).
 
-1. **Once per run:** the first move to park and [the pre-task calibration](free-move.md#the-pre-task-calibration) at
-   this task's start pose. Then bring the monkey in and press **Resume**.
-2. **Park, then the start** (`trial_start`, `at_start`, `fixture_active`), and the guarded quiet window
-   (`quiet_window_sec`, 0.5 s; root README,
-   [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as
-   `early_touch`.
+1. **Once per run:** the first move to park and [the pre-task calibration](free-move.md#the-pre-task-calibration) at this task's start pose. Then bring the monkey in and press **Resume**.
+2. **Park, then the start** (`trial_start`, `at_start`, `fixture_active`), and the guarded quiet window (`quiet_window_sec`, 0.5 s; root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as `early_touch`.
 3. **The go cue:** the whole ring green for 0.3 s (`cue_preview`), dark with the go tone (`cue_go`), then `armed`.
-4. **The session.** He moves the arm in the frontal plane, inside the box. Each movement (rest to rest, counted once
-   it has gone `long_move.confirm_m`, 2 cm) is logged: `move_start`, `move_end`.
+4. **The session.** He moves the arm in the frontal plane, inside the box. Each movement (rest to rest, counted once it has gone `long_move.confirm_m`, 2 cm) is logged: `move_start`, `move_end`.
    - **Long moves:** a movement of at least `long_move.min_m` pays as it ends (`long_move`).
-   - **New best:** a movement pays when its farthest point from the start beats its direction's best this run by
-     `reach_map.margin_m` (1 cm), and is at least `reach_map.min_m` (3 cm) from the start (`new_best`, argument
-     `deg=..;reach=..;prev=..`). The plane is split into `reach_map.sectors` directions (12, every 30°).
+   - **New best:** a movement pays when its farthest point from the start beats its direction's best this run by `reach_map.margin_m` (1 cm), and is at least `reach_map.min_m` (3 cm) from the start (`new_best`, argument `deg=..;reach=..;prev=..`). The plane is split into `reach_map.sectors` directions (12, every 30°).
 
-   Either reward is the reward pulse, the reward tone and the whole ring white for 1 s, at least
-   `long_move.min_gap_sec` (1 s) apart. The bests last the whole run (a new session keeps them), so on **New best**
-   the rewards thin out as the edges stop moving.
-5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the
-   session as `response_timeout`, and the arm parks at once.
-6. **The end.** **Stop** or **Pause** ends the session at once and parks. With `session_sec` above 0, the session
-   ends as `session_end` (no juice in this task), the arm waits for release, and the next session starts.
+   Either reward is the reward pulse, the reward tone and the whole ring white for 1 s, at least `long_move.min_gap_sec` (1 s) apart. The bests last the whole run (a new session keeps them), so on **New best** the rewards thin out as the edges stop moving.
+5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, and the arm parks at once.
+6. **The end.** **Stop** or **Pause** ends the session at once and parks. With `session_sec` above 0, the session ends as `session_end` (no juice in this task), the arm waits for release, and the next session starts.
 
 ## Outcomes and reward
 
@@ -64,8 +43,7 @@ The rewards come during the session (events `long_move` or `new_best`); the sess
 | `smartpad_mismatch`, `go_cue_failed` | As in [Free Move](free-move.md#outcomes-and-reward), with "Z lock 2500, X/Y 1000, rot 120" | No | | Aborted |
 | `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | | Aborted |
 
-A run that ends with **Stop** is usually one session marked `stop_requested`: aborted in `trials.csv`, but its
-movements and rewards are all recorded.
+A run that ends with **Stop** is usually one session marked `stop_requested`: aborted in `trials.csv`, but its movements and rewards are all recorded.
 
 ## Variants
 
@@ -74,8 +52,7 @@ movements and rewards are all recorded.
 | **Long moves** (default) | `each_move` | It is at least `long_move.min_m` long (and `min_straightness`, if set) | First, while he learns the arm in this plane |
 | **New best** | `new_best` | Its farthest point beats its direction's best this run by `reach_map.margin_m` | To push him to the edge of his reach; switch back to **Long moves** when the rewards thin out, then return |
 
-The tab is live but applies from the next session. With `session_sec` 0 the session in progress runs on, so to
-switch: **Pause**, click the tab, **Resume**. The bests survive the pause. **New best** exists only in this task.
+The tab is live but applies from the next session. With `session_sec` 0 the session in progress runs on, so to switch: **Pause**, click the tab, **Resume**. The bests survive the pause. **New best** exists only in this task.
 
 ## Settings to know
 
@@ -86,26 +63,19 @@ switch: **Pause**, click the tab, **Resume**. The bests survive the pause. **New
 
 **During the run, on the Task tab**
 
-- **Shortest rewarded move** (`long_move.min_m`, 0.06 m) and **Min time between rewards** (`long_move.min_gap_sec`):
-  the **Long moves** reward.
-- **Minimum improvement for a new best** (`reach_map.margin_m`, 0.01 m) and **Minimum reach to include**
-  (`reach_map.min_m`, 0.03 m): the **New best** reward. A larger margin thins the rewards out sooner.
-- **Comfortable reach percentile** (`reach_map.percentile`, 80): how the map turns his movements into a reach. The
-  80th percentile is how far he goes on most reaches that way, not his longest lunge. Changing `reach_map.sectors`
-  starts the bests over.
+- **Shortest rewarded move** (`long_move.min_m`, 0.06 m) and **Min time between rewards** (`long_move.min_gap_sec`): the **Long moves** reward.
+- **Minimum improvement for a new best** (`reach_map.margin_m`, 0.01 m) and **Minimum reach to include** (`reach_map.min_m`, 0.03 m): the **New best** reward. A larger margin thins the rewards out sooner.
+- **Comfortable reach percentile** (`reach_map.percentile`, 80): how the map turns his movements into a reach. The 80th percentile is how far he goes on most reaches that way, not his longest lunge. Changing `reach_map.sectors` starts the bests over.
 
-All of these apply from the next session (see Variants). The box is per-run and set in the YAML: the
-**custom** preset, ±0.18 m sideways, 8 cm down and 6 cm up from this start (X is held by the plane).
+All of these apply from the next session (see Variants). The box is per-run and set in the YAML: the **custom** preset, ±0.18 m sideways, 8 cm down and 6 cm up from this start (X is held by the plane).
 
 ## Training
 
 Suggested; not yet tried with a monkey.
 
 1. **Before this task:** Free Move, so he handles the arm and the feel is in his profile.
-2. **Long moves** until he moves in every direction, then **New best**, back to **Long moves** when the rewards thin
-   out, and **New best** again.
-3. **Enough data:** the map needs at least 5 outward movements in a direction before it gives a reach there. The
-   **Directions** tile shows how many directions have that.
+2. **Long moves** until he moves in every direction, then **New best**, back to **Long moves** when the rewards thin out, and **New best** again.
+3. **Enough data:** the map needs at least 5 outward movements in a direction before it gives a reach there. The **Directions** tile shows how many directions have that.
 4. **Then:** save the reach and go on to Restricted Move or Cued Reaches, whose rail ends now fit him.
 
 Run it once or twice per animal.
@@ -116,30 +86,18 @@ Do these without a monkey, from `kuka test`, with a hand on the E-stop:
 
 - [ ] **Start check.** The box passes the posture and floor checks from this start.
 - [ ] **The calibration** at this start pose, as in [Free Move](free-move.md#before-the-first-session).
-- [ ] **The plane.** Pushing toward or away from the chair moves nothing; left, right, up and down move freely, and
-      the box's faces are soft walls.
-- [ ] **New best.** It pays as the hand pushes out in a direction and stops paying once that direction's edge is
-      reached (the log lists the bests per direction).
+- [ ] **The plane.** Pushing toward or away from the chair moves nothing; left, right, up and down move freely, and the box's faces are soft walls.
+- [ ] **New best.** It pays as the hand pushes out in a direction and stops paying once that direction's edge is reached (the log lists the bests per direction).
 - [ ] **The map.** Its points line up with the live view (**Arm** in the trial card), +Y to the subject's right.
-- [ ] **Save.** Run under a practice monkey ID that has a profile (not `test`, which has none): the proposed values
-      save, and a rail task then starts with those rail ends.
+- [ ] **Save.** Run under a practice monkey ID that has a profile (not `test`, which has none): the proposed values save, and a rail task then starts with those rail ends.
 
 ## Running a session
 
 - **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**.
-- **The Run pane is the map,** read from the run's trajectory files as they are written and refreshed about every
-  5 s: where the hand went, the farthest point of each outward movement, the comfortable reach (the percentile) and
-  the farthest reach per direction, and the box. Tiles: **Monkey**, **Movements**, **Mapped** (minutes),
-  **Directions** (with at least 5 movements).
-- **Arm-limited:** a direction whose comfortable reach is within 1 cm of the box is flagged: the arm, not the monkey,
-  stopped him, and he would have gone farther. Such a value is unticked by default.
-- **Save.** The table compares his current profile with the proposed reach for **Left**, **Right**, **Down** and
-  **Up** (the comfortable reach of the right, up, left and down directions). Tick the values to keep and press
-  **Save selected values to ...'s profile**. Each value must be 0.01 to 0.30 m. The profile keeps a record of the
-  map it came from; the rail tasks use the values from their next run.
-- **Left and right** are measured at this start, about 5 cm below the horizontal tasks' rail, where there is more
-  room sideways; a few cm of height changes the sideways reach little. The note under the table says how the height
-  difference was found.
+- **The Run pane is the map,** read from the run's trajectory files as they are written and refreshed about every 5 s: where the hand went, the farthest point of each outward movement, the comfortable reach (the percentile) and the farthest reach per direction, and the box. Tiles: **Monkey**, **Movements**, **Mapped** (minutes), **Directions** (with at least 5 movements).
+- **Arm-limited:** a direction whose comfortable reach is within 1 cm of the box is flagged: the arm, not the monkey, stopped him, and he would have gone farther. Such a value is unticked by default.
+- **Save.** The table compares his current profile with the proposed reach for **Left**, **Right**, **Down** and **Up** (the comfortable reach of the right, up, left and down directions). Tick the values to keep and press **Save selected values to ...'s profile**. Each value must be 0.01 to 0.30 m. The profile keeps a record of the map it came from; the rail tasks use the values from their next run.
+- **Left and right** are measured at this start, about 5 cm below the horizontal tasks' rail, where there is more room sideways; a few cm of height changes the sideways reach little. The note under the table says how the height difference was found.
 - **Pause**, not **Stop**, to switch tabs or apply a change: the run and its bests carry on.
 
 No problems recorded yet; this task has not been run on the rig.
@@ -148,60 +106,41 @@ No problems recorded yet; this task has not been run on the rig.
 
 One trial file per session, recorded from `trial_start` at park to the end of the park move.
 
-**Events:** as Free Move's **Long moves** ([Free Move, Data](free-move.md#data)), plus `new_best` with
-`deg=..;reach=..;prev=..` (the direction, its new best and the previous one, m).
+**Events:** as Free Move's **Long moves** ([Free Move, Data](free-move.md#data)), plus `new_best` with `deg=..;reach=..;prev=..` (the direction, its new best and the previous one, m).
 
-**Trajectory columns:** `eq_dx`, `eq_dy`, `eq_dz`, `f_adm_x`, `f_adm_y`, `f_adm_z`, as in Free Move. The map is
-computed from the trajectory files (`robot_trajectory_*.csv`) from `armed` on.
+**Trajectory columns:** `eq_dx`, `eq_dy`, `eq_dz`, `f_adm_x`, `f_adm_y`, `f_adm_z`, as in Free Move. The map is computed from the trajectory files (`robot_trajectory_*.csv`) from `armed` on.
 
-**Learning measure:** none; the result is the map. `movements.csv` has one row per movement, with `reach_m` and
-`direction_deg` for each rewarded **New best**. The profile keeps a record of the map it was saved from (`reach_map`
-in the profile file, `reach_map_run` in its change log). The columns are listed in the reference below.
+**Learning measure:** none; the result is the map. `movements.csv` has one row per movement, with `reach_m` and `direction_deg` for each rewarded **New best**. The profile keeps a record of the map it was saved from (`reach_map` in the profile file, `reach_map_run` in its change log). The columns are listed in the reference below.
 
 ## Code
 
-- [`helpers/reach_map.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/reach_map.py): the directions, the
-  **New best** tracker, the comfortable reach and the four profile values (no ROS; tested in
-  [`test_reach_map.py`](../../sinthlab_bringup/test/test_reach_map.py)).
-- [`actions/long_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/long_move.py): the movements and both
-  rewards on the arm.
-- [`experiment_ctrl_gui/reach_view.py`](../../experiment_ctrl_gui/reach_view.py): the map on the dashboard, from the
-  run's files.
-- [`experiment_ctrl_gui/profiles.py`](../../experiment_ctrl_gui/profiles.py): the profile's reach and how it sets
-  the rail ends.
-- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py) and
-  [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): the session
-  and the frontal plane.
-- [`helpers/outcome_tables.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py),
-  `LongMoveTables`: the table columns.
+- [`helpers/reach_map.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/reach_map.py): the directions, the **New best** tracker, the comfortable reach and the four profile values (no ROS; tested in [`test_reach_map.py`](../../sinthlab_bringup/test/test_reach_map.py)).
+- [`actions/long_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/long_move.py): the movements and both rewards on the arm.
+- [`experiment_ctrl_gui/reach_view.py`](../../experiment_ctrl_gui/reach_view.py): the map on the dashboard, from the run's files.
+- [`experiment_ctrl_gui/profiles.py`](../../experiment_ctrl_gui/profiles.py): the profile's reach and how it sets the rail ends.
+- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py) and [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): the session and the frontal plane.
+- [`helpers/outcome_tables.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py), `LongMoveTables`: the table columns.
 
 ## Open questions and history
 
 - 2026-12-03: page written.
 - 2026-11-25: the pre-task calibration of the tare, in every free-move task.
-- 2026-11-23: built (Zach), with the monkey profiles: Free Move in the frontal plane from the vertical tasks' start,
-  **Long moves** or **New best**, the comfortable reach as the 80th percentile.
-- Open (Zach): the root README and the dashboard README call the tabs switchable mid-session, but a tab click applies
-  only from the next session; with the default `session_sec` 0 that needs **Pause** and **Resume**. Should
-  `long_move.reward` apply within a session here?
-- Open (Zach): the box reaches 6 cm up, but the default vertical rail runs 7 cm up. Up will usually read as
-  arm-limited, and a saved up reach can be no more than about 6 cm.
+- 2026-11-23: built (Zach), with the monkey profiles: Free Move in the frontal plane from the vertical tasks' start, **Long moves** or **New best**, the comfortable reach as the 80th percentile.
+- Open (Zach): the dashboard README says both tabs can be selected during a run, but a tab click applies only from the next session; with the default `session_sec` 0 that needs **Pause** and **Resume**. Should `long_move.reward` apply within a session here?
+- Open (Zach): the box reaches 6 cm up, but the default vertical rail runs 7 cm up. Up will usually read as arm-limited, and a saved up reach can be no more than about 6 cm.
 - Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `reach_map.yaml`).
 
 ## Settings reference
 
-Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To
-change a description, edit the comment on the key's line in the YAML, then run
-`python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next
-trial; **Per-run** settings are fixed from Start to Stop.
-
 <!-- BEGIN GENERATED: reference (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
+Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run. In this task a trial is a whole session, so a change applies from the next session: with an untimed session (`session_sec` 0), only after **Pause** and **Resume**; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
+
 ### `reach_map`
 
 | | |
 |---|---|
 | Dashboard | Pre-training › Reach Map |
-| Tabs | **Long moves** · New best (default in bold). They set `long_move.reward`, live: clicking a tab during a run switches from the next trial. |
+| Tabs | **Long moves** · New best (default in bold). They set `long_move.reward`, live: clicking a tab during a run switches from the next session. |
 | Parameter file | [`reach_map.yaml`](../../sinthlab_bringup/config/reach_map.yaml) |
 | Launch file | [`iiwa7_reach_map.launch.py`](../../sinthlab_bringup/launch/iiwa7_reach_map.launch.py) |
 | Orchestrator node | `free_move_orchestrator` |
@@ -273,7 +212,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `reach_map.min_m` | `0.03` | 0 – 0.1 | reaches closer than this to the start never count [m] |
 | `reach_map.percentile` | `80.0` | 50 – 100 | dashboard: a direction's reach = this percentile of its movements' reaches (comfortable reach) [%] |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
+| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the current session ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |

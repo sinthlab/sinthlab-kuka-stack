@@ -76,9 +76,4 @@ first. -->
 
 ## Settings reference
 
-Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To
-change a description, edit the comment on the key's line in the YAML, then run
-`python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next
-trial; **Per-run** settings are fixed from Start to Stop.
-
 <!-- GENERATED REFERENCE -->

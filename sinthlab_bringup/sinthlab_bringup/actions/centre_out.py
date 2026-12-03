@@ -33,8 +33,8 @@ ONE DIRECTION PER TRIAL. Restricted cued closes the other half of the rail (Admi
 set_open_span): the arm moves only between the centre and the cued end, so it cannot reach the wrong end.
 Cued end leaves the whole rail open, and the other end is `reach_wrong`. The goal logic itself is helpers/reach_targets.py (no ROS, unit-tested).
 
-THE ENDS ARE NAMED by where they are, seen from the front of the arm (README, "The ring"): the
-rail_min_m / rail_max_m end is down / up on a z rail (Move Vertical), left / right on a y rail (Move
+THE ENDS ARE NAMED by where they are, seen from the front of the arm (docs/tasks/cued-reaches.md, "The rails and
+the ring"): the rail_min_m / rail_max_m end is down / up on a z rail (Move Vertical), left / right on a y rail (Move
 Horizontal). Every reach event carries the end's name. The position is
 the arm's own, along the rail (AdmittanceMoveAction.rail_position), not the equilibrium, so a reach
 counts only when the arm is really there. It only watches and reports: the motion is the admittance's.

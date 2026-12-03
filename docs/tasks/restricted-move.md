@@ -6,43 +6,24 @@ Move freely along one rail. Completing the timed session earns a reward.
 
 ## At a glance
 
-- **What he learns:** to move the arm along one straight rail, one leg of the maze. It goes wherever he pushes it
-  along the rail and stays wherever he lets go; across the rail the cabinet spring holds it.
-- **One trial** is one free-movement **session** on the rail, for **Session length** (`session_sec`) or until
-  **Stop**. There is no target and no cue to follow.
-- **Juice:** once, when a timed session runs its full `session_sec`. With `session_sec` 0 (the default) he gets no
-  juice at all.
-- **Variants:** **Horizontal** (left and right, ±0.15 m) and **Vertical** (up and down, ±0.07 m), two experiments
-  on one card, chosen per run.
-- **Where it sits:** pre-training, after Free Move and before Cued Reaches on the same rail. Cued Reaches uses the
-  same rails, with one reach to an end per trial; this task has no reach and no ends to reach.
-- **Arm:** the free-move node on `free_move.rail_axis` `y` (Horizontal, from the maze start) or `z` (Vertical, from
-  5 cm lower, the middle of the arm's vertical span). SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7,
-  elbow 30.
-- **The rail ends come from the monkey's profile** (his reach, measured in the Reach Map). The feel, the pre-task
-  calibration and the profile are Free Move's: see [Free Move](free-move.md#the-feel).
+- **What he learns:** to move the arm along one straight rail, one leg of the maze. It goes wherever he pushes it along the rail and stays wherever he lets go; across the rail the cabinet spring holds it.
+- **One trial** is one free-movement **session** on the rail, for **Session length** (`session_sec`) or until **Stop**. There is no target and no cue to follow.
+- **Juice:** once, when a timed session runs its full `session_sec`. With `session_sec` 0 (the default) he gets no juice at all.
+- **Variants:** **Horizontal** (left and right, ±0.15 m) and **Vertical** (up and down, ±0.07 m), two experiments on one card, chosen per run.
+- **Where it sits:** pre-training, after Free Move and before Cued Reaches on the same rail. Cued Reaches uses the same rails, with one reach to an end per trial; this task has no reach and no ends to reach.
+- **Arm:** the free-move node on `free_move.rail_axis` `y` (Horizontal, from the maze start) or `z` (Vertical, from 5 cm lower, the middle of the arm's vertical span). SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30.
+- **The rail ends come from the monkey's profile** (his reach, measured in the Reach Map). The feel, the pre-task calibration and the profile are Free Move's: see [Free Move](free-move.md#the-feel).
 
 ## The trial
 
-A trial is one session. A "trial" row in `trials.csv` is one session on the rail, from the wait at park to the next
-park.
+A trial is one session. A "trial" row in `trials.csv` is one session on the rail, from the wait at park to the next park.
 
-1. **Once per run:** the first move to park and [the pre-task calibration](free-move.md#the-pre-task-calibration) at
-   the variant's start pose. Then bring the monkey in and press **Resume**.
-2. **Park, then the start** (`trial_start`, `at_start`, `fixture_active`), and the guarded quiet window
-   (`quiet_window_sec`, 0.5 s; root README,
-   [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as
-   `early_touch`.
-3. **The go cue:** the rail's two ring quarters light green for 0.3 s (`cue_preview`), then go dark with the go tone
-   (`cue_go`), then `armed`. Horizontal lights quarters 1 and 3 (right and left), Vertical 0 and 2 (up and down).
-4. **The session.** Only his force along the rail counts. The arm moves only along it and stops at its ends (a soft
-   wall: pushing further only stretches the spring).
-5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the
-   session as `response_timeout`, in silence, and the arm parks at once
-   ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)).
-6. **The end.** With `session_sec` above 0, the session ends as `session_end`: the arm holds where it is, the reward
-   pulse fires and the whole ring turns white until he lets go (`release_wait`, `released`). The end tone plays as
-   the arm leaves for park. With `session_sec` 0 it runs until **Pause** or **Stop**, which end it at once and park.
+1. **Once per run:** the first move to park and [the pre-task calibration](free-move.md#the-pre-task-calibration) at the variant's start pose. Then bring the monkey in and press **Resume**.
+2. **Park, then the start** (`trial_start`, `at_start`, `fixture_active`), and the guarded quiet window (`quiet_window_sec`, 0.5 s; root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as `early_touch`.
+3. **The go cue:** the rail's two ring quarters light green for 0.3 s (`cue_preview`), then go dark with the go tone (`cue_go`), then `armed`. Horizontal lights quarters 1 and 3 (right and left), Vertical 0 and 2 (up and down).
+4. **The session.** Only his force along the rail counts. The arm moves only along it and stops at its ends (a soft wall: pushing further only stretches the spring).
+5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, in silence, and the arm parks at once ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)).
+6. **The end.** With `session_sec` above 0, the session ends as `session_end`: the arm holds where it is, the reward pulse fires and the whole ring turns white until he lets go (`release_wait`, `released`). The end tone plays as the arm leaves for park. With `session_sec` 0 it runs until **Pause** or **Stop**, which end it at once and park.
 7. **The next session** starts at park, from step 2.
 
 ## Outcomes and reward
@@ -62,11 +43,7 @@ park.
 | **Horizontal** | `restricted_move_horizontal` | `y` | −0.15 / +0.15 m | **Left**, **Right** | The maze start, end effector about (0.38, 0.01, 1.03) m |
 | **Vertical** | `restricted_move_vertical` | `z` | −0.07 / +0.07 m | **Down**, **Up** | 5 cm lower, about (0.38, 0.01, 0.98) m |
 
-The variant is chosen before **Start** and holds for the run; the card reopens on the one last used. Each has its
-own YAML, start pose and CLIK posture. On the vertical rail the arm reaches only about 7 cm up from its start, so
-the rail is centred in the arm's span rather than at the maze start. Every rail is checked at **Start** (15 points
-along it, posture and floor; root README, [Guards](../../README.md#guards)): a rail end the arm cannot reach safely
-is refused, naming the point. Profile values beyond a task's limits (0.30 m either way) are capped, with a note.
+The variant is chosen before **Start** and holds for the run; the card reopens on the one last used. Each has its own YAML, start pose and CLIK posture. On the vertical rail the arm reaches only about 7 cm up from its start, so the rail is centred in the arm's span rather than at the maze start. Every rail is checked at **Start** (15 points along it, posture and floor; root README, [Guards](../../README.md#guards)): a rail end the arm cannot reach safely is refused, naming the point. Profile values beyond a task's limits (0.30 m either way) are capped, with a note.
 
 On the current ring quarter 3 (left) is dark, a hardware fault, so Horizontal's cue shows only the right quarter.
 
@@ -78,22 +55,19 @@ On the current ring quarter 3 (left) is dark, a hardware fault, so Horizontal's 
 
 **Between sessions, as he learns**
 
-- **Session length** (`session_sec`): above 0, or he gets no juice. Start short and lengthen it as he keeps moving
-  the arm for longer. A timed session also gives live changes a session boundary to apply at.
+- **Session length** (`session_sec`): above 0, or he gets no juice. Start short and lengthen it as he keeps moving the arm for longer. A timed session also gives live changes a session boundary to apply at.
 - `quiet_window_sec`, or the staircase `quiet_ramp.*`: lengthen the wait as he learns to hold still.
 
 **Live, during a run**
 
-`session_sec`, the feel, the pacing and the reward are live and apply from the next session. The rail ends and the
-variant are per-run.
+`session_sec`, the feel, the pacing and the reward are live and apply from the next session. The rail ends and the variant are per-run.
 
 ## Training
 
 Suggested; not yet tried with a monkey.
 
 1. **Before this task:** Free Move (handling, feel saved to his profile) and the Reach Map (reach saved).
-2. **Horizontal,** timed sessions, then **Vertical** (the order of the root README's
-   [suggested progression](../../README.md#a-suggested-progression)).
+2. **Horizontal,** timed sessions, then **Vertical**.
 3. **Then:** Cued Reaches on the same rail, where the go cue lights an end and a reach to it pays.
 
 No criterion for moving on has been set.
@@ -102,78 +76,59 @@ No criterion for moving on has been set.
 
 Do these without a monkey, from `kuka test`, with a hand on the E-stop, on each rail:
 
-- [ ] **Start check.** With the monkey's profile selected, **Start** passes the rail check, and the log names the
-      rail ends his reach set.
+- [ ] **Start check.** With the monkey's profile selected, **Start** passes the rail check, and the log names the rail ends his reach set.
 - [ ] **The calibration** at this variant's start pose, as in [Free Move](free-move.md#before-the-first-session).
-- [ ] **On the rail.** Pushing along it moves the arm; pushing across it only stretches the cabinet spring, and the
-      arm returns to the rail. Each end is a soft wall.
+- [ ] **On the rail.** Pushing along it moves the arm; pushing across it only stretches the cabinet spring, and the arm returns to the rail. Each end is a soft wall.
 - [ ] **Vertical, hold.** Let go at a few heights on the rail: the arm stays where it is let go.
 - [ ] **Drift.** The arm does not creep along the rail after a let-go, over several sessions.
-- [ ] **Ring.** The rail's quarters light green at the go as seen from the chair (Diagnostics, **Visual cue**,
-      **Quarter 0** to **3**, with the arm at the start pose).
-- [ ] **Timed session.** With `session_sec` 60: at the end the ring turns white and the pulse fires, the arm holds
-      until let go, the end tone plays as it leaves, and the next session starts.
+- [ ] **Ring.** The rail's quarters light green at the go as seen from the chair (Diagnostics, **Visual cue**, **Quarter 0** to **3**, with the arm at the start pose).
+- [ ] **Timed session.** With `session_sec` 60: at the end the ring turns white and the pulse fires, the arm holds until let go, the end tone plays as it leaves, and the next session starts.
 - [ ] **Pause and Resume** mid-session: the arm parks and holds; **Resume** starts the next session.
 
 ## Running a session
 
 - **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**.
-- **The Run pane** shows **Experiment time**, **Sessions**, **Rewards**, **Juice**, **Session length**, **Misses**
-  and the **Rail**.
-- **Watch the arm** as in [Free Move](free-move.md#running-a-session). The creep that led to the tare check was seen
-  with a monkey on the horizontal rail (in Cued Reaches, 2026-11-25).
+- **The Run pane** shows **Experiment time**, **Sessions**, **Rewards**, **Juice**, **Session length**, **Misses** and the **Rail**.
+- **Watch the arm** as in [Free Move](free-move.md#running-a-session). The creep that led to the tare check was seen with a monkey on the horizontal rail (in Cued Reaches, 2026-11-25).
 - **Pause**, not **Stop**, for a break or to apply a change during an untimed session.
 
 No problems recorded yet in this task itself.
 
 ## Data
 
-One trial file per session, recorded from `trial_start` at park to the end of the park move (root README,
-[Pre-training](../../README.md#pre-training) under Data Collected).
+One trial file per session, recorded from `trial_start` at park to the end of the park move (root README, [Pre-training](../../README.md#pre-training) under Data Collected).
 
-**Events:** `trial_start`, `at_start`, `fixture_active`, `cue_preview`, `cue_go`, `armed`, the outcome,
-`trial_end`, `release_wait`, `released`. Movements are not segmented in this task (no `move_start` or `move_end`).
+**Events:** `trial_start`, `at_start`, `fixture_active`, `cue_preview`, `cue_go`, `armed`, the outcome, `trial_end`, `release_wait`, `released`. Movements are not segmented in this task (no `move_start` or `move_end`).
 
-**Trajectory columns:** `eq_dx`, `eq_dy`, `eq_dz` and `f_adm_x`, `f_adm_y`, `f_adm_z`, as in Free Move; on a rail
-the equilibrium moves along one axis only.
+**Trajectory columns:** `eq_dx`, `eq_dy`, `eq_dz` and `f_adm_x`, `f_adm_y`, `f_adm_z`, as in Free Move; on a rail the equilibrium moves along one axis only.
 
 **Sidecar:** the `tare` block and the `rewards`, as in Free Move.
 
-**Learning measure:** none of its own: sessions completed and rewards per run. This task adds no columns to
-`trials.csv` or `sessions.csv`.
+**Learning measure:** none of its own: sessions completed and rewards per run. This task adds no columns to `trials.csv` or `sessions.csv`.
 
 ## Code
 
-- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the
-  session (the same node as Free Move; no `centre_out` block, so a session per trial).
-- [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): the rail
-  (`free_move.rail_axis`, `rail_min_m`, `rail_max_m`).
-- [`helpers/start_grid.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/start_grid.py), `rail_problem`: the
-  rail's posture check.
-- [`experiment_ctrl_gui/profiles.py`](../../experiment_ctrl_gui/profiles.py), `reach_values`: the profile's reach to
-  the rail ends.
+- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the session (the same node as Free Move; no `centre_out` block, so a session per trial).
+- [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): the rail (`free_move.rail_axis`, `rail_min_m`, `rail_max_m`).
+- [`helpers/start_grid.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/start_grid.py), `rail_problem`: the rail's posture check.
+- [`experiment_ctrl_gui/profiles.py`](../../experiment_ctrl_gui/profiles.py), `reach_values`: the profile's reach to the rail ends.
 
 ## Open questions and history
 
 - 2026-12-03: page written.
 - 2026-11-25: the pre-task calibration of the tare, in every free-move task.
-- 2026-11-23: Restricted Move made a card of its own (Zach): Free Move on a rail, a session per trial, rewarded at
-  its end. Reaches to the rail's ends went to Cued Reaches.
+- 2026-11-23: Restricted Move made a card of its own (Zach): Free Move on a rail, a session per trial, rewarded at its end. Reaches to the rail's ends went to Cued Reaches.
 - 2026-09-30: the horizontal and vertical rails added as pre-training (Move Horizontal and Move Vertical, Navin Modi).
 - Open (Zach): with the default `session_sec` 0 he never gets juice. Should the default be a timed session?
 - Open: no criterion for moving on to Cued Reaches.
 - Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in either YAML).
-- Open: `response_timeout_sec`'s YAML comment says a time-out "holds for release before park"; in this task it
-  parks at once.
+- Open: `response_timeout_sec`'s YAML comment says a time-out "holds for release before park"; in this task it parks at once.
 
 ## Settings reference
 
-Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To
-change a description, edit the comment on the key's line in the YAML, then run
-`python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next
-trial; **Per-run** settings are fixed from Start to Stop.
-
 <!-- BEGIN GENERATED: reference (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
+Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run. In this task a trial is a whole session, so a change applies from the next session: with an untimed session (`session_sec` 0), only after **Pause** and **Resume**; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
+
 ### Horizontal (`restricted_move_horizontal`)
 
 | | |
@@ -237,7 +192,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `quiet_ramp.max_sec` | `2.0` | 0.1 – 60 | never longer than this [s] |
 | `session_sec` | `0.0` | 0 – 3600 | Session length [s]. Use 0 to run until Stop. With a timed session, the next session starts automatically. |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
+| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the current session ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
@@ -416,7 +371,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `quiet_ramp.max_sec` | `2.0` | 0.1 – 60 | never longer than this [s] |
 | `session_sec` | `0.0` | 0 – 3600 | Session length [s]. Use 0 to run until Stop. With a timed session, the next session starts automatically. |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
+| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the current session ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |

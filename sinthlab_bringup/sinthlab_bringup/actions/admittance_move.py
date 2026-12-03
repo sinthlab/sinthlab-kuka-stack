@@ -258,7 +258,7 @@ class AdmittanceMoveAction:
             if problem:
                 raise ValueError(f"The {axis} rail is not safe at this start pose, so the experiment does not "
                                  f"run: {problem}. Shorten it ({self._p}rail_min_m / rail_max_m; README, "
-                                 f"Pre-training, \"Guards\").")
+                                 f"6.8, \"Guards\").")
             node.get_logger().info(f"The {axis} rail {self._rail[1]:+.3f} to {self._rail[2]:+.3f} m from the start: "
                                    "checked safe at the start pose.")
         elif axis in ("none", "frontal"):
@@ -269,7 +269,7 @@ class AdmittanceMoveAction:
             if problem:
                 raise ValueError(f"Free Move's box is not safe at this start pose, so the experiment does not "
                                  f"run: {problem}. Pick a smaller one ({self._p}box.preset, or custom and its "
-                                 f"x/y/z_min_m / _max_m; README, Pre-training, \"Guards\").")
+                                 f"x/y/z_min_m / _max_m; README, 6.8, \"Guards\").")
             node.get_logger().info(f"Free Move box {self._box[0].tolist()} to {self._box[1].tolist()} m from the "
                                    "start: checked safe at the start pose.")
         self._open: Optional[tuple] = None      # this trial's open part of the rail (lo, hi), None = all of it

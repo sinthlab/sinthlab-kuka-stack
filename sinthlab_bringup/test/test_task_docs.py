@@ -12,7 +12,8 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
 sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
-task_docs = pytest.importorskip("task_docs")
+# Imported directly, not with importorskip: CI runs task_docs.py --check, so an import error must fail here too.
+import task_docs  # noqa: E402
 
 
 def _page(status="Built. Tests only (2026-12-03).", sections=None):
@@ -27,6 +28,15 @@ def test_every_card_has_a_page_and_every_experiment_one_card():
     assert len(slugs) == len(set(slugs))
 
 
+def test_every_card_key_is_in_cards_and_no_lone_experiment_shares_a_card_name(monkeypatch):
+    ex = task_docs.ex
+    assert all(e.card in ex.CARDS for e in ex.EXPERIMENTS if e.card)
+    lone = next(e for e in ex.EXPERIMENTS if not e.card)
+    monkeypatch.setitem(ex.CARDS, lone.key, ("Clash", "A card named like a lone experiment."))
+    with pytest.raises(ValueError):
+        task_docs.cards()
+
+
 def test_a_complete_page_has_no_problems():
     assert task_docs.problems_in(_page()) == []
 
@@ -39,6 +49,35 @@ def test_missing_and_misordered_sections_and_bad_status_are_reported():
     assert any("out of order" in p for p in task_docs.problems_in(_page(sections=swapped)))
     assert any("status" in p for p in task_docs.problems_in(_page(status="Working on it")))
     assert task_docs.problems_in(_page(status="To confirm.")) == []
+
+
+def test_sections_in_fenced_code_do_not_count_and_duplicates_are_reported():
+    fenced = _page(sections=[s for s in task_docs.SECTIONS if s != "Training"]) + "```\n## Training\n```\n"
+    assert "missing sections: Training" in task_docs.problems_in(fenced)
+    twice = _page(sections=list(task_docs.SECTIONS[:2]) + [task_docs.SECTIONS[1]] + list(task_docs.SECTIONS[2:]))
+    assert task_docs.problems_in(twice) == ["duplicate sections: The trial"]
+
+
+def test_the_status_line_does_not_run_into_the_next_line():
+    assert task_docs.status_of("**Status:**\nBuilt.\n") == ""
+    assert task_docs.status_of("**Status:** Built. Tests only.\n") == "Built. Tests only."
+
+
+def test_empty_values_are_shown_as_empty():
+    assert task_docs._val("") == "(empty)"
+    assert task_docs._val([]) == "(empty)"
+    assert task_docs._val(None) == "(empty)"
+    assert task_docs._val(0) == "`0`"
+    assert task_docs._val(False) == "`false`"
+
+
+def test_live_changes_wait_for_the_next_session_in_pretraining_and_the_next_trial_elsewhere():
+    free = task_docs.reference([task_docs.ex.BY_KEY["free_move"]])
+    assert "switches from the next session" in free
+    assert "applies from the next session" in free and "**Pause**" in free
+    rule = task_docs.reference([task_docs.ex.BY_KEY["colour_rule"]])
+    assert "apply from the next trial" in rule
+    assert "session" not in task_docs.preamble([task_docs.ex.BY_KEY["colour_rule"]])
 
 
 def test_replace_block_rewrites_only_between_its_markers():

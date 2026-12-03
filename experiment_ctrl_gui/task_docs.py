@@ -71,12 +71,25 @@ def cards() -> List[Tuple[str, str, str, List[ex.Experiment]]]:
         for e in ex.EXPERIMENTS:
             if e.group != group:
                 continue
+            if not e.card and e.key in ex.CARDS:
+                raise ValueError(f"experiment {e.key!r} has no card but shares its key with a card in CARDS")
             key = e.card or e.key
             if key not in out:
-                label, summary = ex.CARDS.get(e.card, (e.label, e.summary))
+                label, summary = card_info(e)
                 out[key] = (label, summary, [])
             out[key][2].append(e)
     return [(k, label, summary, exps) for k, (label, summary, exps) in out.items()]
+
+
+def card_info(e: ex.Experiment) -> Tuple[str, str]:
+    """(label, summary) of the card this experiment is shown on: its CARDS entry, or its own for a lone card."""
+    return ex.CARDS.get(e.card, (e.label, e.summary))
+
+
+def unit(e: ex.Experiment) -> str:
+    """What a live change waits for. Pre-training tasks run one session per trial, so a change made during a
+    session applies from the next session; every other task applies it from the next trial."""
+    return "session" if e.group == "pretraining" else "trial"
 
 
 def slug(card: str) -> str:
@@ -95,13 +108,15 @@ def _esc(text: str) -> str:
 
 
 def _val(v) -> str:
+    if v is None or v == "" or (isinstance(v, (list, tuple)) and not v):
+        return "(empty)"
     if isinstance(v, bool):
         s = "true" if v else "false"
     elif isinstance(v, (list, tuple)):
         s = "[" + ", ".join(_val_raw(x) for x in v) + "]"
     else:
         s = _val_raw(v)
-    return "`" + s.replace("|", "\\|") + "`" if s else "(empty)"
+    return "`" + s.replace("|", "\\|") + "`"
 
 
 def _val_raw(v) -> str:
@@ -141,8 +156,22 @@ def _link(path: str) -> str:
 
 
 # ---------------------------------------------------------------- the reference block of one page
+def preamble(exps: List[ex.Experiment]) -> str:
+    """The paragraph at the top of the reference: where it comes from and what Live means for this task."""
+    if unit(exps[0]) == "session":
+        live = ("**Live** settings can change during a run. In this task a trial is a whole session, so a change "
+                "applies from the next session: with an untimed session (`session_sec` 0), only after **Pause** "
+                "and **Resume**")
+    else:
+        live = "**Live** settings can change during a run and apply from the next trial"
+    return ("Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and "
+            "`outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then "
+            f"run `python3 experiment_ctrl_gui/task_docs.py`. {live}; *Live, next move* settings apply from the "
+            "arm's next move. **Per-run** settings are fixed from Start to Stop.\n")
+
+
 def reference(exps: List[ex.Experiment]) -> str:
-    lines: List[str] = []
+    lines: List[str] = [preamble(exps)]
     for exp in exps:
         lines += _experiment_reference(exp, several=len(exps) > 1)
     return "\n".join(lines).rstrip() + "\n"
@@ -159,14 +188,14 @@ def _experiment_reference(exp: ex.Experiment, several: bool) -> List[str]:
 
     # Facts.
     group = dict(ex.GROUPS)[exp.group]
-    card_label = ex.CARDS[exp.card][0] if exp.card else exp.label
+    card_label = card_info(exp)[0]
     where = f"{group} › {card_label}" + (f" › {exp.variant}" if exp.variant else "")
     out += ["| | |", "|---|---|", f"| Dashboard | {where} |"]
     if exp.paradigms:
         default = str(p.defaults.get(exp.paradigm_param, ""))
         tabs = " · ".join(f"**{label}**" if str(value) == default else label for value, label in exp.paradigms)
         tier = by_name.get(exp.paradigm_param, {}).get("tier")
-        when = ("live: clicking a tab during a run switches from the next trial" if tier == "live"
+        when = (f"live: clicking a tab during a run switches from the next {unit(exp)}" if tier == "live"
                 else "per-run: chosen before Start")
         out.append(f"| Tabs | {tabs} (default in bold). They set `{exp.paradigm_param}`, {when}. |")
     sp = exp.smartpad(p.defaults)
@@ -231,7 +260,7 @@ def _experiment_reference(exp: ex.Experiment, several: bool) -> List[str]:
 
 # ---------------------------------------------------------------- the index
 def status_of(text: str) -> str:
-    m = re.search(r"^\*\*Status:\*\*\s*(.+)$", text, re.M)
+    m = re.search(r"^\*\*Status:\*\*[ \t]*(.+)$", text, re.M)
     return m.group(1).strip() if m else ""
 
 
@@ -276,11 +305,15 @@ def new_page(card: str, label: str, summary: str, exps: List[ex.Experiment]) -> 
 def problems_in(text: str) -> List[str]:
     """What the standard requires that this page lacks."""
     out = []
-    heads = re.findall(r"^## (.+?)\s*$", text, re.M)
+    prose = re.sub(r"^```.*?^```[^\n]*$", "", text, flags=re.M | re.S)       # headings in code are not sections
+    heads = re.findall(r"^## (.+?)\s*$", prose, re.M)
     missing = [s for s in SECTIONS if s not in heads]
+    twice = sorted({h for h in heads if h in SECTIONS and heads.count(h) > 1})
     if missing:
         out.append("missing sections: " + ", ".join(missing))
-    else:
+    if twice:
+        out.append("duplicate sections: " + ", ".join(twice))
+    if not missing and not twice:
         order = [h for h in heads if h in SECTIONS]
         if order != SECTIONS:
             out.append("sections out of order (see docs/tasks/README.md)")

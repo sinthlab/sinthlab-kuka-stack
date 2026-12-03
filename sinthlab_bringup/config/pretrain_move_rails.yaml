@@ -90,7 +90,7 @@
       max_repeats: 3  # restricted / cued: at most this many trials in a row to the same end (0 = no cap)
       end_tol_m: 0.02  # this close to an end counts as reaching it [m]
       wrong_timeout_sec: 0.0  # cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s]
-      quarter_left: 3  # ring quarter (0-3) lit for the left end (horizontal rail, -Y) (README, "The ring")
+      quarter_left: 3  # ring quarter (0-3) lit for the left end (horizontal rail, -Y) (docs/tasks/cued-reaches.md, "The rails and the ring")
       quarter_right: 1  # ring quarter (0-3) lit for the right end (horizontal rail, +Y)
       quarter_down: 2  # ring quarter (0-3) lit for the down end (vertical rail, -Z)
       quarter_up: 0  # ring quarter (0-3) lit for the up end (vertical rail, +Z)

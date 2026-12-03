@@ -6,49 +6,25 @@ Reward probability drops for the chosen rail and recovers for the others.
 
 ## At a glance
 
-- **What it measures:** choosing among several directions whose payoffs change with his own choices. Each
-  direction pays with a probability that falls each time he takes it and recovers while he leaves it alone.
-  Nothing on the ring or in the tones says which direction is best; only his rewards tell him.
-- **One trial:** after the go cue he pushes the apple out along one rail of an asterisk, in the plane facing
-  him, to its end. One choice per trial.
-- **Juice:** the chosen direction pays with its current probability. A paid choice gets the reward pulse and the
-  reward cue (the whole ring white); an unpaid one gets the same confirmation tone and a dark ring.
-- **Variants:** the number of rails, 2 to 8 (the tabs **2 choices**, **3**, ... **8**), chosen per run and always
-  evenly spaced. Start with 2 and add choices over sessions.
-- **Where it sits:** a task of its own under Experiments. He should already handle the arm in Free Move and make
-  reaches along a rail (Cued Reaches, Horizontal or Vertical).
-- **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start), held to the asterisk. SmartPad
-  "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30. The feel comes from the monkey's profile (see
-  [Free Move](free-move.md)).
-- **Watch out:** the probabilities change only with choices, never with time, and they carry over from trial to
-  trial for the whole run. A **Stop** and a new **Start** begin again from `n_choice.start`.
+- **What it measures:** choosing among several directions whose payoffs change with his own choices. Each direction pays with a probability that falls each time he takes it and recovers while he leaves it alone. Nothing on the ring or in the tones says which direction is best; only his rewards tell him.
+- **One trial:** after the go cue he pushes the apple out along one rail of an asterisk, in the plane facing him, to its end. One choice per trial.
+- **Juice:** the chosen direction pays with its current probability. A paid choice gets the reward pulse and the reward cue (the whole ring white); an unpaid one gets the same confirmation tone and a dark ring.
+- **Variants:** the number of rails, 2 to 8 (the tabs **2 choices**, **3**, ... **8**), chosen per run and always evenly spaced. Start with 2 and add choices over sessions.
+- **Where it sits:** a task of its own under Experiments. He should already handle the arm in Free Move and make reaches along a rail (Cued Reaches, Horizontal or Vertical).
+- **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start), held to the asterisk. SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
+- **Watch out:** the probabilities change only with choices, never with time, and they carry over from trial to trial for the whole run. A **Stop** and a new **Start** begin again from `n_choice.start`.
 
 ## The trial
 
-1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose, the
-   centre of the asterisk.
-2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README,
-   [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as
-   `early_touch`: low tone, yellow flashes, no juice, the arm parks quickly, and a penalty wait follows.
-3. **The go cue.** The whole ring lights green for about 300 ms (`cue_preview`), then goes dark as the go tone
-   plays (`cue_go`; `ring_cue.off_at: go`). The cue is the same on every trial and points nowhere. Every
-   direction's probability, as it stands before the choice, goes into the trial's sidecar. The response clock
-   starts at `armed`.
-4. **The choice.** He pushes the apple along a rail. Near the start a push slides it out along the rail closest to
-   the push's direction; once out on a rail it stays on it, and a sideways push only slides it back toward the
-   start. Nothing moves toward or away from him. Reaching within `n_choice.end_tol_m` (1.5 cm) of a rail's end
-   is the choice. That direction pays with its current probability:
-   - **paid:** `choice` with the direction. The reward pulse, the confirmation tone, and the reward cue (the
-     whole ring white until he lets go).
+1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose, the centre of the asterisk.
+2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: low tone, yellow flashes, no juice, the arm parks quickly, and a penalty wait follows.
+3. **The go cue.** The whole ring lights green for about 300 ms (`cue_preview`), then goes dark as the go tone plays (`cue_go`; `ring_cue.off_at: go`). The cue is the same on every trial and points nowhere. Every direction's probability, as it stands before the choice, goes into the trial's sidecar. The response clock starts at `armed`.
+4. **The choice.** He pushes the apple along a rail. Near the start a push slides it out along the rail closest to the push's direction; once out on a rail it stays on it, and a sideways push only slides it back toward the start. Nothing moves toward or away from him. Reaching within `n_choice.end_tol_m` (1.5 cm) of a rail's end is the choice. That direction pays with its current probability:
+   - **paid:** `choice` with the direction. The reward pulse, the confirmation tone, and the reward cue (the whole ring white until he lets go).
    - **not paid:** `choice_unrewarded` with the direction. The same confirmation tone; the ring stays dark.
-5. **The update.** The chosen direction depletes, p → p − `deplete` × (p − `p_min`); every other direction
-   recovers, p → p + `recover` × (`p_max` − p). So a direction he keeps choosing gets worse, and one he leaves
-   alone gets better again.
+5. **The update.** The chosen direction depletes, p → p − `deplete` × (p − `p_min`); every other direction recovers, p → p + `recover` × (`p_max` − p). So a direction he keeps choosing gets worse, and one he leaves alone gets better again.
 6. **Release and park.** The arm holds where it is until he lets go (`force_release.snatch: false`), then parks.
-7. **No choice** within `response_timeout_sec` (30 s) ends the trial as `response_timeout`, in silence; the arm
-   waits for release, then parks (see the root README,
-   [The response time-out](../../README.md#the-response-time-out--no-response-no-reward)). The probabilities
-   do not change.
+7. **No choice** within `response_timeout_sec` (30 s) ends the trial as `response_timeout`, in silence; the arm waits for release, then parks (see the root README, [The response time-out](../../README.md#the-response-time-out--no-response-no-reward)). The probabilities do not change.
 
 ## Outcomes and reward
 
@@ -60,8 +36,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 | `early_touch` | Hand on the apple before the go | No | Low tone; yellow flashes | Failure |
 | `safety_trip`, `smartpad_mismatch`, `go_cue_failed`, `stop_requested`, `paused` | A safety limit, the wrong SmartPad profile, an unconfirmed go cue, **Stop** or **Pause** | No | | Aborted |
 
-Both kinds of choice count as success in `trials.csv`: the task has no wrong answer, only better and worse
-directions. Whether a choice paid is the `rewarded` column; whether it was a best direction is `chose_best`.
+Both kinds of choice count as success in `trials.csv`: the task has no wrong answer, only better and worse directions. Whether a choice paid is the `rewarded` column; whether it was a best direction is `chose_best`.
 
 ## Variants
 
@@ -73,75 +48,52 @@ directions. Whether a choice paid is the `rewarded` column; whether it was a bes
 | **5**, **6**, **7** | 5 and 7 start straight down, 6 at right | a compass name where a rail falls on one, else the angle (`60deg`; 0 = right, 90 = up) |
 | **8** | 8, every compass direction | `right`, `up-right`, `up`, `up-left`, `left`, `down-left`, `down`, `down-right` |
 
-The tab sets `free_move.ray_layout`, per-run: chosen before **Start**. The rails are always 360/n degrees apart,
-so no two choices are closer than any others, and mirror-symmetric left to right. Every rail is
-`free_move.ray_length_m` long (0.07 m), also per-run.
+The tab sets `free_move.ray_layout`, per-run: chosen before **Start**. The rails are always 360/n degrees apart, so no two choices are closer than any others, and mirror-symmetric left to right. Every rail is `free_move.ray_length_m` long (0.07 m), also per-run.
 
-Work up from **2 choices** over sessions. Each layout is checked against the arm's posture from the start pose,
-on the dashboard and at start-up (below).
+Work up from **2 choices** over sessions. Each layout is checked against the arm's posture from the start pose, on the dashboard and at start-up (below).
 
 ## Settings to know
 
 **Before the first session**
 
-- The monkey's profile sets the feel, the pacing and the reward. Tune the feel in Free Move and save it to the
-  profile first.
-- `free_move.ray_length_m` (per-run, 0.07 m): how far he pushes for a choice. The dashboard notes when it is past
-  the monkey's profile reach in any rail's direction, and refuses a layout whose rails the arm cannot reach
-  safely, or whose lowest end would take the apple below the floor.
-- `n_choice.start`: `full` (every direction at `p_max`) or `random` (each between `p_min` and `p_max`). It is read
-  once, at **Start**: it shows as live, but changing it during a run has no effect until the next run.
+- The monkey's profile sets the feel, the pacing and the reward. Tune the feel in Free Move and save it to the profile first.
+- `free_move.ray_length_m` (per-run, 0.07 m): how far he pushes for a choice. The dashboard notes when it is past the monkey's profile reach in any rail's direction, and refuses a layout whose rails the arm cannot reach safely, or whose lowest end would take the apple below the floor.
+- `n_choice.start`: `full` (every direction at `p_max`) or `random` (each between `p_min` and `p_max`). It is read once, at **Start**: it shows as live, but changing it during a run has no effect until the next run.
 
 **Between sessions, as he learns**
 
 - The tab: one more choice once he samples every direction and his choices follow the rewards.
-- `n_choice.deplete` and `n_choice.recover`: how fast a direction wears out and comes back. A larger `deplete`
-  makes staying on one direction cost more; a smaller `recover` makes a left direction take longer to come back.
+- `n_choice.deplete` and `n_choice.recover`: how fast a direction wears out and comes back. A larger `deplete` makes staying on one direction cost more; a smaller `recover` makes a left direction take longer to come back.
 
 **Live, during a run**
 
-All the `n_choice.*` settings apply from the next trial. The probabilities are kept, clipped to a new
-`p_min`-`p_max` range. A change that would put `p_min` above `p_max` is refused, but only against the values in
-force: two changes made before the next trial starts (`p_max` 0.2, then `p_min` 0.7) both get through, and the
-next trial fails ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28) fixes this). Until it is
-merged, change one bound, let a trial run, then change the other. The tab and the rail length are not live.
+All the `n_choice.*` settings apply from the next trial. The probabilities are kept, clipped to a new `p_min`-`p_max` range. A change that would put `p_min` above `p_max` is refused, but only against the values in force: two changes made before the next trial starts (`p_max` 0.2, then `p_min` 0.7) both get through, and the next trial fails ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28) fixes this). Until it is merged, change one bound, let a trial run, then change the other. The tab and the rail length are not live.
 
 ## Training
 
 Suggested; not yet tried with a monkey.
 
-1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then reaches along a rail in
-   Cued Reaches. N-Choice starts where Move Vertical does, so rails can go up as well as down.
+1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then reaches along a rail in Cued Reaches. N-Choice starts where Move Vertical does, so rails can go up as well as down.
 2. **First sessions, 2 choices,** with the defaults (`full` start, `deplete` 0.3, `recover` 0.1).
-3. **More choices,** one tab at a time, once he takes every direction and switches after unpaid choices. Follow
-   `reward_rate`, `pct_chose_best`, `pct_switch` and `choice_counts` in `sessions.csv` across days.
+3. **More choices,** one tab at a time, once he takes every direction and switches after unpaid choices. Follow `reward_rate`, `pct_chose_best`, `pct_switch` and `choice_counts` in `sessions.csv` across days.
 
-If he keeps to one direction whatever it pays, `choice_counts` shows it; a larger `deplete` or a lower `p_min`
-makes that direction pay less, sooner. With the defaults, taking the directions in a fixed order always picks a
-best direction (see Open questions), so read `pct_chose_best` together with the order of his choices.
+If he keeps to one direction whatever it pays, `choice_counts` shows it; a larger `deplete` or a lower `p_min` makes that direction pay less, sooner. With the defaults, taking the directions in a fixed order always picks a best direction (see Open questions), so read `pct_chose_best` together with the order of his choices.
 
 ## Before the first session
 
 Do these without a monkey, from `kuka test`:
 
-- [ ] With **2 choices** and **4**, Start passes the start-up posture check: the log lists the directions and the
-      rail length, and no "not safe at this start pose" error. Then with **8**, for the diagonal rails.
-- [ ] Pushing out along each rail: the junction at the start is smooth, with no snag when committing to a rail,
-      and once out on a rail a sideways push only slides it back toward the start.
-- [ ] Reaching each rail's end registers the choice with the right direction in the log, plays the confirmation
-      tone, and lights the white ring only when it paid.
+- [ ] With **2 choices** and **4**, Start passes the start-up posture check: the log lists the directions and the rail length, and no "not safe at this start pose" error. Then with **8**, for the diagonal rails.
+- [ ] Pushing out along each rail: the junction at the start is smooth, with no snag when committing to a rail, and once out on a rail a sideways push only slides it back toward the start.
+- [ ] Reaching each rail's end registers the choice with the right direction in the log, plays the confirmation tone, and lights the white ring only when it paid.
 - [ ] The Arm view draws the asterisk with each end marked, and the arm follows it.
-- [ ] With a monkey's profile selected, Start uses it: the run file header names the profile version, and the
-      recording folder has `subject_profile.yaml`.
+- [ ] With a monkey's profile selected, Start uses it: the run file header names the profile version, and the recording folder has `subject_profile.yaml`.
 
 ## Running a session
 
-- **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the
-  pre-task calibration; see [Free Move](free-move.md)). Keep hands off. It then holds at park: bring the monkey
-  in, then press **Resume**.
+- **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the pre-task calibration; see [Free Move](free-move.md)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
 - **The Run pane** shows **Options** (the number of rails) and **Chose best · last 20**, with the shared tiles.
-- **Pause**, not **Stop**, for a break: the probabilities survive a Pause. A **Stop** and a new **Start** begin
-  again from `n_choice.start`.
+- **Pause**, not **Stop**, for a break: the probabilities survive a Pause. A **Stop** and a new **Start** begin again from `n_choice.start`.
 
 No problems recorded yet; this task has not been run on the rig.
 
@@ -149,64 +101,37 @@ No problems recorded yet; this task has not been run on the rig.
 
 **Events:** `choice` or `choice_unrewarded`, each with the direction chosen (named as under Variants).
 
-**Sidecar:** each trial has an `n_choice` block, written before the choice: `p` (every direction's probability),
-`best` (the direction or directions with the highest) and `choices` (choices so far in the run).
+**Sidecar:** each trial has an `n_choice` block, written before the choice: `p` (every direction's probability), `best` (the direction or directions with the highest) and `choices` (choices so far in the run).
 
-**Learning measures:** per trial, `choice`, `rewarded`, `p_chosen`, `best`, `chose_best` and `p_values`; per
-session, `reward_rate`, `pct_chose_best`, `pct_switch` and `choice_counts`. The columns are listed in the
-reference below. Every trial's probabilities are recorded so that learning models can be fitted to the choices.
+**Learning measures:** per trial, `choice`, `rewarded`, `p_chosen`, `best`, `chose_best` and `p_values`; per session, `reward_rate`, `pct_chose_best`, `pct_switch` and `choice_counts`. The columns are listed in the reference below. Every trial's probabilities are recorded so that learning models can be fitted to the choices.
 
 ## Code
 
-- [`helpers/bandit_schedule.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/bandit_schedule.py): the
-  probabilities, the draw, depletion and recovery (no ROS; tested in
-  [`test_n_choice.py`](../../sinthlab_bringup/test/test_n_choice.py)).
-- [`helpers/rail_shapes.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/rail_shapes.py): the asterisk's
-  layout, the rail a push follows, the posture check along each rail, and the direction names (tested in
-  [`test_rail_shapes.py`](../../sinthlab_bringup/test/test_rail_shapes.py) and `test_n_choice.py`).
-- [`actions/n_choice.py`](../../sinthlab_bringup/sinthlab_bringup/actions/n_choice.py): watches for a rail's end
-  and reports the choice.
-- [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): holds the
-  arm to the asterisk, and refuses at start-up a layout the arm cannot reach.
-- [`helpers/floor.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/floor.py): the dashboard's check of the
-  layout and of the lowest rail's end against the floor.
-- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the
-  trial.
-- [`helpers/outcome_tables.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py),
-  `NChoiceTables`: the table columns.
+- [`helpers/bandit_schedule.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/bandit_schedule.py): the probabilities, the draw, depletion and recovery (no ROS; tested in [`test_n_choice.py`](../../sinthlab_bringup/test/test_n_choice.py)).
+- [`helpers/rail_shapes.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/rail_shapes.py): the asterisk's layout, the rail a push follows, the posture check along each rail, and the direction names (tested in [`test_rail_shapes.py`](../../sinthlab_bringup/test/test_rail_shapes.py) and `test_n_choice.py`).
+- [`actions/n_choice.py`](../../sinthlab_bringup/sinthlab_bringup/actions/n_choice.py): watches for a rail's end and reports the choice.
+- [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): holds the arm to the asterisk, and refuses at start-up a layout the arm cannot reach.
+- [`helpers/floor.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/floor.py): the dashboard's check of the layout and of the lowest rail's end against the floor.
+- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the trial.
+- [`helpers/outcome_tables.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py), `NChoiceTables`: the table columns.
 
 ## Open questions and history
 
 - 2026-12-03: page written.
-- 2026-11-25: changes shared by every free-move task: the quiet window starts at 0.5 s, with an optional
-  staircase; an early touch gets a quick retreat and yellow flashes; the resting force is calibrated at Start,
-  before the monkey is in.
+- 2026-11-25: changes shared by every free-move task: the quiet window starts at 0.5 s, with an optional staircase; an early touch gets a quick retreat and yellow flashes; the resting force is calibrated at Start, before the monkey is in.
 - 2026-11-24: one reward cue in every task, the whole ring white.
-- 2026-11-23: built (Zach chose an asterisk over a fan of rails in the lower half, starting at Move Vertical's
-  start so rails can go up). The same day: the number of choices became the card's tabs, 2 to 8, always evenly
-  spaced, to work up from 2 over sessions (Zach expects no more than 4 or 5); and a layout the arm cannot
-  reach is refused at start-up and on the dashboard.
-- Open ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): `p_min` and `p_max` changed one after
-  the other before the next trial can invert the range (Settings to know).
-- Open: with the defaults, the probabilities depend only on the order of his choices, and taking the directions
-  in a fixed order (left, right, left, ...) always picks a best direction (checked by simulation for 2, 3 and 4
-  choices from a `full` start). Is `pct_chose_best` then a measure of tracking, or should the schedule differ
-  between directions or carry some noise?
-- Open: recovery is applied after each choice, not each trial (a time-out or early touch changes nothing),
-  although `n_choice.recover` and its dashboard label say "per trial". Which is intended?
-- Open: `session_sec` is shown as a live setting with "the next session starts automatically", but this task
-  never uses it: every trial is one choice.
-- Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in
-  `n_choice.yaml`).
+- 2026-11-23: built (Zach chose an asterisk over a fan of rails in the lower half, starting at Move Vertical's start so rails can go up). The same day: the number of choices became the card's tabs, 2 to 8, always evenly spaced, to work up from 2 over sessions (Zach expects no more than 4 or 5); and a layout the arm cannot reach is refused at start-up and on the dashboard.
+- Open ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): `p_min` and `p_max` changed one after the other before the next trial can invert the range (Settings to know).
+- Open: with the defaults, the probabilities depend only on the order of his choices, and taking the directions in a fixed order (left, right, left, ...) always picks a best direction (checked by simulation for 2, 3 and 4 choices from a `full` start). Is `pct_chose_best` then a measure of tracking, or should the schedule differ between directions or carry some noise?
+- Open: recovery is applied after each choice, not each trial (a time-out or early touch changes nothing), although `n_choice.recover` and its dashboard label say "per trial". Which is intended?
+- Open: `session_sec` is shown as a live setting with "the next session starts automatically", but this task never uses it: every trial is one choice.
+- Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `n_choice.yaml`).
 
 ## Settings reference
 
-Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To
-change a description, edit the comment on the key's line in the YAML, then run
-`python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next
-trial; **Per-run** settings are fixed from Start to Stop.
-
 <!-- BEGIN GENERATED: reference (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
+Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next trial; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
+
 ### `n_choice`
 
 | | |
