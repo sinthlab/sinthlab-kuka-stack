@@ -8,12 +8,21 @@ import types
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-if "neo" not in sys.modules:                                   # only the NSP reader needs it
+
+
+def _stand_in(package, *modules, **names):
+    """Stand-ins for what the robot side does not use (CI installs neither neo nor matplotlib)."""
     try:
-        import neo.rawio  # noqa: F401
+        for m in modules:
+            __import__(m)
     except ImportError:
-        sys.modules["neo"] = types.ModuleType("neo")
-        sys.modules["neo.rawio"] = types.SimpleNamespace(BlackrockRawIO=None)
+        sys.modules[package] = types.ModuleType(package)
+        for m in modules:
+            sys.modules[m] = types.SimpleNamespace(**names)
+
+
+_stand_in("neo", "neo.rawio", BlackrockRawIO=None)            # the NSP reader
+_stand_in("matplotlib", "matplotlib.dates", "matplotlib.pyplot")   # the plot
 import ttl_times  # noqa: E402
 
 
