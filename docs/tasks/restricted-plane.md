@@ -2,79 +2,195 @@
 
 Move within a virtual fixture. The default is a sinusoidal rail.
 
-**Status:** To confirm. <!-- One of: Design, Built, Rig-checked, In training, In use, Retired. Then the date and one sentence: "Built. Tests and demo mode only, not yet run on the rig (2026-12-03)." -->
-
-<!-- stub -->
-<!-- Delete the stub marker above once every written section is filled in. The comments below say what goes in each
-section (docs/tasks/README.md has the full standard); delete them as you go. Write "None." under a section that has
-nothing to say rather than removing it. -->
+**Status:** To confirm. Developed on the rig by Navin Modi from 2026-05; no monkey sessions are recorded in the
+repository and the checks below are not yet dated (2026-12-03).
 
 ## At a glance
 
-> **Not written yet.** Until it is, the description of this task is in the root README: [Scenario 2 — Move Restricted on a Plane](../../README.md#scenario-2--move-restricted-on-a-plane). The settings reference at the end of this page is complete and current.
-
-<!-- Five to eight bullets a new person reads first:
-- What the monkey learns or what the task measures.
-- One trial in one sentence, from the monkey's side.
-- What earns juice.
-- The variants (dashboard tabs), in a few words.
-- Where it sits in training: what comes before it, what it leads to.
-- Arm and SmartPad set-up in one line (rail / box / free; stiffness profile).
-- Anything that makes this task unusual or easy to get wrong. -->
+- **What it measures:** a pull of the apple, as in Apple Pluck, along a path the arm imposes. By default the path
+  is a sine-shaped rail that swings his hand sideways as he pulls down. The arm moves freely along the path and a
+  spring pulls it back when he pushes off it (a virtual fixture).
+- **One trial:** after the go cue he pulls the apple 12 cm down, following the rail.
+- **Juice:** at the snap, when the apple is `cartesian_displacement_threshold_m` (0.12 m) from where it was at the
+  go, measured along the vertical only. The arm then holds for 0.8 s and parks, whether or not he has let go.
+- **Variants:** no tabs. **Fixture** on the front page (`virtual_fixture_profile`, per run) picks the geometry:
+  `sine_wave` (default), `simple_plane`, `bounding_box`, `flat_table` or `cylinder_tube`.
+- **Where it sits:** an experiment of its own (Navin Modi's), not a training step. Nothing in the repository places
+  it in the training sequence yet.
+- **Arm:** the start pose puts the end effector at about (0.38, 0.01, 1.03) m, the apple level toward him: the maze's
+  end-effector pose with the elbow bent the other way. SmartPad "Uniform 1000", damping 0.7, elbow 30; the
+  `kuka_clik_controller`.
+- **Easy to get wrong:** the snap is judged on the vertical distance only, in either direction, whatever the
+  fixture. With a fixture other than `sine_wave`, sideways or in-and-out movement never ends the trial. The
+  monkey's profile does not apply: the feel, the timing and the reward come from the YAML and today's edits.
 
 ## The trial
 
-<!-- A numbered list from park to park, as the monkey experiences it, with the event names in code
-(`target`, `reach`). Link to the root README for what every task shares (the quiet window and its guard, the
-response time-out, the reward cue, the floor, Pause and Stop) instead of repeating it. -->
+1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec` (2 s), moves to the start pose on
+   the joint controller (`at_start`), then hands over to the CLIK.
+2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root
+   README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the
+   trial as `early_touch`: low tone, yellow flashes, no juice, a quick park and a penalty wait of
+   `quiet_gate.penalty_sec` (5 s).
+3. **The go.** The whole ring lights green for about 0.3 s (`cue_preview`), then goes dark as the go tone plays
+   (1500 Hz, 1.5 s; `cue_go`). Once the tone and the light-off are confirmed, `armed`.
+4. **The fixture goes live at `armed`.** It is anchored on the start pose as commanded, and the pull's baseline is
+   locked at the same moment. The response clock starts.
+5. **The pull.** With `sine_wave` the apple is free along the vertical and held on the rail sideways: the rail
+   reaches 4 cm to his left about 5 cm down, comes back to the centre about 10.5 cm down and is 2 cm to his right
+   at 12 cm. Pushing off it stretches the cabinet spring (Uniform 1000: 10 N per cm). In and out is pinned. The
+   [floor](../../README.md#the-floor--a-height-the-end-effector-never-goes-below) (0.88 m, apple bottom) is 14 cm
+   below the start.
+6. **The snap.** At 0.12 m from the baseline: `snap`, the reward pulse, the snap tone (2000 Hz, 0.5 s) and the
+   reward cue (the whole ring white, for the board's cue length). The fixture stops and the arm holds where it is
+   for `force_release_shutdown_delay_sec` (0.8 s), then hands back to the joint controller (`recover_start`) and
+   parks. There is no wait for release.
+7. **No snap** within `response_timeout_sec` (30 s) of `armed` ends the trial as `response_timeout`
+   ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)): silent, ring dark,
+   and the arm parks at once.
+8. **The runaway stop** (`plane_safety`): farther than 0.3 m from the trial's start, faster than 1.8 m/s for 5
+   samples in a row, below the floor by `floor.trip_margin_m`, or no robot state for 0.5 s ends the trial as
+   `safety_trip` and parks at once, with no cue.
 
 ## Outcomes and reward
 
-<!-- A table, one row per way a trial can end:
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
-"Counts as" is success, failure or aborted, as in trials.csv. -->
+|---|---|---|---|---|
+| `snap` | The apple 0.12 m above or below the baseline | Yes | Snap tone; whole ring white | Success |
+| `response_timeout` | No snap within `response_timeout_sec` of `armed` | No | Silent; ring dark | Failure |
+| `early_touch` | Hand on the apple before the go | No | Low tone; yellow flashes | Failure |
+| `safety_trip`, `stop_requested`, `paused` | A runaway limit, **Stop** or **Pause** | No | | Aborted |
+| `go_cue_failed` | The ring or the tone not confirmed within 0.25 s | No | | Aborted; the arm stays at the start |
 
 ## Variants
 
-<!-- The card's tabs, and the variant tabs above them if the card has several experiments: what each changes,
-whether it is chosen per run or switchable live, and when to use each. -->
+No tabs. **Fixture** (`virtual_fixture_profile`) is chosen before **Start** and holds for the run, as do the
+numbers of each geometry. In every fixture the tool's orientation is held at the start's.
+
+| **Fixture** | What the arm allows (base frame) |
+|---|---|
+| `sine_wave` (default) | A rail through the start: free along Z, X pinned, Y held on start + `amplitude` × sin(`spatial_freq` × Z travel): 0.04 m and 30 rad/m, a 21 cm wavelength |
+| `simple_plane` | Y locked at the start (`restricted_axis`); X (toward and away from him) and Z free |
+| `bounding_box` | X between 0.2 and 0.5 m and Z above 0.3 m; free inside |
+| `flat_table` | Z above 0.3 m; free otherwise |
+| `cylinder_tube` | Within 0.4 m horizontally of the robot's vertical axis; the start is 0.38 m from it |
+
+The 0.3 m heights of `bounding_box` and `flat_table` are far below the start and the floor, so the floor binds
+first: `flat_table` adds nothing to it. The fixtures are described further in the root README,
+[Scenario 2](../../README.md#scenario-2--move-restricted-on-a-plane).
 
 ## Settings to know
 
-<!-- Not the full list (that is generated at the end of the page). The few settings an operator actually changes,
-grouped by when: before the first session, between sessions as he learns, live during a run. For each, why
-you would change it and what goes wrong if it is set badly. Say which come from the monkey's profile. -->
+**Before the first session**
+
+- **Fixture** and its geometry (per run). For `sine_wave`, `amplitude` sets the force: pulling straight down
+  leaves him at most `amplitude` off the rail, 40 N at Uniform 1000. `spatial_freq` sets the wavelength
+  (2π / `spatial_freq`). The rail reads as a wave only if the pull covers about one wavelength; at the 0.12 m
+  threshold the default covers just over half of one. Keep the slope (`amplitude` × `spatial_freq`, 1.2 now)
+  moderate: the YAML notes explain why.
+- If the pull feels heavy while moving, rather than at the rail, that is tracking lag, not stiffness: see the
+  root README, [Scenario 2](../../README.md#scenario-2--move-restricted-on-a-plane).
+
+**Between sessions, as he learns**
+
+- **Pull threshold** (`apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m`). The floor is
+  14 cm below the start, so a downward pull meets the floor's soft wall at about 0.14 m: keep the threshold
+  below that. The dashboard checks this for Apple Pluck but not for this task.
+- **Quiet window** (`quiet_window_sec`), or the staircase `quiet_ramp.*`: lengthen it as he learns to wait.
+- The reward, `reward_pulse.pulse_ms` and `reward_pulse.count`: set here, not by the monkey's profile.
+
+**Live, during a run**
+
+The threshold, **Time to respond**, the quiet window, the reward, the cues and the move speeds are live (from the
+next trial; the move speeds from the next move). The fixture and its geometry, the start pose and the runaway
+limits are not.
 
 ## Training
 
-<!-- Prerequisites (tasks he should already do), the suggested progression of settings or tabs, what counts as
-learned (criterion) before moving on, and what to try when he is stuck. -->
+Nothing is documented about training on this task. Suggested; not yet tried with a monkey:
+
+1. **Before this task:** Apple Pluck, so that he knows a pull past the threshold earns juice. The go cue, the
+   threshold and the reward cue work the same way here; the fixture is what is new.
+2. **First sessions** with `sine_wave` at a small `amplitude` (a nearly straight rail), raising it between
+   sessions.
+
+No criterion is set. Follow % success in `sessions.csv` and `outcome_latency_s` (go to snap) in `trials.csv`.
 
 ## Before the first session
 
-<!-- Rig checks to do without a monkey, each with what you should see. Arm feel, cue visibility from the chair,
-reach limits, start-up checks. Write "Done YYYY-MM-DD" against a check once it has been done on the rig. -->
+Do these without a monkey, from `kuka test`:
+
+- [ ] After **Start** the arm parks, then goes to the start: the apple level and pointing at the chair, about
+      1.02 m above the ground at its bottom.
+- [ ] After the go, pulling the apple down follows the sine rail (left, back to the centre, then right), and a push
+      off the rail sideways or in and out meets a spring that grows with distance.
+- [ ] At 12 cm: the snap tone, the whole ring white, and the reward pulse. The arm holds about 0.8 s, then parks.
+      Check that the park move is acceptable with a hand still on the apple.
+- [ ] A push during the quiet window gives the low tone and yellow flashes, a quick park and a 5 s wait.
+- [ ] No pull for 30 s: the trial ends in silence and the arm parks.
+- [ ] Any other **Fixture** you plan to use feels as described under Variants.
 
 ## Running a session
 
-<!-- What to watch on the dashboard during a run, the problems seen so far and what to do about each, and when to
-Pause rather than Stop. -->
+- **At Start**, the arm makes one slow move to park, then trial 1 begins at once. There is no pre-task
+  calibration and no wait for **Resume**: have the monkey in place first, or press **Pause** and then **Resume**
+  when he is.
+- **The status card** follows `trial_start`, `at_start`, `cue_go`, `armed`, `snap`, `trial_end`, `recover_start`.
+- **Go cue not confirmed** (`go_cue_failed`): the log says so and the arm stays at the start. Press **Stop**.
+- **Pause** or **Stop** (root README, [Running an experiment](../../README.md#running-an-experiment)): nothing
+  carries over between trials in this task, so a Pause only saves the restart.
+
+No problems recorded yet with a monkey.
 
 ## Data
 
-<!-- The task's own events and their arguments, the sidecar blocks it adds, and how to read its learning measure.
-The trials.csv and sessions.csv columns are generated in the reference below; link to it rather than repeating
-them. -->
+**Events:** `trial_start`, `at_start`, the go cue's events (`cue_preview`, `cue_go` and their confirmations),
+`armed`, then `snap` or another outcome, `trial_end`, `recover_start`.
+
+**Per sample:** `disp_m`, the distance along Z from the baseline locked at `armed` (`nan` before it and after the
+hold that follows the snap); see the root README,
+[Apple pluck / perturb only](../../README.md#apple-pluck--perturb-only). The apple's force sensor columns are
+recorded too (`end_effector.fsr_rate_hz` 100).
+
+**Sidecar:** `threshold_m` and `fixture` (the profile and its geometry), with the full parameter dump.
+
+**Learning measures:** this task adds no columns to `trials.csv` or `sessions.csv`. Use `success` and
+`outcome_latency_s`, and `disp_m` for the shape of each pull.
 
 ## Code
 
-<!-- The files that make this task: orchestrator, actions, helpers, tests. The YAML and launch file are in the
-reference below. -->
+- [`orchestrators/restricted_plane_orchestrator.py`](../../sinthlab_bringup/orchestrators/restricted_plane_orchestrator.py):
+  the trial.
+- [`actions/move_restricted_on_a_plane.py`](../../sinthlab_bringup/sinthlab_bringup/actions/move_restricted_on_a_plane.py):
+  the fixtures (also the base of the Maze's fixed rails).
+- [`actions/cartesian_impedance_displacement_monitor.py`](../../sinthlab_bringup/sinthlab_bringup/actions/cartesian_impedance_displacement_monitor.py):
+  the pull and the snap, shared with Apple Pluck.
+- [`actions/safety_stop_monitor.py`](../../sinthlab_bringup/sinthlab_bringup/actions/safety_stop_monitor.py): the
+  runaway stop (`plane_safety`).
+- No tests of its own; the fixture needs ROS and optas.
 
 ## Open questions and history
 
-<!-- Dated decisions (who decided, why), known issues with links to GitHub issues, and ideas not yet built. Newest
-first. -->
+- Open (Navin): the `bounding_box` and `flat_table` heights (Z above 0.3 m) are far below the start and the floor.
+  Were they set for an earlier start pose?
+- Open: a 12 cm push up also counts as a snap (the distance is taken in either direction). Intended?
+- Open: the `sine_wave` notes in the YAML size the wave for a 20 cm pull, but the threshold is 12 cm and the floor
+  14 cm below the start, so he feels just over half a wave.
+- Open: the arm parks 0.8 s after the snap without waiting for him to let go (the Maze waits for release).
+  Intended?
+- Open: where this task sits in training.
+- 2026-12-03: page written from the README and the code.
+- 2026-12-02: the SmartPad app's settings sent by the dashboard; the app hands over to ROS at the Apple Pluck
+  park, which is this task's park (Zach).
+- 2026-11-25: early touch ends with a quick park and two yellow flashes; quiet window 0.5 s to begin training,
+  with an optional staircase (Zach).
+- 2026-11-24: **Pause** and **Resume** in every task; one reward cue in every task, the whole ring white (Zach).
+- 2026-11-04: the start moved to the maze's end-effector pose, and the threshold set to 0.12 m (Navin).
+- 2026-08-24: back to the CLIK controller for this task and the maze, after trying torque control from
+  2026-08-14 (Navin).
+- 2026-06-01: moved to the CLIK controller, to separate the hardware and ROS stacks (Navin).
+- 2026-05-13: the simple plane added; the sinusoid constraint made stricter (Navin).
+- 2026-05-06: first version, the arm restricted to a plane (Navin).
 
 ## Settings reference
 

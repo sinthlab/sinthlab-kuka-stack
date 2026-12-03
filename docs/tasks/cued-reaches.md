@@ -2,79 +2,353 @@
 
 One reach per trial: along a rail, or free in 3-D with jumps and bumps.
 
-**Status:** To confirm. <!-- One of: Design, Built, Rig-checked, In training, In use, Retired. Then the date and one sentence: "Built. Tests and demo mode only, not yet run on the rig (2026-12-03)." -->
-
-<!-- stub -->
-<!-- Delete the stub marker above once every written section is filled in. The comments below say what goes in each
-section (docs/tasks/README.md has the full standard); delete them as you go. Write "None." under a section that has
-nothing to say rather than removing it. -->
+**Status:** To confirm. First run with a monkey by 2026-11-25 (the horizontal rail); most rig checks below are
+still open, and Rails (switchable) does not start on `main` (2026-12-03).
 
 ## At a glance
 
-> **Not written yet.** Until it is, the description of this task is in the root README: [Centre-out reach](../../README.md#centre-out-reach), [Move Vertical / Move Horizontal](../../README.md#move-vertical--move-horizontal--free-move-on-one-rail), [Switchable rails](../../README.md#switchable-rails), [Scenario 7 — Cued Reaches, free (3-D)](../../README.md#scenario-7--cued-reaches-free-3-d-with-jump-and-bump-perturbations). The settings reference at the end of this page is complete and current.
-
-<!-- Five to eight bullets a new person reads first:
-- What the monkey learns or what the task measures.
-- One trial in one sentence, from the monkey's side.
-- What earns juice.
-- The variants (dashboard tabs), in a few words.
-- Where it sits in training: what comes before it, what it leads to.
-- Arm and SmartPad set-up in one line (rail / box / free; stiffness profile).
-- Anything that makes this task unusual or easy to get wrong. -->
+- **What it trains:** reaching from the centre to a goal the ring shows, then choosing between goals. In the
+  Free (3-D) variant, correcting a reach after the apple is moved by a jump or a bump.
+- **One trial:** the ring lights the goal (one quarter) or the whole ring, the go tone plays, and he pushes the
+  apple from the start to an end of the rail (or 5 cm in the plane facing him, in Free). One reach ends the
+  trial.
+- **Juice:** for a reach to a goal: either end in **Either end**, the lit end in the cued tabs, any direction in
+  **Any direction**, the lit direction (within 15°) in **Cued**. The reward cue is the whole ring white.
+- **Variants:** **Horizontal** (left / right rail), **Vertical** (down / up rail), **Rails (switchable)** (either
+  rail, switched live between trials) and **Free (3-D)** (no rail, jumps and bumps). Each rail variant has four
+  tabs: **Either end**, **Restricted cued**, **Cued, can correct**, **Cued, one choice**; Free has **Any
+  direction** and **Cued**. The tabs are live.
+- **Where it sits:** after Free Move, and before the Color Rule (which assumes reliable cued left / right
+  reaches) and the Maze.
+- **Arm:** the free-move node on the CLIK, SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30, for
+  all four variants. The feel is Free Move's (see [free-move.md](free-move.md)), from the monkey's profile.
+- **Unusual:** the arm takes the apple back 0.5 s after the outcome (`force_release.snatch`, on in every
+  variant), and the green cue stays lit after the go tone until the arm has moved 1 cm
+  (`ring_cue.off_at: move`).
 
 ## The trial
 
-<!-- A numbered list from park to park, as the monkey experiences it, with the event names in code
-(`target`, `reach`). Link to the root README for what every task shares (the quiet window and its guard, the
-response time-out, the reward cue, the floor, Pause and Stop) instead of repeating it. -->
+1. **Park, then the start.** The trial starts at park (`trial_start`). The arm waits `move_to_park.hold_sec`
+   (2 s), moves to the start pose (`at_start`) and hands over to the admittance (`fixture_active`).
+2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s), guarded (see the
+   root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends
+   the trial as `early_touch`. The guard stays on through the cue in step 3, so moving during the cue is an
+   early touch too.
+3. **The cue.** The goal is drawn now (`target`), and the ring shows it in green (`cue_preview`):
+   - **Either end:** the whole ring; `target` is `either`.
+   - **Restricted cued**, **Cued, can correct**, **Cued, one choice:** one end at random (never more than
+     `centre_out.max_repeats` of the same end in a row); only that end's quarter lights (`centre_out.quarter_*`).
+     **Restricted cued** also closes the other half of the rail (`closed_end`, marked first), so the arm can
+     only move toward the cue.
+   - **Free, Any direction:** the whole ring; `target` is `any`. **Free, Cued:** one direction (right, left,
+     down, up) from shuffled blocks; its quarter lights.
+
+   On the rails the cue shows for 0.3 s before the go. In Free it shows for a time drawn per trial between
+   `free_reach.cue_delay_min_sec` and `cue_delay_max_sec` (0.3 s each by default; longer gives an instructed
+   delay).
+4. **The go.** The go tone (`cue_go`; 1500 Hz, 500 ms), then `armed`: the arm now follows his hand and the
+   response clock starts. With `ring_cue.off_at: move` (the default) the cue stays lit until the arm has moved
+   1 cm (`cue_off`); `go` puts it out with the tone, `end` keeps it lit until the outcome. On Horizontal and
+   Vertical the apple buzzes harder as it nears the goal end (`haptic.*`; the nearer end with **Either end**),
+   silent around the centre.
+5. **The reach.**
+   - **Rails:** the arm within `centre_out.end_tol_m` (2 cm) of an end. It is the arm's own position along the
+     rail, not the equilibrium, so a reach counts only when the arm is really there. In **Cued, can correct**,
+     reaching the wrong end marks `wrong_end` and nothing else happens: he can go on to the cued end. He must
+     back off that end by twice the tolerance before another arrival there counts.
+   - **Free:** the part of the movement in the plane facing him (sideways and up / down) has gone
+     `free_reach.distance_m` (5 cm) from where it started. Depth (toward or away from him) is free and not
+     scored. In **Cued**, the reach is correct if it ends within `free_reach.cone_deg` (15°) of the cued
+     direction, judged where it ends, so a curved path that corrects after a bump counts. With a perturbation
+     planned, the apple jumps before he grips it (`jump`) or is bumped once he is on his way (`bump`); see
+     [Variants](#free-3-d).
+6. **The outcome.** Any reach plays the end tone (800 Hz, 350 ms). A goal reach is `reach`: the reward pulse
+   and the whole ring white. A wrong one is `reach_wrong`: no juice, the ring dark.
+7. **Back to park.** By default (`force_release.snatch: true`) the arm holds where it is for
+   `force_release.snatch_after_sec` (0.5 s), then parks at the quick retreat's speed whether or not he still
+   holds the apple (`snatch_wait`, `snatch`); the ring goes dark as it leaves. With `snatch: false` it holds
+   until his hand lets go (`release_wait`, `released`). One exception: a wrong end in **Cued, one choice**
+   parks at once, with no hold, then waits `centre_out.wrong_timeout_sec` (0 s) at park on top of
+   `move_to_park.hold_sec`.
+8. **No reach** within `response_timeout_sec` (30 s) of `armed` ends the trial as `response_timeout`, in silence,
+   with a dark ring. On `main` (2026-12-03), with snatch on, the arm then holds 0.5 s and snatches, as after a
+   reach; see [Open questions](#open-questions-and-history).
 
 ## Outcomes and reward
 
-<!-- A table, one row per way a trial can end:
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
-"Counts as" is success, failure or aborted, as in trials.csv. -->
+|---|---|---|---|---|
+| `reach` | A goal end (rails) or a reach to the target (Free) | Yes | End tone; whole ring white until the arm leaves (or until he lets go, snatch off) | Success |
+| `reach_wrong` | **Cued, one choice:** the other end. **Free, Cued:** a reach outside the cone | No | End tone; ring dark. Rails: parks at once, then `wrong_timeout_sec`. Free: holds 0.5 s, then snatches | Failure |
+| `response_timeout` | No reach within `response_timeout_sec` of `armed` | No | Silent; ring dark | Failure |
+| `early_touch` | Hand on the apple in the quiet window or during the cue | No | Low tone; two yellow flashes; quick park, then `quiet_gate.penalty_sec` (5 s) | Failure |
+| `smartpad_mismatch` | The cabinet reports another stiffness profile (checked before the go) | No | No go cue; the arm parks and the run holds at park until **Stop** | Aborted |
+| `go_cue_failed` | The ring or the tone was not confirmed in time | No | The arm stays at the start; press **Stop** | Aborted |
+| `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | Ring dark; the arm parks | Aborted |
+
+`wrong_end` (**Cued, can correct**) is not an outcome: the trial goes on. In **Restricted cued** the wrong end
+is closed, so the trial ends in `reach` or `response_timeout`. In **Either end** and **Any direction** every reach
+pays. The trial's `success` in `trials.csv` follows the last column; Pause, Stop and the time-out are described
+in the root README ([Running an experiment](../../README.md#running-an-experiment),
+[The response time-out](../../README.md#the-response-time-out--no-response-no-reward)).
 
 ## Variants
 
-<!-- The card's tabs, and the variant tabs above them if the card has several experiments: what each changes,
-whether it is chosen per run or switchable live, and when to use each. -->
+The variant (the card's row above the tabs) is fixed from **Start** to **Stop**; the card reopens on the one
+last used. The tabs are live: a click switches from the next trial (the tab shows *next trial* until then),
+and changing tab restarts the `max_repeats` count.
+
+| Variant (key) | Start pose | The arm | A reach | Haptics; apple force sensor |
+|---|---|---|---|---|
+| **Horizontal** (`move_horizontal`) | The maze start, EE about (0.38, 0.01, 1.03) m | One rail along base Y (`free_move.rail_axis: y`), ±0.15 m | An end, left or right | Yes (from 10 cm); recorded |
+| **Vertical** (`move_vertical`) | 5 cm lower, the middle of the vertical span | One rail along base Z (`z`), ±0.07 m | An end, down or up | Yes (from 5 cm); recorded |
+| **Rails (switchable)** (`move_rails`) | Vertical's | Either rail (`switch`), set by `rails.axis`, live | An end of the rail in force | No; not recorded |
+| **Free (3-D)** (`move_free`) | Vertical's | Free in a box (`none`), or the plane facing him (`frontal`), per-run | 5 cm in the plane facing him | No; not recorded |
+
+The rail ends come from the monkey's profile (**Left**, **Right**, **Down**, **Up**) and are per-run; every rail
+and box is checked against the arm's posture limits on the dashboard and again at start-up (root README,
+[Guards](../../README.md#guards)). From the maze start, up is the arm's limit (it nears a singular pose above
++2 cm), which is why the vertical rail starts 5 cm lower (root README,
+[Move Vertical / Move Horizontal](../../README.md#move-vertical--move-horizontal--free-move-on-one-rail)).
+
+### The rail tabs
+
+| Tab (`centre_out.target`) | Cue | Rail | Wrong end | Use it |
+|---|---|---|---|---|
+| **Either end** (`either`, default) | Whole ring | Open | Both ends pay | Free choice: no direction cued |
+| **Restricted cued** (`restricted`) | Cued end's quarter | The other half closed | Cannot be reached | Following the cue with only one way to go |
+| **Cued, can correct** (`retry`) | Cued end's quarter | Open | `wrong_end`, nothing else; he can go on to the cued end | The first step with both directions open |
+| **Cued, one choice** (`cued`) | Cued end's quarter | Open | `reach_wrong`: no juice, parks at once | A real choice |
+
+The ends are named by where they are, seen from the front of the arm: left / right on the horizontal rail,
+down / up on the vertical one. The ring quarters face up (0), right (1), down (2) and left (3) at the start
+poses; quarter 3 does not light on the current ring, so the left end's cue shows dark (root README,
+[Move Vertical / Move Horizontal](../../README.md#move-vertical--move-horizontal--free-move-on-one-rail)).
+
+### Rails (switchable)
+
+The two fixed rails start from different poses, and the CLIK reads its posture once at launch, so changing
+between Horizontal and Vertical needs a new Start. **Rails (switchable)** runs both from Vertical's start, so
+`rails.axis` (`horizontal` | `vertical`, on the front page) can change between trials with no restart. Both
+rails are checked at start-up; the horizontal rail from this lower start has been checked only in software. The
+tab and `centre_out.max_repeats` carry over a switch. Ends: `rails.left_m` / `right_m` (0.15 m),
+`rails.down_m` / `up_m` (0.07 m), per-run, all four from the profile. Root README,
+[Switchable rails](../../README.md#switchable-rails).
+
+### Free (3-D)
+
+The apple is free inside a box around the start (`free_move.box.*`: 3 cm toward him, 5 cm away, ±15 cm sideways,
+7 cm down, 6 cm up). Tabs (`free_reach.cue`): **Any direction** (`either`: whole ring, every reach pays) and
+**Cued** (`cued`: one quarter, `free_reach.directions`). The perturbation is a separate live setting,
+`perturb.kind`, and acts only in **Cued**:
+
+- `none`: standard cued reaches.
+- `jump`: `perturb.jump_delay_min_sec`..`max_sec` (0.1 to 0.3 s) after the go, if he has not gripped yet, the
+  apple jumps `perturb.jump_m` (1.5 cm) in `perturb.jump_sec` (0.1 s); the reach is then measured from where it
+  landed (`jump`, `jump_end`). If he grips first there is no jump (`jump_skipped`).
+- `bump`: once he has gone `perturb.bump_at_m` (2.5 cm) along the cue, a force pulse of `perturb.bump_force_n`
+  (5 N) across the cue for `perturb.bump_sec` (0.15 s), added to his own force, so he can push back at once; in
+  3-D also `perturb.bump_depth_force_n` (3 N) toward or away from him, by `perturb.bump_depth_rules` (`against`
+  or `with` his depth movement at the onset, or a fixed `toward` / `away`). The target stays (`bump`,
+  `bump_end`). Uncorrected, a bump moves the apple force × duration / `free_move.damping_ns_per_m`: 1.5 cm across
+  and 0.9 cm in depth at 50 N s/m.
+
+Angles (`perturb.jump_angles_deg`, `perturb.bump_angles_deg`, default 90° and 270°: perpendicular, both sides)
+are from the cued direction, counter-clockwise as he sees the plane. Trials come in shuffled blocks: every
+direction `free_reach.block_trials` (6) times, `round(perturb.probability × block_trials)` of them perturbed
+(2 at 0.33), never more than `perturb.max_in_row` (1) perturbed in a row. Any change of cue, perturbation or
+settings starts a new block. The grip (`grip`, the reaction time) is the hand's force on the apple at least
+`grip.threshold_n` (3 N) for `grip.hold_sec`, or the apple moved `grip.move_m` (5 mm); no touch sensor is read.
+
+The dashboard and the node refuse any setting whose reaches, jumps or bumps would need the apple outside the box
+(5 mm margin), before a run and on every live change. With all four directions the reach can be 5 cm; without
+up, 6 cm; left and right only, 12 cm. `frontal` holds the apple to the plane facing him and drops the bump's
+depth part. Root README,
+[Scenario 7](../../README.md#scenario-7--cued-reaches-free-3-d-with-jump-and-bump-perturbations).
 
 ## Settings to know
 
-<!-- Not the full list (that is generated at the end of the page). The few settings an operator actually changes,
-grouped by when: before the first session, between sessions as he learns, live during a run. For each, why
-you would change it and what goes wrong if it is set badly. Say which come from the monkey's profile. -->
+**Before the first session**
+
+- The monkey's profile sets the feel, the pacing (quiet window and its guard, time to respond), the reward, and
+  on the rails the ends. Tune the feel in Free Move and save it to the profile first. The posture check
+  refuses a rail end the arm cannot reach safely.
+- `force_release.snatch` and `snatch_after_sec` (front page, live): on, the arm takes the apple back 0.5 s after
+  the outcome, so he does not have to learn to let go. Off, it waits for his hand to open, which can stall a
+  trial if he keeps holding.
+- `tare_calibration.*` (per-run, on): the force zero is measured once at **Start**, with nobody touching the
+  apple. Leave it on: a resting hand in the quiet window made the untouched arm creep along the rail.
+- **Free (3-D):** `free_move.rail_axis` (`none` or `frontal`) and the box are per-run.
+
+**Between sessions, as he learns**
+
+- The tab (above). `centre_out.max_repeats` (3): a lower cap breaks up runs to one end; 0 removes it.
+- `centre_out.end_tol_m` (2 cm, 0.5 to 3 cm): larger counts a reach sooner. Keep it well short of a short rail
+  end: on `main` nothing stops a tolerance that reaches back over the centre, which pays a hand that has not
+  moved (fixed in PR #29).
+- `centre_out.wrong_timeout_sec` (**Cued, one choice** only): a time-out at park after a wrong end. 0 s by
+  default.
+- `quiet_window_sec`, or the staircase `quiet_ramp.*`: lengthen the wait as he learns to hold still.
+- `response_timeout_sec` (30 s): the Free YAML suggests shortening it over training, toward 1 s.
+- `ring_cue.off_at`: `move` keeps the cue in view for a monkey slow to start; `end` keeps it lit until the
+  outcome, useful in **Cued, can correct**, where the cue still matters after a wrong end.
+- **Free:** `free_reach.distance_m`, `cone_deg` (15°, narrower is harder), `directions`, the cue delay, and
+  `perturb.kind` / `probability`. A lower profile damping makes the same bump move the apple further.
+
+**Live, during a run**
+
+Every setting on the front page is live and applies from the next trial, as are the tabs and `rails.axis`.
+The variant, the rail ends, `free_move.rail_axis` and the box are not: change them with **Stop** and a new
+**Start**, which repeats the tare calibration.
 
 ## Training
 
-<!-- Prerequisites (tasks he should already do), the suggested progression of settings or tabs, what counts as
-learned (criterion) before moving on, and what to try when he is stuck. -->
+Suggested. Only the horizontal rail has been run with a monkey (one session, by 2026-11-25); the rest is not
+yet tried.
+
+1. **Before this task:** Free Move (handling, the feel tuned and saved to the profile). The rail ends come from
+   the profile's reach.
+2. **Horizontal**, then **Vertical** (the root README's
+   [suggested progression](../../README.md#pre-training--free-move-reach-map-restricted-move-cued-reaches):
+   Free Move, then the horizontal rail, then the vertical rail, then the Maze).
+3. **Within a rail, the tabs can be worked through in one session**, from following the cue to choosing:
+   **Restricted cued**, **Cued, can correct**, **Cued, one choice**, then **Either end** (the order in the root
+   README and the rail YAMLs).
+4. **Rails (switchable)** once both rails are learned, to mix them without restarts.
+5. **Free (3-D):** **Any direction**, then **Cued** with `perturb.kind: none`, then jumps or bumps.
+
+No criterion for moving on is set in the code. The measure to follow on the rails is **First choice correct ·
+last 20** on the Run pane (`first_correct`, the first end reached, in **Cued, can correct** and **Cued, one
+choice**); in Free, **Standard · last 20** against **Perturbed · last 20**.
+
+If he keeps going to one end whatever the cue, the side-bias tile (**Left reaches · last 20**, or **Up
+reaches**) shows it; lower `centre_out.max_repeats`, or go back a tab. If he moves during the cue, lengthen the
+quiet window slowly; every early touch is a time-out.
 
 ## Before the first session
 
-<!-- Rig checks to do without a monkey, each with what you should see. Arm feel, cue visibility from the chair,
-reach limits, start-up checks. Write "Done YYYY-MM-DD" against a check once it has been done on the rig. -->
+Do these without a monkey, from `kuka test`, hand on the E-stop. First do Free Move's checks on its page (the
+force sign and the untouched arm not creeping; [free-move.md](free-move.md)).
+
+- [ ] **Tare calibration.** At **Start** the arm goes to the start pose, holds about 4 s and parks; the dashboard
+      says it is calibrated and waits, and **Resume** starts trial 1. Touching the apple during the hold fails
+      it and pauses; **Resume** redoes it. If an untouched arm fails repeatedly, the log line "Pre-task
+      calibration done: tare ... (steady within X N)" gives the real spread for `tare_calibration.steady_n`.
+- [ ] **Vertical, hold.** Let go at a few heights on the rail: the arm stays where it is let go.
+- [ ] **No creep.** Untouched on either rail, the arm does not drift. If it does, turn on
+      `free_move.debug_log_enabled` (Per-run), push the arm to a few points along the rail, let go and read the
+      force at rest: a reading that changes with position is the cause.
+- [ ] **Ring.** From the chair, the cued quarter is on the side of its end (Diagnostics › Visual cue, **Quarter
+      0** to **3**, with the arm at the start pose). If `quarter_down` / `quarter_left` lights the wrong end,
+      swap it with `quarter_up` / `quarter_right`.
+- [ ] **Go cue light.** With `off_at: move` the cue stays lit after the go tone until the arm moves, then goes
+      out; with `end` it stays until the outcome.
+- [ ] **Restricted cued.** Pushed toward the closed end, the arm stops at the centre (a soft wall).
+- [ ] **Cued, can correct.** The wrong end does nothing (`wrong_end` in the log); going on to the cued end pays.
+- [ ] **Cued, one choice.** A wrong end parks promptly, and `wrong_timeout_sec` is added at park.
+- [ ] **Snatch.** The arm leaves 0.5 s after the reward cue whether or not the apple is held, and is not violent
+      against a firm grip.
+- [ ] **Rails (switchable)**, once PR #29 is in: the start-up log says "Both rails, horizontal and vertical,
+      checked safe at the start pose"; switching `rails.axis` mid-run changes the rail from the next trial.
+- [ ] **Free (3-D).** The box passes the start-up check. With a hand on the apple, a jump is felt but not
+      violent, and a bump pushes the hand off course but is easy to resist (set `perturb.jump_m` /
+      `jump_sec`, `bump_force_n`, `bump_depth_force_n` and `bump_sec` by feel). Grip times match the recorded
+      force.
+- [ ] With a monkey's profile selected, **Start** uses it: the run file header names the profile version, and
+      the recording folder has `subject_profile.yaml`.
 
 ## Running a session
 
-<!-- What to watch on the dashboard during a run, the problems seen so far and what to do about each, and when to
-Pause rather than Stop. -->
+- **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the
+  pre-task calibration; root README, [Free Move](../../README.md#free-move--admittance-in-a-box-no-goal)). Keep
+  hands off. It then holds at park: bring the monkey in, then press **Resume**.
+- **The Run pane** shows **Mode** (the tab), the side bias (**Left reaches · last 20** or **Up reaches · last
+  20**), **Rail** (Rails, switchable) and, in the cued tabs, **First choice correct · last 20**. In Free:
+  **Standard · last 20**, **Perturbed · last 20** and **Grip time**. **Misses** counts time-outs and early
+  touches.
+- **Pause**, not **Stop**, for a break: it keeps the calibration and costs no restart. A Stop and a new Start
+  repeat the calibration, so do that without the monkey (also to redo the tare in a long session).
+
+Seen so far (the first session with a monkey, by 2026-11-25): the arm crept along the horizontal rail on its own
+when a resting hand became part of the force zero. The fixes were the per-trial tare check
+(`free_move.tare_tol_n`), then the pre-task calibration, now on by default. The same session added the snatch
+and the cue that stays lit until he moves.
 
 ## Data
 
-<!-- The task's own events and their arguments, the sidecar blocks it adds, and how to read its learning measure.
-The trials.csv and sessions.csv columns are generated in the reference below; link to it rather than repeating
-them. -->
+**Events (rails):** `closed_end` (**Restricted cued**: the closed end), `target` (an end's name, or `either`),
+`cue_preview`, `cue_go`, `armed`, `cue_off` (`off_at: move`), `wrong_end` (**Cued, can correct**, each
+arrival), then `reach` or `reach_wrong` with the end's name, or `response_timeout`; then `snatch_wait` and
+`snatch`, or `release_wait` and `released`. The common events are in the root README,
+[Pre-training](../../README.md#pre-training).
+
+**Events (Free):** `target` (the direction, or `any`), `grip` (the force, N), `jump` (angle) / `jump_end` /
+`jump_skipped`, `bump` (angle) / `bump_end`, then `reach` or `reach_wrong` with the direction the reach ended
+in (degrees, 0 = right, 90 = up).
+
+**Per sample:** the free-move tasks' six columns (`eq_dx`..`eq_dz`, the equilibrium from the start;
+`f_adm_x`..`f_adm_z`, the force that moved it). Horizontal and Vertical also record the apple's force sensor
+(`fsr_raw`, `fsr_t_ms`, `fsr_age_ms`, `haptic_pct`; `end_effector.fsr_rate_hz`).
+
+**Sidecar:** `tare` (the trial's quiet-window reading and the calibration it was checked against) and `moves`
+in every variant; in Free, `free_reach` (cue, direction, perturbation, angle, depth rule, block, cue delay) and
+`free_reach_result` (whether it was delivered, the force, the depth part and its basis, the crossing angle and
+error).
+
+**Learning measures:** rails, `first_correct` per trial and `pct_first_correct` per session (the first end
+reached was the goal, before any correction); `chosen_end` and `rail` for side bias. Free, `correct`, and per
+session `pct_correct_standard` against `pct_correct_perturbed`, and `median_grip_s`. The columns are listed in
+the reference below.
 
 ## Code
 
-<!-- The files that make this task: orchestrator, actions, helpers, tests. The YAML and launch file are in the
-reference below. -->
+- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py):
+  the trial, the outcome, the snatch and the one-choice retreat.
+- [`actions/centre_out.py`](../../sinthlab_bringup/sinthlab_bringup/actions/centre_out.py) and
+  [`helpers/reach_targets.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/reach_targets.py): the rail
+  reach, the tabs and which part of the rail is open (tested in
+  [`test_reach_targets.py`](../../sinthlab_bringup/test/test_reach_targets.py) and
+  [`test_centre_out_monitor.py`](../../sinthlab_bringup/test/test_centre_out_monitor.py)).
+- [`helpers/switch_rails.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/switch_rails.py): Rails
+  (switchable) ([`test_switch_rails.py`](../../sinthlab_bringup/test/test_switch_rails.py)).
+- [`actions/free_reach.py`](../../sinthlab_bringup/sinthlab_bringup/actions/free_reach.py) and
+  [`helpers/free_reach.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/free_reach.py): Free (3-D), the
+  schedule, jumps, bumps and the box check ([`test_free_reach.py`](../../sinthlab_bringup/test/test_free_reach.py)).
+- [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): the
+  rails, the box, the closed half, and the jump (`displace()`) and bump (`push()`).
+- [`actions/haptic_guidance.py`](../../sinthlab_bringup/sinthlab_bringup/actions/haptic_guidance.py),
+  [`actions/go_cue.py`](../../sinthlab_bringup/sinthlab_bringup/actions/go_cue.py),
+  [`helpers/tare_check.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/tare_check.py).
+- [`helpers/outcome_tables.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py),
+  `CentreOutTables` and `FreeReachTables`: the table columns.
 
 ## Open questions and history
 
-<!-- Dated decisions (who decided, why), known issues with links to GitHub issues, and ideas not yet built. Newest
-first. -->
+- 2026-12-03: page written.
+- Open: Rails (switchable) does not start on `main`: after checking both rails, the constructor of
+  `AdmittanceMoveAction` runs the fixed-rail check again with the axis `switch` and raises. Fix in PR #29 (draft),
+  which also refuses an end tolerance that reaches back over the centre.
+- Open: a missed choice (`response_timeout`) snatches after 0.5 s when snatch is on (the default in every
+  variant), although the root README and the `response_timeout_sec` comment say it waits for release. Fix in
+  PR #30 (draft), which also applies to Free.
+- Open: in Free, the `trials.csv` columns `force_n` and `depth_force_n` are always blank (`FreeReachTables` does
+  not fill them); the values are in the sidecar's `free_reach_result`.
+- Open: Rails (switchable) and Free have no `haptic` or `end_effector` block, so no buzz and no force-sensor
+  columns. Intended?
+- Open: the criterion for moving from one tab to the next, and whether **Either end** comes last (as the root
+  README has it) or first.
+- Ideas in the code, not built: trigger the jump from hand proximity once camera tracking is live (the delay
+  after the go stands in for it), and read a touch sensor for the grip.
+- 2026-11-25: after the first session with a monkey: the per-trial tare check against arm creep, the snatch (on
+  in every variant), and the go cue lit until he moves; then the pre-task tare calibration at Start (merged in
+  PR #14, 2026-11-27).
+- 2026-11-25: **Rails (switchable)** added (PR #13). **Cued, can correct** added, and a wrong end in **Cued, one
+  choice** parks at once (PR #12). Free's bump became a force pulse he can push back against, instead of a set
+  displacement.
+- 2026-11-24: Cued Pull folded into Cued Reaches as its Free (3-D) variant. **Restricted cued** replaced the
+  one-end-only modes. **Either end** lights the whole ring. One reward cue in every task, the whole ring white.
+- 2026-11-23: Cued Reaches became a card of its own, with Horizontal and Vertical keeping the experiment keys
+  `move_horizontal` / `move_vertical` so recordings stay comparable; the modes became switchable mid-session.
 
 ## Settings reference
 
