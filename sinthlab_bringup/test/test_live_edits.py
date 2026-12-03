@@ -177,7 +177,7 @@ def test_a_saved_inverted_n_choice_range_is_reported_and_refused_until_fixed(das
     app, post = dashboard()
     post("/api/subject", subject="M1")
     warnings = [line["text"] for line in app.runner.lines if line["level"] == "warn"]
-    assert any("saved live edits for N-Choice do not fit together" in w and "must not exceed" in w for w in warnings)
+    assert any("saved live edits for N-Choice cannot be used" in w and "must not exceed" in w for w in warnings)
     with pytest.raises(ValueError, match="Not starting: n_choice.p_min .* must not exceed .*Review or reset"):
         post("/api/start", experiment="n_choice", subject="M1")
     assert not app.runner.running()
@@ -190,3 +190,16 @@ def test_a_saved_inverted_n_choice_range_is_reported_and_refused_until_fixed(das
     config = yaml.safe_load(Path(app.runner.params_file).read_text())
     flat = params.flatten(config["/**"]["ros__parameters"])
     assert (flat[P_MIN], flat[P_MAX]) == (0.1, 0.2)
+
+
+def test_a_live_edit_is_not_checked_against_the_dashboards_per_run_values(dashboard):
+    """A run started in a terminal with 7 cm rails while the dashboard's next-run settings say 2 cm: an end
+    tolerance of 2.5 cm fits the running node and goes to it. The per-run partner is the node gate's to check."""
+    app, post = dashboard()
+    p = app.params["n_choice"]
+    p.session_edits["free_move.ray_length_m"] = 0.02          # the next run's, not the running node's
+    assert server.ex.live_params.check_value("n_choice.end_tol_m", 0.025, p.current()) is not None
+    status = {"experiment": "n_choice", "_rx": time.time(), "live": {"n_choice.end_tol_m": 0.015}, "pending": {}}
+    app.bridge.status = lambda: status
+    post("/api/live", name="n_choice.end_tol_m", value=0.025)
+    app.bridge.set_params.assert_called_once_with(server.ex.BY_KEY["n_choice"], {"n_choice.end_tol_m": 0.025})

@@ -181,6 +181,8 @@ def test_the_shared_check_and_the_monitors_own_agree():
     node.params["n_choice.p_max"] = 0.2                    # accepted, not yet in the bandit
     assert mon.check_live("n_choice.p_min", 0.7, {}) is not None
     assert mon.check_live("n_choice.p_min", 0.7, {"n_choice.p_max": 0.8}) is None
+    del node.params["n_choice.p_max"]                      # the other bound given: the parameter is not read
+    assert mon.check_live("n_choice.p_min", 0.7, {"n_choice.p_max": 0.8}) is None
 
 
 # ---------------------------------------------------------------- trials.csv / sessions.csv

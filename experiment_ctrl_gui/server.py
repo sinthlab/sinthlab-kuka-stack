@@ -282,11 +282,12 @@ class App:
         self.profile = profile
         self._apply_profile()
         for p in self.params.values() if loaded else ():
-            # Saved before a check existed (an N-Choice p_min above its p_max): Start refuses them, so say so now.
+            # Saved before a check existed (an N-Choice p_min above its p_max), or a setting no longer live:
+            # Start refuses them, so say so now.
             problem = p.saved_edits_problem(p.current()) if p.live_edits else None
             if problem:
-                self.runner.emit(f"{subject}'s saved live edits for {p.exp.label} do not fit together: {problem}. "
-                                 f"Change one of them under All settings, or reset them, before Start.", "warn")
+                self.runner.emit(f"{subject}'s saved live edits for {p.exp.label} cannot be used: {problem}. "
+                                 f"Change them under All settings, or reset them, before Start.", "warn")
         tag = f"profile v{self.profile['version']}" if self.profile else (
             "no profile: the task YAMLs" if subject != profiles.SUBJECT_TEST else "test: the task YAMLs")
         self.runner.emit(f"Monkey: {subject} ({tag})", "gui")
@@ -853,9 +854,13 @@ def make_handler(app: App):
                 value = coerce(body["value"], p.defaults[name])
                 values = {name: value}
                 st = app.status() or {}
-                # The values in force with this change: launched, live, accepted for the next trial (pairs
-                # such as N-Choice's p_min and p_max are checked against the other's pending value).
-                context = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {}), **values}
+                # The values in force with this change: the node's live ones and those accepted for the next
+                # trial (pairs such as N-Choice's p_min and p_max are checked against the other's pending
+                # value). Under them, the dashboard's own LIVE values, for a node not yet reporting; never its
+                # per-run ones, which may differ from what the node was launched with (a terminal launch, a
+                # YAML edited since): the node's gate checks those pairs.
+                context = {k: v for k, v in p.current().items() if ex.live_params.is_live(exp.key, k)}
+                context.update({**(st.get("live") or {}), **(st.get("pending") or {}), **values})
                 try:        # the resistance base is what the SmartPad app reports, not the YAML
                     context["resistance.base_stiffness_n_per_m"] = float(st["smartpad"]["settings"]["stiffness"][0])
                 except (KeyError, IndexError, TypeError, ValueError):
