@@ -6,14 +6,16 @@
 #   kuka main                 ~/lbr-stack on main, dashboard on :8080, recordings in the real data folder
 #   kuka test                 ~/lbr-test-full on the branch it has (the last one tried), dashboard on :8081, recordings in test-recordings/
 #   kuka test <branch>        the test workspace on another branch (a PR's branch, say): fetched, switched to, pulled
-#   kuka <target> --no-pull   skip the git step: rebuild and start what is checked out (no branch with it)
+#   kuka <target> --no-pull   skip the git step: rebuild and start what is checked out (main: only if it is main)
 #   kuka <target> --build-all build every package in the workspace, not only this repo's
-#   kuka <target> -- <opts>   anything after -- goes to run_gui.sh / server.py (e.g. -- --port 8082)
+#   kuka <target> -- <opts>   anything after -- goes to run_gui.sh / server.py (-- --demo; -- --port 8082)
 #
 # It builds every ROS package in this repo (sinthlab_bringup, sinthlab_description and the vendored
 # controllers, the CLIK among them, which is compiled), so a pull that changes any of them is never run
 # stale. It stops at the first step that fails, before the dashboard starts: uncommitted edits in the
-# checkout, a pull that is not a fast-forward, a failed build. The main target only ever runs main.
+# checkout, a pull that is not a fast-forward, a failed build. The main target only ever runs main, with or
+# without --no-pull. The target's port is always passed first, so options after -- keep it unless they set
+# their own --port (the server takes the last one).
 #
 # ADDING A TARGET: one line in the case below -- workspace, default branch, port, data folder (empty = the
 # real one), and whether its branch is fixed. Workspaces can be moved with KUKA_<TARGET>_WS.
@@ -49,7 +51,7 @@ kuka() {
     esac
     shift
   done
-  [[ ${#extra[@]} -gt 0 ]] || extra=(--port "$port")
+  extra=(--port "$port" ${extra[@]+"${extra[@]}"})   # a later --port in the options wins (argparse)
   if (( branch_given && ! pull )); then
     echo "kuka: --no-pull starts what is checked out, so it takes no branch (drop '$branch' or --no-pull)." >&2
     return 1
@@ -57,9 +59,16 @@ kuka() {
 
   local repo="$ws/src/sinthlab-kuka-stack"
   [[ -e "$repo/.git" ]] || { echo "kuka: no checkout at $repo (set KUKA_$(echo "$target" | tr a-z A-Z)_WS?)" >&2; return 1; }
+  local current
+  current="$(git -C "$repo" symbolic-ref --short -q HEAD || true)"   # empty on a detached HEAD
+  if (( fixed && ! pull )) && [[ "$current" != "$branch" ]]; then    # --no-pull builds what is checked out
+    echo "kuka: the $target target only runs $branch, but $repo has ${current:-a detached HEAD} checked out." \
+         "Switch back (git -C $repo switch $branch) or drop --no-pull. Try other branches with: kuka test" >&2
+    return 1
+  fi
   if [[ -z "$branch" ]]; then                     # no branch given: the one the workspace has, pulled again
-    branch="$(git -C "$repo" rev-parse --abbrev-ref HEAD)"
-    if [[ "$branch" == HEAD ]]; then
+    branch="$current"
+    if [[ -z "$branch" ]]; then
       echo "kuka: $repo is not on a branch. Name one: kuka $target <branch> (kuka $target main for main)." >&2
       return 1
     fi

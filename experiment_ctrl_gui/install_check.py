@@ -1,12 +1,14 @@
-"""Is the code `ros2 launch` will run the code in this checkout?
+"""Are the code and settings `ros2 launch` will use the ones in this checkout?
 
 The dashboard reads its settings (the task YAMLs) from the checkout it runs from, but `ros2 launch
 sinthlab_bringup ...` runs whatever sinthlab_bringup the shell sourced (run_gui.sh sources
 <workspace>/install/setup.bash). If that install was built from older code -- not rebuilt after a pull, or
-another workspace first on AMENT_PREFIX_PATH -- the arm runs old behaviour with new settings, silently. So
-before a run the dashboard compares the installed orchestrators, package modules and launch files with the
-checkout's, and refuses to start if they differ. A --symlink-install build links straight to the checkout, so
-it always matches.
+another workspace first on AMENT_PREFIX_PATH -- the arm runs old behaviour, silently. The same goes for the
+config YAMLs: with no edits the launch loads the installed task YAML, and the launch files always take the
+CLIK posture and controller YAMLs from there, while the dashboard shows and sends the checkout's values. So
+before a run the dashboard compares the installed orchestrators, package modules, launch files and config
+files with the checkout's, and refuses to start if they differ. A --symlink-install build links straight to
+the checkout, so it always matches.
 """
 from __future__ import annotations
 
@@ -35,12 +37,18 @@ def _site_package(prefix: Path) -> Optional[Path]:
 
 
 def _pairs(repo: Path, prefix: Path) -> List[Tuple[str, Path, Optional[Path]]]:
-    """(name, the checkout's file, the installed file or None) for every file the launch runs."""
+    """(name, the checkout's file, the installed file or None) for every file the launch runs or reads."""
     src = repo / PACKAGE
     out = [(f"orchestrators/{f.name}", f, prefix / "lib" / PACKAGE / f.name)
            for f in sorted((src / "orchestrators").glob("*.py"))]
     out += [(f"launch/{f.name}", f, prefix / "share" / PACKAGE / "launch" / f.name)
             for f in sorted((src / "launch").glob("*.py"))]
+    # install(DIRECTORY config): the task YAMLs, CLIK postures and controller settings the launch reads
+    # (editor swap and backup files left out).
+    for f in sorted((src / "config").rglob("*")):
+        rel = f.relative_to(src / "config")
+        if f.is_file() and not any(part.startswith(".") for part in rel.parts) and not f.name.endswith("~"):
+            out.append((f"config/{rel.as_posix()}", f, prefix / "share" / PACKAGE / "config" / rel))
     site = _site_package(prefix)
     for f in sorted((src / PACKAGE).rglob("*.py")):
         rel = f.relative_to(src / PACKAGE)
@@ -70,5 +78,5 @@ def problem(repo: Path) -> Optional[str]:
     if not bad:
         return None
     shown = ", ".join(bad[:4]) + (f" and {len(bad) - 4} more" if len(bad) > 4 else "")
-    return (f"the arm would run the code installed in {prefix}, which differs from this checkout ({repo}) in "
-            f"{len(bad)} file(s): {shown}. Rebuild: {rebuild}.")
+    return (f"the arm would run the code and settings installed in {prefix}, which differ from this checkout "
+            f"({repo}) in {len(bad)} file(s): {shown}. Rebuild: {rebuild}.")

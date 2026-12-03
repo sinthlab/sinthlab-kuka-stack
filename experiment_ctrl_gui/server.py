@@ -1030,14 +1030,19 @@ def _validate(app: App, folder: str) -> None:
         app.runner.emit(f"[validate] {line}", "gui" if proc.returncode == 0 else "warn")
 
 
-def main() -> int:
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    """The command line. kuka.sh passes its target's --port first; a later --port wins."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default="127.0.0.1",
                     help="address to serve on (default 127.0.0.1: this computer only)")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--robot-name", default="lbr", help="ROS namespace of the arm (default lbr)")
     ap.add_argument("--demo", action="store_true", help="simulate the robot; nothing is launched")
-    a = ap.parse_args()
+    return ap.parse_args(argv)
+
+
+def main() -> int:
+    a = parse_args()
 
     app = App(demo=a.demo, robot_name=a.robot_name)
     httpd = ThreadingHTTPServer((a.host, a.port), make_handler(app))
