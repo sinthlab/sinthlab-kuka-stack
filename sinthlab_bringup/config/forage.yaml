@@ -98,7 +98,7 @@
     # PROBE TRIALS (live): no cue and no rewards; forage.probe_sec long (`probe_end`): where he searches from memory.
     probe:  # probe trials
       probability: 0.0  # chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning)
-      after_trial: 10  # probes only from this trial on; with the default warm schedule (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11
+      after_trial: 10  # probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11
 
     move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
       update_rate: 200  # Action loop rate [Hz]

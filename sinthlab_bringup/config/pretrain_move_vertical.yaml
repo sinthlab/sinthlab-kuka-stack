@@ -80,7 +80,7 @@
     # CENTRE-OUT (actions/centre_out.py): ONE REACH PER TRIAL. The centre is the start, the goals are the
     # rail's two ends. At the go cue the ring lights (the whole ring for either end, the goal's quarter otherwise); the first end the arm reaches ends the
     # trial -- a goal end gives the reward (event `reach`), the other end none (`reach_wrong`). Then, with
-    # force_release.snatch (the default), the arm holds snatch_after_sec and leaves for park, taking the
+    # force_release.snatch (as set here), the arm holds snatch_after_sec and leaves for park, taking the
     # apple from the hand; with snatch off it waits for release, then parks. In cued, one choice, a wrong end
     # parks at once. No reach within response_timeout_sec ends it too (no reward): it waits for release.
     # With it on, session_sec does not apply.

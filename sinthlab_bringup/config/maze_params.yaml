@@ -95,8 +95,8 @@
       # MAZE ENTRANCE / origin. The maze (corridors + checkpoints) is defined RELATIVE to this pose, so
       # this joint array is the one knob that positions the whole maze — change it and the maze follows.
       # EE ≈ (0.380, 0.007, 1.030) m, tool along +X (level, toward the subject): also the start of Free
-      # Move, Restricted Move and Cued Reaches Horizontal, the colour rule and the generated maze (the
-      # vertical tasks start 5 cm below it) -- Restricted Plane holds the same end-effector pose with the elbow
+      # Move, Restricted Move and Cued Reaches Horizontal, the colour rule and the generated maze (every
+      # other free-move task starts 5 cm below it) -- Restricted Plane holds the same end-effector pose with the elbow
       # bent the other way (A4 < 0). The maze hangs BELOW the start, so its lowest row (b = -0.11) is at
       # apple bottom ≈ 0.91 m, above the 0.88 m floor. This anchors the fixture: its X (0.38) becomes the
       # locked radial plane and this orientation is held for the whole trial; the maze lives in the

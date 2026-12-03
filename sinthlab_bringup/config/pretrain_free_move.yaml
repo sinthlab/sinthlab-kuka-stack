@@ -71,7 +71,7 @@
     # pose -- where the CLIK stops and the arm simply stops moving -- and into anything near it (the
     # table, the chair, its own base). Keep the area around it clear.
     #
-    # START: the maze start (tool along +X toward the subject), shared with the rail tasks.
+    # START: the maze start (tool along +X toward the subject), shared with the horizontal rail tasks; the vertical ones start 5 cm lower.
     experiment: "free_move"  # Free Move: the experiment this YAML runs, on the free-move node
     state_topic: "lbr_state"  # LBRState topic, relative to the robot namespace
     base_link: "lbr_link_0"  # URDF base link the motion is computed in
@@ -263,7 +263,7 @@
       trigger: "serial"  # serial (the RS-422 link) or wifi (the board's access point)
       serial_port: "/dev/ttyUSB0"  # the StarTech adapter's port in WSL (serial trigger only)
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
-    # The ring flashes GREEN for the go cue (about 0.3 s, before the go tone) and, with off_at go (the default), is dark
+    # The ring flashes GREEN for the go cue (about 0.3 s, before the go tone) and, with off_at go (as set here), is dark
     # from the go tone on, so it is dark while the arm moves. A reward lights the whole ring white (the reward cue, the same in every task).
     ring_cue:  # which quarters light, and in what colour
       off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)

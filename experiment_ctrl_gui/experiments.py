@@ -410,7 +410,7 @@ LABELS: Dict[str, str] = {
     "n_choice.p_max": "Highest reward probability",
     "n_choice.p_min": "Lowest reward probability",
     "n_choice.deplete": "Depletion per choice",
-    "n_choice.recover": "Recovery per trial",
+    "n_choice.recover": "Recovery per choice",
     "n_choice.start": "Initial reward probabilities",
     "n_choice.end_tol_m": "End tolerance [m]",
     "free_move.ray_length_m": "Rail length [m]",

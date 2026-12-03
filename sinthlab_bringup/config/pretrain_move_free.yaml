@@ -289,7 +289,7 @@
       serial_port: "/dev/ttyUSB0"  # the StarTech adapter's port in WSL (serial trigger only)
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
     # The cue: the cued direction's quarter (the whole ring with no cue), green, for the instructed delay. With
-    # off_at move (the default) the go is the tone alone and the cue stays lit until the arm has moved 1 cm;
+    # off_at move (as set here) the go is the tone alone and the cue stays lit until the arm has moved 1 cm;
     # with off_at go it goes dark at the go tone. A rewarded reach lights the whole ring white (the reward cue,
     # the same in every task) until the arm leaves for park (force_release.snatch), or until the hand lets go
     # with snatch off.

@@ -16,7 +16,7 @@ The `reach` / `reach_wrong` argument is the direction the reach ended in [deg, 0
 rewarded reach shows the reward cue (the whole ring white), as in every task; a wrong one, a dark ring.
 
 THE INSTRUCTED DELAY. The ring shows the trial's cue for a delay drawn per trial from
-free_reach.cue_delay_min_sec .. max_sec before the go (light off + tone); the quiet window's guard runs on
+free_reach.cue_delay_min_sec .. max_sec before the go tone (ring_cue.off_at sets when its light goes out); the quiet window's guard runs on
 through it, so moving early is an early touch. 0.3 s each is the standard cue flash of every task.
 
 THE GRIP. The first moment the hand's force on the apple (every direction, tared) stays at least
