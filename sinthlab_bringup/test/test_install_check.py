@@ -4,13 +4,17 @@ ones the dashboard shows and sends).
 
     python3 -m pytest sinthlab_bringup/test
 """
+import os
 import re
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
+
+import pytest  # noqa: E402
 
 import experiments as ex  # noqa: E402
 import install_check as ic  # noqa: E402
@@ -98,7 +102,7 @@ def test_a_symlink_install_follows_checkout_yaml_edits(tmp_path, monkeypatch):
     assert (prefix / "share/sinthlab_bringup" / TASK_YAML).read_text() == "response_timeout_sec: 12.0\n"
 
 
-def test_editor_files_in_config_are_ignored(tmp_path, monkeypatch):
+def test_editor_files_in_config_are_ignored_without_git(tmp_path, monkeypatch):
     repo, prefix = make(tmp_path, "link")
     monkeypatch.setenv("AMENT_PREFIX_PATH", str(prefix))
     (repo / "sinthlab_bringup/config/.pretrain_move_horizontal.yaml.swp").write_text("x")
@@ -114,8 +118,34 @@ def test_a_shadowing_overlay_with_older_settings_is_refused(tmp_path, monkeypatc
     monkeypatch.setenv("AMENT_PREFIX_PATH", f"{old}:{fresh}")
     msg = ic.problem(repo)
     assert msg and str(old) in msg and TASK_YAML in msg
+    # Rebuilding this workspace would not help: say another one is sourced first, and how to get out of it.
+    assert "another workspace" in msg and f"source {tmp_path / 'ws'}/install/setup.bash" in msg
+    assert "Rebuild:" not in msg
     monkeypatch.setenv("AMENT_PREFIX_PATH", f"{fresh}:{old}")
     assert ic.problem(repo) is None
+
+
+@pytest.mark.skipif(not shutil.which("git"), reason="needs git")
+def test_only_git_tracked_config_files_are_compared(tmp_path, monkeypatch):
+    # Stray files the build never installs (and the launch never reads) must not block Start; a tracked
+    # file that was pulled but not installed still does.
+    repo, prefix = make(tmp_path, "copy")
+    monkeypatch.setenv("AMENT_PREFIX_PATH", str(prefix))
+    env = {"PATH": os.environ["PATH"], "HOME": str(tmp_path), "GIT_CONFIG_NOSYSTEM": "1",
+           "GIT_CONFIG_GLOBAL": os.devnull}
+    git = ["git", "-C", str(repo), "-c", "user.name=Fixture", "-c", "user.email=fixture@invalid"]
+    subprocess.run([*git, "init", "-q"], env=env, check=True)
+    subprocess.run([*git, "add", "."], env=env, check=True)
+    subprocess.run([*git, "commit", "-qm", "fixture"], env=env, check=True)
+    config = repo / "sinthlab_bringup/config"
+    for stray in ("pretrain_move_horizontal.yaml.orig", "#pretrain_move_horizontal.yaml#",
+                  "pretrain_move_horizontal.yaml.save", "pretrain_move_horizontal.yaml:Zone.Identifier"):
+        (config / stray).write_text("response_timeout_sec: 99.0\n")
+    assert ic.problem(repo) is None
+    (config / "forage.yaml").write_text("new: 1\n")
+    subprocess.run([*git, "add", "sinthlab_bringup/config/forage.yaml"], env=env, check=True)
+    msg = ic.problem(repo)
+    assert msg and "1 file(s)" in msg and "config/forage.yaml" in msg and "Rebuild:" in msg
 
 
 def _launch_defaults(launch_file):
