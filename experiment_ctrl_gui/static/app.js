@@ -60,6 +60,9 @@ const PHASE_TEXT = {
   tare_calibration: "Calibrating at the start pose. Keep clear of the apple",
   paused_calibrated: "Calibrated. Bring the monkey in, then press Resume",
   paused_calibration_failed: "Calibration failed. Keep clear of the apple, then press Resume to retry",
+  // The quiet window's guard (actions/quiet_gate.py) has no valid robot state: the window waits for it.
+  quiet_state_wait: "No valid robot state. Quiet window waiting (check FRI); Stop or Pause ends the trial",
+  quiet_state_ok: "Robot state back. Quiet window",
   threshold: "Pull threshold reached. Returning",
   session_end: "Session ended. Waiting for release",
   grasp_wait: "Waiting for grasp", grasp: "Grasp detected. Waiting to apply perturbation",
@@ -443,7 +446,7 @@ function renderControls() {
   if (external) msg = `${exp(s.experiment)?.label ?? s.experiment} is running from a terminal (${s.node}). You can edit live settings here. To stop the experiment, press Ctrl-C in its terminal.`;
   if (s && s.phase === "safety_trip") { msg = "Safety abort. The runaway monitor tripped. The arm is moving to the park pose."; }
   if (s && s.held && s.paused && s.pause_note === "calibrated") { msg = "Calibrated: the force reading was measured at the start pose with nobody touching it. Bring the monkey in, then press Resume to start the first trial."; cls = "banner ok"; }
-  if (s && s.held && s.paused && s.pause_note === "calibration_failed") { msg = "Calibration failed: the force reading was not steady at the start pose (someone touched the apple, or the arm had not settled). Keep clear of it and press Resume to try again. The log has the reading."; }
+  if (s && s.held && s.paused && s.pause_note === "calibration_failed") { msg = "Calibration failed: the force reading at the start pose was not steady, or not valid throughout the hold (someone touched the apple, the arm had not settled, or the robot state dropped out). Keep clear of it and press Resume to try again. The log has the reason."; }
   if (s && s.phase === "tare_calibration" && !s.held) { msg = "Calibrating: the arm goes to the start pose and holds still for a few seconds. Keep clear of the apple."; }
   if (s && s.phase === "early_touch") { msg = "Early touch. The apple moved before the go cue. The trial ends without reward. The arm parks and waits before the next trial."; }
   bn.className = msg ? cls : "banner hidden"; bn.textContent = msg;

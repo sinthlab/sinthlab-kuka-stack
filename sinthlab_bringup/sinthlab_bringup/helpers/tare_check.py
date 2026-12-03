@@ -21,7 +21,8 @@ turns the check off.
 THE PRE-TASK CALIBRATION (tare_calibration.enabled, the default): a monkey early in training grabs early, so
 the quiet window is a poor time to measure anything. Instead, at Start, before the monkey is rolled up,
 the arm goes to the start pose and holds there untouched for tare_calibration.hold_sec; the mean reading
-after settle_sec is the tare for the whole run (calibrate()). The reading must be steady: every
+after settle_sec is the tare for the whole run (calibrate()). Valid readings (a missing torque estimate is not a
+zero) must cover that whole stretch, without gaps, and be steady: every
 STEADY_CHUNK_SEC stretch within tare_calibration.steady_n of the mean, else someone touched it (or the arm
 had not settled) and the run pauses at park to try again on Resume. Each trial
 still measures its quiet-window reading, for the record only (against_calibration()): it does not change
@@ -74,16 +75,43 @@ def choose(raw: Optional[np.ndarray], history: List[np.ndarray], tol_n: float, t
 
 STEADY_CHUNK_SEC = 0.25   # the calibration's reading, averaged over stretches this long, must stay within steady_n
 MIN_SAMPLES = 20
+MAX_GAP_SEC = 0.15        # valid readings at most this far apart across the measured stretch (state: every 10 ms)
 
 
 def calibrate(samples: List[Tuple[float, np.ndarray]], settle_sec: float, tare_max_n: float,
-              steady_n: float = 1.5) -> dict:
+              steady_n: float = 1.5, *, end_sec: float, invalid: int = 0) -> dict:
     """The pre-task calibration from (seconds since the hold began, force [N]) samples: the mean after
-    settle_sec, if steady. Returns {ok, tare_n, spread_n, n, why}."""
-    use = [(t, np.asarray(f, dtype=float)) for t, f in samples if t >= settle_sec]
+    settle_sec, if steady. Returns {ok, tare_n, spread_n, n, why, ...}.
+
+    `samples` are the VALID readings only (helpers/hand_force.HandForce.measure; a missing torque estimate is
+    not a zero force), `invalid` how many readings were dropped as not valid, and `end_sec` when the hold
+    ended. The valid readings must cover the whole measured stretch, settle_sec to end_sec, with no gap
+    longer than MAX_GAP_SEC: twenty readings in a fraction of a second are not a hold of several seconds."""
+    seen, use = set(), []
+    for t, f in sorted(samples, key=lambda s: s[0]):
+        f = np.asarray(f, dtype=float)
+        if t >= settle_sec and t not in seen and f.shape == (3,) and np.all(np.isfinite(f)):
+            seen.add(t)                       # the same reading twice is one reading
+            use.append((float(t), f))
+    end_sec = float(end_sec)
+    rec = {"ok": False, "tare_n": None, "spread_n": None, "n": len(use), "invalid": int(invalid), "why": ""}
+    dropped = f" ({invalid} readings were not valid)" if invalid else ""
+    if end_sec - settle_sec < STEADY_CHUNK_SEC:
+        rec["why"] = (f"the hold ended {end_sec:.2f} s after it began, too soon after the {settle_sec:g} s settle "
+                      "to measure anything.")
+        return rec
     if len(use) < MIN_SAMPLES:
-        return {"ok": False, "tare_n": None, "spread_n": None, "n": len(use),
-                "why": f"only {len(use)} readings after {settle_sec:g} s (is the robot state arriving?)"}
+        rec["why"] = (f"only {len(use)} valid readings after {settle_sec:g} s{dropped} (is the robot state "
+                      "arriving, with valid joint torques?)")
+        return rec
+    times = [settle_sec] + [t for t, _ in use] + [end_sec]
+    gaps = np.diff(times)
+    k = int(np.argmax(gaps))
+    rec["max_gap_s"] = round(float(gaps[k]), 3)
+    if gaps[k] > MAX_GAP_SEC:
+        rec["why"] = (f"no valid reading for {gaps[k]:.2f} s, from {times[k]:.2f} to {times[k + 1]:.2f} s of the "
+                      f"hold{dropped}: the robot state dropped out or its joint torques were not valid.")
+        return rec
     forces = np.array([f for _, f in use])
     mean = forces.mean(axis=0)
     t0 = use[0][0]
@@ -91,8 +119,7 @@ def calibrate(samples: List[Tuple[float, np.ndarray]], settle_sec: float, tare_m
     for t, f in use:
         chunks.setdefault(int((t - t0) / STEADY_CHUNK_SEC), []).append(f)
     spread = max(float(np.linalg.norm(np.mean(c, axis=0) - mean)) for c in chunks.values())
-    rec = {"ok": True, "tare_n": [round(float(v), 2) for v in mean], "spread_n": round(spread, 2),
-           "n": len(use), "why": ""}
+    rec.update(ok=True, tare_n=[round(float(v), 2) for v in mean], spread_n=round(spread, 2))
     if float(np.linalg.norm(mean)) > tare_max_n:
         rec.update(ok=False, why=f"the reading at rest, {float(np.linalg.norm(mean)):.1f} N, is over tare_max_n "
                                  f"({tare_max_n:g} N): was the apple being touched?")

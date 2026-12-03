@@ -746,13 +746,22 @@ The defaults come from the recordings: an untouched arm still settles by up to 1
 31 N. A very light touch can pass unnoticed; lower the two thresholds with care, or untouched trials
 will be broken off as the arm settles.
 
+**The guard needs readings.** Guarded, the window ends only after `quiet_window_sec` of continuous readings
+that are fresh (robot state received within 0.1 s), new (not the last one again) and valid (finite joint
+positions and torques). A gap over 0.15 s restarts the window's clock, still against the first 0.2 s, so a
+touch during a dropout is caught when the readings return. After 1 s without a reading the window keeps
+waiting, the log says why, and the dashboard shows "No valid robot state" (event `quiet_state_wait`; then
+`quiet_state_ok` once readings return). Stop and Pause end it as any quiet window. With
+`quiet_gate.enabled` false it remains a plain timed wait, with no readings needed.
+
 ### The response time-out — no response, no reward
 Every experiment ends a trial in which the animal does not respond in time, with one setting,
 `response_timeout_sec`: **30 s** in every YAML, live (2–600 s). When it runs out:
 
 1. the trial **ends without reward** — event `response_timeout`, then `trial_end` (the NSP pulse);
 2. the arm **parks**, and the next trial follows as usual. In the maze the timeout cue plays and the
-   arm waits for release first. Centre-out, Color Rule and N-Choice also wait for release, in silence.
+   arm waits for release first. Centre-out, Color Rule, N-Choice and Cued Reaches also wait for release,
+   in silence, with or without `force_release.snatch`.
    Their choice window starts at `armed`. Partial movement does not extend it. After timeout the fixture
    holds until fresh low-force samples span the release duration, then the arm parks.
 
@@ -1807,8 +1816,10 @@ does the IK; ROS only moves the target point.
     `hold_sec` (4 s); the mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the
     whole run. It has to be the start pose, not park: the reading's error comes from the arm's own model
     and depends on its posture (park bends the elbow ~95°, the start ~49°). The reading must be steady
-    (every 0.25 s within `steady_n`, 1.5 N, of the mean) and under `free_move.tare_max_n`; otherwise the
-    run pauses at park ("Calibration failed") and **Resume** redoes it. Once done, with `wait_for_resume`
+    (every 0.25 s within `steady_n`, 1.5 N, of the mean) and under `free_move.tare_max_n`. It must also be
+    there: valid readings (a missing torque estimate is not a zero), each a distinct cabinet sample,
+    covering the whole stretch from `settle_sec` to the end of the hold with no gap over 0.15 s. Otherwise the
+    run pauses at park ("Calibration failed", with the reason in the log) and **Resume** redoes it. Once done, with `wait_for_resume`
     the run pauses at park ("Calibrated. Bring the monkey in, then press Resume"), so Start can be pressed
     before he arrives. Each trial still records its quiet-window reading and how far it was from the
     calibration (`tare.off_n`, `hand_likely`): a record of early grabs, never used for the tare. Pause or
@@ -2052,7 +2063,9 @@ two **goals** are the rail's ends ([`centre_out.py`](sinthlab_bringup/sinthlab_b
      (`move_to_park.early_touch_speed_scale`), then `centre_out.wrong_timeout_sec` (0 s) at park.
 3. The next trial starts from park, as always.
 4. **No reach** within `response_timeout_sec` (30 s) ends the trial too, without reward. Moving the arm
-   is not enough here: the response is the reach. `session_sec` does not apply.
+   is not enough here: the response is the reach. `session_sec` does not apply. With no choice made, the
+   arm holds and **waits for release** before it parks, even with `force_release.snatch` on: the snatch is
+   for an outcome, and the hand may still be on the apple.
 
 **The go cue's light** (`ring_cue.off_at`, live, every free-move task but Foraging): `go` puts it out with
 the go tone, so the go is light-off plus the tone; `move` (the Cued Reaches default) leaves it lit through
