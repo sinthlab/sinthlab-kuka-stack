@@ -216,6 +216,39 @@ def test_per_run_edit_refuses_a_profile_the_trial_guard_would_reject():
         p.set_edit(sp.GUARD_PARAM, 1000.0)
 
 
+def test_per_run_dropdown_can_leave_a_profile_the_guard_rejects():
+    """Central review: with only the required profile listed, a wrong current one (a YAML or saved edit)
+    showed as if the required one were chosen, so choosing it sent nothing and Start kept refusing."""
+    p = params.ExperimentParams(ex.BY_KEY["move_horizontal"])
+    z_lock = "Z lock 2500, X/Y 1000, rot 120"
+    p.session_edits["smartpad.stiffness_profile"] = "Uniform 1000"
+    row = next(r for r in p.describe() if r["name"] == "smartpad.stiffness_profile")
+    assert row["value"] == "Uniform 1000" and row["choices"] == ["Uniform 1000", z_lock]
+    assert p.set_edit("smartpad.stiffness_profile", z_lock) == z_lock
+    row = next(r for r in p.describe() if r["name"] == "smartpad.stiffness_profile")
+    assert row["choices"] == [z_lock]
+    assert sp.task_settings_problem("move_horizontal", p.current()) is None
+
+
+def test_other_smartpad_edits_are_not_blocked_by_a_problem_they_do_not_touch():
+    """Central review: with the profile already wrong, editing the damping was refused with the profile's
+    message. It is now taken; edits that cause a problem, or leave their own setting wrong, are not."""
+    p = params.ExperimentParams(ex.BY_KEY["move_horizontal"])
+    p.session_edits["smartpad.stiffness_profile"] = "Uniform 1000"
+    assert p.set_edit("smartpad.damping", 0.3) == 0.3
+    with pytest.raises(ValueError, match="smartpad.stiffness_profile must be Z lock"):
+        p.set_edit("smartpad.stiffness_profile", "Uniform 100")          # still wrong: refused
+    assert sp.task_settings_problem("move_horizontal", p.current()).startswith("smartpad.stiffness_profile")
+    p.session_edits.pop("smartpad.stiffness_profile")
+    with pytest.raises(ValueError, match="disagrees"):
+        p.set_edit(sp.GUARD_PARAM, 400.0)                                # causes a problem: refused
+    current = p.current()
+    for name, bad in (("smartpad.send_period_ms", 3), ("smartpad.remote_ip", "1.2.3.4"),
+                      ("smartpad.stiffness_profile", "Uniform 7"), ("smartpad.damping", 0.5),
+                      ("smartpad.nullspace_stiffness", 7.0), (sp.GUARD_PARAM, 400.0)):
+        assert sp.task_settings_problem("move_horizontal", {**current, name: bad}).startswith(name)
+
+
 def test_server_neither_sends_nor_starts_a_profile_the_guard_rejects(app):
     a, post = app
     post("/api/subject", subject="M1")
@@ -257,8 +290,25 @@ def test_sender_sends_nothing_while_a_run_outside_the_dashboard_reports(app):
     assert a.smartpad_target()[0] == "free_move"
 
 
+def _heartbeat_at(a, experiment, rx):
+    """The bridge's experiment status: `experiment`'s last heartbeat, received at time `rx`."""
+    a.bridge.status = lambda: {"experiment": experiment, "node": "x", "_rx": rx}
+
+
+def _launch_ends(a, reaped_after=None):
+    """Our launch ends the way LaunchRunner._pump records it (state and ended_at under its lock), without
+    the server's _on_runner_state having run yet; its leftovers reaped `reaped_after` s later, if given."""
+    import time
+    with a.runner._lock:
+        a.runner.proc, a.runner.state = SimpleNamespace(poll=lambda: 0, pid=4242), "idle"
+        a.runner.ended_at = time.time()
+        a.runner.reaped_at = None if reaped_after is None else a.runner.ended_at + reaped_after
+    return a.runner.ended_at
+
+
 def test_sender_keeps_our_runs_settings_while_it_runs_stops_and_winds_down(app):
     a, post = app
+    a.runner.emit = Mock()
     post("/api/subject", subject="M1")
     post("/api/start", experiment="n_choice", subject="M1")
     post("/api/select", experiment="free_move")
@@ -266,10 +316,48 @@ def test_sender_keeps_our_runs_settings_while_it_runs_stops_and_winds_down(app):
     assert a.smartpad_target()[0] == "n_choice"            # running
     a.runner.proc, a.runner.state = SimpleNamespace(poll=lambda: 0), "stopping"
     assert a.smartpad_target()[0] == "n_choice"            # stopping, launch process already gone
-    a.runner.proc, a.runner.state = None, "idle"
-    a._on_runner_state()
+    ended = _launch_ends(a)                                # idle, before _on_runner_state (the old race)
     assert a.smartpad_target()[0] == "n_choice"            # its last heartbeat, still fresh
-    _heartbeat(a, "n_choice", age=-0.5)                     # a heartbeat after our launch ended: not ours
-    assert a.smartpad_target() is None
+    _heartbeat_at(a, "n_choice", ended + 1.0)              # its nodes outlive ros2 launch until reaped
+    assert a.smartpad_target()[0] == "n_choice"
+    st = a.state()
+    assert not st["external"] and st["smartpad_sending"]["key"] == "n_choice"   # no "from a terminal" banner
+    with pytest.raises(RuntimeError, match="nothing is running"):
+        post("/api/stop")
+    a._on_runner_state()
+    assert a.smartpad_target()[0] == "n_choice"
+    assert not any("outside the dashboard" in c.args[0] for c in a.runner.emit.call_args_list)
+    post("/api/start", experiment="n_choice", subject="M1")    # Start is not refused by our own heartbeat
+    assert a.runner.running()
+    ended = _launch_ends(a, reaped_after=1.0)              # reaped 1 s after the end: nothing of ours after
+    _heartbeat_at(a, "n_choice", ended + 2.0)
+    assert a.smartpad_target() is None and a.state()["external"]
+    with pytest.raises(RuntimeError, match="outside the dashboard"):
+        post("/api/start", experiment="n_choice", subject="M1")
+    _heartbeat_at(a, "free_move", ended - 0.5)             # another task: never ours
+    assert a.smartpad_target() is None and a.state()["external"]
     a.bridge.status = lambda: None
-    assert a.smartpad_target()[0] == "free_move"           # idle again: the selected task
+    assert a.smartpad_target()[0] == "n_choice"            # idle again: the selected task (the last Start's)
+
+
+def test_runner_records_the_end_and_the_reap_of_its_launch(tmp_path, monkeypatch):
+    """LaunchRunner.ended_at is set with state "idle" under one lock; ours_until reaches past it until the
+    launch's leftovers are reaped, at most REAP_MAX_SEC."""
+    import time
+    import runner as rn
+    monkeypatch.setattr(rn, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(rn, "CLEANUP_GRACE_SEC", 0.0)
+    seen = []
+    r = rn.LaunchRunner(lambda _: None, lambda: seen.append((r.state, r.ended_at)))
+    assert r.ours_until() is None
+    r.start("free_move", [sys.executable, "-c", "pass"], None)
+    assert r.ours_until() is None
+    deadline = time.time() + 10
+    while r.reaped_at is None and time.time() < deadline:
+        time.sleep(0.05)
+    assert seen[0] == ("running", None)
+    state, ended = seen[-1]
+    assert state == "idle" and ended is not None           # the state callback already sees the end
+    assert r.reaped_at >= ended and r.ours_until() == r.reaped_at
+    r.reaped_at = None                                     # not reaped yet: the longest the reap can take
+    assert r.ours_until() == ended + rn.REAP_MAX_SEC

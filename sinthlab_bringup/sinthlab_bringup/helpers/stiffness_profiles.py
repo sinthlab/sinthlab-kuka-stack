@@ -78,6 +78,18 @@ def task_settings_problem(experiment: str, values: Dict[str, object]) -> Optiona
     return None
 
 
+def edit_problem(experiment: str, name: str, before: Dict[str, object], after: Dict[str, object]) -> Optional[str]:
+    """task_settings_problem for an edit of `name` (values `before` -> `after`), or None if the edit may be
+    made. A problem blocks it if the edit causes it, or if it is about `name` itself (the edit leaves its
+    own setting wrong). One that was already there and is about another setting does not: editing the
+    damping is allowed while the profile is wrong, and the problem, naming the setting to change, is still
+    refused before sending and at Start. Every task_settings_problem starts with the setting it is about."""
+    problem = task_settings_problem(experiment, after)
+    if problem is None or problem.startswith(name + " ") or problem.startswith(name + ":"):
+        return problem
+    return None if problem == task_settings_problem(experiment, before) else problem
+
+
 # The app's other choices, in its order (send_periods_, client_names_, damping_vals_, ns_stiffness_vals_).
 SEND_PERIODS_MS: List[int] = [1, 2, 5, 10]
 REMOTE_IPS: List[str] = ["172.31.1.148", "192.170.10.100"]

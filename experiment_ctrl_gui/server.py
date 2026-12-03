@@ -101,7 +101,6 @@ class App:
         self.selected: Optional[str] = None
         self._run_smartpad: Optional[Tuple[str, str, Dict[str, object]]] = None
         self._smartpad_problem: Optional[str] = None
-        self._launch_ended: Optional[float] = None    # time.time() our last launch ended (smartpad_target)
         self.smartpad = (None if demo else
                          smartpad_sender.SmartPadSender(self.smartpad_target, self.runner.emit))
         threading.Thread(target=self._ticker, daemon=True).start()
@@ -138,7 +137,7 @@ class App:
         """What the dashboard sends the SmartPad app (smartpad_sender.py), from whatever owns the rig:
 
           our launch (running or stopping, and its   the settings it started with, checked at Start
-            heartbeats until they go stale)
+            nodes' heartbeats until they go stale)
           a run started outside the dashboard        nothing: its settings were never checked here (its
                                                      YAML and edits are the terminal's), and the selected
                                                      task's would offer the app the wrong task
@@ -153,7 +152,8 @@ class App:
         status = self.status()
         if status and not status["stale"]:
             if self._own_heartbeat(status):
-                return self._run_smartpad
+                run = self._run_smartpad
+                return run if run and run[0] == status.get("experiment") else None
             exp = ex.BY_KEY.get(status.get("experiment"))
             message = (f"SmartPad settings not sent: {exp.label if exp else status.get('experiment') or 'an experiment'} "
                        f"is running outside the dashboard, and its settings are not known here. If the app "
@@ -175,12 +175,14 @@ class App:
         return key, ex.BY_KEY[key].label, {k: values[k] for k in stiffness_profiles.SETTINGS}
 
     def _own_heartbeat(self, status: dict) -> bool:
-        """True if a fresh `status` is the last heartbeat of our own launch, which has just ended (it stays
-        fresh for STATUS_STALE_SEC): same task, received before the launch ended."""
-        ended = self._launch_ended
-        return (ended is not None and self._run_smartpad is not None
-                and status.get("experiment") == self._run_smartpad[0] == self.runner.experiment
-                and float(status.get("_rx", 0.0)) <= ended)
+        """True if `status` comes from our own launch, which has ended: same task, received before its nodes
+        were gone (LaunchRunner.ours_until; they can outlive ros2 launch by a few seconds, and their last
+        heartbeat stays fresh for STATUS_STALE_SEC after). Such a heartbeat is not a run outside the
+        dashboard: the banner, Start, Stop and the SmartPad sender all ask this."""
+        until = self.runner.ours_until()
+        return (until is not None and self.runner.state == "idle"
+                and status.get("experiment") == self.runner.experiment
+                and float(status.get("_rx", 0.0)) <= until)
 
     def select(self, key: str) -> dict:
         """The task selected on the page: its SmartPad settings are sent while nothing runs."""
@@ -254,7 +256,8 @@ class App:
     def state(self) -> dict:
         r = self.runner
         status = self.status()
-        external = (r.state == "idle" and status is not None and not status["stale"])
+        external = (r.state == "idle" and status is not None and not status["stale"]
+                    and not self._own_heartbeat(status))
         return {
             "runner": {"state": r.state, "experiment": r.experiment, "started_at": r.started_at,
                        "exit_code": r.exit_code, "command": r.command, "params_file": r.params_file,
@@ -437,7 +440,6 @@ class App:
 
     def _on_runner_state(self) -> None:
         if self.runner.state == "idle":
-            self._launch_ended = time.time()
             with self.settings_lock:
                 if self.runner.state == "idle":
                     if isinstance(self.bridge, DemoBridge):
@@ -478,7 +480,7 @@ class App:
             raise RuntimeError(f"Reward calibration is using the valve ({self.calib.running()}): wait for it, or "
                                f"stop it on the Reward calibration page")
         s = self.status()
-        if s and not s["stale"]:
+        if s and not s["stale"] and not self._own_heartbeat(s):
             raise RuntimeError(f"{s.get('experiment')} is already running outside the dashboard "
                                f"({s.get('node')}). Stop it in its terminal first.")
         if not self.demo:
@@ -488,7 +490,8 @@ class App:
                 raise RuntimeError(f"Not starting: {stale}")
             # Leftovers of an earlier run (e.g. an old ros2_control_node holding the FRI connection) make
             # a new launch hang at its controller spawners: end them first. A live experiment started
-            # outside the dashboard was refused above, so anything matching now is a leftover.
+            # outside the dashboard was refused above, so anything matching now is a leftover (our last
+            # run's nodes included, if they are still ending).
             self.runner.clean_leftovers()
             left = self.runner.leftovers()
             if left:
@@ -554,7 +557,7 @@ class App:
     def stop(self) -> dict:
         exp = self.running_experiment()
         if not self.runner.running():
-            if exp:
+            if exp and not self._own_heartbeat(self.status() or {}):
                 raise RuntimeError("This experiment was started outside the dashboard; stop it with "
                                    "Ctrl-C in its terminal.")
             raise RuntimeError("nothing is running")

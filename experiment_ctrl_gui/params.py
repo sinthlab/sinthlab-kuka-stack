@@ -304,9 +304,13 @@ class ExperimentParams:
 
     def _choices(self, name: str, values: Dict[str, object]) -> Optional[List[str]]:
         """The values `name` may take. The SmartPad stiffness profile is narrowed to what this task's
-        trial guard accepts (stiffness_profiles.allowed_profiles), so the page never offers one it refuses."""
+        trial guard accepts (stiffness_profiles.allowed_profiles), so the page never offers one it refuses.
+        A current profile it refuses (from the YAML or a saved edit) stays listed, first, so the dropdown
+        shows it and choosing the allowed one is a change the page sends."""
         if name == "smartpad.stiffness_profile":
-            return ex.sp.allowed_profiles(self.exp.key, values)
+            allowed = ex.sp.allowed_profiles(self.exp.key, values)
+            current = str(values.get(name))
+            return allowed if current in allowed else [current] + allowed
         return ex.choices(self.exp, name, self.defaults)
 
     def _notes_for(self, name: str) -> str:
@@ -345,8 +349,9 @@ class ExperimentParams:
                 problem = f"{name} must be one of {ch}"
         if problem is None and (name in ex.sp.SETTINGS or name == ex.sp.GUARD_PARAM):
             # The SmartPad settings together, as this task's trial guard will check them (the same check
-            # runs before they are sent to the app and at Start).
-            problem = ex.sp.task_settings_problem(self.exp.key, context)
+            # runs before they are sent to the app and at Start). A problem that was there before this
+            # edit and is about another setting does not block it; Start still refuses it.
+            problem = ex.sp.edit_problem(self.exp.key, name, self.current(), context)
         if problem is None and isinstance(default, list) and len(value) != len(default) and (
                 ".corridor_" in name or ".checkpoint_" in name):
             # Rails and checkpoints are parallel arrays: one entry per rail / checkpoint across

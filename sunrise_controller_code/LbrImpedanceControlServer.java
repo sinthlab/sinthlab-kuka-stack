@@ -191,9 +191,11 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     // cm, so the measured arm at park can be a few degrees off. Anything this close is still out of reach.
     private static final double PARK_TOL_DEG = 5.0;
     // Anywhere else: MECHANICAL ZERO (a known route whatever the arm was left in), then the START-UP
-    // POSE = the elbow-negative park. On the way the apple stays within 0.19 m in front of the base and
-    // at least 0.92 m up; smallest singular value of the Jacobian 0.235 (0.0 = singular). Tasks that park
-    // elbow-positive cross the straight elbow on their first ROS move (first_move_speed_scale), up here.
+    // POSE = the elbow-negative park. From zero to that park the apple centre stays within 0.19 m in front
+    // of the base and at least 1.09 m up (pinned model, joint-space line; not measured clearance, and the
+    // leg to zero from elsewhere is not modeled); smallest singular value of the Jacobian 0.235 (0.0 =
+    // singular). Tasks that park elbow-positive cross the straight elbow on their first ROS move
+    // (first_move_speed_scale), up here.
     private static final double[] ZERO_POSE_DEG = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
     private static final double[] STARTUP_POSE_DEG = PARK_ELBOW_NEG_DEG;
     private static final double STARTUP_VEL_REL = 0.2;   // PTP speed, fraction of the joint limits
