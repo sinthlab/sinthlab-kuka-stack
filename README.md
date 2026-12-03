@@ -3157,6 +3157,13 @@ python3 analysis/outcome_tables.py <run folder>    # one run
 The recorder appends to `trials.csv` as each trial ends; the dashboard adds the run's `sessions.csv`
 row when the run ends.
 
+A rebuild never loses a row: it builds the new tables in a staging folder and moves them into place only
+when every sidecar reads whole, each trial already in `trials.csv` or a unit table has its sidecar (same
+session and experiment), and nothing changed while it worked. Otherwise it prints why and leaves that run's
+tables as they were (a copy still under way: run it again when the copy finishes). Older `expt_*` folders
+with sidecars count as runs here, in Session History and in the Post-processing picker. Writers of
+`sessions.csv` take turns through `sessions.csv.lock`.
+
 **The subject.** The dashboard asks for a subject ID at every Start (`test` for a run without an
 animal) and passes it as the launch argument `subject:=<id>`; from a terminal, add `subject:=<id>` to
 the `ros2 launch` line.

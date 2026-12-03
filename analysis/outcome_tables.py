@@ -5,9 +5,13 @@
     python3 analysis/outcome_tables.py <run folder> [...]       # these runs
     python3 analysis/outcome_tables.py --data-dir /path/to/analysis
 
-For each run folder (YYYYMMDD_subject_task_HHMMSS/) it rewrites trials.csv (one row per trial), any task's extra
-tables, and tables.md (what each column means); then it adds or replaces each run's row in sessions.csv
-(one row per run, in the data folder).
+For each run folder (YYYYMMDD_subject_task_HHMMSS/, or an older expt_* folder with sidecars) it rewrites
+trials.csv (one row per trial), any task's extra tables, and tables.md (what each column means); then it adds
+or replaces each run's row in sessions.csv (one row per run, in the data folder).
+
+A run whose sidecars cannot stand in for its tables in full (a copy still under way, a damaged sidecar, a
+trial in trials.csv with no sidecar) is not rebuilt: its tables stay as they were, the reason is printed, the
+other runs go ahead, and the exit status is 1.
 
 The recorder writes these live as each trial ends, and the dashboard adds the sessions.csv row when a run
 ends. This rebuilds them: for runs recorded before the tables existed, runs started from a terminal,
@@ -33,22 +37,36 @@ def main(argv=None) -> int:
                     help=f"the data folder (default: ${ot.DATA_DIR_ENV}, else {ot.DEFAULT_DATA_DIR})")
     args = ap.parse_args(argv)
     data = Path(args.data_dir).expanduser() if args.data_dir else ot.data_dir()
-    runs = [Path(r) for r in args.runs] or sorted(ot.run_folders(data))
+    if args.runs:
+        runs = list(dict.fromkeys(Path(r).expanduser().resolve() for r in args.runs))   # each folder once
+    else:
+        runs = sorted(ot.recording_folders(data))
     if not runs:
         print(f"No run folders in {data}.")
         return 1
     sessions = data / ot.SESSIONS_CSV
+    refused = 0
     for run in runs:
-        n = ot.rebuild_run(run)
+        try:
+            n = ot.rebuild_run(run)
+        except ot.RebuildRefused as exc:
+            refused += 1
+            print(f"  {run.name}: NOT rebuilt, its tables are as they were: {exc}")
+            continue
+        orphans = ot.orphan_recordings(run)
+        note = (f" ({len(orphans)} trajectory CSV(s) without a sidecar are not in the tables: "
+                f"{', '.join(orphans[:3])}{' ...' if len(orphans) > 3 else ''})") if orphans else ""
         if not n:
-            print(f"  {run.name}: no trials")
+            print(f"  {run.name}: no trials{note}")
             continue
         row = ot.update_sessions(run, sessions)
         print(f"  {run.name}: {n} trials -> trials.csv"
-              + (f"; {row['n_success']} successful, {row['n_rewards']} rewards" if row else ""))
+              + (f"; {row['n_success']} successful, {row['n_rewards']} rewards" if row else "") + note)
     print(f"sessions.csv: {sessions}")
-    return 0
-
+    if refused:
+        print(f"{refused} run(s) not rebuilt: wait for a copy to finish, or fix or move the files named, "
+              f"then run this again.")
+    return 1 if refused else 0
 
 if __name__ == "__main__":
     sys.exit(main())
