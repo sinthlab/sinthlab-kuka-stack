@@ -533,3 +533,87 @@ def test_the_recorder_writes_the_launch_identity_first(tmp_path, monkeypatch):
     node.create_subscription = lambda *a, **k: None
     rec = tr.TrialRecorder(node, experiment=TASK, save_dir=str(tmp_path))
     assert "_unknown_" in Path(rec._save_dir).name and run_identity.read(Path(rec._save_dir))["start_id"] is None
+
+
+# ================================================================== errors once the launch has begun
+
+@pytest.mark.parametrize("where", ["runner_start", "log_line"])
+def test_an_error_after_the_launch_began_keeps_the_claim_and_the_record(dash, monkeypatch, where):
+    """Start must not free the valve of a launch that runs: the run goes on, so its end still writes the
+    profile copy and the sessions.csv row, and gives the valve back then."""
+    app = dash
+    rows = []
+    monkeypatch.setattr(server, "_session_row", lambda _app, folder: rows.append(folder))
+    app.post("/api/profile/save", exp=TASK, values={"reward.pulse_ms": 420})
+    if where == "runner_start":                          # the process began, then its state broadcast failed
+        fake = app.runner.start
+
+        def start_then_raise(*args):
+            fake(*args)
+            raise RuntimeError("broadcast failed")
+        app.runner.start = start_then_raise
+    else:                                                # a log line after the launch failed
+        real_emit, warned = app.runner.emit, []
+
+        def emit(text, level=None):
+            if text.startswith("Subject:"):
+                raise ValueError("emit failed")
+            if level == "warn":
+                warned.append(text)
+            return real_emit(text, level)
+        app.runner.emit = emit
+    assert go(app) == {"ok": True}
+    if where == "log_line":
+        assert any("ValueError: emit failed" in w and "The run goes on" in w for w in warned)
+    launch = app._run_launch
+    assert launch is not None and launch.proc is app.runner.proc
+    assert app.valve.holder() is launch.claim
+    with pytest.raises(RuntimeError, match="Free Move"):
+        app.calib.prime("", 4, 120, 1)
+    actual = recorder_folder(app, "M1", start_id_of(app.launched[-1]))
+    finish(app)
+    assert yaml.safe_load((actual / "subject_profile.yaml").read_text())["version"] == 1
+    assert rows == [str(actual)]
+    assert app.valve.holder() is None and app._run_launch is None
+
+
+def test_a_start_whose_process_never_began_still_gives_the_valve_back(dash):
+    app = dash
+
+    def fails_before_popen(*_a):
+        raise OSError("logs/ is read-only")
+    app.runner.start = fails_before_popen
+    with pytest.raises(OSError):
+        app.start(TASK, "M1")
+    assert app.valve.holder() is None and app._run_launch is None
+
+
+# ================================================================== the runner reaches idle whatever its output
+
+def _real_runner(tmp_path, monkeypatch, on_line=lambda _e: None):
+    import runner as runner_mod
+    monkeypatch.setattr(runner_mod, "LOG_DIR", tmp_path / "logs")
+    monkeypatch.setattr(runner_mod, "CLEANUP_GRACE_SEC", 0.0)
+    monkeypatch.setattr(runner_mod.LaunchRunner, "reap_group", lambda *_: None)
+    ended = threading.Event()
+    r = runner_mod.LaunchRunner(on_line, lambda: ended.set() if r.state == "idle" else None)
+    return r, ended
+
+
+def test_bytes_that_are_not_utf8_neither_crash_the_output_nor_hang_the_runner(tmp_path, monkeypatch):
+    r, ended = _real_runner(tmp_path, monkeypatch)
+    script = "import sys; w = sys.stdout.buffer.write; w(b'ok \\xff\\xfe bad\\n'); w(b'after\\n')"
+    r.start("free_move", [sys.executable, "-c", script], None)
+    assert ended.wait(10) and r.state == "idle" and r.exit_code == 0
+    texts = [e["text"] for e in r.lines]
+    assert "ok �� bad" in texts and "after" in texts
+
+
+def test_a_failing_output_relay_still_ends_in_idle(tmp_path, monkeypatch):
+    def on_line(entry):
+        if entry["text"].startswith("line"):
+            raise RuntimeError("relay failed")
+    r, ended = _real_runner(tmp_path, monkeypatch, on_line)
+    script = "import sys\nfor i in range(20000): print('line', i)\n"    # more than a pipe holds
+    r.start("free_move", [sys.executable, "-c", script], None)
+    assert ended.wait(10) and r.state == "idle" and r.exit_code == 0

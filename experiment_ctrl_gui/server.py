@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -486,12 +487,38 @@ class App:
             self._run_launch = launch
         return launch
 
-    def _drop_launch(self, launch: RunLaunch) -> None:
-        """A Start that did not launch (a check refused it, an error, a cancel): forget it, free the valve."""
+    def _drop_launch(self, launch: RunLaunch) -> bool:
+        """A Start that did not launch (a check refused it, an error, a cancel): forget it, free the valve.
+        Once its launch process exists, nothing is dropped (False): the launch keeps the valve and its record
+        until the runner reports it ended (_on_runner_state), which writes its profile copy and sessions.csv
+        row as usual."""
         with self._launch_lock:
+            if launch.proc is not None:
+                return False
             if self._run_launch is launch:
                 self._run_launch = None
         launch.claim.release()
+        return True
+
+    def _run_process(self, launch: RunLaunch, key: str, cmd: list, params_file: Optional[str]) -> None:
+        """runner.start, binding the launch to its process even if start raises after the process began
+        (e.g. a state broadcast that failed), so the error cannot free the valve of a running launch."""
+        before = self.runner.proc
+        try:
+            self.runner.start(key, cmd, params_file)
+        finally:
+            proc = self.runner.proc
+            if proc is not None and proc is not before:
+                with self._launch_lock:
+                    launch.proc = proc
+
+    def _after_launch_error(self, exc: BaseException) -> None:
+        """An error after the launch began (a log line, a broadcast): logged, the run goes on."""
+        try:
+            self.runner.emit(f"Started, but the dashboard hit an error after the launch began "
+                             f"({type(exc).__name__}: {exc}). The run goes on; Stop ends it as usual.", "warn")
+        except Exception:
+            traceback.print_exc()
 
     def _ended_launch(self) -> Optional[RunLaunch]:
         """The dashboard's launch, once its process has ended (taken once). None while a Start is still
@@ -550,9 +577,11 @@ class App:
         launch = self._reserve(key, subject)
         try:
             self._start_checked(launch, exp, key, subject)
-        except BaseException:
-            self._drop_launch(launch)
-            raise
+        except BaseException as exc:
+            if not self._drop_launch(launch):
+                self._after_launch_error(exc)    # it runs: report the error, keep the claim, do not fail Start
+            else:
+                raise
         if launch.proc is not None and launch.proc.poll() is not None and self.runner.state == "idle":
             self._on_runner_state()          # it ended at once, before the launch was bound to it
         return {"ok": True}
@@ -610,8 +639,7 @@ class App:
         self._run_smartpad = (key, exp.label, {k: current[k] for k in stiffness_profiles.SETTINGS})
         launch.profile = dict(self.profile) if p.profile_tag() else None
         launch.started_at = time.time()
-        self.runner.start(key, cmd, params_file)
-        launch.proc = self.runner.proc
+        self._run_process(launch, key, cmd, params_file)
         self.runner.emit(f"Subject: {subject}" + (f" (profile {p.profile_tag()})" if p.profile_tag() else ""), "gui")
         if p.edits:
             self.runner.emit(f"Per-run edits: {json.dumps(p.edits)} -> {params_file}", "gui")
