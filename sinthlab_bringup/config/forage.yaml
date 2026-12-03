@@ -98,7 +98,7 @@
     # PROBE TRIALS (live): no cue and no rewards; forage.probe_sec long (`probe_end`): where he searches from memory.
     probe:  # probe trials
       probability: 0.0  # chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning)
-      after_trial: 10  # probes only from this trial on (after the cue has faded)
+      after_trial: 10  # probes only from this trial on; with the default warm schedule (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11
 
     move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
       update_rate: 200  # Action loop rate [Hz]
@@ -252,7 +252,7 @@
       cabinet_ip: "172.31.1.147"  # Cabinet address for pulse commands (UDP port 30002)
       trial_start_output: 1  # EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start
       trial_end_output: 2  # EL2124 output (1-4) pulsed at trial end
-      experiment_start_output: 3  # EL2124 output (1-4) pulsed once, the moment Start is pressed on the dashboard
+      experiment_start_output: 3  # EL2124 output (1-4) pulsed once per run, before trial 1
       pulse_width_ms: 500  # Time each pulse stays high [ms], from 10 to 5000
 
     reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack

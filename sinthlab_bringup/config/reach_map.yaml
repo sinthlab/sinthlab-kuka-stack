@@ -210,12 +210,13 @@
       debug_log_enabled: false  # print force, speed and position twice a second while moving
       debug_log_rate_hz: 2.0  # how often that line prints [Hz]
 
-    # Runaway stop: the speed, and a distance well past the box's farthest corner (0.24 m from the start).
+    # Runaway stop: the speed, and a distance well past the box's farthest corner (this box's is 0.20 m from
+    # the start: 5 cm back, 18 cm sideways, 8 cm down).
     free_move_safety:  # Runaway motion limits
       update_rate: 100  # Action loop rate [Hz]
       base_frame: lbr_link_0  # TF frame positions are measured in
       ee_frame: lbr_link_ee  # TF frame of the end effector being tracked
-      max_displacement_m: 0.32  # abort if the EE is dragged this far from the start: 8 cm past the box's farthest corner, against the spring (~80 N at 1000 N/m) [m]
+      max_displacement_m: 0.32  # abort if the EE is dragged this far from the start: 12 cm past this box's farthest corner, against the spring (~120 N at 1000 N/m) [m]
       max_speed_mps: 1.5  # abort if the EE moves faster than this [m/s]: about twice the fastest hand push recorded (0.79 m/s, 5 samples in a row), so a monkey pushing harder still passes
       speed_trip_samples: 5  # consecutive over-speed samples needed to trip (filters single-sample noise)
       state_timeout_sec: 0.5  # Stop if no robot state arrives within this time [s]. Normally lbr_state arrives every 10 ms. Use 0 to disable.
@@ -260,7 +261,7 @@
       cabinet_ip: "172.31.1.147"  # Cabinet address for pulse commands (UDP port 30002)
       trial_start_output: 1  # EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start
       trial_end_output: 2  # EL2124 output (1-4) pulsed at trial end
-      experiment_start_output: 3  # EL2124 output (1-4) pulsed once, the moment Start is pressed on the dashboard
+      experiment_start_output: 3  # EL2124 output (1-4) pulsed once per run, before trial 1
       pulse_width_ms: 500  # Time each pulse stays high [ms], from 10 to 5000
 
     reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack

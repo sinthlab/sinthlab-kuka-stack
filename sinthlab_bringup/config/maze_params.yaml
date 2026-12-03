@@ -75,10 +75,10 @@
     # DOWN and local Y is ~base +Y. Only local Z (the tool/approach axis) is the ~+X one -- read the
     # third column of the EE transform, not the first, when checking where the tool points.
     #
-    # The horizontal-tool pose costs reach: holding the tool along +X, the arm can only work in
-    #   X in [0.50, 0.75], Y in [-0.25, +0.25]  at z = 0.50
-    # (below X~0.50 the wrist folds back and the pose becomes unreachable). The whole maze lives inside
-    # that box with margin. If you move the maze, re-run the reach check before trusting it.
+    # The horizontal-tool pose costs reach: from this start (EE ~(0.38, 0.01, 1.03) m), holding the tool
+    # along +X, the arm can only work in a in [-0.40, +0.40], b in [-0.35, +0.20] of the maze plane (the
+    # envelope under MAZE GEOMETRY below). The whole maze lives inside it with margin. If you move the
+    # maze, re-run the reach check (check_maze.py) before trusting it.
     state_topic: "lbr_state"  # LBRState topic, relative to the robot namespace
     base_link: "lbr_link_0"  # URDF base link the fixture works in
     end_effector_link: "lbr_link_ee"  # URDF end-effector link the fixture constrains
@@ -94,8 +94,9 @@
       update_rate: 200  # Action loop rate [Hz]
       # MAZE ENTRANCE / origin. The maze (corridors + checkpoints) is defined RELATIVE to this pose, so
       # this joint array is the one knob that positions the whole maze — change it and the maze follows.
-      # EE ≈ (0.380, 0.007, 1.030) m, tool along +X (level, toward the subject): the shared start of every
-      # experiment but apple pluck -- Restricted Plane holds the same end-effector pose with the elbow
+      # EE ≈ (0.380, 0.007, 1.030) m, tool along +X (level, toward the subject): also the start of Free
+      # Move, Restricted Move and Cued Reaches Horizontal, the colour rule and the generated maze (the
+      # vertical tasks start 5 cm below it) -- Restricted Plane holds the same end-effector pose with the elbow
       # bent the other way (A4 < 0). The maze hangs BELOW the start, so its lowest row (b = -0.11) is at
       # apple bottom ≈ 0.91 m, above the 0.88 m floor. This anchors the fixture: its X (0.38) becomes the
       # locked radial plane and this orientation is held for the whole trial; the maze lives in the
@@ -270,7 +271,7 @@
 
     # Runaway safety-stop. Trips if the EE leaves the trial-start pose by more than max_displacement_m,
     # or exceeds max_speed_mps — the backstop the FRI velocity guard does NOT provide (it only neutralises
-    # the command). On a trip the maze aborts immediately (no release wait) and drives back to start.
+    # the command). On a trip the maze aborts immediately (no release wait) and parks.
     # The maze footprint reaches ~0.19 m from start (the bottom-left corner), so 0.30 m clears it; normal hand motion is
     # under 1.5 m/s (a hard hand push reached 0.79 m/s), so that threshold catches a fall/lurch without false-tripping. This is a backstop,
     # NOT a substitute for correct tool-load gravity compensation (mandatory for the vertical maze).
@@ -308,11 +309,11 @@
     #
     # Reachable envelope at this start, measured by IK holding the tool orientation:
     #   a in [-0.40, +0.40], b in [-0.35, +0.20], TRAPEZOIDAL (pinched at the top).
-    # The maze sits ENTIRELY AT OR BELOW the start (b = 0 down to -0.33): the lower region is both
+    # The maze sits ENTIRELY AT OR BELOW the start (b = 0 down to -0.11): the lower region is both
     # better conditioned for vertical motion and has gravity helping rather than fighting.
     #
     # Layout and solution: see the grid diagram in the `maze` profile below.
-    # Short route 0.97 m; the long way round 1.27 m. Every vertical leg travelled DOWNWARD. There are NO dead ends -- every wrong turn is a loop that
+    # Short route 0.49 m; the long way round 0.64 m. Every vertical leg travelled DOWNWARD. There are NO dead ends -- every wrong turn is a loop that
     # rejoins the route, so it costs time rather than trapping the arm. Verified vs the URDF (optas
     # IK) by `ros2 run sinthlab_bringup check_maze.py`: every rail sampled reachable while holding the
     # start orientation, all junctions connected, START on a rail, all checkpoints + goal on rails.
@@ -340,7 +341,7 @@
       # Anchor the maze where the arm RESTS, not where it was commanded. A free axis carries no
       # restoring force, so the arm settles a few cm below the commanded start; anchored on the
       # commanded pose, the whole maze would sit that far above it and the checkpoints could be missed
-      # (by ~1 cm against a 3 cm radius). 3 s captures most of the settle without stalling the trial.
+      # (by ~1 cm against the 2 cm checkpoint_radius). 3 s captures most of the settle without stalling the trial.
       anchor_settle_sec: 3.0  # wait this long after the fixture starts before anchoring it [s]
       anchor_on_measured: true  # anchor on the measured pose (true) rather than the commanded one
       debug_log_enabled: false  # print where the arm is on the rails (a, b, which rail) periodically

@@ -131,19 +131,17 @@ the checks, which `check_value()` applies on both sides:
 - **poses** (`check_pose`): 7 values, within `IIWA7_LIMITS_DEG`, and not a straight arm
   (max(|A2|, |A4|, |A6|) ≥ `STRAIGHT_BELOW_DEG`, 12°: below that the arm is singular);
 - **pairs**, checked against the other values in force (`context`): the perturbation's r against its
-  plane's cap (`PERTURB_R_MAX`), and the start pose against the recover pose, which must be equal.
+  plane's cap (`PERTURB_R_MAX`), and the start pose against the park pose, whose elbows (A4) must
+  bend the same way (`check_same_elbow`).
 
 Live motion parameters: every move's `speed_scale` is live in every experiment, and IMMEDIATE
 (`live_params.IMMEDIATE`): `ExperimentControl.apply_immediately` hands it straight to the move's
 `set_speed_scale`, used from that move's next start, and logs it with `TrialRecorder.note_change`. The
-dashboard marks such rows *next move*. The base limits `move_to_pos_*` are per-run. The start /
-recover pose is live in apple pluck only (`_POSE`), re-read at the trial boundary.
+dashboard marks such rows *next move*. The base limits `move_to_pos_*` are per-run. The start pose
+is live in apple pluck only (`_POSE`), re-read at the trial boundary.
 
 **Dashboard-only checks and conveniences** (`experiments.py`, `params.py`):
 - `CAUTION`: amber notes on parameters other things depend on. They never lock anything.
-- `LINKED`: `move_to_start.target_joint_position` and `move_to_start_recover.target_joint_position`
-  are set together — per-run edits change both, and a live change sends both in one
-  `set_parameters_atomically` call (all or nothing), so the node never sees them differ.
 - **Parallel arrays** (`corridor_*`, `checkpoint_*`) must keep their length.
 - **Coercion:** values from the browser are coerced to the YAML default's exact type, because ROS
   refuses a set that changes a parameter's type.

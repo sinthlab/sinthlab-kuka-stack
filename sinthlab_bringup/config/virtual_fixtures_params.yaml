@@ -58,8 +58,8 @@
 
     move_to_start:  # joint-space move to the trial start pose
       update_rate: 200  # Action loop rate [Hz]
-      # Tool points down -Z. (Apple pluck and perturb start with the apple pointing at the monkey
-      # instead -- see apple_pluck_impedance.yaml.)
+      # Tool along +X, toward the monkey: the maze's end-effector pose. (Apple pluck and perturb start
+      # elsewhere, with the apple tilted 13 deg up -- see apple_pluck_impedance.yaml.)
       target_joint_position: [0.0, -4.16, 0.15, -49.23, 3.88, 41.27, 0.0]  # start pose, joint angles A1..A7 [deg]: EE (0.38, 0.01, 1.03) m, tool along +X; the maze's end-effector pose, elbow A4 < 0
       cartesian_move_tolerance: 0.03   # EE position tolerance [m] to consider the move arrived
       joint_move_tolerance: 0.01  # Maximum joint error at the target [rad]
@@ -218,12 +218,15 @@
         #
         # SIZE THE WAVELENGTH AGAINST THE PULL STROKE or there is no sinusoid to feel. The operator only
         # ever traverses `stroke` metres of the wave, so what they experience is
-        # stroke / (2*pi/spatial_freq) periods of it. Below ~1 period it reads as a straight lean:
+        # stroke / (2*pi/spatial_freq) periods of it. Below ~1 period it reads as a straight lean. The
+        # stroke here is 12 cm: the trial ends at the pull threshold (cartesian_displacement_threshold_m
+        # 0.12), and the floor is 14 cm below the start.
         #
-        #   0.03 / 12.0 -> 52 cm wavelength -> 0.38 periods over a 20 cm pull: ONE shallow 3 cm bulge
-        #                                      that never comes back. Felt as "it just went straight."
-        #   0.04 / 30.0 -> 21 cm wavelength -> 0.95 periods over a 20 cm pull: -4 cm, back through 0,
-        #                                      +4 cm. An actual there-and-back wave.
+        #   0.03 / 12.0 -> 52 cm wavelength -> 0.23 periods over a 12 cm pull: ONE shallow lean, out to
+        #                                      3 cm by the threshold. Felt as "it just went straight."
+        #   0.04 / 30.0 -> 21 cm wavelength -> 0.57 periods over a 12 cm pull: 4 cm to one side by 5 cm,
+        #                                      back through 0 at 10.5 cm, ~2 cm the other way at the
+        #                                      threshold. A there-and-back bulge, not a full wave.
         #
         # FORCE is set by AMPLITUDE, not by wavelength. Pulling straight down and ignoring the rail puts
         # you at most `amplitude` off it, so the worst case is K_y * amplitude = 40 N at 1000 N/m. The

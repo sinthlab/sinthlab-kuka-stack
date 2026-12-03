@@ -65,7 +65,7 @@
     # REACH from the maze start (tool along +X): sideways is easy (+/-0.25 m keeps every joint >= 39 deg from
     # its limit). Up is the limit (the arm nears a singular pose above +0.02 m): with no rail, an upward push
     # can take it there, where it simply stops. Keep free_reach_m modest.
-    experiment: "colour_rule"  # free_move | move_vertical | move_horizontal | colour_rule: the same node, set by this YAML
+    experiment: "colour_rule"  # Color Rule: the experiment this YAML runs, on the free-move node
     state_topic: "lbr_state"  # LBRState topic, relative to the robot namespace
     base_link: "lbr_link_0"  # URDF base link the motion is computed in
     end_effector_link: "lbr_link_ee"  # URDF end-effector link that is moved
@@ -244,7 +244,7 @@
       cabinet_ip: "172.31.1.147"  # Cabinet address for pulse commands (UDP port 30002)
       trial_start_output: 1  # EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start
       trial_end_output: 2  # EL2124 output (1-4) pulsed at trial end
-      experiment_start_output: 3  # EL2124 output (1-4) pulsed once, the moment Start is pressed on the dashboard
+      experiment_start_output: 3  # EL2124 output (1-4) pulsed once per run, before trial 1
       pulse_width_ms: 500  # Time each pulse stays high [ms], from 10 to 5000
 
     reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack

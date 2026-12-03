@@ -49,9 +49,10 @@
 
     # N-CHOICE WITH DEPLETING REWARDS. An ASTERISK of straight rails from the start, in the plane facing the
     # monkey, HOW MANY picked per run on the card (free_move.ray_layout, 2-8), always EVENLY SPACED (360/n
-    # apart) so no two choices are closer than any others: 2 = left, right; 3 = down, up-right, up-left;
-    # 4 = the cross; 8 = every compass direction. Start with 2 and add choices over sessions. ONE
-    # CHOICE PER TRIAL: at the go cue the whole ring lights (nothing says which direction is best); the
+    # apart) so no two choices are closer than any others: 2 = left, right; 3 = down and two at 30 deg above
+    # level (recorded as down, 30deg, 150deg); 4 = the cross; 8 = every compass direction. Start with 2 and
+    # add choices over sessions. ONE CHOICE PER TRIAL: at the go cue the whole ring flashes green for about
+    # 300 ms and goes dark as the go tone plays (nothing says which direction is best); the
     # trial ends when the arm reaches the end of a rail. That direction pays with its current probability,
     # which then falls, while every other direction's recovers (the n_choice block; helpers/bandit_schedule.py).
     # He has to track which directions are paying from his own rewards.
@@ -70,12 +71,12 @@
     #
     # GRAVITY: the equilibrium is moved by force, never copied from the arm, so an untouched arm holds
     # its height on the rail (as in Free Move); the floor still applies below.
-    experiment: "n_choice"  # free_move | move_vertical | move_horizontal | colour_rule | n_choice: the same node, set by this YAML
+    experiment: "n_choice"  # N-Choice: the experiment this YAML runs, on the free-move node
     state_topic: "lbr_state"  # LBRState topic, relative to the robot namespace
     base_link: "lbr_link_0"  # URDF base link the motion is computed in
     end_effector_link: "lbr_link_ee"  # URDF end-effector link that is moved
 
-    session_sec: 0.0  # Session length [s]. Use 0 to run until Stop. With a timed session, the next session starts automatically.
+    session_sec: 0.0  # Session length [s]. Unused: every trial is one choice
 
     # THE CHOICE AND THE REWARDS (actions/n_choice.py, helpers/bandit_schedule.py). Each direction pays with
     # probability p. After each choice the chosen direction depletes, p -> p - deplete * (p - p_min), and
@@ -87,7 +88,7 @@
       p_max: 0.9  # the highest reward probability a direction recovers to
       p_min: 0.1  # the lowest it depletes to
       deplete: 0.3  # 0-1: how much of the way to p_min the chosen direction falls, per choice
-      recover: 0.1  # 0-1: how much of the way to p_max every other direction rises, per trial
+      recover: 0.1  # 0-1: how much of the way to p_max every other direction rises, per choice (a time-out or early touch changes nothing)
       start: "full"  # full = every direction starts at p_max | random = each starts between p_min and p_max (read at the run's start)
 
     move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
@@ -226,7 +227,7 @@
       cabinet_ip: "172.31.1.147"  # Cabinet address for pulse commands (UDP port 30002)
       trial_start_output: 1  # EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start
       trial_end_output: 2  # EL2124 output (1-4) pulsed at trial end
-      experiment_start_output: 3  # EL2124 output (1-4) pulsed once, the moment Start is pressed on the dashboard
+      experiment_start_output: 3  # EL2124 output (1-4) pulsed once per run, before trial 1
       pulse_width_ms: 500  # Time each pulse stays high [ms], from 10 to 5000
 
     reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
