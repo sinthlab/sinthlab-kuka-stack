@@ -5,6 +5,7 @@ Session History, the Post-processing picker).
     python3 -m pytest sinthlab_bringup/test
 """
 import json
+import os
 import subprocess
 import sys
 import threading
@@ -44,10 +45,51 @@ def test_a_truncated_sidecar_leaves_the_tables_whole(tmp_path):
     run = recorded(run_dir(tmp_path), [good_reach(1), good_reach(2, 10)])
     (run / "robot_trajectory_002.meta.json").write_text('{"experiment": "move_horizontal", "trial_')
     before = snapshot(run)
-    with pytest.raises(ot.RebuildRefused, match="robot_trajectory_002.meta.json cannot be read"):
+    with pytest.raises(ot.RebuildRefused, match=r"trials.csv has trial\(s\) 2 with no readable sidecar "
+                                                r"\(robot_trajectory_002.meta.json \(JSONDecodeError\) cannot be read"):
         ot.rebuild_run(run)
     assert snapshot(run) == before                       # both rows, tables.md, and no staging folder left
     assert [r["trial"] for r in read(run / "trials.csv")] == ["1", "2"]
+
+
+def test_a_trial_cut_off_mid_write_is_left_out_and_noted(tmp_path, capsys):
+    # Stop lands while the recorder rewrites the last sidecar: it is truncated and was never added to trials.csv.
+    sys.path.insert(0, str(ROOT / "analysis"))
+    import outcome_tables as cli
+    run = recorded(run_dir(tmp_path), [good_reach(1), good_reach(2, 10)])
+    cut = run / "robot_trajectory_003.meta.json"
+    cut.write_text(json.dumps(good_reach(3, 20))[:40])
+    (run / "robot_trajectory_003.csv").write_text("t_wall\n1\n")
+    trials_before = (run / "trials.csv").read_bytes()
+    assert ot.rebuild_run(run) == 2
+    assert (run / "trials.csv").read_bytes() == trials_before and cut.read_text().startswith("{")
+    assert ot.unreadable_sidecars(run) == ["robot_trajectory_003.meta.json (JSONDecodeError)"]
+    assert cli.main([str(run), "--data-dir", str(tmp_path)]) == 0
+    out = capsys.readouterr().out
+    assert "2 trials -> trials.csv" in out and "1 sidecar(s) that cannot be read are not in the tables" in out
+    assert [r["n_trials"] for r in read(tmp_path / "sessions.csv")] == ["2"]
+    assert not list(run.glob(".rebuild-*"))
+
+
+def test_macos_appledouble_files_are_not_sidecars(tmp_path):
+    # A copy through an exFAT stick or an SMB share from a Mac leaves ._<name> beside every file.
+    junk = b"\x00\x05\x16\x07\x00\x02\x00\x00Mac OS X        "
+    run = recorded(run_dir(tmp_path), [good_reach(1), good_reach(2, 10)])
+    for name in ["robot_trajectory_001.meta.json", "robot_trajectory_002.csv", "trials.csv"]:
+        (run / f"._{name}").write_bytes(junk)
+    assert ot.unreadable_sidecars(run) == [] and ot.orphan_recordings(run) == []
+    assert [p.name for p in ot.sidecar_paths(run)] == ["robot_trajectory_001.meta.json",
+                                                        "robot_trajectory_002.meta.json"]
+    assert ot.rebuild_run(run) == 2
+    assert [r["trial"] for r in read(run / "trials.csv")] == ["1", "2"]
+    assert (run / "._trials.csv").read_bytes() == junk
+
+    only_appledouble = tmp_path / "expt_move_horizontal_20261120_100000"
+    only_appledouble.mkdir()
+    (only_appledouble / "._robot_trajectory_001.meta.json").write_bytes(junk)
+    assert not ot.is_legacy_run_folder(only_appledouble)
+    assert ot.recording_folders(tmp_path) == [run]
+    assert ot.rebuild_run(only_appledouble) == 0
 
 
 def test_no_readable_sidecar_keeps_a_table_that_holds_trials(tmp_path):
@@ -55,7 +97,7 @@ def test_no_readable_sidecar_keeps_a_table_that_holds_trials(tmp_path):
     for p in run.glob("*.meta.json"):
         p.unlink()
     before = snapshot(run)
-    with pytest.raises(ot.RebuildRefused, match="no sidecars, but trials.csv holds trials"):
+    with pytest.raises(ot.RebuildRefused, match="no readable sidecars, but trials.csv holds trials"):
         ot.rebuild_run(run)
     assert snapshot(run) == before
     (run / "robot_trajectory_001.meta.json").write_text("")        # created by a copy, not yet written
@@ -78,7 +120,7 @@ def test_a_trial_in_the_table_without_its_sidecar_is_refused(tmp_path):
     run = recorded(run_dir(tmp_path), [good_reach(1), good_reach(2, 10)])
     (run / "robot_trajectory_002.meta.json").unlink()
     before = snapshot(run)
-    with pytest.raises(ot.RebuildRefused, match=r"trials.csv has trial\(s\) 2 with no sidecar"):
+    with pytest.raises(ot.RebuildRefused, match=r"trials.csv has trial\(s\) 2 with no readable sidecar"):
         ot.rebuild_run(run)
     assert snapshot(run) == before
 
@@ -209,7 +251,7 @@ def test_unit_tables_are_checked_and_replaced_with_the_trials(tmp_path):
     (run / "trials.csv").unlink()
     (run / "robot_trajectory_002.meta.json").unlink()
     before = snapshot(run)
-    with pytest.raises(ot.RebuildRefused, match=r"movements.csv has trial\(s\) 2 with no sidecar"):
+    with pytest.raises(ot.RebuildRefused, match=r"movements.csv has trial\(s\) 2 with no readable sidecar"):
         ot.rebuild_run(run)
     assert snapshot(run) == before
     # Complete again: both tables rebuilt; a unit table with nothing left in it is removed.
@@ -248,6 +290,25 @@ def test_bulk_command_rebuilds_what_it_can_and_reports_the_rest(tmp_path, capsys
     assert cli.main(["--data-dir", str(tmp_path), str(good), str(good) + "/", str(tmp_path / "." / good.name)]) == 0
     assert capsys.readouterr().out.count(good.name + ":") == 1
     assert len(read(good / "trials.csv")) == 2
+
+
+@pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root can write a read-only folder")
+def test_bulk_command_reports_a_read_only_copy_and_goes_on(tmp_path, capsys):
+    sys.path.insert(0, str(ROOT / "analysis"))
+    import outcome_tables as cli
+    locked = tmp_path / "expt_move_horizontal_20261120_100000"
+    write_run(locked, [good_reach(1, -86400)])
+    good = recorded(tmp_path / "20261123_M1_move-horizontal_100000", [good_reach(1), good_reach(2, 10)])
+    locked.chmod(0o555)
+    try:
+        assert cli.main(["--data-dir", str(tmp_path)]) == 1
+    finally:
+        locked.chmod(0o755)
+    out = capsys.readouterr().out
+    assert f"{locked.name}: NOT rebuilt (PermissionError" in out and "1 run(s) not rebuilt" in out
+    assert f"{good.name}: 2 trials -> trials.csv" in out
+    assert sorted(p.name for p in locked.iterdir()) == ["robot_trajectory_001.meta.json"]
+    assert [r["run"] for r in read(tmp_path / "sessions.csv")] == [good.name]
 
 
 def test_bulk_command_notes_recordings_without_sidecars(tmp_path, capsys):

@@ -3158,11 +3158,12 @@ The recorder appends to `trials.csv` as each trial ends; the dashboard adds the 
 row when the run ends.
 
 A rebuild never loses a row: it builds the new tables in a staging folder and moves them into place only
-when every sidecar reads whole, each trial already in `trials.csv` or a unit table has its sidecar (same
-session and experiment), and nothing changed while it worked. Otherwise it prints why and leaves that run's
-tables as they were (a copy still under way: run it again when the copy finishes). Older `expt_*` folders
-with sidecars count as runs here, in Session History and in the Post-processing picker. Writers of
-`sessions.csv` take turns through `sessions.csv.lock`.
+when each trial already in `trials.csv` or a unit table has a readable sidecar (same session and experiment)
+and nothing changed while it worked. Otherwise it prints why and leaves that run's tables as they were (a
+copy still under way: run it again when the copy finishes). A sidecar that cannot be read and whose trial is
+in no table, such as the last trial of a run stopped mid-write, is left out and noted; macOS `._*` files are
+ignored. Older `expt_*` folders with sidecars count as runs here, in Session History and in the
+Post-processing picker. Writers of `sessions.csv` take turns through `sessions.csv.lock`.
 
 **The subject.** The dashboard asks for a subject ID at every Start (`test` for a run without an
 animal) and passes it as the launch argument `subject:=<id>`; from a terminal, add `subject:=<id>` to

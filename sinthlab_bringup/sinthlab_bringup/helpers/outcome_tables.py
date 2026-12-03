@@ -21,9 +21,11 @@ Live, TrialRecorder.stop_and_save() appends each trial's rows as the trial ends 
 the trial under way), and the dashboard adds the run's sessions.csv row when the run ends.
 
 A REBUILD NEVER LOSES A ROW. rebuild_run() reads every sidecar first and refuses (RebuildRefused, the tables
-left as they were) if one cannot be read whole (a copy still under way, a damaged file), if two claim the
-same trial or the sidecars mix experiments or sessions, if a trial in the existing tables has no sidecar, or
-if the sidecars or tables change while it works. Otherwise it writes the new tables to a staging folder,
+left as they were) if two claim the same trial or the sidecars mix experiments or sessions, if a trial in the
+existing tables has no readable sidecar (a copy still under way, a damaged file), or if the sidecars or tables
+change while it works. A sidecar that cannot be read whole and whose trial no table holds (the last trial of a
+run stopped mid-write) is left out, and the bulk command says so. Hidden `._*` files that macOS leaves on
+copied folders are not sidecars. Otherwise it writes the new tables to a staging folder,
 checks them, and only then moves them into place. sessions.csv is rewritten whole under a lock file
 (sessions.csv.lock), so a dashboard finishing a run and a bulk rebuild cannot drop each other's rows.
 
@@ -127,7 +129,7 @@ def is_legacy_run_folder(folder: Path) -> bool:
     Only a folder holding trial sidecars counts: expt_* alone names nothing in particular."""
     try:
         return (folder.name.startswith("expt_") and folder.is_dir()
-                and next(folder.glob("*.meta.json"), None) is not None)
+                and next(iter(sidecar_paths(folder)), None) is not None)
     except OSError:                    # unreadable: not listed, the other runs still are
         return False
 
@@ -361,6 +363,15 @@ def append_trial(run_folder, meta: dict) -> None:
 SIDECAR_GLOB = "*.meta.json"
 
 
+def sidecar_paths(run_folder) -> List[Path]:
+    """The run's sidecar files, sorted. Hidden names are left out: macOS adds `._<name>` files (AppleDouble)
+    beside every file it copies to an exFAT or FAT stick or an SMB share, and those are not sidecars."""
+    try:
+        return sorted(p for p in Path(run_folder).glob(SIDECAR_GLOB) if not p.name.startswith("."))
+    except OSError:
+        return []
+
+
 def sidecars(run_folder) -> List[dict]:
     """The run's readable trial sidecars, in trial order; unreadable ones are skipped (for summaries that can
     wait for a copy to finish; rebuild_run() reads them strictly instead)."""
@@ -407,18 +418,18 @@ def _signature(paths: Iterable[Path]) -> tuple:
     return tuple(out)
 
 
-def read_sidecars_strict(run_folder) -> List[dict]:
-    """Every sidecar of the run, in trial order, or RebuildRefused: one cannot be read whole (still copying,
-    damaged) or gives no usable trial number, two give the same trial, or they mix experiments or sessions."""
-    folder = Path(run_folder)
+def _read_sidecars(run_folder) -> Tuple[List[dict], List[str]]:
+    """(the readable sidecars in trial order, "<name> (<error>)" for each one that cannot be read whole).
+    RebuildRefused when a readable one gives no usable trial number, two give the same trial, or they mix
+    experiments or sessions."""
     found: List[Tuple[Optional[int], str, dict]] = []
-    problems = []
-    for p in sorted(folder.glob(SIDECAR_GLOB)):
+    unreadable, problems = [], []
+    for p in sidecar_paths(run_folder):
         try:
             with p.open(encoding="utf-8") as f:
                 meta = json.load(f)
         except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
-            problems.append(f"{p.name} cannot be read ({exc.__class__.__name__}; still copying?)")
+            unreadable.append(f"{p.name} ({exc.__class__.__name__})")
             continue
         if not isinstance(meta, dict):
             problems.append(f"{p.name} is not a trial sidecar")
@@ -441,7 +452,30 @@ def read_sidecars_strict(run_folder) -> List[dict]:
         values = sorted({str(m[field]) for _, _, m in found if m.get(field) not in (None, "")})
         if len(values) > 1:
             raise RebuildRefused(f"the sidecars mix {field}s ({', '.join(values)})")
-    return [m for _, _, m in sorted(found, key=lambda f: f[0] or 0)]
+    return [m for _, _, m in sorted(found, key=lambda f: f[0] or 0)], unreadable
+
+
+def read_sidecars_strict(run_folder) -> List[dict]:
+    """Every sidecar of the run, in trial order, or RebuildRefused: one cannot be read whole (still copying,
+    damaged) or gives no usable trial number, two give the same trial, or they mix experiments or sessions."""
+    metas, unreadable = _read_sidecars(run_folder)
+    if unreadable:
+        raise RebuildRefused("; ".join(f"{u} cannot be read (still copying?)" for u in unreadable))
+    return metas
+
+
+def unreadable_sidecars(run_folder) -> List[str]:
+    """Sidecars that cannot be read whole, "<name> (<error>)": usually the last trial of a run stopped while
+    the recorder was rewriting its sidecar, or a copy still under way. rebuild_run() leaves them out when no
+    table holds their trial, and refuses otherwise."""
+    out = []
+    for p in sidecar_paths(run_folder):
+        try:
+            with p.open(encoding="utf-8") as f:
+                json.load(f)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            out.append(f"{p.name} ({exc.__class__.__name__})")
+    return out
 
 
 def _read_table(path: Path) -> Optional[Tuple[List[str], List[dict]]]:
@@ -457,8 +491,12 @@ def _read_table(path: Path) -> Optional[Tuple[List[str], List[dict]]]:
         raise RebuildRefused(f"{path.name} cannot be read ({exc.__class__.__name__}); move it aside to rebuild")
 
 
-def _check_covered(name: str, table: Tuple[List[str], List[dict]], metas: List[dict], whole_trials: bool) -> None:
-    """Every trial in an existing table must have a sidecar of the same session and experiment."""
+def _check_covered(name: str, table: Tuple[List[str], List[dict]], metas: List[dict], whole_trials: bool,
+                   unreadable: Sequence[str] = ()) -> None:
+    """Every trial in an existing table must have a readable sidecar of the same session and experiment. An
+    unreadable sidecar names no trial, so one only blocks the rebuild when a table trial is left without one."""
+    why = (f" ({'; '.join(unreadable)} cannot be read: still copying?)" if unreadable
+           else " (still copying, or moved away?)")
     header, rows = table
     by_key = {}
     for m in metas:
@@ -484,7 +522,7 @@ def _check_covered(name: str, table: Tuple[List[str], List[dict]], metas: List[d
                 mismatched.append(f"trial {key} has {col} {mine} in {name} but {theirs} in its sidecar")
     if missing:
         listed = ", ".join(str(k) for k in sorted(missing)[:10]) + (" ..." if len(missing) > 10 else "")
-        raise RebuildRefused(f"{name} has trial(s) {listed} with no sidecar (still copying, or moved away?)")
+        raise RebuildRefused(f"{name} has trial(s) {listed} with no readable sidecar{why}")
     if mismatched:
         raise RebuildRefused("; ".join(mismatched[:5]))
     # Rows without a trial number (older recordings): a whole-trial table may not shrink.
@@ -494,7 +532,7 @@ def _check_covered(name: str, table: Tuple[List[str], List[dict]], metas: List[d
             spare, unnumbered = len(metas), len(rows)
         if unnumbered > spare:
             raise RebuildRefused(f"{name} has {unnumbered} rows without a trial number but only {spare} "
-                                 f"such sidecars")
+                                 f"such readable sidecars{why if unreadable else ''}")
 
 
 def orphan_recordings(run_folder) -> List[str]:
@@ -502,22 +540,24 @@ def orphan_recordings(run_folder) -> List[str]:
     trial interrupted before its sidecar was written. The tables cannot include them either way."""
     folder = Path(run_folder)
     return sorted(p.name for p in folder.glob("robot_trajectory_*.csv")
-                  if not p.with_name(p.name[:-4] + ".meta.json").exists())
+                  if not p.name.startswith(".") and not p.with_name(p.name[:-4] + ".meta.json").exists())
 
 
 def rebuild_run(run_folder) -> int:
     """Rewrite trials.csv, the unit tables and tables.md of a run from its sidecars; return the number of
     trials. Raises RebuildRefused, with every table left as it was, whenever the sidecars could not stand in
-    for the tables in full (module doc). A run with no sidecars and no tables is left alone and returns 0."""
+    for the tables in full (module doc). A sidecar that cannot be read whole is left out when no table holds
+    its trial (a trial cut off by Stop; unreadable_sidecars() lists it). A run with no readable sidecars and
+    no tables is left alone and returns 0."""
     folder = Path(run_folder)
     if not folder.is_dir():
         raise RebuildRefused(f"{folder} is not a folder")
 
     def watched() -> List[Path]:
-        return list(folder.glob(SIDECAR_GLOB)) + [p for p in folder.glob("*.csv")
-                                                    if not p.name.startswith("robot_trajectory_")]
+        return sidecar_paths(folder) + [p for p in folder.glob("*.csv")
+                                         if not p.name.startswith(("robot_trajectory_", "."))]
     before = _signature(watched())
-    metas = read_sidecars_strict(folder)
+    metas, unreadable = _read_sidecars(folder)
     trials = _read_table(folder / TRIALS_CSV)
     # The sidecars' experiment sets the columns; with none, the table's own says which unit tables to keep.
     exp = str(metas[0].get("experiment", "")) if metas else str(
@@ -528,13 +568,14 @@ def rebuild_run(run_folder) -> int:
     if not metas:
         held = [n for n, t in [(TRIALS_CSV, trials)] + [(f"{n}.csv", t) for n, t in units.items()] if t and t[1]]
         if held:
-            raise RebuildRefused(f"no sidecars, but {', '.join(held)} holds trials")
+            raise RebuildRefused(f"no readable sidecars, but {', '.join(held)} holds trials"
+                                 + (f" ({'; '.join(unreadable)} cannot be read: still copying?)" if unreadable else ""))
         return 0
     if trials:
-        _check_covered(TRIALS_CSV, trials, metas, whole_trials=True)
+        _check_covered(TRIALS_CSV, trials, metas, whole_trials=True, unreadable=unreadable)
     for n, t in units.items():
         if t:
-            _check_covered(f"{n}.csv", t, metas, whole_trials=False)
+            _check_covered(f"{n}.csv", t, metas, whole_trials=False, unreadable=unreadable)
 
     stage = Path(tempfile.mkdtemp(prefix=".rebuild-", dir=folder))
     try:
