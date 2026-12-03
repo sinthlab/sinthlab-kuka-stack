@@ -12,7 +12,7 @@ from sinthlab_bringup.actions.audio_cue import AudioCue
 from sinthlab_bringup.actions.go_cue import GoCue
 from sinthlab_bringup.actions.visual_cue import VisualCue
 from sinthlab_bringup.actions.wait_action import WaitAction
-from sinthlab_bringup.actions.quiet_gate import QuietGate
+from sinthlab_bringup.actions.quiet_gate import QuietGate, record_state_wait
 from sinthlab_bringup.actions.move_restricted_on_a_plane import MoveRestrictedOnAPlaneAction
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
 from sinthlab_bringup.helpers.node_utils import get_required_param, build_node
@@ -56,7 +56,8 @@ class RestrictedPlaneOrchestratorNode(rclpyNode):
         )
         # The quiet window, guarded: moving or pushing the apple in it ends the trial (on_early_touch).
         self.quiet_window = QuietGate(
-            self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch)
+            self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch,
+            on_state_wait=record_state_wait(self))
         # No response: nothing within response_timeout_sec of "armed" ends the trial (no reward, park).
         self.response_timeout = WaitAction(
             self, duration_sec=float(get_required_param(self, "response_timeout_sec")),

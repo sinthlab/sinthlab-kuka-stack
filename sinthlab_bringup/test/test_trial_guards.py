@@ -204,6 +204,7 @@ TRIAL_END = ("_choice_on", "_centre_out_on", "_n_choice_on", "_free_reach_on", "
              "_end_trial", "_trial_over", "_mark_end", "_read_trial_end", "on_response_timeout", "on_reach",
              "on_free_reach", "on_forage_done", "on_snatch", "on_force_released", "on_switched_to_joint",
              "on_park_complete", "_stop_now", "on_session_over")
+OPTIONAL = ("_probe_on",)    # the real method where the orchestrator has it: a Mock's would be truthy
 
 
 def _shipped(name):
@@ -221,8 +222,9 @@ def _trial_node(monkeypatch, config="pretrain_move_horizontal.yaml", task="centr
     node = Mock()
     node.has_parameter = lambda n: n in params
     node.get_parameter = lambda n: SimpleNamespace(value=params[n])
-    for name in TRIAL_END:
-        setattr(node, name, getattr(cls, name).__get__(node))
+    for name in TRIAL_END + OPTIONAL:
+        if hasattr(cls, name):
+            setattr(node, name, getattr(cls, name).__get__(node))
     node._read_trial_end()                                # the shipped snatch: on, 0.5 s
     node._trial_ending = node._stopping = node._ended = node._calibrating = node._end_tone_pending = False
     node.trial_count = 7
@@ -345,3 +347,32 @@ def test_free_session_without_movement_still_parks_at_once(monkeypatch):
     node2.admittance.max_excursion_m.return_value = 0.2
     node2.on_response_timeout()
     assert _marks(node2) == []
+
+
+@pytest.mark.parametrize("ending, snatched", [("response_timeout", False), ("probe_end", False), ("reach", True)])
+def test_the_simulator_snatches_only_after_an_outcome(ending, snatched, monkeypatch):
+    """Demo mode follows the orchestrator: with force_release.snatch on, a missed choice is not snatched."""
+    sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
+    import ros_bridge as rb
+    bridge = rb.DemoBridge(lambda status: None)            # no run thread: one trial, driven by hand
+    bridge._run_id, bridge._trial, bridge._meta, bridge._run, bridge._subject = 1, 1, None, "run", "demo"
+    bridge._stopped = bridge._paused = bridge._stop_now = bridge._in_trial = False
+    bridge._exp, bridge._params = SimpleNamespace(key="pretrain_move_horizontal", node="free_move_orchestrator"), {}
+    bridge._effective = {"force_release.snatch": True, "force_release.snatch_after_sec": 0.5}
+    bridge.trial_rows, bridge._metas = [], []
+    monkeypatch.setattr(rb.ex.outcome_tables, "trial_row", lambda meta, run: {})
+    monkeypatch.setattr(bridge, "_sleep", lambda run_id, sec: True)
+    monkeypatch.setattr(bridge, "_publish", lambda: None)
+    phases = []
+    real = bridge._phase_to
+    monkeypatch.setattr(bridge, "_phase_to", lambda phase, arg=None, log=None: (phases.append(phase),
+                                                                                  real(phase, arg, log)))
+
+    def body(run_id):
+        bridge._phase_to("trial_start", 1)
+        bridge._phase_to(ending)
+        return True
+    monkeypatch.setattr(bridge, "_trial_body", body)
+    assert bridge._trial_once(1)
+    assert ("snatch_wait" in phases) is snatched
+    assert phases[-1] == "recover_start"

@@ -78,6 +78,16 @@ MIN_SAMPLES = 20
 MAX_GAP_SEC = 0.15        # valid readings at most this far apart across the measured stretch (state: every 10 ms)
 
 
+def sample_times(received: List[float], stamps: List[Optional[float]]) -> List[float]:
+    """When each calibration reading was taken, in the hold's time (seconds since it began), from when it was
+    received and its cabinet time stamp (None: none). With stamps, the time is the stamp plus the smallest
+    receive-minus-stamp offset seen, so a reading the executor handled late keeps the time it was taken and a
+    stall in the callbacks is not a gap in the readings; without, the time it was received."""
+    offs = [r - s for r, s in zip(received, stamps) if s is not None]
+    off = min(offs) if offs else 0.0
+    return [float(r) if s is None else s + off for r, s in zip(received, stamps)]
+
+
 def calibrate(samples: List[Tuple[float, np.ndarray]], settle_sec: float, tare_max_n: float,
               steady_n: float = 1.5, *, end_sec: float, invalid: int = 0) -> dict:
     """The pre-task calibration from (seconds since the hold began, force [N]) samples: the mean after

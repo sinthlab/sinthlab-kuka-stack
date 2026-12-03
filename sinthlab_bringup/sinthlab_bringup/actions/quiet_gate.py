@@ -17,11 +17,14 @@ Calibrated on untouched quiet windows (recordings 23 and 26 Oct): the arm still 
 early moved it 74 mm with 31 N. Hence 3 cm and 5 N; a very light touch can pass unnoticed.
 
 THE GUARD NEEDS READINGS. Enabled, the window ends only after quiet_window_sec of continuous guarded readings:
-fresh (received within STALE_SEC), new (not the previous step's message again) and valid (finite joints and
-torques; helpers/hand_force.HandForce.measure). A gap longer than MAX_GAP_SEC restarts the window's clock,
-against the same resting reference, so a window nobody could watch is never passed as quiet. After STALL_SEC
-without a reading the gate reports it (on_state_wait(why); on_state_wait(None) once readings are back) and keeps
-waiting: Stop and Pause end it as any quiet window.
+fresh (received within STALE_SEC), new (another cabinet time stamp than the last one used, so a cached state
+republished is not a reading) and valid (finite joints and torques; helpers/hand_force.HandForce.measure). A gap
+longer than MAX_GAP_SEC restarts the window's clock against the same resting reference (a gap inside the first
+BASELINE_SEC fixes the reference from the readings before it), so a window nobody could watch is never passed as
+quiet. After STALL_SEC without a reading, or after MAX_RESTARTS restarts without a steady run of readings, the gate
+reports it (on_state_wait(why); on_state_wait(None) once readings have been steady for min(STALL_SEC, the window))
+and keeps waiting: Stop and Pause end it as any quiet window. Not reported once the window is over and only
+waiting for the go (continue_until_go). record_state_wait(node) is the orchestrators' on_state_wait.
 
 quiet_gate.enabled false = a plain timed wait, as before. All quiet_gate.* settings are live.
 Same start() / stop() / active() / set_duration() shape as WaitAction, which it replaces.
@@ -36,14 +39,27 @@ import optas
 from lbr_fri_idl.msg import LBRState
 from rclpy.node import Node as rclpyNode
 
-from sinthlab_bringup.helpers.hand_force import HandForce
+from sinthlab_bringup.helpers.hand_force import HandForce, reading_stamp
 from sinthlab_bringup.helpers.node_utils import get_launch_param, get_required_param
 
 BASELINE_SEC = 0.2      # the window's first stretch, averaged as the resting reference
 STALE_SEC = 0.1         # a robot state received longer ago than this is not a reading of now (state: every 10 ms)
 MAX_GAP_SEC = 0.15      # guarded readings at most this far apart; a longer gap restarts the window's clock
 STALL_SEC = 1.0         # this long without a guarded reading: on_state_wait
+MAX_RESTARTS = 3        # ...or this many restarts of the window's clock without a steady run (sparse readings)
 JACOBIAN_DAMPING = 0.1  # as Free Move: steady at every start pose
+
+
+def record_state_wait(node) -> Callable[[Optional[str]], None]:
+    """An orchestrator's on_state_wait: the trial records quiet_state_wait (why) when the window stalls for want of
+    robot state and quiet_state_ok when readings are steady again; the dashboard shows them as phases. The gate
+    logs it; this only records it (node.recorder, looked up when it happens)."""
+    def mark(why: Optional[str]) -> None:
+        if why is None:
+            node.recorder.mark("quiet_state_ok")
+        else:
+            node.recorder.mark("quiet_state_wait", why)
+    return mark
 
 
 class QuietGate:
@@ -63,6 +79,7 @@ class QuietGate:
         self._msg: Optional[LBRState] = None
         self._msg_t = 0.0                  # when it arrived (time.monotonic())
         self._msg_seq = self._used_seq = 0  # messages received / the last one a step used
+        self._used_stamp = None            # the cabinet time stamp of the last reading used (helpers/hand_force)
         self._active = False
         node.create_subscription(LBRState, "lbr_state", self._on_state, 1)
         self._timer = node.create_timer(0.02, self._step)
@@ -87,7 +104,10 @@ class QuietGate:
         self._p0 = self._f0 = None
         self._covered_since = self._last_valid = None   # the current run of guarded readings
         self._stalled = False
-        self._used_seq = self._msg_seq                  # a reading from before the window does not count
+        self._restarts = 0                              # clock restarts since the last steady run
+        self._used_seq = self._msg_seq                  # a reading from before the window does not count...
+        if self._msg is not None:                       # ...nor the same one republished in it
+            self._used_stamp = reading_stamp(self._msg)
         self._active = True
         self._waiting_for_go = False
         self._node.get_logger().info(
@@ -112,11 +132,17 @@ class QuietGate:
         self._msg_seq += 1
 
     def _sample(self, now: float):
-        """(position, hand force) from a fresh, new, valid robot state; else None."""
+        """(position, hand force) from a fresh, new, valid robot state; else None. New: a message not used yet, with
+        another cabinet time stamp than the last one used (lbr_state republishing a frozen sample is no reading)."""
         msg = self._msg
         if msg is None or self._msg_seq == self._used_seq or now - self._msg_t > STALE_SEC:
             return None
         self._used_seq = self._msg_seq
+        stamp = reading_stamp(msg)
+        if stamp is not None:
+            if stamp == self._used_stamp:
+                return None
+            self._used_stamp = stamp
         q = np.array(msg.measured_joint_position, dtype=float)
         if not np.all(np.isfinite(q)):
             return None
@@ -144,26 +170,20 @@ class QuietGate:
                 self._on_complete()
             return
         s = self._sample(now)
+        if s is not None:
+            if self._last_valid is None or now - self._last_valid > MAX_GAP_SEC:
+                if self._last_valid is not None:
+                    self._restarts += 1
+                    self._node.get_logger().warn(f"Quiet window: no reading for {now - self._last_valid:.2f} s; "
+                                                 "its clock restarts.")
+                    if self._p0 is None and self._base_p:     # the reference: the readings before the gap only
+                        self._p0, self._f0 = np.mean(self._base_p, axis=0), np.mean(self._base_f, axis=0)
+                # The window's own start counts when the first reading is there at once.
+                self._covered_since = self._t0 if self._last_valid is None and elapsed <= MAX_GAP_SEC else now
+            self._last_valid = now
+        self._check_state(now)
         if s is None:
-            last = self._t0 if self._last_valid is None else self._last_valid
-            if not self._stalled and now - last >= STALL_SEC:
-                self._stalled = True
-                why = (f"no valid robot state for {now - last:.1f} s (lbr_state missing, stale, or with invalid "
-                       "joint torques)")
-                self._node.get_logger().warn(f"Quiet window waiting: {why}. It restarts once readings are back.")
-                self._state_wait(why)
             return
-        if self._last_valid is None or now - self._last_valid > MAX_GAP_SEC:
-            if self._last_valid is not None:
-                self._node.get_logger().warn(f"Quiet window: no reading for {now - self._last_valid:.2f} s; "
-                                             "its clock restarts.")
-            # The window's own start counts when the first reading is there at once.
-            self._covered_since = self._t0 if self._last_valid is None and elapsed <= MAX_GAP_SEC else now
-        self._last_valid = now
-        if self._stalled:
-            self._stalled = False
-            self._node.get_logger().info("Quiet window: robot state back; the window runs again.")
-            self._state_wait(None)
         p, f = s
         if self._p0 is None and (now - self._covered_since < BASELINE_SEC or not self._base_p):
             self._base_p.append(p)
@@ -183,3 +203,31 @@ class QuietGate:
         if not self._waiting_for_go and now - self._covered_since >= self._duration:
             self._active = False
             self._on_complete()
+
+    def _check_state(self, now: float) -> None:
+        """Report a window that cannot be guarded (no reading for STALL_SEC, or readings too sparse to cover it:
+        MAX_RESTARTS restarts without a steady run), and its end once readings have been steady for
+        min(STALL_SEC, the window). Never while only waiting for the go: the window is over."""
+        run = now - self._covered_since if self._last_valid == now else 0.0
+        if run >= min(STALL_SEC, self._duration):
+            self._restarts = 0
+            if self._stalled:
+                self._stalled = False
+                self._node.get_logger().info("Quiet window: robot state steady again; the window runs.")
+                self._state_wait(None)
+            return
+        if self._stalled or self._waiting_for_go:
+            return
+        last = self._t0 if self._last_valid is None else self._last_valid
+        if now - last >= STALL_SEC:
+            why = (f"no valid robot state for {now - last:.1f} s (lbr_state missing, stale, repeated, or with "
+                   "invalid joint torques)")
+        elif self._restarts >= MAX_RESTARTS:
+            why = (f"robot state too sparse: readings more than {MAX_GAP_SEC:g} s apart restarted the window "
+                   f"{self._restarts} times")
+        else:
+            return
+        self._stalled = True
+        self._node.get_logger().warn(f"Quiet window waiting: {why}. It restarts once readings are steady; check FRI "
+                                     "and the robot state. Stop or Pause ends the trial as usual.")
+        self._state_wait(why)

@@ -146,7 +146,7 @@ from sinthlab_bringup.helpers.node_utils import DebugTicker, get_required_param,
 from sinthlab_bringup.helpers.floor import Floor
 from sinthlab_bringup.helpers import rail_shapes, switch_rails
 from sinthlab_bringup.helpers.free_move_box import box_bounds
-from sinthlab_bringup.helpers.hand_force import HandForce
+from sinthlab_bringup.helpers.hand_force import HandForce, reading_stamp
 from sinthlab_bringup.helpers.free_reach import min_jerk
 from sinthlab_bringup.helpers import forage, maze_gen, tare_check
 from sinthlab_bringup.helpers.start_grid import StartGrid
@@ -294,6 +294,7 @@ class AdmittanceMoveAction:
         self._cal_tare: Optional[np.ndarray] = None     # the pre-task calibration's tare, once done
         self._calibrating = False                       # start(calibrate=True): collecting its samples
         self._cal_samples = []                          # [(seconds since start(), force [N])], valid readings only
+        self._cal_stamps = []                           # ...and each one's cabinet time stamp [s] (None: none)
         self._cal_invalid = 0                           # ...and how many were dropped as not valid
         self._last_stamp = None                         # the last reading's cabinet time stamp
         self._rest_offset = np.zeros(3)                 # equilibrium - arm at rest (gravity sag), from the tare
@@ -408,7 +409,7 @@ class AdmittanceMoveAction:
     def start(self, calibrate: bool = False) -> None:
         """Hold the start pose and measure the resting force (tare). Motion starts at enable_motion().
         calibrate: the pre-task calibration's hold instead -- no trial; finish_calibration() ends it."""
-        self._calibrating, self._cal_samples, self._cal_invalid = bool(calibrate), [], 0
+        self._calibrating, self._cal_samples, self._cal_stamps, self._cal_invalid = bool(calibrate), [], [], 0
         self._last_stamp = None
         self._active, self._moving = True, False
         self._anchor = self._eq = None
@@ -473,7 +474,10 @@ class AdmittanceMoveAction:
         """End the pre-task calibration's hold: if its reading was steady, its mean is the tare for every
         trial from now on. Returns the record (helpers/tare_check.calibrate). The arm keeps holding until
         stop()."""
-        rec = tare_check.calibrate(self._cal_samples, settle_sec, self._tare_max, steady_n,
+        # Timed by the cabinet's stamps where there are some: a stall in this node's callbacks is no gap.
+        times = tare_check.sample_times([t for t, _ in self._cal_samples], self._cal_stamps)
+        samples = [(t, f) for t, (_, f) in zip(times, self._cal_samples)]
+        rec = tare_check.calibrate(samples, settle_sec, self._tare_max, steady_n,
                                    end_sec=time.monotonic() - self._t_start, invalid=self._cal_invalid)
         self._calibrating = False
         if rec["ok"]:
@@ -658,8 +662,8 @@ class AdmittanceMoveAction:
 
     def _new_reading(self, msg: LBRState) -> bool:
         """False for a state whose cabinet time stamp is the previous one's: the same reading again."""
-        stamp = (getattr(msg, "time_stamp_sec", None), getattr(msg, "time_stamp_nano_sec", None))
-        if None in stamp or stamp == (0, 0):         # no stamp to tell them apart
+        stamp = reading_stamp(msg)
+        if stamp is None:                            # no stamp to tell them apart
             return True
         if stamp == self._last_stamp:
             return False
@@ -720,6 +724,7 @@ class AdmittanceMoveAction:
             elif self._new_reading(msg):
                 if self._calibrating:
                     self._cal_samples.append((now - self._t_start, f_meas))
+                    self._cal_stamps.append(reading_stamp(msg))
                 if now - self._t_start <= max(self._tare_sec, 0.1) or not self._tare_samples:
                     self._tare_samples.append(f_meas)
             self._publish(self._eq)

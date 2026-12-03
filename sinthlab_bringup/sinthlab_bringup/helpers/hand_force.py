@@ -10,6 +10,7 @@ What remains at rest is the tool-load model's error (a few N); callers subtract 
 
 force() reads an invalid torque as zero force (the motion loops: nothing moves); measure() returns None
 instead, for the guards that must tell a missing reading from a hand at rest.
+reading_stamp() is a robot state's cabinet time stamp, which tells a new reading from the same one again.
 
 Used by Free Move (AdmittanceMoveAction), the quiet window (QuietGate) and the grasp detector of the
 perturb_bump paradigm.
@@ -47,3 +48,12 @@ class HandForce:
         motion loops, where a missing reading must move nothing."""
         f = self.measure(tau_ext, q)
         return np.zeros(3) if f is None else f
+
+
+def reading_stamp(msg) -> Optional[float]:
+    """A robot state's (LBRState) cabinet time stamp [s], or None without one (missing or zero): the same stamp
+    twice is the same reading twice, whatever the time it arrived."""
+    sec, nsec = getattr(msg, "time_stamp_sec", None), getattr(msg, "time_stamp_nano_sec", None)
+    if sec is None or nsec is None or (sec == 0 and nsec == 0):
+        return None
+    return float(sec) + float(nsec) * 1e-9

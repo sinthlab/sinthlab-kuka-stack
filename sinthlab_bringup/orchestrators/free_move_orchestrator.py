@@ -23,7 +23,7 @@ from sinthlab_bringup.actions.forage import ForageMonitor
 from sinthlab_bringup.actions.maze_monitor import MazeMonitor
 from sinthlab_bringup.actions.haptic_guidance import HapticGuidance
 from sinthlab_bringup.actions.wait_action import WaitAction
-from sinthlab_bringup.actions.quiet_gate import QuietGate
+from sinthlab_bringup.actions.quiet_gate import QuietGate, record_state_wait
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
 from sinthlab_bringup.helpers.node_utils import get_required_param, build_node
 from sinthlab_bringup.helpers.experiment_control import ExperimentControl, REWARD_EVENTS
@@ -108,7 +108,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         # The quiet window, guarded: moving or pushing the apple in it ends the trial (on_early_touch).
         self.quiet_window = QuietGate(
             self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch,
-            on_state_wait=self.on_quiet_state_wait)
+            on_state_wait=record_state_wait(self))
         # No response: the arm not moved more than quiet_gate.move_m within response_timeout_sec of the
         # go cue ends the session (no end cue, park). Once it has been moved, the session runs on.
         self.centre_out = None             # Move Vertical / Horizontal: the centre-out reach, created below
@@ -509,16 +509,6 @@ class FreeMoveOrchestratorNode(rclpyNode):
             f"NO RESPONSE within {self.response_timeout.duration_sec():g} s (arm moved "
             f"{moved * 100:.1f} cm): parking.")
         self._end_trial("response_timeout")
-
-    def on_quiet_state_wait(self, why):
-        """The quiet window has had no valid robot state to guard it with (actions/quiet_gate.py): it waits, and
-        the trial record and the dashboard say why; `why` None: readings are back and the window runs again."""
-        if why is None:
-            self.recorder.mark("quiet_state_ok")
-        else:
-            self.get_logger().error(f"Quiet window waiting: {why}. Check FRI and the robot state; Stop or Pause "
-                                    "ends the trial as usual.")
-            self.recorder.mark("quiet_state_wait", why)
 
     def on_early_touch(self, why: str):
         """The apple was moved or pushed during the quiet window (actions/quiet_gate.py): end the trial

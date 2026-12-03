@@ -157,6 +157,36 @@ def test_one_state_delivered_again_and_again_is_one_reading(monkeypatch):
     assert not rec["ok"] and rec["n"] <= 1
 
 
+def test_sample_times_follow_the_cabinet_stamps():
+    """A stall in the callbacks delays receipt, not the readings: with stamps, each keeps the time it was taken."""
+    received = [1.00, 1.01, 1.02, 1.35, 1.35, 1.35, 1.36]       # three readings held up 0.3 s, then handled at once
+    stamps = [50.00, 50.01, 50.02, 50.03, 50.04, 50.05, 50.06]
+    assert tc.sample_times(received, stamps) == pytest.approx([1.00, 1.01, 1.02, 1.03, 1.04, 1.05, 1.06])
+    assert tc.sample_times(received, [None] * 7) == received   # no stamps: when received, as before
+    assert tc.sample_times([1.0, 2.0], [None, 7.0]) == pytest.approx([1.0, 2.0])
+
+
+def test_a_callback_stall_does_not_fail_a_valid_hold(monkeypatch):
+    """The executor stalls 0.3 s mid-hold: its readings are handled late, all at once, but every cabinet sample
+    is there. Timed by receipt that is a 0.3 s gap; timed by the stamps the hold is complete."""
+    clock = SimpleNamespace(t=100.0)
+    adm = admittance(monkeypatch, clock)
+    adm.start(calibrate=True)
+    t0, queued = clock.t, []
+    for k in range(1, 401):
+        clock.t = t0 + k / RATE
+        queued.append(state((0.4, -1.2, 4.8, 0, 0, 0, 0), stamp=clock.t))
+        if not 2.0 <= k / RATE < 2.3:                    # the stall: nothing handled, then all of it
+            for msg in queued:
+                adm._on_state(msg)
+            queued = []
+    rec = adm.finish_calibration(1.0, 1.5)
+    assert rec["ok"] and rec["n"] >= 300 and rec["max_gap_s"] <= 0.011
+    adm.stop()
+    rec = hold(adm, clock, lambda t: None if 2.0 <= t < 2.3 else (0.4, -1.2, 4.8, 0, 0, 0, 0))
+    assert not rec["ok"] and "dropped out" in rec["why"]   # a real dropout (no samples) still fails
+
+
 def test_per_trial_tare_ignores_invalid_readings(monkeypatch):
     """Without a calibration, the quiet window's tare: a NaN reading is not averaged in as zero."""
     clock = SimpleNamespace(t=100.0)
@@ -329,6 +359,68 @@ def test_a_gap_restarts_the_window_against_the_same_reference(monkeypatch):
     assert "moved" in broken.call_args.args[0]
 
 
+def test_a_frozen_state_republished_is_not_a_reading(monkeypatch):
+    """FRI drops while lbr_state keeps publishing its last sample: fresh arrivals, one cabinet time stamp. It
+    must not pass as a quiet window, and the stall is reported."""
+    clock = SimpleNamespace(t=10.0)
+    g, done, broken, waiting = gate(monkeypatch, clock)
+    g._on_state(state(stamp=9.99))                          # the last live sample before the window
+    g.start()
+    drive(g, clock, 12.5, lambda t: state(stamp=t if t < 10.3 else 10.3))   # live, then frozen from 10.3 s
+    done.assert_not_called()
+    waiting.assert_called_once()
+    assert "no valid robot state" in waiting.call_args.args[0]
+    clock.t = 13.0
+    g.start()                                               # a new window, the same frozen sample: still nothing
+    drive(g, clock, 15.0, lambda t: state(stamp=10.3))
+    done.assert_not_called()
+
+
+def test_sparse_readings_are_reported_not_left_hanging(monkeypatch):
+    """Valid readings only every 0.2 s: each one restarts the window's clock, so it can never complete. The gate
+    says so (it is not one long gap, so the 1 s rule alone never fires), and completes once readings are dense."""
+    clock = SimpleNamespace(t=10.0)
+    g, done, broken, waiting = gate(monkeypatch, clock)
+    times = []
+    done.side_effect = lambda: times.append(clock.t)
+    g.start()
+    drive(g, clock, 13.0, lambda t: state(stamp=t) if round(t * 100) % 20 == 0 else None)
+    done.assert_not_called()
+    broken.assert_not_called()
+    waiting.assert_called_once()
+    assert "too sparse" in waiting.call_args.args[0]
+    drive(g, clock, 15.0, lambda t: state(stamp=t))
+    assert waiting.call_args.args == (None,)
+    assert times == [pytest.approx(14.0, abs=0.021)]        # a whole window of dense readings from 13 s
+
+
+def test_a_grab_in_a_dropout_inside_the_baseline_does_not_become_the_reference(monkeypatch):
+    """The state drops out 0.1 s into the window, before the 0.2 s resting reference is complete, and the apple
+    is 5 cm away when it returns: the reference is the readings before the gap, so the move is caught."""
+    clock = SimpleNamespace(t=10.0)
+    g, done, broken, waiting = gate(monkeypatch, clock)
+    g.start()
+    moved = [0.05] + Q[1:]
+    drive(g, clock, 12.0, lambda t: None if 10.1 < t <= 10.4 else state(q=moved if t > 10.4 else Q, stamp=t))
+    done.assert_not_called()
+    broken.assert_called_once()
+    assert "moved 5.0 cm" in broken.call_args.args[0]
+
+
+def test_no_stall_report_once_the_window_is_over(monkeypatch):
+    """Waiting for the go after the window (continue_until_go): a dropout then is not a quiet window waiting."""
+    clock = SimpleNamespace(t=10.0)
+    g, done, broken, waiting = gate(monkeypatch, clock)
+    g.start()
+    drive(g, clock, 11.0, lambda t: state(stamp=t))
+    done.assert_called_once()
+    g.continue_until_go()
+    drive(g, clock, 13.0, lambda t: None)
+    waiting.assert_not_called()
+    done.assert_called_once()
+    assert g.active()
+
+
 def test_disabled_quiet_gate_is_a_plain_timed_wait(monkeypatch):
     clock = SimpleNamespace(t=10.0)
     g, done, broken, waiting = gate(monkeypatch, clock, **{"quiet_gate.enabled": False})
@@ -351,10 +443,31 @@ def test_stop_ends_a_waiting_quiet_window(monkeypatch):
     broken.assert_not_called()
 
 
-def test_the_orchestrator_records_the_quiet_window_waiting_for_state(monkeypatch):
-    import test_trial_guards as tg
-    cls = tg._free_move_node_class(monkeypatch)
+ORCHESTRATORS = ("free_move_orchestrator.py", "apple_pluck_orchestrator.py", "maze_orchestrator.py",
+                 "restricted_plane_orchestrator.py")
+
+
+@pytest.mark.parametrize("name", ORCHESTRATORS)
+def test_every_guarded_quiet_window_reports_a_stall(name):
+    """Every orchestrator with a QuietGate passes on_state_wait=record_state_wait(self): a window waiting for robot
+    state is in the trial record and on the dashboard in every task, not only Free Move."""
+    import ast
+    tree = ast.parse((ROOT / "sinthlab_bringup/orchestrators" / name).read_text())
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "QuietGate"]
+    assert calls
+    for call in calls:
+        kw = {k.arg: k.value for k in call.keywords}
+        assert "on_state_wait" in kw, name
+        assert ast.unparse(kw["on_state_wait"]) == "record_state_wait(self)"
+
+
+def test_record_state_wait_marks_the_trial(monkeypatch):
+    clock = SimpleNamespace(t=10.0)
+    gate(monkeypatch, clock)                                # the quiet_gate module with its stand-ins
+    from sinthlab_bringup.actions import quiet_gate as qg
     node = Mock()
-    cls.on_quiet_state_wait(node, "no valid robot state for 1.0 s")
-    cls.on_quiet_state_wait(node, None)
-    assert [c.args[0] for c in node.recorder.mark.call_args_list] == ["quiet_state_wait", "quiet_state_ok"]
+    mark = qg.record_state_wait(node)
+    mark("no valid robot state for 1.0 s")
+    mark(None)
+    assert node.recorder.mark.call_args_list == [(("quiet_state_wait", "no valid robot state for 1.0 s"),),
+                                                 (("quiet_state_ok",),)]
