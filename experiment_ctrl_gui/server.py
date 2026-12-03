@@ -864,11 +864,10 @@ def make_handler(app: App):
                     if problem:
                         raise ValueError(problem)
                 # Cued Reaches, free: the reach, its perturbations and the box, together (the node checks the same).
-                # The generated maze: the layout must still fit the area. A reach's end tolerance: against the
-                # run's rail ends, which are per-run and so not among the live values above.
+                # The generated maze: the layout must still fit the area. A reach's end tolerance is left to the
+                # node's gate: it needs the running rail's ends, not the next run's in p.current().
                 merged = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {}), **values}
-                problem = (ex.live_params.choice_geometry_problem(merged) or free_reach.params_problem(merged)
-                           or maze_gen.params_problem(merged, app.maze_subject()))
+                problem = free_reach.params_problem(merged) or maze_gen.params_problem(merged, app.maze_subject())
                 if problem:
                     raise ValueError(problem)
                 ok, msg = app.bridge.set_params(exp, values)

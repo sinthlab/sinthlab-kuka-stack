@@ -149,16 +149,21 @@ def test_a_short_profile_reach_is_flagged_and_start_refuses_it(dashboard):  # no
     assert app.runner.state == "running"
 
 
-def test_a_dashboard_live_edit_is_checked_against_the_runs_rail(dashboard):  # noqa: F811
+def test_a_dashboard_live_edit_is_left_to_the_nodes_gate_with_the_runs_rail(dashboard):  # noqa: F811
+    """Central review of #29: the dashboard's merged values start from the next run's (p.current()), so a tolerance
+    edit must not be judged against the next run's rail. ±15 cm running, the next run set to a 1 cm reach: raising
+    centre_out.end_tol_m live goes to the node, whose gate checks it against the running rail
+    (test_the_node_refuses_a_live_tolerance_its_rail_cannot_take)."""
     app, post = dashboard()
-    short_profile(post)
-    app.edit_params(app.params["move_horizontal"], TOL, 0.005)
-    post("/api/start", experiment="move_horizontal", subject="M1")
+    post("/api/subject", subject="M1")
+    post("/api/start", experiment="move_horizontal", subject="M1")    # ±15 cm, the shipped rail
+    q = app.params["move_horizontal"]
+    app.edit_params(q, TOL, 0.005)                                     # the next run: a 1 cm reach
+    app.edit_params(q, "free_move.rail_min_m", -0.01)
+    assert live_params.choice_geometry_problem(q.current()) is None
+    assert "left end" in live_params.choice_geometry_problem({**q.current(), TOL: 0.02})
     app.status = lambda: {"experiment": "move_horizontal", "stale": False, "live": {TOL: 0.005}, "pending": {}}
-    with pytest.raises(ValueError, match="left end"):
-        post("/api/live", name=TOL, value=0.02)
-    app.bridge.set_params.assert_not_called()
-    post("/api/live", name=TOL, value=0.005)
+    post("/api/live", name=TOL, value=0.02)
     app.bridge.set_params.assert_called_once()
 
 
@@ -254,16 +259,85 @@ def test_the_shipped_maze_passes():
 
 @pytest.mark.parametrize("r", [0.0, 0.005, 0.015])
 def test_the_shortest_dead_end_is_the_generators_own(r):
-    s = mg.MazeSettings(turns=4, forks=2, corner_radius_m=r, cell_m=0.02, branch_cells=3)
+    """Measured from the nearer entry: the junction at radius 0, else A, where the T's bar meets the dead end."""
+    s = mg.MazeSettings(turns=4, forks=2, corner_radius_m=r, cell_m=0.025, branch_cells=3, end_tol_m=0.005)
     short = mg.shortest_branch_m(s)
-    drawn = [v for seed in range(1, 40) for v in mg.generate(s, seed).branch_len_m]
-    assert min(drawn) == pytest.approx(short, abs=1e-9)
+    mazes = [mg.generate(s, seed) for seed in range(1, 40)]
+    assert min(v for m in mazes for v in m.branch_run_m) == pytest.approx(short, abs=1e-9)
+    for m in mazes:
+        for b, run, full in zip(m.branches, m.branch_run_m, m.branch_len_m):
+            assert run == pytest.approx(b.cells * s.cell_m - r, abs=1e-9)
+            assert full - run == pytest.approx(np.pi * r / 2, abs=1e-3)      # the arc, entered at J
     assert mg.shortest_branch_m(mg.MazeSettings(forks=0)) is None
+
+
+def test_a_tolerance_lengthens_only_the_dead_ends_it_would_otherwise_cut_short():
+    """With a large radius the shortest dead end grows (up to maze.branch_cells) instead of the settings being
+    refused; settings whose shortest dead end already allowed the tolerance draw the same mazes as before."""
+    s = mg.MazeSettings(turns=2, forks=1, corner_radius_m=0.03, cell_m=0.035, branch_cells=2, end_tol_m=0.01,
+                        left_m=0.2, right_m=0.2, depth_m=0.2)
+    assert mg.settings_problem(s) is None
+    for seed in range(1, 20):
+        m = mg.generate(s, seed)
+        assert [b.cells for b in m.branches] == [2] and min(m.branch_run_m) - 0.01 >= rt.MIN_TRAVEL_M - 1e-9
+    for r in (0.0, 0.005, 0.01, 0.015, 0.02, 0.025, 0.03):
+        for cell in (0.02, 0.025, 0.035, 0.05):
+            for tol in (0.005, 0.01, 0.015, 0.02):
+                if r >= cell:
+                    continue
+                s = mg.MazeSettings(corner_radius_m=r, cell_m=cell, end_tol_m=tol)
+                arc_only = mg._cells(r + mg.END_STRAIGHT_M, cell)
+                if arc_only * cell - r - tol >= rt.MIN_TRAVEL_M - 1e-9:
+                    assert mg._min_branch_cells(s) == arc_only, (r, cell, tol)
+
+
+def test_a_dead_end_entered_by_the_bar_is_measured_from_there():
+    """Central review of #29: with a radius, the T's bar enters a dead end at A, already an arc's length along it.
+    Judged from the junction, a 2.5 cm tolerance on a 2 cm straight passed and the end counted on entry."""
+    import test_maze_gen as tmg
+    over = {"turns": 2, "forks": 1, "corner_radius_m": 0.015, "cell_m": 0.035, "branch_cells": 1,
+            "junction_room": True}
+    problem = mg.settings_problem(mg.MazeSettings(**over, end_tol_m=0.025))
+    assert "2.0 cm from where it is entered" in problem and "at most 1.5 cm" in problem
+    assert mg.settings_problem(mg.MazeSettings(**over, end_tol_m=0.015)) is None
+    m = mg.generate(mg.MazeSettings(**over, end_tol_m=0.015), 3)
+    arc = m.branch_len_m[0] - m.branch_run_m[0]
+    # Walk the arm through the room onto the bar and along it into the dead end (the track the arm is held to).
+    t, J, dead, _ = tmg.at_the_t(m)
+    q = t.project(J + [0.0, -0.03], force=[0.0, -6.0])          # onto the bar, below the room
+    assert t.path() == 0
+    samples = []
+    for _ in range(40):
+        q = t.project(q + dead * 0.001, force=dead * 6.0)
+        samples.append((t.path(), t.s()))
+    first = next(s for path, s in samples if path == 1)
+    assert first >= arc - 0.002                                 # entered at A, not at the junction
+
+    def run(tol):
+        node = stubs.FakeNode({**maze_values(), "maze.end_tol_m": tol})
+        arm = Mock()
+        arm.maze.return_value = m
+        arm.rest_offset_from_anchor.return_value = np.zeros(3)
+        mon = MazeMonitor(node, arm, lambda *a: None)
+        mon.start(Mock())
+        reached_at = None
+        for path, s in samples:
+            arm.maze_position.return_value = (path, s)
+            mon._tick()
+            if reached_at is None and mon.result()["dead_ends_reached"]:
+                reached_at = s
+        assert mon.result()["branches_entered"] == [1]
+        return reached_at
+
+    # The largest tolerance the settings allow: 5 mm along the bar's straight, as from the junction.
+    assert run(0.015) - first >= rt.MIN_TRAVEL_M - 0.0011
+    # A tolerance that slipped past the check (2.5 cm, the review's case) still does not count on entry.
+    assert run(0.025) - first >= rt.MIN_TRAVEL_M - 1e-9
 
 
 def test_a_tolerance_too_long_for_the_shortest_dead_end_is_refused_everywhere(dashboard):  # noqa: F811
     p = maze_values(**{"maze.end_tol_m": 0.03})
-    assert "shortest dead end" in mg.params_problem(p, "M1") and "at most 1.5 cm" in mg.params_problem(p, "M1")
+    assert "longest dead end" in mg.params_problem(p, "M1") and "at most 1.5 cm" in mg.params_problem(p, "M1")
     assert mg.params_problem({**p, "maze.end_tol_m": 0.015}, "M1") is None
     # The node's live check (MazeMonitor.check_live, through the admittance's maze_problem).
     m = mg.maze_for({**p, "maze.end_tol_m": 0.01}, "M1")
@@ -271,16 +345,16 @@ def test_a_tolerance_too_long_for_the_shortest_dead_end_is_refused_everywhere(da
     adm = SimpleNamespace(maze=lambda: m, maze_summary=lambda: "test",
                           maze_problem=lambda over: mg.params_problem({**node.params, **over}, "M1"))
     mon = MazeMonitor(node, adm, lambda *a: None)
-    assert "shortest dead end" in mon.check_live("maze.end_tol_m", 0.03, {})
+    assert "longest dead end" in mon.check_live("maze.end_tol_m", 0.03, {})
     assert mon.check_live("maze.end_tol_m", 0.015, {}) is None
-    assert "shortest dead end" in mon.check_live("maze.cell_m", 0.012, {})            # the layout, with it
+    assert "longest dead end" in mon.check_live("maze.cell_m", 0.012, {})            # the layout, with it
     # The dashboard: an edit for the next run, and Start.
     app, post = dashboard()
     post("/api/subject", subject="M1")
     q = app.params["maze_gen"]
     for k in ("maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "maze.branch_cells", "maze.seed"):
         app.edit_params(q, k, p[k])
-    with pytest.raises(ValueError, match="shortest dead end"):
+    with pytest.raises(ValueError, match="longest dead end"):
         app.edit_params(q, "maze.end_tol_m", 0.03)
     app.edit_params(q, "maze.end_tol_m", 0.015)
 

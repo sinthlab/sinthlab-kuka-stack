@@ -129,12 +129,13 @@ def settings_problem(s: MazeSettings) -> Optional[str]:
                 f"({s.cell_m:g}), so a corner's arc stays clear of the next corridor")
     if s.end_tol_m <= 0.0:
         return "maze.end_tol_m must be positive"
-    short = shortest_branch_m(s)
-    if short is not None and short - s.end_tol_m < MIN_TRAVEL_M - 1e-9:
-        return (f"maze.end_tol_m ({s.end_tol_m * 100:g} cm) is too long for the shortest dead end these settings can "
-                f"draw ({short * 100:.1f} cm from its junction): reaching a dead end must take at least "
-                f"{MIN_TRAVEL_M * 1000:g} mm more than entering it. Use a tolerance of at most "
-                f"{max(0.0, short - MIN_TRAVEL_M) * 100:.1f} cm, or a larger maze.cell_m")
+    longest = s.branch_cells * s.cell_m - s.corner_radius_m      # the longest dead end, from where it is entered
+    if s.forks > 0 and longest - s.end_tol_m < MIN_TRAVEL_M - 1e-9:
+        return (f"maze.end_tol_m ({s.end_tol_m * 100:g} cm) is too long for the longest dead end these settings "
+                f"allow ({longest * 100:.1f} cm from where it is entered, past its arc with a corner radius): "
+                f"reaching a dead end must take at least {MIN_TRAVEL_M * 1000:g} mm more than entering it. Use a "
+                f"tolerance of at most {max(0.0, longest - MIN_TRAVEL_M) * 100:.1f} cm, or more maze.branch_cells "
+                f"or a larger maze.cell_m")
     if min(s.left_m, s.right_m) < 0.0 or s.depth_m <= 0.0:
         return "maze.left_m and maze.right_m must not be negative, and maze.depth_m must be positive"
     return None
@@ -164,6 +165,7 @@ class Maze:
     node_kind: List[str] = field(default_factory=list)      # start | goal | junction | dead_end
     route_len_m: float = 0.0
     branch_len_m: List[float] = field(default_factory=list)
+    branch_run_m: List[float] = field(default_factory=list)  # each dead end from its nearer entry (A with a radius)
     rooms: List[dict] = field(default_factory=list)          # per T (radius > 0): {poly, edges, node}
 
     def route_pts(self) -> np.ndarray:
@@ -264,7 +266,7 @@ def _branches(s: MazeSettings, rng: random.Random, nodes: List[Tuple[int, int]],
     cands = [i for i in corners if _dir(nodes[i - 1], nodes[i]) == "D"]
     rng.shuffle(cands)
     lo = _min_branch_cells(s)                                  # the arc, then some straight
-    if lo > s.branch_cells:
+    if lo > s.branch_cells and s.forks > 0:
         return None
     for i in cands:
         if len(out) == s.forks:
@@ -281,22 +283,23 @@ def _branches(s: MazeSettings, rng: random.Random, nodes: List[Tuple[int, int]],
 
 
 def _min_branch_cells(s: MazeSettings) -> int:
-    """The fewest cells a dead end has: its arc, then some straight."""
-    return _cells(s.corner_radius_m + END_STRAIGHT_M, s.cell_m)
+    """The fewest cells a dead end has: its arc, then enough straight that its end counts (end_tol_m short of it)
+    at least MIN_TRAVEL_M past A, where the T's bar enters it (shortest_branch_m), and never less than
+    END_STRAIGHT_M. Longer than the arc alone needs only for settings whose shortest dead end would otherwise count
+    as reached on entry, so every other maze is drawn as before."""
+    return _cells(s.corner_radius_m + max(END_STRAIGHT_M, s.end_tol_m + MIN_TRAVEL_M), s.cell_m)
 
 
 def shortest_branch_m(s: MazeSettings) -> Optional[float]:
-    """The shortest dead end these settings can draw, along it from its junction to its end [m], built from the same
-    arc and straight as _build; None with no forks (or when none fit). maze.end_tol_m is checked against it, so
-    every maze the settings give, on any day, keeps entering a dead end distinct from reaching its end."""
+    """The shortest run these settings can draw from where a dead end is entered to its end [m]; None with no forks
+    (or when none fit). With a radius a dead end has two entries: its arc from the junction J, and the T's bar at A,
+    the arc's end on the row, where its distance along it is already the arc's length. So the run is the straight
+    from A (the fewest cells * cell_m - radius, as _build draws it); at radius 0 A is J. _min_branch_cells keeps it
+    at least end_tol_m + MIN_TRAVEL_M, so every maze the settings give, on any day, keeps entering a dead end
+    distinct from reaching it."""
     if s.forks <= 0 or _min_branch_cells(s) > s.branch_cells:
         return None
-    r, P = s.corner_radius_m, np.zeros(2)
-    pts = [P - r * np.array(DIRS["D"], float)]          # the junction: one radius above the grid point
-    if r > 0:
-        pts += _arc(P, "D", "L", r)
-    pts += _line(pts[-1], P + np.array(DIRS["L"], float) * s.cell_m * _min_branch_cells(s))
-    return float(_path_s(np.array(pts))[-1])
+    return s.cell_m * _min_branch_cells(s) - s.corner_radius_m
 
 
 def tolerance_problem(maze: Maze) -> Optional[str]:
@@ -306,9 +309,10 @@ def tolerance_problem(maze: Maze) -> Optional[str]:
     if maze.route_len_m - tol < MIN_TRAVEL_M - 1e-9:
         return (f"maze.end_tol_m ({tol * 100:g} cm) is too long for a route of {maze.route_len_m * 100:.1f} cm: the "
                 f"goal would count within {MIN_TRAVEL_M * 1000:g} mm of the start")
-    for k, length in enumerate(maze.branch_len_m, start=1):
+    for k, length in enumerate(maze.branch_run_m, start=1):
         if length - tol < MIN_TRAVEL_M - 1e-9:
-            return (f"maze.end_tol_m ({tol * 100:g} cm) is too long for dead end {k} ({length * 100:.1f} cm): "
+            return (f"maze.end_tol_m ({tol * 100:g} cm) is too long for dead end {k} ({length * 100:.1f} cm from "
+                    f"where it is entered): "
                     f"reaching it would count within {MIN_TRAVEL_M * 1000:g} mm of entering it")
     return None
 
@@ -445,7 +449,7 @@ def _build(maze: Maze) -> None:
     for (lo, hi), (na, nb) in zip(zip(bounds[:-1], bounds[1:]), zip(ends[:-1], ends[1:])):
         maze.edges.append(Edge(route[lo:hi + 1].copy(), na, nb, 0, route_s[lo:hi + 1].copy()))
     # The dead ends.
-    maze.branch_len_m = []
+    maze.branch_len_m, maze.branch_run_m = [], []
     for k, b in enumerate(maze.branches, start=1):
         J = route[jidx[b.root]]
         d_in = _dir(nodes[b.root - 1], nodes[b.root])
@@ -459,6 +463,7 @@ def _build(maze: Maze) -> None:
         arr = np.array(bp)
         bs = _path_s(arr)
         maze.branch_len_m.append(float(bs[-1]))
+        maze.branch_run_m.append(float(bs[-1] - bs[n_arc]))      # from A, entered by the bar (A = J at radius 0)
         nj = node_of_cut[jidx[b.root]]
         maze.node_xy.append(arr[-1])
         maze.node_kind.append("dead_end")
