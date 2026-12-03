@@ -109,15 +109,14 @@ class LaunchRunner:
 
     def ours_until(self) -> Optional[float]:
         """The latest time a message can still come from the last launch's nodes, which outlive ros2 launch
-        until reap_group ends them: when that finished, or until then the longest it can take after the
-        end (_watch's wait plus _end_all's signals). None while a launch runs, or before the first one."""
+        until reap_group ends them: when that finished (or the end, if a reap finished first: it ends the
+        whole group), or until then the longest it can take after the end (_watch's wait plus _end_all's
+        signals). None while a launch runs, or before the first one."""
         with self._lock:
             ended, reaped = self.ended_at, self.reaped_at
         if ended is None:
             return None
-        if reaped is not None and reaped >= ended:
-            return reaped
-        return ended + REAP_MAX_SEC
+        return max(reaped, ended) if reaped is not None else ended + REAP_MAX_SEC
 
     def clean_leftovers(self) -> None:
         """End processes of any earlier run -- a dashboard run, or one started from a terminal."""

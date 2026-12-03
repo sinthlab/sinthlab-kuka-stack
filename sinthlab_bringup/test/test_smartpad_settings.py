@@ -358,6 +358,8 @@ def test_runner_records_the_end_and_the_reap_of_its_launch(tmp_path, monkeypatch
     assert seen[0] == ("running", None)
     state, ended = seen[-1]
     assert state == "idle" and ended is not None           # the state callback already sees the end
-    assert r.reaped_at >= ended and r.ours_until() == r.reaped_at
+    assert r.ours_until() == max(r.reaped_at, ended)     # a reap may finish before _pump sees the exit
+    r.reaped_at = ended - 1.0                              # reaped before the exit was seen: nothing after the end
+    assert r.ours_until() == ended
     r.reaped_at = None                                     # not reaped yet: the longest the reap can take
     assert r.ours_until() == ended + rn.REAP_MAX_SEC
