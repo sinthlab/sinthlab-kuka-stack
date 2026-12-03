@@ -91,8 +91,9 @@ class ApplePluckOrchestratorNode(rclpyNode):
             self, param_prefix="audio_cue_play", on_complete=None,
             on_finished=lambda secs: self.recorder.mark("cue_audio_end", round(secs, 4)),
         )
+        # At the snap: the reward tone, the same in every task (helpers/standard_cues.py).
         self.audio_cue_snap = AudioCue(
-            self, param_prefix="audio_cue_snap", on_complete=lambda: None
+            self, param_prefix="audio_cue_reward", on_complete=lambda: None
         )
         # Audio and visual cues fire together. The visual cue sends TIMING only --
         # what the ring shows is configured on the board itself. It is a no-op when

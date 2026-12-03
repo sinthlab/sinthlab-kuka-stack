@@ -27,6 +27,7 @@ from sinthlab_bringup.actions.quiet_gate import QuietGate
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
 from sinthlab_bringup.helpers.node_utils import get_required_param, build_node
 from sinthlab_bringup.helpers.experiment_control import ExperimentControl, REWARD_EVENTS
+from sinthlab_bringup.helpers.standard_cues import outcome_tone
 
 JOINT_CTRL = "lbr_joint_position_command_controller"
 CLIK_CTRL = "kuka_clik_controller"
@@ -50,7 +51,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
     environment per session: actions/forage.py); maze_gen (a generated maze, felt only, one reward at the goal:
     actions/maze_monitor.py, helpers/maze_gen.py).
 
-    REWARD. Free Move: a session that runs its full session_sec. Move Vertical / Horizontal with
+    REWARD. Free Move: a session that runs its full session_sec (the reward tone once the arm leaves). Move Vertical / Horizontal with
     centre_out.enabled: ONE CENTRE-OUT REACH PER TRIAL (actions/centre_out.py) -- the go cue lights the
     whole ring (either end) or the cued end's quarter; the first end the arm reaches ends the trial: a goal
     end gives the reward (`reach`), the other end none (`reach_wrong`); then the release wait and park, as
@@ -67,8 +68,9 @@ class FreeMoveOrchestratorNode(rclpyNode):
      at park ("calibrated") until Resume. A reading that was not steady pauses it too, and Resume redoes it.]
     move_to_start (JOINT) -> switch to CLIK -> hold + measure the resting force (tare) during the
     quiet window -> go cue (ring GREEN) -> admittance + runaway (speed) monitor
-    -> session ended or a reach / choice (end tone; with a reward, the reward cue: the whole ring WHITE, the same
-       in every task): the arm holds where it is
+    -> session ended or a reach / choice: with a reward, the reward cue (the 800 Hz tone and the whole ring
+       WHITE); a choice not paid, the wrong-choice cue (the low tone, the ring dark); the same in every task
+       (helpers/standard_cues.py): the arm holds where it is
     -> release wait (ring dark at release); or, with force_release.snatch, force_release.snatch_after_sec
        and then the arm leaves at once, taking the apple from the hand (ring dark as it goes)
     -> switch to JOINT -> park (out of reach) -> the next session.
@@ -147,7 +149,6 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if self.has_parameter("long_move.reward"):
             self.long_move = LongMoveMonitor(self, self.admittance)
             self.control.add_validator(self.long_move.check_live)
-            self.reward_cue = AudioCue(self, param_prefix="audio_cue_reward", on_complete=lambda: None)
             self.reward_flash = WaitAction(self, duration_sec=REWARD_FLASH_SEC, on_complete=self._end_reward_flash,
                                            name="reward_flash")
         # The N-choice task (actions/n_choice.py): the asterisk of rails, depleting rewards.
@@ -162,8 +163,6 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if self.has_parameter("forage.n_zones"):
             self.forage = ForageMonitor(self, self.admittance, self.ring, self.recorder.mark)
             self.control.add_validator(self.forage.check_live)
-            if not hasattr(self, "reward_cue"):
-                self.reward_cue = AudioCue(self, param_prefix="audio_cue_reward", on_complete=lambda: None)
         # The generated maze (actions/maze_monitor.py): the layout is the admittance's (free_move.rail_axis maze).
         if self.has_parameter("maze.turns"):
             self.maze = MazeMonitor(self, self.admittance, self.recorder.mark)
@@ -171,7 +170,11 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self._set_reward_events()
 
         self.safety = SafetyStopMonitor(self, param_prefix="free_move_safety", on_trip=self.on_safety_trip)
-        self.end_cue = AudioCue(self, param_prefix="audio_cue_end", on_complete=lambda: None)
+        # The reward and wrong-choice tones, the same in every task (helpers/standard_cues.py). Only a task with
+        # choices has the wrong-choice tone.
+        self.reward_cue = AudioCue(self, param_prefix="audio_cue_reward", on_complete=lambda: None)
+        self.wrong_cue = (AudioCue(self, param_prefix="audio_cue_wrong", on_complete=lambda: None)
+                          if self.has_parameter("audio_cue_wrong.frequency_hz") else None)
         self.session = WaitAction(          # only used when session_sec > 0
             self, duration_sec=max(float(get_required_param(self, "session_sec")), 1.0),
             on_complete=self.on_session_over, name="session")
@@ -365,7 +368,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
 
     def on_forage_zone(self, index: int):
         """Foraging: a zone paid (the pulse went with its `zone` mark): the reward tone."""
-        self.reward_cue.start()
+        if self.control.pays("zone"):
+            self.reward_cue.start()
 
     def on_forage_done(self, why: str):
         """Foraging: every zone found (`forage_done`) or a probe's time up (`probe_end`): the trial's outcome."""
@@ -406,8 +410,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
         mid-session flashes the reward cue (the whole ring white) for REWARD_FLASH_SEC."""
         self.recorder.mark(token, arg)
         if token in ("long_move", "new_best"):
-            self.reward_cue.start()
             if self.control.pays(token):
+                self.reward_cue.start()
                 self.ring.reward()
                 self.reward_flash.start()
 
@@ -566,14 +570,17 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self.get_logger().info("Wrong choice: no reward, parking now"
                                    + (f", then {timeout:g} s at park." if timeout > 0 else "."))
             self.move_park.penalize(timeout)          # the quick retreat, and the time-out (0: none)
-            self.end_cue.start()
+            self._play_outcome_tone(reason)
             self.switch_to_joint.start()
             return
+        # The outcome's tone: the reward tone with a reward, the wrong-choice tone for a choice not paid. A paid
+        # session end plays it once the arm leaves (on_switched_to_joint).
+        if reason == "session_end":
+            self._end_tone_pending = self.control.pays(reason)
+        else:
+            self._play_outcome_tone(reason)
         # A completed session or a reach: the arm holds where it is, then parks -- after snatch_after_sec,
         # taking the apple from the hand (snatch), or once the hand lets go.
-        if reason in ("choice", "choice_unrewarded", "reach", "reach_wrong", "forage_done", "goal"):
-            self.end_cue.start()
-        self._end_tone_pending = reason == "session_end"
         if self._snatch:
             self.get_logger().info(f"The arm holds {self._snatch_sec:g} s, then parks (snatch).")
             self.recorder.mark("snatch_wait", self._snatch_sec)
@@ -584,6 +591,15 @@ class FreeMoveOrchestratorNode(rclpyNode):
                                if reason == "session_end" else "The arm holds; waiting for release before reset.")
         self.recorder.mark("release_wait")
         self.force_release.start()
+
+    def _play_outcome_tone(self, reason: str):
+        """The trial's outcome tone (helpers/standard_cues.py): the reward tone when the reward is given, the
+        wrong-choice tone for a choice not paid (reach_wrong, choice_unrewarded), else none."""
+        tone = outcome_tone(reason, self.control.pays(reason))
+        if tone == "reward":
+            self.reward_cue.start()
+        elif tone == "wrong" and self.wrong_cue is not None:
+            self.wrong_cue.start()
 
     def on_snatch(self):
         """force_release.snatch: the outcome cue has had its time: leave now, at the quick retreat's speed,
@@ -602,7 +618,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
 
     def on_switched_to_joint(self):
         if self._end_tone_pending:
-            self.end_cue.start()
+            self.reward_cue.start()
         self._end_tone_pending = False
         self.move_park.start()
 
@@ -700,8 +716,9 @@ class FreeMoveOrchestratorNode(rclpyNode):
         # (mid-switch to the CLIK, on_switched_to_fixture turns back)
 
     def _reload_live(self):
-        for cue in (self.go_cue, self.end_cue):
-            cue.reload()
+        for cue in (self.go_cue, self.reward_cue, self.wrong_cue):
+            if cue is not None:
+                cue.reload()
         self._read_trial_end()
         self.ring.reload()
         self.quiet_window.set_duration(float(get_required_param(self, "quiet_window_sec")))
@@ -716,14 +733,12 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self.centre_out.reload()
         if self.long_move is not None:
             self.long_move.reload()
-            self.reward_cue.reload()
         if self.n_choice is not None:
             self.n_choice.reload()
         if self.free_reach is not None:
             self.free_reach.reload()
         if self.forage is not None:
             self.forage.reload()
-            self.reward_cue.reload()
         if self.maze is not None:
             self.maze.reload()
         if self.haptic is not None:

@@ -12,6 +12,7 @@ from typing import Callable, Optional
 from rclpy.node import Node as rclpyNode
 
 from sinthlab_bringup.helpers.node_utils import get_required_param
+from sinthlab_bringup.helpers.standard_cues import EARLY_TOUCH_TONE
 
 
 # Keep one Windows audio process ready so starting a tone does not spawn PowerShell.
@@ -32,7 +33,8 @@ while ($null -ne ($line = [Console]::ReadLine())) {
 """
 _BEEP_COMMAND = base64.b64encode(_BEEP_LOOP.encode("utf-16le")).decode("ascii")
 _MAX_QUEUE_AGE_SEC = 0.15
-_TIMING_CUES = {"audio_cue_play", "audio_cue_end"}
+# The go, reward and wrong-choice tones each keep a ready player, so each starts on time (helpers/standard_cues.py).
+_TIMING_CUES = {"audio_cue_play", "audio_cue_reward", "audio_cue_wrong"}
 
 
 class _BeepPlayer:
@@ -112,8 +114,9 @@ class AudioCue:
         self.reload()
 
     def reload(self) -> None:
-        """Re-read this cue's parameters. All three are live: an orchestrator calls this at a trial
-        boundary after a change (see helpers/live_params.py).
+        """Re-read this cue's parameters. `audio_cue.enabled` is live: an orchestrator calls this at a trial
+        boundary after a change (see helpers/live_params.py). The tones themselves are the standard ones
+        (helpers/standard_cues.py), the same in every task.
 
         `audio_cue.enabled` is one switch for every beep. Off, start() stays silent but still calls
         on_complete, so the trial sequence is unchanged -- only on_finished (the measured end of
@@ -125,7 +128,8 @@ class AudioCue:
 
     @classmethod
     def play_early_touch(cls, node: rclpyNode) -> None:
-        cls._players["early_touch"].jobs.put((time.monotonic(), 220, 350, None, None, node.get_logger()))
+        cls._players["early_touch"].jobs.put((time.monotonic(), EARLY_TOUCH_TONE["frequency_hz"],
+                                              EARLY_TOUCH_TONE["duration_ms"], None, None, node.get_logger()))
 
     def enabled(self) -> bool:
         return self._enabled

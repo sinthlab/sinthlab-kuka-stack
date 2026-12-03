@@ -221,8 +221,7 @@ from the page; stop it with Ctrl-C in its own terminal.
 | `quiet_gate.enabled`, `quiet_gate.move_m`, `quiet_gate.force_n`, `quiet_gate.penalty_sec` | the [guarded quiet window](#the-quiet-window--hands-off-until-the-go-cue): touching the apple before the go cue ends the trial with no reward and a penalty wait (on, 3 cm, 5 N, 5 s) |
 | `move_to_park.hold_sec` | wait at park before each trial's move to the start [s] (default 2.0) |
 | `move_to_park.target_joint_position` | the park pose, A1..A7 [deg]; first used when the next trial ends. Checked against the limits, and A4 must keep the start's sign |
-| `audio_cue.enabled` | master switch for every beep; off, the trial runs the same but silent |
-| `audio_cue_*.frequency_hz`, `audio_cue_*.duration_ms` | each tone (37–32767 Hz, 10–10000 ms) |
+| `audio_cue.enabled` | master switch for every beep; off, the trial runs the same but silent. The tones themselves are [the same in every task](#the-cues--the-same-in-every-task) and not settings |
 | `visual_cue.enabled` | master switch for the NeoPixel ring |
 | `visual_cue.trigger` | how cues reach the ring: `serial` (the RS-422 link) or `wifi` (the board's access point); the experiment is the same either way |
 | `visual_cue.colours.<site>` | `[r, g, b, w]` per cue site |
@@ -707,6 +706,29 @@ what ROS streams into it:
 >    free motion alike, and for the maze no uniform value works (400 = mushy walls, 3000 = heavy
 >    everywhere). Lock the constrained axis hard and keep the free axes firm enough for
 >    walls; the interior stays free by (1).
+
+### The cues — the same in every task
+A monkey moves between tasks over training, so each cue means the same thing in all of them: the same sound
+and the same light in every task ([`standard_cues.py`](sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py)).
+
+| Cue | Tone | Ring | When |
+|---|---|---|---|
+| **Go** | 1500 Hz, 800 ms (`audio_cue_play`) | green, out at the go (or later, `ring_cue.off_at`) | the trial's go |
+| **Reward** | 800 Hz, 350 ms (`audio_cue_reward`) | the whole ring white | with every reward that is given: a correct reach or choice, a paid N-Choice ray, the maze goal or a fork, a Foraging zone, a long move, Apple Pluck's snap, a timed session's end |
+| **Wrong choice** | 400 Hz, 600 ms (`audio_cue_wrong`) | dark | a choice that was not paid: `reach_wrong` (Cued Reaches one choice, Color Rule, Cued Reaches Free) and `choice_unrewarded` (N-Choice). Only tasks with choices have it |
+| **Early touch** | 220 Hz, 350 ms | flashes yellow | the apple moved in the quiet window |
+
+Nothing else plays a tone: a time-out, a Foraging probe's end and a session end that pays nothing leave the ring
+dark and silent. Cued, can correct plays nothing at the wrong end (the trial goes on). The tones are not settings:
+the dashboard shows them, and the go and reward colours, read-only under Fixed and refuses an edit;
+`audio_cue.enabled` (live) mutes every tone.
+
+**A requirement for every task, including new ones.** A task YAML has the go and reward tones, the wrong-choice tone
+if it has choices (a `centre_out`, `n_choice` or `free_reach` block), the green go and white reward colours, and no
+other `audio_cue_<name>` tone. CI checks every YAML in `sinthlab_bringup/config`
+([`test_standard_cues.py`](sinthlab_bringup/test/test_standard_cues.py)). A new outcome plays its tone through the
+orchestrator's outcome (in the free-move tasks, `helpers.standard_cues.outcome_tone`), never a tone of its own. To
+change a cue, change `standard_cues.py` and every YAML in one commit.
 
 ### The quiet window — hands off until the go cue
 Every experiment waits `quiet_window_sec` at the start before its go cue, and takes its resting
@@ -1484,8 +1506,8 @@ is all that runs. It runs on the free-move node with the centre-out reach fixed 
 1. **The cue.** The **whole ring** previews **red** or **blue** for 300 ms (`ring_cue.colours.rule_red` /
    `rule_blue`). Colors are drawn at random, with no more than `rule.max_repeats` repeats in a row. The monkey can reach when the ring goes dark and the go tone starts. Reaching before Go plays a low warning tone and ends the trial without juice.
 2. **The choice.** Each colour means one end: in block 1, red means `rule.red_end` (right) and blue the
-   other. Either choice plays the same confirmation tone. The end indicated by the colour also delivers juice, with
-   the reward cue (the whole ring white, as in every task; white is no cue's colour); a wrong choice leaves the
+   other. The end indicated by the colour delivers juice, with the reward cue (the reward tone and the whole ring
+   white, as in every task; white is no cue's colour); a wrong choice plays the wrong-choice tone and leaves the
    ring dark.
 3. **The reversal.** Once the last `rule.window` choices of the block are at least
    `rule.criterion_pct` % correct, and the block has run at least `rule.min_trials` choices, the
@@ -1553,7 +1575,7 @@ the start). Nothing moves toward or away from him. The number and length are per
 (up is the limit from the maze start), so rails can go up as well as down; the dashboard's floor check
 covers the lowest rail's end. SmartPad: "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30.
 
-**One choice per trial.** A dim green light previews the trial for about 300 ms. The light goes out as the go tone starts. The task arms after the LED board confirms the light is off and the audio worker signals playback. If an enabled cue is unconfirmed after 250 ms, the arm stays at the start and the dashboard asks the operator to stop the run. Reaching a rail end (within `n_choice.end_tol_m`) ends the choice and delivers the reward immediately on a rewarded trial. Both rewarded and unrewarded choices play the same confirmation tone when the choice registers. The arm holds until release, then returns to park. The recorded outcomes are `choice` and `choice_unrewarded` respectively. After the choice, the probabilities update as follows.
+**One choice per trial.** A dim green light previews the trial for about 300 ms. The light goes out as the go tone starts. The task arms after the LED board confirms the light is off and the audio worker signals playback. If an enabled cue is unconfirmed after 250 ms, the arm stays at the start and the dashboard asks the operator to stop the run. Reaching a rail end (within `n_choice.end_tol_m`) ends the choice and delivers the reward immediately on a rewarded trial. A rewarded choice plays the reward tone with the reward cue; an unrewarded one plays the wrong-choice tone, the ring dark. The arm holds until release, then returns to park. The recorded outcomes are `choice` and `choice_unrewarded` respectively. After the choice, the probabilities update as follows.
 
 - the direction chosen **depletes**: p → p − `deplete` × (p − `p_min`);
 - every other direction **recovers**: p → p + `recover` × (`p_max` − p).
@@ -1600,8 +1622,8 @@ started. Same start, posture and SmartPad profile as N-Choice ("Z lock 2500, X/Y
 | **Any direction** | the whole ring | any reach | – |
 | **Cued** | the cued direction's quarter (0 up, 1 right, 2 down, 3 left) | a reach ending within `free_reach.cone_deg` (15°) of it | a reach ending outside it |
 
-As on the rails, either reach plays the end tone; a rewarded one also gets the juice and the reward cue
-(the whole ring white), a wrong one a dark ring. The `reach` / `reach_wrong` argument is the direction
+As on the rails, a rewarded reach gets the juice and the reward cue (the reward tone, the whole ring white), a
+wrong one the wrong-choice tone and a dark ring. The `reach` / `reach_wrong` argument is the direction
 the reach ended in (degrees, 0 = right, 90 = up). The cone is checked where the reach ends, not along the
 way, so a correction after a bump counts.
 
@@ -1770,9 +1792,9 @@ pose**, so changing the start (the start-height field, `move_to_start.target_joi
 #### Free Move — admittance in a box, no goal
 The arm goes wherever it is pushed, within a box around the start, and stays wherever it is let go.
 There is no goal; the
-reward is the session running its full `session_sec`. It runs as one free-movement **session**: for `session_sec` (live), then the end tone, the
+reward is the session running its full `session_sec`. It runs as one free-movement **session**: for `session_sec` (live), then the reward tone, the
 wait for the hand to let go, park, and the next session; or, with `session_sec` 0 (the default),
-until **■ Stop** on the dashboard, which ends it at once -- no end tone, no wait for the hand to let
+until **■ Stop** on the dashboard, which ends it at once -- no tone, no wait for the hand to let
 go -- parks the arm and ends the launch.
 
 ROS owns the cabinet spring's **equilibrium** and moves it at a speed proportional to the hand's force
@@ -2040,14 +2062,14 @@ two **goals** are the rail's ends ([`centre_out.py`](sinthlab_bringup/sinthlab_b
    centre ([haptic guidance](#haptic-guidance-and-the-force-sensor)).
 
 2. **Reaching an end** (within `end_tol_m` of it):
-   - a **goal end**: the confirmation tone and the reward pulse, and the **reward cue** (the whole ring
+   - a **goal end**: the reward pulse and the **reward cue** (the reward tone and the whole ring
      **white**, `ring_cue.colours.reward`, the same in every task). The arm holds where it is for
      `force_release.snatch_after_sec` (0.5 s) and then **parks at once**, taking the apple from his hand
      at the quick retreat's speed (`force_release.snatch: true`, the default in every Cued Reaches
      variant: he does not have to let go). With `snatch: false` it holds until the hand lets go (the
      release wait, the ring dark at release), as in the other free-move tasks.
    - the **other end**, Cued, can correct: nothing; the trial goes on.
-   - the **other end**, Cued, one choice: the same confirmation tone without a reward, the ring dark, and
+   - the **other end**, Cued, one choice: the wrong-choice tone without a reward, the ring dark, and
      the arm **parks at once**: no release wait, the quick retreat used after an early touch
      (`move_to_park.early_touch_speed_scale`), then `centre_out.wrong_timeout_sec` (0 s) at park.
 3. The next trial starts from park, as always.
@@ -2600,7 +2622,7 @@ stateDiagram-v2
     Maze --> ReleaseWait : goal [goal] or response_timeout_sec (30 s) [response_timeout], then [trial_end]<br/>fixture off, goal / timeout cue [release_wait]
     ReleaseWait --> SwitchToJoint : operator lets go [released]
     Maze --> SwitchToJoint : SAFETY trip — no cue, no wait [safety_trip, trial_end]
-    SwitchToJoint --> Park : session-end tone for timed Free Move
+    SwitchToJoint --> Park : reward tone for a paid timed session
     Park --> NextTrial : at park, out of reach
     NextTrial --> MoveToStart : next trial (after Stop: holds, the launch ends)
 ```
@@ -2615,8 +2637,8 @@ stateDiagram-v2
     QuietWindow --> Free : quiet window ends, ring lights for 300 ms [cue_preview]<br/>ring off and tone [cue_go], then admittance and speed monitor on [armed]
     QuietWindow --> Free : rail tasks: the goal lit with the go cue [target]
     Free --> ReleaseWait : session_sec runs out (Free Move), the arm holds [session_end, trial_end]
-    Free --> ReleaseWait : rail tasks: either end plays the confirmation tone<br/>a goal end also gives reward [reach, trial_end]<br/>other end [reach_wrong, trial_end]
-    Free --> SwitchToJoint : Stop -- no end tone, no release wait [stop_requested, trial_end]
+    Free --> ReleaseWait : rail tasks: a goal end gives the reward and its tone [reach, trial_end]<br/>other end: the wrong-choice tone [reach_wrong, trial_end]
+    Free --> SwitchToJoint : Stop -- no tone, no release wait [stop_requested, trial_end]
     ReleaseWait --> SwitchToJoint : hand lets go [released]
     Free --> SwitchToJoint : SAFETY trip (too fast) [safety_trip, trial_end]
     Free --> ReleaseWait : choice deadline with no reach [response_timeout, trial_end]
@@ -3573,6 +3595,9 @@ python3 sinthlab-kuka-stack/experiment_ctrl_gui/server.py --demo
 description on its own line: what it is, with units, e.g. `polar_r_m: 0.05  # perturbation distance
 from the start [m]`. Longer reasoning goes in comment lines directly above the key. The dashboard
 shows both, under each parameter and in its hover help. Add a new parameter the same way.
+
+**A new task uses the standard cues.** The same go, reward and wrong-choice cues as every other task
+([The cues](#the-cues--the-same-in-every-task)); `sinthlab_bringup/test/test_standard_cues.py` fails until it does.
 
 ---
 

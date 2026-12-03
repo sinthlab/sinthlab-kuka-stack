@@ -138,11 +138,13 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
     node.centre_out.mode.return_value = "either"
     node.n_choice = node.long_move = node.free_reach = node.forage = None
     node.control.pays.return_value = True
-    for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end"):
+    for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end",
+                 "_play_outcome_tone"):
         setattr(node, name, getattr(cls, name).__get__(node))
     cls.on_reach(node, "right", True)
     node.ring.reward.assert_called_once()                 # the reward cue shows during the hold
-    node.end_cue.start.assert_called_once()
+    node.reward_cue.start.assert_called_once()            # with the reward tone
+    node.wrong_cue.start.assert_not_called()
     node.force_release.start.assert_not_called()
     node.snatch_wait.set_duration.assert_called_once_with(0.5)
     node.snatch_wait.start.assert_called_once()
@@ -182,7 +184,9 @@ def test_choice_deadline_holds_until_release(task, monkeypatch):
     node.n_choice = Mock() if task == "n_choice" else None
     node.long_move = None
     node.response_timeout.duration_sec.return_value = 30
-    for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end"):
+    node.control.pays.return_value = False   # a time-out pays nothing
+    for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end",
+                 "_play_outcome_tone"):
         setattr(node, name, getattr(cls, name).__get__(node))
     cls.on_response_timeout(node)
     cls.on_response_timeout(node)  # duplicate notification
@@ -190,8 +194,65 @@ def test_choice_deadline_holds_until_release(task, monkeypatch):
         call("response_timeout", None), call("trial_end", 2), call("release_wait")]
     node.force_release.start.assert_called_once()
     node.switch_to_joint.start.assert_not_called()
-    node.end_cue.start.assert_not_called()
+    node.reward_cue.start.assert_not_called()             # a time-out: no tone
+    node.wrong_cue.start.assert_not_called()
     cls.on_force_released(node)
     node.switch_to_joint.start.assert_called_once()
     cls.on_switched_to_joint(node)
     node.move_park.start.assert_called_once()
+
+
+def _outcome_node(cls, *, mode="either", n_choice=False, paid=False):
+    node = Mock()
+    node._trial_ending = node._stopping = node._ended = False
+    node._snatch = False
+    node.trial_count = 3
+    node.centre_out = None if n_choice else Mock(enabled=True)
+    if node.centre_out is not None:
+        node.centre_out.mode.return_value = mode
+    node.n_choice = Mock() if n_choice else None
+    node.long_move = node.free_reach = node.forage = node.maze = None
+    node.control.pays.return_value = paid
+    node.has_parameter.return_value = False   # centre_out.wrong_timeout_sec absent: no time-out at park
+    for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end",
+                 "_play_outcome_tone"):
+        setattr(node, name, getattr(cls, name).__get__(node))
+    return node
+
+
+@pytest.mark.parametrize("case", ["cued_wrong", "rule_wrong", "n_choice_unpaid", "n_choice_paid", "reach_paid"])
+def test_a_choice_plays_the_reward_or_the_wrong_choice_tone(case, monkeypatch):
+    """helpers/standard_cues.py: the reward tone with a reward; the wrong-choice tone for a choice not paid --
+    a wrong reach (cued, one choice parks at once; the colour rule holds for release) or an N-Choice ray that
+    did not pay."""
+    cls = _free_move_node_class(monkeypatch)
+    paid = case.endswith("paid") and not case.endswith("unpaid")
+    node = _outcome_node(cls, mode={"cued_wrong": "cued", "rule_wrong": "rule"}.get(case, "either"),
+                         n_choice=case.startswith("n_choice"), paid=paid)
+    if node.n_choice is not None:
+        cls.on_choice(node, "left", paid)
+    else:
+        cls.on_reach(node, "left", paid)
+    assert node.reward_cue.start.call_count == (1 if paid else 0)
+    assert node.wrong_cue.start.call_count == (0 if paid else 1)
+    if paid:
+        node.ring.reward.assert_called_once()
+    else:
+        node.ring.show.assert_called_with("off")       # no reward: the ring dark
+    if case == "cued_wrong":                            # parks at once, no release wait
+        node.switch_to_joint.start.assert_called_once()
+        node.force_release.start.assert_not_called()
+    else:
+        node.force_release.start.assert_called_once()
+
+
+def test_a_paid_session_end_plays_the_reward_tone_as_the_arm_leaves(monkeypatch):
+    cls = _free_move_node_class(monkeypatch)
+    for paid in (True, False):                          # session_sec run out; with Long moves it pays nothing
+        node = _outcome_node(cls, paid=paid)
+        node.centre_out = None
+        node._end_trial("session_end")
+        node.reward_cue.start.assert_not_called()       # not yet: once the arm leaves
+        cls.on_switched_to_joint(node)
+        assert node.reward_cue.start.call_count == (1 if paid else 0)
+        node.wrong_cue.start.assert_not_called()
