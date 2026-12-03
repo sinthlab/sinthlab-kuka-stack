@@ -28,6 +28,10 @@ picking an experiment, editing its parameters, Start / Stop, changing cues betwe
 and following the status and log. Every experiment can also be run from a terminal
 ([§5](#5-running-experiments-on-hardware)).
 
+**Before running a task for the first time, read its page in [docs/tasks](docs/tasks/README.md)**: what the
+monkey does, what earns juice, which settings matter and which can change during a run, the rig checks, and
+what is recorded. Each page ends with a settings reference generated from the code.
+
 Why FRI **position** mode rather than torque mode (ROS-side impedance), and when torque mode would be
 worth reconsidering, is in the [appendix](#appendix--why-fri-position-mode-not-torque-mode).
 
@@ -37,6 +41,7 @@ worth reconsidering, is in the [appendix](#appendix--why-fri-position-mode-not-t
 - [2. Windows Laptop Setup](#2-windows-laptop-setup)
 - [3. Building the Stack](#3-building-the-stack)
 - [4. Simulation & Visualization (no hardware)](#4-simulation--visualization-no-hardware)
+- [Task pages (docs/tasks)](docs/tasks/README.md): one page per dashboard task
 - [5. Running Experiments on Hardware](#5-running-experiments-on-hardware)
   - [Pre-training — Free Move, Move Vertical, Move Horizontal](#pre-training--free-move-move-vertical-move-horizontal)
 - [6. Software Architecture](#6-software-architecture)
@@ -3554,7 +3559,7 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
-Four offline checks run without hardware and are worth using before a deploy:
+Five offline checks run without hardware and are worth using before a deploy:
 ```bash
 # maze geometry: rails, connectivity, reachability, CLIK nullspace, duplicate YAML keys
 ros2 run sinthlab_bringup check_maze.py
@@ -3564,6 +3569,9 @@ python3 sinthlab-kuka-stack/end_effector_metro_code/test_code.py
 
 # every YAML parameter has a one-line description (the dashboard's help is read from these)
 python3 sinthlab-kuka-stack/experiment_ctrl_gui/check_param_docs.py
+
+# every dashboard task has a page in docs/tasks, with a current settings reference
+python3 sinthlab-kuka-stack/experiment_ctrl_gui/task_docs.py --check
 
 # the dashboard, against a simulated experiment (no ROS needed)
 python3 sinthlab-kuka-stack/experiment_ctrl_gui/server.py --demo

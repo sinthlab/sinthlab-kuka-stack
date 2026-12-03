@@ -158,7 +158,7 @@
     # every park <-> start move passes a straight, singular elbow (refused by the dashboard and at start-up).
     move_to_park:  # joint-space move to the park pose: before the first trial and after every trial
       update_rate: 200  # Action loop rate [Hz]
-      target_joint_position: [0.0, -55.0, 0.0, -95.0, 0.0, 10.0, 0.0]  # park pose A1..A7 [deg] (per-run)
+      target_joint_position: [0.0, -55.0, 0.0, -95.0, 0.0, 10.0, 0.0]  # park pose A1..A7 [deg] (live: first used when the next trial ends)
       joint_move_tolerance: 0.15  # Maximum joint error at the target [rad]
       move_to_pos_v_max: [60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0]  # peak joint speed [deg/s]
       move_to_pos_a_max: 4.0  # joint acceleration limit [rad/s^2]

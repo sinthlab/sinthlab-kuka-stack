@@ -404,7 +404,10 @@ re-read would be accepted and silently ignored, which is the failure the gate ex
 tab), an entry in
 `LIVE_PARAMS`, and create an `ExperimentControl` in its orchestrator. The orchestrator must end each
 trial with `control.begin_trial(...)` and pass `on_event=self.control.on_event` to its `TrialRecorder`.
-Add its step list to `STEPS` in `static/app.js` for the status card.
+Add its step list to `STEPS` in `static/app.js` for the status card. Then run
+`python3 experiment_ctrl_gui/task_docs.py`: it starts the task's page in `docs/tasks/` with its settings
+reference, and you write the rest ([docs/tasks/README.md](../docs/tasks/README.md)). CI fails until the
+page exists.
 
 ---
 
@@ -413,6 +416,7 @@ Add its step list to `STEPS` in `static/app.js` for the status card.
 ```bash
 python3 experiment_ctrl_gui/server.py --demo --port 8765      # the whole page against a simulated robot
 python3 experiment_ctrl_gui/check_param_docs.py               # YAML documentation complete?
+python3 experiment_ctrl_gui/task_docs.py                      # regenerate the task pages' settings reference
 ```
 
 URL options, for testing and for linking:
