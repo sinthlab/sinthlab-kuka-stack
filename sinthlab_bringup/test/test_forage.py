@@ -289,3 +289,115 @@ def test_card_and_live_settings():
         assert not live_params.is_live("forage", name), name               # the environment is the session's
     assert live_params.check_value("free_move.box.shape", "ellipse") is None
     assert live_params.check_value("warm.mode", "sometimes") is not None
+
+
+# ---------------------------------------------------------------- the probe's clock in the orchestrator
+class FakeWait:
+    """The orchestrator's response_timeout (a WaitAction) on the test's clock."""
+
+    def __init__(self, clock, on_complete):
+        self.clock, self.on_complete, self.dur, self.until = clock, on_complete, None, None
+
+    def set_duration(self, sec):
+        self.dur = float(sec)
+
+    def duration_sec(self):
+        return self.dur
+
+    def start(self):
+        self.until = self.clock.t + self.dur
+
+    def stop(self):
+        self.until = None
+
+    def poll(self):
+        if self.until is not None and self.clock.t >= self.until:
+            self.until = None
+            self.on_complete()
+
+
+def orchestrated(monkeypatch, **over):
+    """A real ForageMonitor under the Free Move orchestrator's own trial methods (the rest mocked)."""
+    from unittest.mock import Mock
+    from test_trial_guards import _free_move_node_class
+    cls = _free_move_node_class(monkeypatch)
+    fnode, arm, ring, mon, marks, clock = monitor(monkeypatch, **over)
+    node = Mock()
+    node.has_parameter, node.get_parameter = fnode.has_parameter, fnode.get_parameter
+    node.forage = mon
+    node.centre_out = node.long_move = node.n_choice = node.free_reach = node.maze = node.haptic = None
+    node._stopping = node._trial_ending = node._snatch = False
+    node._cal_rec, node._off_at, node._session_sec = None, "go", 0
+    node.control.pays.return_value = False
+    node._trial_over = Mock()
+    for name in ("_forage_on", "_probe_on", "_response_limit", "_choice_on", "_centre_out_on", "_n_choice_on",
+                 "_free_reach_on", "_maze_on", "_long_move_on", "_keep_lit", "on_go_complete",
+                 "on_response_timeout", "on_forage_done", "on_forage_zone", "_end_trial"):
+        if hasattr(cls, name):
+            setattr(node, name, getattr(cls, name).__get__(node))
+    node.response_timeout = FakeWait(clock, node.on_response_timeout)
+    node.response_timeout.set_duration(fnode.params["forage.time_limit_sec"])   # as the node's constructor
+    return node, fnode, arm, mon, clock
+
+
+def test_a_probe_longer_than_the_search_limit_ends_on_its_own_clock(monkeypatch):
+    """forage.time_limit_sec 10 s, forage.probe_sec 20 s: the probe runs 20 s and ends `probe_end`, the next
+    search is still limited to 10 s, and every timer of an ended trial is stopped."""
+    node, fnode, arm, mon, clock = orchestrated(monkeypatch, **{
+        "forage.time_limit_sec": 10.0, "forage.probe_sec": 20.0, "probe.probability": 1.0, "probe.after_trial": 1})
+    assert live_params.check_value("forage.time_limit_sec", 10.0) is None
+    assert live_params.check_value("forage.probe_sec", 20.0) is None
+    wait = node.response_timeout
+
+    def trial(k, probe):
+        node._trial_ending = False
+        node._trial_over.reset_mock()
+        fnode.params["probe.probability"] = 1.0 if probe else 0.0
+        mon.reload()
+        assert mon.pick(k).probe is probe
+        node.on_go_complete()
+
+    def run_to(t, forage_first=False):
+        clock.t = t
+        for step in ((lambda: tick(fnode), wait.poll) if forage_first else (wait.poll, lambda: tick(fnode))):
+            step()
+
+    t0 = clock.t
+    trial(1, probe=True)
+    assert wait.dur == 20.0                                # the probe's length, not the search limit
+    arm.pos = mon.zones[0].copy()
+    run_to(t0 + 10.5)                                      # past the search limit: the probe goes on
+    node._trial_over.assert_not_called()
+    run_to(t0 + 20.0)                                      # its deadline: the response timer fires first
+    node._trial_over.assert_called_once_with("probe_end", None)
+    assert wait.until is None and mon.plan is None         # its timer and the search stopped
+    assert node.recorder.annotate.call_args.kwargs["forage_result"]["n_found"] == 0   # a probe pays nothing
+
+    t0 = clock.t
+    arm.pos = np.zeros(3)
+    trial(2, probe=False)
+    assert wait.dur == 10.0                                # a normal search: back to its limit
+    run_to(t0 + 10.0)
+    node._trial_over.assert_called_once_with("response_timeout", None)
+
+    t0 = clock.t
+    trial(3, probe=True)
+    run_to(t0 + 20.0, forage_first=True)                   # the monitor's own probe clock first
+    node._trial_over.assert_called_once_with("probe_end", None)
+    assert wait.until is None
+    run_to(t0 + 40.0)
+    node._trial_over.assert_called_once()                  # nothing left to end the trial twice
+
+
+def test_probes_are_left_out_of_success_rates_even_when_an_older_one_timed_out(tmp_path):
+    """Before the probe had its own clock, a probe longer than the search limit ended `response_timeout`
+    (success 0 in trials.csv). Its outcome stays as recorded; success rates leave it out."""
+    old_probe = sidecar(2, "response_timeout", [], [], probe=True)
+    row = ot.trial_row(old_probe)
+    assert (row["outcome"], row["probe"], row["success"]) == ("response_timeout", 1, "")
+    rows = [ot.trial_row(sidecar(1, "forage_done", [1, 0], [9.0, 14.0])), {**row, "success": 0},   # as written then
+            ot.trial_row(sidecar(3, "response_timeout", [0], [8.0])),
+            {**ot.trial_row(sidecar(4, "probe_end", [], [], probe=True)), "probe": ""}]             # no probe column
+    s = ot.summarize("expt_f", rows, {}, {})
+    assert (s["n_trials"], s["n_success"], s["success_pct"], s["n_searches"]) == (4, 1, 50.0, 2)
+    assert [r["outcome"] for r in rows] == ["forage_done", "response_timeout", "response_timeout", "probe_end"]

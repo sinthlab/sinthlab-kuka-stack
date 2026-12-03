@@ -5,6 +5,8 @@
 import sys
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
@@ -118,6 +120,35 @@ def test_foraging_probes_are_not_trials_to_complete():
     s = rs.summarize(rows, "forage", "Foraging", {"frontal": "Plane", "none": "3-D"})
     assert (s["trials"], s["completed"], s["correct"]) == (2, 1, None)
     assert details(s)["Zones found"] == "4/6 (67%)"
+
+
+@pytest.mark.parametrize("n, switched", [(0, "–"), (1, "–"), (2, "1/1 (100%)"), (4, "2/3 (67%)")])
+def test_n_choice_switches_need_two_choices(n, switched):
+    """Switched counts changes between consecutive choices: none to count before the second choice."""
+    picks = ["a", "b", "b", "c"][:n]
+    rows = [row(1, "response_timeout")] + [row(i + 2, "choice", choice=c, rewarded=1, chose_best=1)
+                                           for i, c in enumerate(picks)]
+    s = rs.summarize(rows, "n_choice", "N-Choice")
+    d = dict((x[0], x[1]) for x in s["details"])
+    assert rs._text(d["Switched"]) == switched
+    assert all(x["of"] >= 0 for x in d.values() if isinstance(x, dict))
+    notes = [note for note in s["notes"] if note.startswith("switched")]
+    assert notes == ([] if n < 2 else [f"switched {switched}"])
+
+
+def test_foraging_probes_cut_short_by_the_search_limit_stay_out_of_performance():
+    """An older probe that ended response_timeout (probe = 1), and one known only by its probe_end outcome,
+    count neither as trials to complete nor as misses, in the whole run or its thirds."""
+    rows = [row(i, "forage_done", all_found=1, n_found=2, n_zones=2, t_all_s=10, probe=0) for i in range(1, 15)]
+    rows[2] = row(3, "response_timeout", all_found="", n_found=0, n_zones=2, probe=1)     # cut short, flagged
+    rows[9] = row(10, "probe_end")                                                       # no probe column
+    rows[13] = row(14, "response_timeout", all_found=0, n_found=1, n_zones=2, probe=0)    # a real miss
+    s = rs.summarize(rows, "forage", "Foraging", {"frontal": "Plane"})
+    assert (s["trials"], s["completed"], s["probes"]) == (12, 11, 2)
+    assert s["by_third"]["completed"] == [100, 100, 75]
+    assert "no response 1" in s["notes"] and "12 trials and 2 probes" in s["notes"]
+    assert details(s)["Zones found"] == "23/24 (96%)"
+    assert rows[2]["outcome"] == "response_timeout"                                      # the record as it was
 
 
 def test_empty_and_only_stopped():

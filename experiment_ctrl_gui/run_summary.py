@@ -6,7 +6,9 @@ this instead: every trial of the run, as counts and percentages to write down, a
 
     Completed  trials that ended in a response (a reach, a choice, the apple pulled, all zones found, the
                session finished), right or wrong, over all trials. Stop and Pause are the operator's, not
-               his, and are left out; a Foraging probe has no response to complete and is left out too.
+               his, and are left out; a Foraging probe has no response to complete and is left out too
+               (flagged probe = 1, or, in older records, known only by its probe_end outcome), whatever
+               it ended with: an older probe cut short by the search limit ended in response_timeout.
     Correct    only where the task has a right answer: of the completed trials of that kind, those he got
                right (Cued Reaches cued on a rail: the first end reached; Cued Reaches Free, cued: the
                reach in the cued direction; Color Rule: the end the colour means; N-Choice: a best
@@ -74,6 +76,11 @@ def _mins(sec: Optional[float]) -> str:
     return f"{m // 60} h {m % 60:02d} min" if m >= 60 else f"{m} min"
 
 
+def _is_probe(r: dict) -> bool:
+    """A Foraging probe: no rewards, nothing to complete. Older rows have no probe column: probe_end."""
+    return r.get("probe") == "1" or r.get("outcome") == "probe_end"
+
+
 def _thirds(rows: List[dict]) -> List[List[dict]]:
     n = len(rows)
     cuts = [0, round(n / 3), round(2 * n / 3), n]
@@ -128,7 +135,7 @@ def _details(experiment: str, rows: List[dict]) -> List[list]:
         out.append(["Rewarded", _part(sum(r.get("rewarded") == "1" for r in chosen), len(chosen)),
                     "Choices that paid, of all choices"])
         switches = sum(a["choice"] != b["choice"] for a, b in zip(chosen, chosen[1:]))
-        out.append(["Switched", _part(switches, len(chosen) - 1),
+        out.append(["Switched", _part(switches, max(0, len(chosen) - 1)),
                     "Choices of a different direction from the one before"])
     elif experiment == "move_free":
         reached = [r for r in rows if r.get("paradigm") == "cued" and r.get("correct") in ("0", "1")]
@@ -166,7 +173,8 @@ def summarize(rows: Sequence[dict], experiment: str, label: str = "",
         return None
     rows = [{k: "" if v is None else str(v) for k, v in r.items()} for r in rows]   # as read from the CSV
     stops = [r for r in rows if r.get("outcome") in OPERATOR]
-    trials = [r for r in rows if r.get("outcome") not in OPERATOR and r.get("outcome") != "probe_end"]
+    probes = [r for r in rows if r.get("outcome") not in OPERATOR and _is_probe(r)]
+    trials = [r for r in rows if r.get("outcome") not in OPERATOR and not _is_probe(r)]
     done = [r for r in trials if r.get("outcome") in COMPLETE]
     rule = _correct_rule(experiment)
     scored = [r for r in done if rule[2](r)] if rule else []
@@ -197,7 +205,7 @@ def summarize(rows: Sequence[dict], experiment: str, label: str = "",
     details = _details(experiment, trials)
 
     out = {
-        "trials": len(trials), "stops": len(stops), "completed": len(done),
+        "trials": len(trials), "stops": len(stops), "probes": len(probes), "completed": len(done),
         "correct": {"n": len(right), "of": len(scored), "label": rule[0], "hint": rule[1]} if rule and scored else None,
         "by_third": by_third, "latency_s": latency, "duration_s": duration, "modes": modes,
         "subject": next((r["subject"] for r in rows if r.get("subject")), ""),
@@ -213,7 +221,7 @@ def summarize(rows: Sequence[dict], experiment: str, label: str = "",
         notes.append(dt.datetime.fromtimestamp(t0).strftime("%Y-%m-%d %H:%M"))
     if duration is not None:
         notes.append(_mins(duration))
-    notes.append(f"{len(trials)} trials")
+    notes.append(f"{len(trials)} trials" + (f" and {len(probes)} probe{'s' if len(probes) != 1 else ''}" if probes else ""))
     notes.append(f"completed {_frac(len(done), len(trials))}")
     if out["correct"]:
         notes.append(f"{rule[0].lower()} {_frac(len(right), len(scored))}")

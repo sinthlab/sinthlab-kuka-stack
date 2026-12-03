@@ -270,7 +270,8 @@ class App:
         if clear_edits:
             for p in self.params.values():
                 p.session_edits.clear()
-        if subject != self.subject:
+        loaded = subject != self.subject
+        if loaded:
             for p in self.params.values():
                 try:
                     p.live_edits = p.load_live_edits(subject)
@@ -280,6 +281,12 @@ class App:
         self.subject = subject
         self.profile = profile
         self._apply_profile()
+        for p in self.params.values() if loaded else ():
+            # Saved before a check existed (an N-Choice p_min above its p_max): Start refuses them, so say so now.
+            problem = p.saved_edits_problem(p.current()) if p.live_edits else None
+            if problem:
+                self.runner.emit(f"{subject}'s saved live edits for {p.exp.label} do not fit together: {problem}. "
+                                 f"Change one of them under All settings, or reset them, before Start.", "warn")
         tag = f"profile v{self.profile['version']}" if self.profile else (
             "no profile: the task YAMLs" if subject != profiles.SUBJECT_TEST else "test: the task YAMLs")
         self.runner.emit(f"Monkey: {subject} ({tag})", "gui")
@@ -846,7 +853,9 @@ def make_handler(app: App):
                 value = coerce(body["value"], p.defaults[name])
                 values = {name: value}
                 st = app.status() or {}
-                context = {**(st.get("live") or {}), **(st.get("pending") or {}), **values}
+                # The values in force with this change: launched, live, accepted for the next trial (pairs
+                # such as N-Choice's p_min and p_max are checked against the other's pending value).
+                context = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {}), **values}
                 try:        # the resistance base is what the SmartPad app reports, not the YAML
                     context["resistance.base_stiffness_n_per_m"] = float(st["smartpad"]["settings"]["stiffness"][0])
                 except (KeyError, IndexError, TypeError, ValueError):

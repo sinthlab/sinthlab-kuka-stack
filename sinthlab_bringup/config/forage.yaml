@@ -83,7 +83,7 @@
       start_clear_m: 0.03  # zones at least this far from the start, edge to centre [m]
       time_limit_sec: 60.0  # LIVE: the longest search from the go [s] (response_timeout); the zones found by then have paid
       dwell_sec: 0.0  # LIVE: the hand must stay in a zone this long before it pays [s]; 0 = on entry; raise over training
-      probe_sec: 20.0  # LIVE: how long a probe trial lasts [s]
+      probe_sec: 20.0  # LIVE: how long a probe trial lasts [s], whatever time_limit_sec is (a probe has no search limit)
 
     # THE WARM-ZONE CUE (live): the ring lights in ring_cue.colours.warm while his hand is within the warm radius of
     # a zone he has not emptied this trial. schedule: over the first shrink_trials trials the warm radius shrinks

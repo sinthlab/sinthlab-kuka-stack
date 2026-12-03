@@ -465,9 +465,11 @@ CHOICES: Dict[str, List[str]] = {
 # sagittal). One step further out (frontal 0.15, sagittal 0.125), that 15 cm pull runs out of reach.
 PERTURB_R_MAX: Dict[str, float] = {"frontal": 0.125, "horizontal": 0.175, "sagittal": 0.10}
 _R, _PLANE = "perturb_start.polar_r_m", "perturb_start.polar_plane"
-# Delay ranges (min, max): perturb's after the go cue, perturb_bump's after the grasp.
-_DELAY_RANGES = (("perturb_start.start_delay_min_sec", "perturb_start.start_delay_max_sec"),
-                 ("grasp.delay_min_sec", "grasp.delay_max_sec"))
+# Ranges (min, max) whose ends may not cross: perturb's delay after the go cue, perturb_bump's after the
+# grasp, and N-Choice's reward probabilities (actions/n_choice.py; bandit_schedule raises on p_min > p_max).
+_RANGES = (("perturb_start.start_delay_min_sec", "perturb_start.start_delay_max_sec"),
+           ("grasp.delay_min_sec", "grasp.delay_max_sec"),
+           ("n_choice.p_min", "n_choice.p_max"))
 _SYNC_OUTPUTS = ("nsp_sync.trial_start_output", "nsp_sync.trial_end_output", "nsp_sync.experiment_start_output",
                  "reward_pulse.output")
 CHOICE_GEOMETRY = ("free_move.rail_axis", "free_move.ray_length_m", "n_choice.end_tol_m",
@@ -491,7 +493,7 @@ def choice_geometry_problem(params):
     return None
 
 
-PAIRED = CHOICE_GEOMETRY + (_R, _PLANE, _START, _PARK, _K, _K_BASE) + sum(_DELAY_RANGES, ()) + _SYNC_OUTPUTS   # checked together: see check_value(context=...)
+PAIRED = CHOICE_GEOMETRY + (_R, _PLANE, _START, _PARK, _K, _K_BASE) + sum(_RANGES, ()) + _SYNC_OUTPUTS   # checked together: see check_value(context=...)
 
 
 def check_perturbation(r, plane) -> Optional[str]:
@@ -645,7 +647,7 @@ def _check_pair(name, value, context) -> Optional[str]:
         k = value if name == _K else ctx.get(_K)
         base = value if name == _K_BASE else ctx.get(_K_BASE)
         return check_stiffness(k, base)
-    for dmin, dmax in _DELAY_RANGES:
+    for dmin, dmax in _RANGES:
         if name in (dmin, dmax):
             ctx = context or {}
             lo = value if name == dmin else ctx.get(dmin)

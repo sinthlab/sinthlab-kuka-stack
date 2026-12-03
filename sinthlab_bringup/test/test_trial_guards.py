@@ -184,6 +184,7 @@ def test_choice_deadline_holds_until_release(task, monkeypatch):
     node.response_timeout.duration_sec.return_value = 30
     for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end"):
         setattr(node, name, getattr(cls, name).__get__(node))
+    node._probe_on = lambda: False           # not a Foraging probe (its own clock: test_forage.py)
     cls.on_response_timeout(node)
     cls.on_response_timeout(node)  # duplicate notification
     assert node.recorder.mark.call_args_list == [

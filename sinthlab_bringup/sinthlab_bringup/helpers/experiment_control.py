@@ -403,11 +403,13 @@ class ExperimentControl:
         return response
 
     def _gate(self, params) -> SetParametersResult:
-        # Values in force once this request lands -- the node's current ones, overridden by the request
-        # -- so parameters that are only valid together (the perturbation's r and plane) are checked
-        # together, whether they arrive one at a time or in the same call.
+        # Values in force once this request lands -- the node's current ones, then the changes already
+        # accepted for the next trial, overridden by the request -- so parameters that are only valid
+        # together (the perturbation's r and plane, N-Choice's p_min and p_max) are checked together,
+        # whether they arrive one at a time or in the same call.
         context = {n: _plain(self._node.get_parameter(n).value) for n in PAIRED
                    if self._node.has_parameter(n)}
+        context.update({n: v for n, v in self._pending.items() if n in context})
         context.update({p.name: _plain(p.value) for p in params})
         # The resistance base is what the SmartPad app reports (resistance_softener.py), not the YAML.
         reported = self._smartpad.translational_stiffness()
