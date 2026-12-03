@@ -195,3 +195,32 @@ def test_choice_deadline_holds_until_release(task, monkeypatch):
     node.switch_to_joint.start.assert_called_once()
     cls.on_switched_to_joint(node)
     node.move_park.start.assert_called_once()
+
+
+def test_trial_guard_still_checks_the_cabinet_report(monkeypatch):
+    """The dashboard now refuses a profile the guard rejects (stiffness_profiles.task_settings_problem); the
+    guard itself still checks the cabinet's own report before every go cue, with the same requirement."""
+    import time
+    from sinthlab_bringup.helpers.stiffness_profiles import GUARD_PARAM
+    cls = _free_move_node_class(monkeypatch)
+    link = smartpad_link.SmartPadLink.__new__(smartpad_link.SmartPadLink)
+    link._lock = threading.Lock()
+
+    def guard(experiment, reported, need=1000.0):
+        link._settings, link._last_report = {"stiffness": SMARTPAD_PROFILES[reported]}, time.monotonic()
+        node = stubs.FakeNode({GUARD_PARAM: need})
+        node.experiment, node.control, node._end_trial = experiment, Mock(), Mock()
+        node.control.smartpad.return_value = link
+        return cls._smartpad_ok(node), node
+
+    ok, node = guard("move_horizontal", "Z lock 2500, X/Y 1000, rot 120")
+    assert ok and not node._end_trial.called
+    ok, node = guard("move_horizontal", "Uniform 1000")
+    assert not ok
+    node._end_trial.assert_called_once_with("smartpad_mismatch")
+    ok, _ = guard("free_move", "Uniform 1000")
+    assert ok
+    ok, node = guard("move_horizontal", "Z lock 2500, X/Y 1000, rot 120", need=400.0)
+    assert not ok and "disagrees" in node.control.hold.call_args.args[0]
+    ok, node = guard("move_horizontal", "Uniform 100", need=0.0)          # guard off
+    assert ok and not node.control.smartpad.called

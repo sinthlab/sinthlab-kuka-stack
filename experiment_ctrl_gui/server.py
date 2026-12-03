@@ -101,6 +101,7 @@ class App:
         self.selected: Optional[str] = None
         self._run_smartpad: Optional[Tuple[str, str, Dict[str, object]]] = None
         self._smartpad_problem: Optional[str] = None
+        self._launch_ended: Optional[float] = None    # time.time() our last launch ended (smartpad_target)
         self.smartpad = (None if demo else
                          smartpad_sender.SmartPadSender(self.smartpad_target, self.runner.emit))
         threading.Thread(target=self._ticker, daemon=True).start()
@@ -134,25 +135,52 @@ class App:
             self.broadcast("state", self.state())
 
     def smartpad_target(self, quiet: bool = False) -> Optional[Tuple[str, str, Dict[str, object]]]:
-        """What the dashboard sends the SmartPad app (smartpad_sender.py): the settings the run started
-        with while it runs, else the selected task's, with today's edits. None if there is nothing to send
-        (no task selected yet, or its smartpad.* values are not among the app's; said once in the log,
-        unless `quiet`)."""
-        if self.runner.running() and self._run_smartpad:
+        """What the dashboard sends the SmartPad app (smartpad_sender.py), from whatever owns the rig:
+
+          our launch (running or stopping, and its   the settings it started with, checked at Start
+            heartbeats until they go stale)
+          a run started outside the dashboard        nothing: its settings were never checked here (its
+                                                     YAML and edits are the terminal's), and the selected
+                                                     task's would offer the app the wrong task
+          nothing running                            the selected task's, with today's edits
+
+        None if there is nothing to send (no task selected yet, a run outside the dashboard, or the selected
+        task's smartpad.* values fail stiffness_profiles.task_settings_problem); the reason is said once in
+        the log, unless `quiet`."""
+        if (self.runner.running() or self.runner.state != "idle") and self._run_smartpad:
             return self._run_smartpad
-        key = self.selected
-        if key not in self.params:
+        key, message = self.selected, None
+        status = self.status()
+        if status and not status["stale"]:
+            if self._own_heartbeat(status):
+                return self._run_smartpad
+            exp = ex.BY_KEY.get(status.get("experiment"))
+            message = (f"SmartPad settings not sent: {exp.label if exp else status.get('experiment') or 'an experiment'} "
+                       f"is running outside the dashboard, and its settings are not known here. If the app "
+                       f"asks, choose them on the SmartPad.")
+        elif key not in self.params:
+            return None
+        else:
+            problem = stiffness_profiles.task_settings_problem(key, self.params[key].current())
+            if problem:
+                message = (f"SmartPad settings for {ex.BY_KEY[key].label} not sent: {problem}. "
+                           f"The app will ask its questions instead.")
+        if not quiet and message != self._smartpad_problem:
+            self._smartpad_problem = message
+            if message:
+                self.runner.emit(message, "warn")
+        if message:
             return None
         values = self.params[key].current()
-        problem = stiffness_profiles.settings_problem(values)
-        if not quiet and problem != self._smartpad_problem:
-            self._smartpad_problem = problem
-            if problem:
-                self.runner.emit(f"SmartPad settings for {ex.BY_KEY[key].label} not sent: {problem}. "
-                                 f"The app will ask its questions instead.", "warn")
-        if problem:
-            return None
         return key, ex.BY_KEY[key].label, {k: values[k] for k in stiffness_profiles.SETTINGS}
+
+    def _own_heartbeat(self, status: dict) -> bool:
+        """True if a fresh `status` is the last heartbeat of our own launch, which has just ended (it stays
+        fresh for STATUS_STALE_SEC): same task, received before the launch ended."""
+        ended = self._launch_ended
+        return (ended is not None and self._run_smartpad is not None
+                and status.get("experiment") == self._run_smartpad[0] == self.runner.experiment
+                and float(status.get("_rx", 0.0)) <= ended)
 
     def select(self, key: str) -> dict:
         """The task selected on the page: its SmartPad settings are sent while nothing runs."""
@@ -409,6 +437,7 @@ class App:
 
     def _on_runner_state(self) -> None:
         if self.runner.state == "idle":
+            self._launch_ended = time.time()
             with self.settings_lock:
                 if self.runner.state == "idle":
                     if isinstance(self.bridge, DemoBridge):
@@ -481,7 +510,7 @@ class App:
         problem = maze_gen.params_problem(current, subject)  # the generated maze: its layout must fit the area
         if problem:
             raise ValueError(f"Not starting: {problem}.")
-        problem = stiffness_profiles.settings_problem(current)   # what the SmartPad app is sent
+        problem = stiffness_profiles.task_settings_problem(key, current)   # what the SmartPad app is sent
         if problem:
             raise ValueError(f"Not starting: {problem}. Change it on the Per-run tab.")
         overrides = p.launch_overrides()          # edited YAML (+ CLIK posture) or nothing

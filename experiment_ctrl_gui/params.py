@@ -291,7 +291,7 @@ class ExperimentParams:
                 "caution": ex.caution(name),
                 "linked": (["kuka_clik_controller.nullspace_desired_configuration"]
                            if name == ex.START_POSE and self.exp.clik_nullspace else []),
-                "choices": ex.choices(self.exp, name, self.defaults),
+                "choices": self._choices(name, cur),
                 "limits": list(lim) if lim else None,
                 "step": ex.live_params.step_for(name),     # set -> the dashboard draws a slider
                 "immediate": ex.live_params.is_immediate(name),  # live and applied at once (next move), not next trial
@@ -301,6 +301,13 @@ class ExperimentParams:
                 "paradigm_only": ex.live_params.paradigm_of(name) if self.exp.paradigms else None,
             })
         return rows
+
+    def _choices(self, name: str, values: Dict[str, object]) -> Optional[List[str]]:
+        """The values `name` may take. The SmartPad stiffness profile is narrowed to what this task's
+        trial guard accepts (stiffness_profiles.allowed_profiles), so the page never offers one it refuses."""
+        if name == "smartpad.stiffness_profile":
+            return ex.sp.allowed_profiles(self.exp.key, values)
+        return ex.choices(self.exp, name, self.defaults)
 
     def _notes_for(self, name: str) -> str:
         """The key's own notes; failing that, a sibling's notes that discuss it by name. One comment
@@ -336,6 +343,10 @@ class ExperimentParams:
             ch = ex.choices(self.exp, name, self.defaults)
             if ch is not None and str(value) not in ch:
                 problem = f"{name} must be one of {ch}"
+        if problem is None and (name in ex.sp.SETTINGS or name == ex.sp.GUARD_PARAM):
+            # The SmartPad settings together, as this task's trial guard will check them (the same check
+            # runs before they are sent to the app and at Start).
+            problem = ex.sp.task_settings_problem(self.exp.key, context)
         if problem is None and isinstance(default, list) and len(value) != len(default) and (
                 ".corridor_" in name or ".checkpoint_" in name):
             # Rails and checkpoints are parallel arrays: one entry per rail / checkpoint across

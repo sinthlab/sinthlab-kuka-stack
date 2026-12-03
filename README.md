@@ -578,21 +578,34 @@ unmaster that axis, move it back, and master it again (manual §7.3):
    vcs import src --input https://raw.githubusercontent.com/sinthlab/sinthlab-kuka-stack/main/sinthlab_lbr_stack.repos
    rosdep install --from-paths src -i -r -y
    ```
-3. **(Hardware only, one-time)** Raise the FRI external-torque limit. `lbr_fri_ros2` checks the
-   *external joint torque at activation of compliant control modes*. On a
-   floor-mounted iiwa7 this trips (~2.4 Nm on A2 vs. the 2 Nm default) at the extended apple-pluck
-   start posture **even with no payload** — it's a gravity-model / mastering margin amplified by A2's
-   moment, not a real load. Edit the upstream config
-   `src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml` and raise the limit
-   (keep the check enabled):
+3. <a id="fri-torque-limit"></a>**(Hardware only)** Keep the FRI external-torque limit at **2 Nm** and check it. `lbr_fri_ros2`'s
+   StateGuard checks the *external joint torque at activation of compliant control modes*: every
+   time ROS switches the arm into impedance, each joint must read under the limit. The limit is in the
+   upstream config `src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml`; the
+   pinned version (`jazzy-v2.4.3`, in `sinthlab_lbr_stack.repos`) ships it at 2.0, and this repo does not
+   override it. Leave it there, with the check enabled:
    ```yaml
    state_guard:
      external_torque_safety_check: true
-     external_torque_limit: 4.0   # upstream default is 2.0
+     external_torque_limit: 2.0   # upstream default; the start-up handover was tested at this value
    ```
-   Skip this for mock/sim. The proper long-term fix is calibrating the mounted tool's load data (see
-   §2 “Tool Load Data”) so the residual stays under the default — raising the limit is the stopgap
-   while the flange is load-free.
+   Each workspace has its own copy (`~/lbr-stack` for `kuka main`, `~/lbr-test-full` for `kuka test`).
+   Check both with `grep -A3 state_guard ~/lbr-stack/src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml`
+   (and the same under `~/lbr-test-full`); after an edit, rebuild that workspace. The StateGuard's own
+   error message also prints the limit in force (`limit: 2 Nm`).
+
+   Why 2 Nm: the SmartPad app hands the arm to ROS at the Apple Pluck park because of this check. On the
+   rig (2026-12-02) the StateGuard, in the workspace that test ran from, reported a 2 Nm limit; ROS
+   taking over at the maze-family park read 2.2 Nm on A2 and was refused, and taking over at the Apple
+   Pluck park passed ([Start-up posture](#start-up-posture)). That is the only handover evidence, and
+   neither workspace's file has been re-read since: run the check above before relying on it. With a higher limit the
+   maze-family handover would have passed too, so an installation set to 4 Nm neither reproduces that
+   test nor validates it. An earlier version of this guide raised the limit to 4 Nm as a stopgap while
+   the flange was load-free (~2.4 Nm on A2 at the extended apple-pluck start with no payload, a
+   gravity-model and mastering margin). With a mounted tool, calibrate its load data instead (§2
+   "Tool Load Data") so the residual stays under 2 Nm. If a load-free flange ever needs a raised limit,
+   note it in the run log, set it back to 2.0 before experiments, and repeat the handover check.
+   Skip this for mock/sim.
 4. Install the required Python packages (only needed once per WSL session install):
    ```bash
    pip install pyoptas ruckig --break-system-packages
@@ -655,7 +668,9 @@ ros2 launch sinthlab_bringup iiwa7_moveit_apple.launch.py mode:=gazebo rviz:=tru
 > park pose, in position control and without asking: already parked, it goes straight to the Apple Pluck park (high over the base); otherwise it goes
 > to mechanical zero and then to the Apple Pluck park pose `[0, −55, 0, −95, 0, 10, 0]`. Each experiment's
 > first move then begins from there. **Keep the space above the arm clear**: at zero the arm stands fully
-> upright. Why: [Start-up posture](#start-up-posture).
+> upright. The leg to zero from a pose other than a park has not been checked for clearance (it starts
+> wherever the arm was left, for example at a trial start), so start the app away from a park pose only
+> with the chair empty. Why: [Start-up posture](#start-up-posture).
 >
 > ⚠️ **Older copies of the app** (before December 2026) instead always bow forward to a "ready" pose
 > `[0, 10, 0, −80, 0, 90, 0]`, sweeping the apple ~0.69 m toward the monkey at ~0.8 m high; this broke
@@ -2276,17 +2291,39 @@ flowchart LR
   ```
 
   and only then opens FRI and switches Cartesian impedance on. ROS's first move (`move_to_park`) then
-  begins from the Apple Pluck park every time. ROS checks the external torque on every joint (2 Nm) as it
-  switches the arm into impedance. On the rig (2026-12-02) a maze start failed that check when ROS took over
-  at the maze-family park (A2 2.2 Nm), and passed at the Apple Pluck park, so the app always hands over there:
-  after a maze-family run it crosses back to the Apple Pluck park (the apple within 0.20 m in front of the
-  base and at least 1.10 m up), and the task's first move crosses again, slowly (`first_move_speed_scale`).
+  begins from the Apple Pluck park every time. ROS checks the external torque on every joint (2 Nm, the
+  upstream default; see the [install step](#fri-torque-limit) for checking it) as it
+  switches the arm into impedance. On the rig (2026-12-02), with that 2 Nm limit, a maze start failed the
+  check when ROS took over at the maze-family park (A2 2.2 Nm), and passed at the Apple Pluck park, so the
+  app always hands over there: after a maze-family run it crosses back to the Apple Pluck park, and the
+  task's first move crosses again, slowly (`first_move_speed_scale`). That evidence holds for a 2 Nm limit
+  only.
 
-  *Out of reach all the way.* From zero to park the apple stays within 0.19 m in front of the base and at
-  least 0.92 m up, above and behind the trial start (~0.5–0.6 m out, ~1.05 m up). Until December 2026 the
-  app always went zero → a "ready" pose `[0, 10, 0, −80, 0, 90, 0]` that bowed forward and down: the
-  apple swept out to ~0.69 m at ~0.82 m high, past the trial start and into the monkey chair, and ROS's
-  first move from there to the maze-family park swept the same space. That broke the end effector.
+  *Modeled clearance, on two legs only.* On a straight joint-space line between the poses (the path a
+  synchronized PTP follows), in the pinned iiwa7 model, the apple centre (0.2155 m along the tool axis from
+  the flange, `APPLE_M` in [`diagnostics/check_park.py`](sinthlab_bringup/diagnostics/check_park.py), in
+  the base frame) stays:
+
+  | Leg | Furthest forward | Lowest |
+  | --- | --- | --- |
+  | mechanical zero → Apple Pluck park | 0.19 m | 1.09 m |
+  | maze-family park → Apple Pluck park | 0.20 m | 1.09 m |
+
+  That is above and behind the trial start (~0.5–0.6 m out, ~1.0 m up). These are geometry of the apple's
+  centre, not measured clearance: they leave out the apple's size, the effector and the arm's other links,
+  the chair and the animal, and the controller's actual trajectory. Physical clearance has not been
+  measured on either leg.
+
+  *Not covered: the leg to mechanical zero.* From anywhere other than a park, the app first goes to zero,
+  and that leg starts wherever the arm was left. From a shipped task start the apple begins at the trial start,
+  0.51 to 0.60 m forward (Move Vertical's start, shared by several tasks: 0.594 m out, 0.99 m up), and
+  passes back to zero; from an interrupted move, a jog or a custom park it is not modeled at all. Until that leg has been checked on the
+  rig, start the app away from a park pose only with the chair empty.
+
+  Until December 2026 the app always went zero → a "ready" pose `[0, 10, 0, −80, 0, 90, 0]` that bowed
+  forward and down: the apple swept out to ~0.69 m at ~0.82 m high, past the trial start and into the
+  monkey chair, and ROS's first move from there to the maze-family park swept the same space. That broke
+  the end effector.
 
   *Why.* The arm could otherwise be left in any posture — a previous experiment's start, a jog, a
   half-finished move — and the joint path from there to the next experiment's start is different every
@@ -2391,9 +2428,9 @@ flowchart LR
   SINTHLAB_SETTINGS v1;key=maze_gen;task=Maze - Generated;period=10;ip=172.31.1.148;profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0
   ```
 
-  - **Which task.** While a run is going, the settings it started with; otherwise the task selected on the page, with today's edits. *Before you start* says which task is being sent. Because the dashboard sends all the time, it does not matter whether the app or the dashboard starts first.
+  - **Which task.** While a run the dashboard launched is going (or stopping, until its last status report goes stale), the settings it started with; otherwise the task selected on the page, with today's edits. While a run started from a terminal is reporting, nothing is sent: its settings are not known to the dashboard, and the selected task's would name the wrong task. If the app asks then, choose that run's settings by hand. *Before you start* says which task is being sent, or why nothing is. Because the dashboard sends all the time, it does not matter whether the app or the dashboard starts first.
   - **On the SmartPad.** As it starts, the app listens on 30003 for up to 3 s. With a valid line it shows the task name and the five values in one dialog: **Use**, **Choose manually** (the five questions, as before) or **Cancel**. With no line it says so and offers **Try again** (open the dashboard, select the task, then tap it), **Choose manually** or **Cancel**. With a value that is not one of its own choices it logs why and asks the five questions. Starting the app stays a SmartPad action.
-  - **Checks.** Start refuses a task whose `smartpad.*` values are not among the app's. Free-move tasks still check the reported profile before every go cue, so a different profile chosen by hand is caught as before.
+  - **Checks.** The Per-run tab, the sender and Start all refuse `smartpad.*` values that are not among the app's. A free-move task (one whose YAML has `free_move.smartpad_stiffness_n_per_m` above 0) is also held to the one profile its trial guard demands (`required_profile`: Uniform 1000 for Free Move, the Z-lock profile for the others), and that parameter must equal the profile's X stiffness; the Per-run tab offers only that profile. Tasks without the guard (Apple Pluck, Restricted Plane, the fixed-rail maze) take any of the app's profiles. Free-move tasks still check the cabinet's own report before every go cue, so a different profile chosen by hand on the SmartPad is caught as before.
   - **Not sent** in demo mode, and only one dashboard should run at a time (two would both send). The port is `SETTINGS_IN_PORT` in the Java app and `PORT` in `smartpad_sender.py`; keep them equal. Sunrise opens UDP 30000 to 30010 to applications (30001: settings report, 30002: TTL commands, 30003: these settings).
 
   A trial is then literally a chain of actions — e.g. apple‑pluck:

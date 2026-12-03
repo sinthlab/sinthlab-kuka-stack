@@ -377,10 +377,11 @@ function renderChecklist() {
   const send = S.app?.smartpad_sending;
   const num = (v) => esc(String(v ?? "").split(" ")[0]);
   $("#checklist-sum").textContent = `SmartPad: ${want["Cartesian stiffness (K diagonal)"] ?? ""} · damping ${num(want["Damping ratio (D0)"])} · elbow ${num(want["Null-space (elbow) stiffness"])} · ${e.launch_file}`;
-  const sending = !send ? `<strong>Not sending them now</strong> (see the log): on the SmartPad, tap <strong>Choose manually</strong> and select the settings below.`
+  const sending = !send && S.app?.external ? `<strong>Not sending settings now</strong>: a run started outside the dashboard is reporting, and its settings are not known here. If the app asks, choose that run's settings on the SmartPad.`
+    : !send ? `<strong>Not sending them now</strong> (see the log): on the SmartPad, tap <strong>Choose manually</strong> and select the settings below.`
     : send.demo ? `Demo: nothing is sent; on the rig the dashboard sends <strong>${esc(send.task)}</strong>'s settings.`
     : `Sending <strong>${esc(send.task)}</strong>'s settings to the cabinet (<code>${esc(send.to)}</code>) every second.`;
-  S.checklistSig = JSON.stringify([e.key, want, send]);
+  S.checklistSig = JSON.stringify([e.key, want, send, !!S.app?.external]);
   $("#checklist").innerHTML = `
     <li>Start <code>LbrImpedanceControlServer</code> on the SmartPad. The dashboard sends it this task's settings: check them in its one dialog and tap <strong>Use</strong>. If it says nothing arrived, tap <strong>Try again</strong>; to choose by hand, tap <strong>Choose manually</strong> and select these.<ul>${sp}</ul><span class="muted small">${sending}</span></li>
     <li>Press <strong>Start</strong> within about 60 seconds, while the app is waiting for ROS.</li>
@@ -1259,7 +1260,7 @@ function onState(a) {
   renderControls();
   sessionOnState();
   if (!key && a.smartpad_sending?.key !== S.selected && Date.now() - (S.selectPosted || 0) > 5000) postSelected();
-  if (JSON.stringify([S.selected, smartpadOf(S.selected), a.smartpad_sending]) !== S.checklistSig) renderChecklist();
+  if (JSON.stringify([S.selected, smartpadOf(S.selected), a.smartpad_sending, !!a.external]) !== S.checklistSig) renderChecklist();
   // The paradigm tabs follow a live switch (the rails): re-render when the running or waiting one changes.
   const para = key ? JSON.stringify(runningParadigm(key)) : null;
   if (key !== prevKey || para !== S.paradigmSig || editsChanged) renderExperiments();
