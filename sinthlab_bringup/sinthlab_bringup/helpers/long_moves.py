@@ -8,7 +8,7 @@ A MOVEMENT is one stretch of motion between two rests:
     onset      the arm's smoothed speed rises above start_speed_mps. Where it last rested is the
                movement's start point.
     confirmed  it has gone confirm_m from that start point. Only then is it reported (`move_start`):
-               a resting hand bobs the arm by up to ~7 mm at ~1.6 Hz (README, Free Move), fast
+               a resting hand bobs the arm by up to ~7 mm at ~1.6 Hz (README, 6.8, the free-move node), fast
                enough to cross the speed threshold but never this far.
     end        the speed has stayed below stop_speed_mps for stop_sec (the let-go glide is part of
                the movement).
