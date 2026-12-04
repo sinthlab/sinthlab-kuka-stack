@@ -480,6 +480,9 @@ class App:
         problem = p.saved_edits_problem(current)
         if problem:
             raise ValueError(f"Not starting: {problem}. Review or reset the saved live edits.")
+        problem = ex.live_params.choice_geometry_problem(current)   # e.g. a reach's end tolerance vs its rail
+        if problem:
+            raise ValueError(f"Not starting: {problem.rstrip('.')}.")
         problem = kinematics.floor_problem(current)
         if problem:                              # refuse here, with the reason, before anything launches
             raise ValueError(f"Not starting: {problem}. Change the floor or the pose on the Per-run tab.")
@@ -875,7 +878,8 @@ def make_handler(app: App):
                     if problem:
                         raise ValueError(problem)
                 # Cued Reaches, free: the reach, its perturbations and the box, together (the node checks the same).
-                # The generated maze: the layout must still fit the area.
+                # The generated maze: the layout must still fit the area. A reach's end tolerance is left to the
+                # node's gate: it needs the running rail's ends, not the next run's in p.current().
                 merged = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {}), **values}
                 problem = free_reach.params_problem(merged) or maze_gen.params_problem(merged, app.maze_subject())
                 if problem:

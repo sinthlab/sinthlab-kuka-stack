@@ -252,7 +252,7 @@ class AdmittanceMoveAction:
         self._box_shape = (str(get_required_param(node, self._p + "box.shape")).strip().lower()
                            if node.has_parameter(self._p + "box.shape") else "rectangle")
         start_pose = get_required_param(node, "move_to_start.target_joint_position")
-        if self._rail is not None:
+        if self._rail is not None and axis != switch_rails.SWITCH:   # both switchable rails were checked above
             # The hard bound on a rail: the posture check along the whole rail, as the dashboard runs it.
             problem = StartGrid(model, self.ee_link).rail_problem(start_pose, axis, self._rail[1], self._rail[2])
             if problem:

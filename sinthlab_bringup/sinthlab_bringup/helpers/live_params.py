@@ -21,6 +21,7 @@ from fnmatch import fnmatch
 from typing import Dict, List, Optional, Tuple
 
 from sinthlab_bringup.helpers import stiffness_profiles as _sp
+from sinthlab_bringup.helpers import reach_targets as _reach, switch_rails as _switch
 
 # Cue and sync switches every experiment has.
 _COMMON = [
@@ -474,10 +475,41 @@ _SYNC_OUTPUTS = ("nsp_sync.trial_start_output", "nsp_sync.trial_end_output", "ns
                  "reward_pulse.output")
 CHOICE_GEOMETRY = ("free_move.rail_axis", "free_move.ray_length_m", "n_choice.end_tol_m",
                    "centre_out.free_reach_m", "free_move.box.preset") + tuple(
-    f"free_move.box.{axis}_{end}_m" for axis in "xyz" for end in ("min", "max"))
+    f"free_move.box.{axis}_{end}_m" for axis in "xyz" for end in ("min", "max")) + (
+    # The centre-out reach's tolerance against every end it can be scored at (centre_out_tolerance_problem).
+    "centre_out.end_tol_m", "centre_out.enabled", "free_move.rail_min_m", "free_move.rail_max_m") + _switch.PARAMS[1:]
+
+
+def centre_out_tolerance_problem(params) -> Optional[str]:
+    """None if centre_out.end_tol_m leaves the hand MIN_TRAVEL_M to travel toward every end of the rail it can be
+    scored on, else the reason (helpers/reach_targets.tolerance_problem). A fixed rail has two ends; Rails
+    (switchable) has four, all checked, since rails.axis changes live. No rail (frontal) uses no tolerance."""
+    tol = params.get("centre_out.end_tol_m")
+    enabled = params.get("centre_out.enabled", True)
+    if tol is None or enabled is False or str(enabled).strip().lower() in ("false", "0", "no", "off"):
+        return None
+    axis = str(params.get("free_move.rail_axis", "")).strip().lower()
+    try:
+        if axis == _switch.SWITCH:
+            ends = [(f"{rail} rail's {end}", params[name])
+                    for rail, base in _switch.AXES.items()
+                    for end, name in zip(_switch.ENDS[base], _switch.LENGTHS[base])]
+        elif axis in ("x", "y", "z"):
+            names = {"y": ("left", "right"), "z": ("down", "up")}.get(axis, ("min", "max"))
+            ends = list(zip(names, (params["free_move.rail_min_m"], params["free_move.rail_max_m"])))
+        else:
+            return None
+        return _reach.tolerance_problem(ends, float(tol))
+    except KeyError:
+        return None                 # a partial set of values: the full set is checked at Start and on the node
+    except (TypeError, ValueError):
+        return "centre_out.end_tol_m and the rail's ends must be numbers"
 
 
 def choice_geometry_problem(params):
+    problem = centre_out_tolerance_problem(params)
+    if problem:
+        return problem
     axis = params.get("free_move.rail_axis")
     if axis == "rays" and "n_choice.end_tol_m" in params:
         if not 0 < params["n_choice.end_tol_m"] < params.get("free_move.ray_length_m", 0):
