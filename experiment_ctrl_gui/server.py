@@ -968,13 +968,13 @@ SUBJECT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 
 
 def check_subject(subject: str) -> str:
-    """The subject ID for a Start: required; letters, digits, _ and -, up to 32 characters (it becomes a
-    launch argument and a file-name part)."""
+    """The subject ID for a Start: required; a letter or digit, then letters, digits, _ and -, up to 32
+    characters (it becomes a launch argument and a file-name part)."""
     subject = (subject or "").strip()
     if not subject:
         raise ValueError("Enter a subject ID to start (use 'test' for a run without an animal)")
     if not SUBJECT.match(subject):
-        raise ValueError(f"Subject ID {subject!r}: use letters, digits, _ and - only (up to 32)")
+        raise ValueError(f"Subject ID {subject!r}: start with a letter or digit, then letters, digits, _ and - only (up to 32)")
     return subject
 
 

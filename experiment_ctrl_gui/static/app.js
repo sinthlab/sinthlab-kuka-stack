@@ -989,12 +989,12 @@ function renderMonkey() {
   const sel = $("#monkey"), pr = S.prof; if (!pr) return;
   const cur = curSubject();
   const names = new Set(pr.names);
-  const opts = [`<option value=""${cur ? " disabled hidden" : ""}>Choose the monkey…</option>`];   // only until one is chosen
+  const opts = cur ? [] : [`<option value="">Choose the monkey…</option>`];   // only until one is chosen
   if (pr.names.length) opts.push(`<optgroup label="Profiles">${pr.names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</optgroup>`);
   const others = pr.recent.filter((n) => !names.has(n) && n !== "test");
   if (others.length) opts.push(`<optgroup label="No profile yet">${others.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</optgroup>`);
   opts.push(`<option value="test">test (no animal)</option>`, `<option value="__new">New monkey…</option>`);
-  if (cur && !names.has(cur) && !others.includes(cur) && cur !== "test") opts.splice(1, 0, `<option value="${esc(cur)}">${esc(cur)}</option>`);
+  if (cur && !names.has(cur) && !others.includes(cur) && cur !== "test") opts.unshift(`<option value="${esc(cur)}">${esc(cur)}</option>`);
   sel.innerHTML = opts.join(""); sel.value = cur;
   sel.disabled = !!(S.app && S.app.runner.state !== "idle");
   sel.title = sel.disabled ? "Fixed while an experiment runs" : "";
@@ -1735,12 +1735,11 @@ async function openStartDialog() {
   dlg.showModal();
   inp.focus(); inp.select();
 }
-// Our wording instead of the browser's "Please fill out this field".
+// Our wording instead of the browser's, on the trimmed ID that Start sends (server.py check_subject).
 function checkStartSubject() {
-  const v = $("#start-subject").validity;
-  $("#start-subject").setCustomValidity("");
-  $("#start-subject").setCustomValidity(v.valueMissing ? "Type the monkey's ID, or test for a run without an animal"
-    : v.patternMismatch ? "Use letters, digits, _ and - only (up to 32)" : "");
+  const v = $("#start-subject").value.trim();
+  $("#start-subject").setCustomValidity(!v ? "Type the monkey's ID, or test for a run without an animal"
+    : /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(v) ? "" : "Start with a letter or digit, then letters, digits, _ and - only (up to 32)");
 }
 $("#start-subject").oninput = checkStartSubject;
 $("#start-cancel").onclick = () => $("#start-dlg").close();
