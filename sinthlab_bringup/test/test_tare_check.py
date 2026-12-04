@@ -70,7 +70,7 @@ def test_every_free_move_task_has_the_check_and_the_new_trial_end_settings(path)
     assert p["free_move"]["tare_tol_n"] == 2.0 < p["free_move"]["deadband_n"]   # under the threshold that moves it
     assert lp.check_value("free_move.tare_tol_n", 2.0) is None
     fr = p["force_release"]
-    assert fr["snatch"] is (path.name in CUED)               # Cued Reaches snatch; the others wait for release
+    assert set(fr) == {"snatch_after_sec"}                  # the snatch in every task: no release wait, no switch
     assert lp.check_value("force_release.snatch_after_sec", fr["snatch_after_sec"]) is None
     off_at = p["ring_cue"].get("off_at")
     if path.name == "forage.yaml":

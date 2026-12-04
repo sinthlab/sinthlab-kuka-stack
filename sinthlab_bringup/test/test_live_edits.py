@@ -128,3 +128,21 @@ def test_saved_values_are_checked_again_before_start(dashboard):
     assert not app.runner.running()
     post(f"/api/params/{TASK}/reset")
     start(post)
+
+
+def test_a_saved_snatch_switch_is_dropped_with_a_warning_not_left_to_block_start(dashboard):
+    """force_release.snatch, saved for a monkey before the snatch became the standard: dropped on load, with
+    a warning, and Start goes ahead with the rest of the saved edits."""
+    app, _ = dashboard()
+    path = app.params[TASK].live_edits_path("M1")
+    path.parent.mkdir(parents=True)
+    path.write_text('{"force_release.snatch": false, "force_release.snatch_after_sec": 0.8, "reward_pulse.pulse_ms": 350}')
+
+    app, post = dashboard()
+    emitted = []
+    app.runner.emit = lambda text, kind="gui": emitted.append((text, kind))
+    post("/api/subject", subject="M1")
+    assert app.params[TASK].live_edits == {"force_release.snatch_after_sec": 0.8, REWARD: 350}
+    assert any("force_release.snatch " in text and kind == "warn" for text, kind in emitted)
+    start(post)
+    assert app.runner.running()

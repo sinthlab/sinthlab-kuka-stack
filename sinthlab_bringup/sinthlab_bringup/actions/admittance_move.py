@@ -121,7 +121,7 @@ a diagonal push moves along a straight line.
 Why not lbr's EstimatedWrenchInterface (`force_torque_broadcaster/wrench`)? It applies its dead band per
 axis (2 N on each of X, Y and Z), so a diagonal push, split across axes that switch on and off
 independently, snaps between them: bumpy on diagonals. That topic is unchanged for everything else
-(e.g. the release check).
+(e.g. the maze's release check).
 
 The two settings trade accuracy for stability. The external torques also carry the arm's own model
 errors (gravity, dynamics, the tool's load data -- determine it whenever the tool changes), and the

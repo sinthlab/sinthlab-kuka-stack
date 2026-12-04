@@ -23,6 +23,11 @@ import experiments as ex
 import profiles
 
 RUNS_DIR = Path(__file__).resolve().parent / "runs"
+# Settings that no longer exist, which a monkey's saved live edits may still hold: dropped on load, with a
+# warning (server.select_subject), not left to block Start. Name -> why it went.
+RETIRED_SETTINGS = {
+    "force_release.snatch": "the snatch is the standard in every task (no release option)",
+}
 
 
 class _RosDumper(yaml.SafeDumper):
@@ -208,12 +213,14 @@ class ExperimentParams:
         return ex.DATA / "live-edits" / subject / f"{self.exp.key}.json"
 
     def load_live_edits(self, subject: str) -> Dict[str, object]:
+        self.retired_edits: List[str] = []      # saved settings that no longer exist (RETIRED_SETTINGS), dropped
         try:
             stored = json.loads(self.live_edits_path(subject).read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
         if not isinstance(stored, dict):
             raise ValueError("expected a mapping of parameter names to values")
+        self.retired_edits = sorted(name for name in stored if name in RETIRED_SETTINGS)
         return {name: value for name, value in stored.items()
                 if name in self.defaults and ex.tier(self.exp, name) == "live"}
 

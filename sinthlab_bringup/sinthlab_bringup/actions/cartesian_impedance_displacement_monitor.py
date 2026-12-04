@@ -39,7 +39,7 @@ class CartesianImpedanceDisplacementMonitor:
         self._ee_frame = str(get_required_param(node, self._param_prefix + "ee_frame"))
         self._disp_axis = str(get_required_param(node, self._param_prefix + "cartesian_axis")).lower()
         self._disp_threshold_m = float(get_required_param(node, self._param_prefix + "cartesian_displacement_threshold_m"))
-        self._release_shutdown_delay = max(0.0, float(get_required_param(node, self._param_prefix + "force_release_shutdown_delay_sec")))
+        self._release_shutdown_delay = self._read_dwell()
         # Settle time to wait after start() before locking the baseline, so the "initial position"
         # is the SETTLED pose. 0 unless the orchestrator sets it (set_baseline_settle): apple pluck's
         # perturb paradigm does, so the baseline is the post-perturbation rest pose (the physical arm
@@ -146,10 +146,18 @@ class CartesianImpedanceDisplacementMonitor:
         Called by the orchestrator at a trial boundary, while the monitor is idle."""
         node, pre = self._node, self._param_prefix
         self._disp_threshold_m = float(get_required_param(node, pre + "cartesian_displacement_threshold_m"))
-        self._release_shutdown_delay = max(0.0, float(get_required_param(node, pre + "force_release_shutdown_delay_sec")))
+        self._release_shutdown_delay = self._read_dwell()
         self._node.get_logger().info(
             f"Displacement monitor: disp_thr={self._disp_threshold_m:.4f} m, "
             f"dwell={self._release_shutdown_delay:.2f} s, settle={self._baseline_settle_sec:.2f} s")
+
+    def _read_dwell(self) -> float:
+        """force_release_shutdown_delay_sec: the hold after the snap before on_complete (restricted plane).
+        Optional: apple pluck has none (0), since its snatch parks the arm itself."""
+        name = self._param_prefix + "force_release_shutdown_delay_sec"
+        if not self._node.has_parameter(name):
+            return 0.0
+        return max(0.0, float(get_required_param(self._node, name)))
 
     def set_baseline_settle(self, sec: float) -> None:
         """Set the settle wait before the baseline locks (e.g. only after a perturbation move)."""

@@ -385,8 +385,9 @@ class DemoBridge:
                 self.trial_rows.append(row)
                 self._metas.append(self._meta)
             self._meta = None
-        if self._effective.get("force_release.snatch") and not (self._stopped or self._paused):
-            sec = float(self._effective.get("force_release.snatch_after_sec", 0.5))
+        # The snatch, in every task that has it (not the maze or restricted plane).
+        if "force_release.snatch_after_sec" in self._effective and not (self._stopped or self._paused):
+            sec = float(self._effective["force_release.snatch_after_sec"])
             self._phase_to("snatch_wait", sec, f"The arm holds {sec:g} s, then parks (snatch).")
             if not self._sleep(run_id, sec):
                 return False
@@ -706,7 +707,7 @@ class DemoBridge:
                         else:
                             self._log(f"Movement {length * 100:.1f} cm: too short, no reward.")
                         next_move = time.time() + random.uniform(1.5, 4.0)
-                self._phase_to("session_end", None, "Session over. The arm holds; waiting for release before reset.")
+                self._phase_to("session_end", None, "Session over. The arm holds, then parks.")
                 if not each_move:
                     self._reward("session_end")
             else:

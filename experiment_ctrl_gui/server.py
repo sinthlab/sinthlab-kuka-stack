@@ -30,7 +30,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import experiments as ex  # noqa: E402
-from params import ExperimentParams, read_fixed_config  # noqa: E402
+from params import RETIRED_SETTINGS, ExperimentParams, read_fixed_config  # noqa: E402
 from ros_bridge import DemoBridge, make_bridge  # noqa: E402
 import board as cue_board  # noqa: E402
 import run_summary  # noqa: E402
@@ -277,6 +277,9 @@ class App:
                 except (OSError, ValueError) as exc:
                     p.live_edits = {}
                     self.runner.emit(f"Could not load {subject}'s live edits for {p.exp.label}: {exc}", "warn")
+                for name in getattr(p, "retired_edits", []):
+                    self.runner.emit(f"Dropped {subject}'s saved {name} for {p.exp.label}: "
+                                     f"{RETIRED_SETTINGS[name]}", "warn")
         self.subject = subject
         self.profile = profile
         self._apply_profile()

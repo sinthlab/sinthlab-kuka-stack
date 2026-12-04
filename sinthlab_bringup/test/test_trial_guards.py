@@ -132,7 +132,7 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
     cls = _free_move_node_class(monkeypatch)
     node = Mock()
     node._trial_ending = node._stopping = node._ended = False
-    node._snatch, node._snatch_sec = True, 0.5
+    node._snatch_sec = 0.5
     node.trial_count = 4
     node.centre_out = Mock(enabled=True)
     node.centre_out.mode.return_value = "either"
@@ -143,7 +143,6 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
     cls.on_reach(node, "right", True)
     node.ring.reward.assert_called_once()                 # the reward cue shows during the hold
     node.end_cue.start.assert_called_once()
-    node.force_release.start.assert_not_called()
     node.snatch_wait.set_duration.assert_called_once_with(0.5)
     node.snatch_wait.start.assert_called_once()
     node.switch_to_joint.start.assert_not_called()        # not before the hold is up
@@ -160,7 +159,7 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
 
 
 @pytest.mark.parametrize("task", ["n_choice", "colour_rule", "move_horizontal"])
-def test_choice_deadline_holds_until_release(task, monkeypatch):
+def test_choice_deadline_holds_then_snatches(task, monkeypatch):
     """Exercise the orchestrator callbacks, substituting the hardware actions at their boundaries."""
     import importlib.util
     from unittest.mock import MagicMock, call
@@ -176,7 +175,7 @@ def test_choice_deadline_holds_until_release(task, monkeypatch):
     cls = module.FreeMoveOrchestratorNode
     node = Mock()
     node._trial_ending = node._stopping = node._ended = False
-    node._snatch = False                     # force_release.snatch off: the release wait
+    node._snatch_sec = 0.5                   # the snatch: the hold, then park (no release wait any more)
     node.trial_count = 2
     node.centre_out = None if task == "n_choice" else Mock(enabled=True)
     node.n_choice = Mock() if task == "n_choice" else None
@@ -187,11 +186,12 @@ def test_choice_deadline_holds_until_release(task, monkeypatch):
     cls.on_response_timeout(node)
     cls.on_response_timeout(node)  # duplicate notification
     assert node.recorder.mark.call_args_list == [
-        call("response_timeout", None), call("trial_end", 2), call("release_wait")]
-    node.force_release.start.assert_called_once()
+        call("response_timeout", None), call("trial_end", 2), call("snatch_wait", 0.5)]
+    node.snatch_wait.start.assert_called_once()
     node.switch_to_joint.start.assert_not_called()
     node.end_cue.start.assert_not_called()
-    cls.on_force_released(node)
+    assert not hasattr(cls, "on_force_released")
+    cls.on_snatch(node)
     node.switch_to_joint.start.assert_called_once()
     cls.on_switched_to_joint(node)
     node.move_park.start.assert_called_once()

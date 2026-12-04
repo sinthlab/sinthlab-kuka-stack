@@ -74,9 +74,9 @@ SNATCH_ABORTS = ("safety_trip", "stop_requested", "paused")
 
 
 def snatch_or_release(tokens, got):
-    """Apple pluck after the snap: the release (`freeze`) or, with force_release.snatch, the snatch:
-    `snatch_wait` (the hold), then `snatch` -- unless the trial was ended during the hold (a safety trip,
-    Stop or Pause after `snatch_wait`). Expect whichever the trial ran."""
+    """Apple pluck after the snap: the snatch, `snatch_wait` (the hold), then `snatch` -- unless the trial
+    was ended during the hold (a safety trip, Stop or Pause after `snatch_wait`). Recordings from before
+    2026-12-04 may have the release (`freeze`) instead, when it was an option. Expect whichever the trial ran."""
     if "snatch_wait" not in got:
         return list(tokens)
     after = got[got.index("snatch_wait") + 1:]

@@ -86,22 +86,17 @@
       # Uniform 100 only 1 N per cm. From the start, 35 deg is reached ~28 cm out (~14 cm if the pull
       # also goes 30 deg up) and the elbow is straight ~35 cm out (~19 cm).
       elbow_min_deg: 35.0  # the equilibrium never follows the elbow (A4) closer to straight than this [deg]
-      # With force_release.snatch off, after the snap the apple is "plucked": the pull-back fades to
-      # nothing and the equilibrium follows the arm. After force_release_shutdown_delay_sec the arm parks
-      # once it has come to rest with the elbow bent -- or after this long anyway, with a warning. The
-      # snatch waits only for a bent elbow (normally there at once), for at most this long too.
-      park_wait_timeout_sec: 5.0  # longest wait before parking after the snap: for the arm to rest (release) or the elbow to bend (snatch) [s]
+      # The snatch parks only with the elbow bent (normally so at once): a park move from a straight
+      # elbow can fold it the wrong way. If it is not, it waits this long at most, then parks with a warning.
+      park_wait_timeout_sec: 5.0  # longest wait for a bent elbow before the snatch parks [s]
 
-    # ---- AFTER THE SNAP: THE SNATCH (live, from the next trial) ----
-    # Snatch on: the pull resistance holds as it was for snatch_after_sec, then the arm leaves for park at
-    # once, at move_to_park.early_touch_speed_scale, taking the apple from the hand. The park move starts
-    # from the spring's equilibrium, which is at or behind the hand, so the arm heads straight back
-    # toward park. Snatch off: the release (the pull-back fades, the arm follows the hand freely and
-    # coasts on in the pull direction until it stops, then parks; see resistance above). The same
-    # settings as Cued Reaches, with the same 0.5 s default hold.
-    force_release:  # what the arm does after the snap
-      snatch: true  # true = after snatch_after_sec the arm parks at once, taking the apple from the hand; false = the release (no pull-back until the arm rests, then park)
-      snatch_after_sec: 0.5  # with snatch: how long the arm holds after the snap cue before it leaves, so the snap cue, tone and reward pulses finish first [s]
+    # ---- AFTER THE SNAP: THE SNATCH (every trial; the hold is live, from the next trial) ----
+    # The pull resistance holds as it was for snatch_after_sec, then the arm leaves for park at once, at
+    # move_to_park.early_touch_speed_scale, taking the apple from the hand. The park move starts from the
+    # spring's equilibrium, which is at or behind the hand, so the arm heads straight back toward park.
+    # The same setting as Cued Reaches, with the same 0.5 s default hold.
+    force_release:  # after the snap: the snatch, in every trial
+      snatch_after_sec: 0.5  # how long the arm holds after the snap cue before it leaves for park, so the snap cue, tone and reward pulses finish first [s]
 
     # Apple-pluck drives a joint position controller (LBRJointPositionCommandController) via the
     # MoveToPositionJointSpace action; the cabinet (LbrImpedanceControlServer) provides compliance.
@@ -118,7 +113,7 @@
     # Every trial is recorded as experiment "apple_pluck", with this paradigm in its sidecar.
     paradigm: "pluck"  # pluck | perturb | perturb_bump | random_start
 
-    apple_pluck_impedance_control_displacement:  # pull monitor: baseline -> threshold (snap) -> snatch, or the release, -> park
+    apple_pluck_impedance_control_displacement:  # pull monitor: baseline -> threshold (snap); then the snatch parks
       update_rate: 200  # Action loop rate [Hz]
       base_frame: lbr_link_0  # TF frame positions are measured in
       ee_frame: lbr_link_ee  # TF frame of the end effector being tracked
@@ -127,7 +122,6 @@
       # base axis carries the pull. (x | y | z would measure just that base-frame axis.)
       cartesian_axis: norm  # how the pull is measured: norm = 3-D distance; x | y | z = that base axis only
       cartesian_displacement_threshold_m: 0.1  # pull from the baseline that counts as success (snap) [m]
-      force_release_shutdown_delay_sec: 0.8  # with force_release.snatch off: after the snap, the apple stays plucked (no pull-back) at least this long before parking [s]
       debug_log_enabled: false  # Enable periodic debug logging for this action
       debug_log_rate_hz: 2.0  # Debug log frequency [Hz]
     move_to_start:  # joint-space move to the trial start pose
