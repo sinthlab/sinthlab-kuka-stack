@@ -170,9 +170,11 @@ COMMON = {
     "outcome": "how the trial ended: " + ", ".join(OUTCOMES),
     "success": "1 = success, 0 = failure, blank = aborted (safety, Stop, SmartPad) or no outcome",
     "outcome_latency_s": "go cue to outcome [s]",
-    "n_rewards": "reward pulses commanded in the trial",
-    "reward_ms": "total valve-open time commanded [ms] (every pulse of every burst)",
-    "reward_pulses": "valve openings commanded (a reward of reward_pulse.count pulses counts them all)",
+    "n_rewards": "rewards with at least one pulse commanded (a burst of reward_pulse.count pulses is one reward)",
+    "reward_ms": "total valve-open time commanded [ms] (every commanded pulse of every burst)",
+    "reward_pulses": "valve openings commanded (pulses Stop cancelled before they were sent are left out)",
+    "reward_bursts": "each reward as pulses commanded/scheduled, in order (3/3 1/3: Stop cut the second short)",
+    "reward_gap_ms": "closed valve between a burst's pulses [ms] (reward_pulse.gap_ms in force)",
     "partial": "1 = the trial's recording was cut short",
     "git_sha": "code version that ran the trial",
     "git_dirty": "1 = the code had uncommitted changes",
@@ -189,8 +191,8 @@ SESSION_COMMON = {
     "n_trials": "trials",
     "n_success": "successful trials",
     "success_pct": "successful trials over trials with an outcome [%]",
-    "n_rewards": "reward pulses",
-    "reward_ms": "total valve-open time [ms]",
+    "n_rewards": "rewards commanded",
+    "reward_ms": "total valve-open time commanded [ms]",
     "settings": "the task's key settings at the first trial (name=value; ...)",
     "changed": "settings changed during the run (name: first -> last; ...)",
     "git_sha": "code version(s)",
@@ -284,6 +286,14 @@ def _num(x, nd=4):
     return "" if x is None else round(float(x), nd)
 
 
+def _issued(reward: dict) -> int:
+    """Pulses of one reward that were commanded: its scheduled `count`, unless Stop cancelled some (`issued`,
+    written by TrialRecorder.note_rewards_cancelled). Sidecars from before bursts or before cancellation was
+    recorded have no `issued`: every scheduled pulse counts, as they always did."""
+    count = int(reward.get("count", 1))
+    return max(0, min(count, int(reward.get("issued", count))))
+
+
 def trial_row(meta: dict, run: str = "") -> dict:
     """The trials.csv row for one sidecar: COMMON, then the task's columns."""
     tr = Trial(meta, run)
@@ -291,6 +301,8 @@ def trial_row(meta: dict, run: str = "") -> dict:
     outcome, t_out = tr.outcome()
     t_go = tr.t("cue_go")
     rewards = meta.get("rewards") or []
+    sent = [_issued(r) for r in rewards]
+    gaps = [r["gap_ms"] for r in rewards if r.get("gap_ms") is not None]
     git = meta.get("git") or {}
     row = {
         "run": run, "session_id": meta.get("session_id", ""), "subject": meta.get("subject") or "",
@@ -301,9 +313,11 @@ def trial_row(meta: dict, run: str = "") -> dict:
         "outcome": outcome or "",
         "success": 1 if outcome in SUCCESS else 0 if outcome in FAILURE else "",
         "outcome_latency_s": _num(t_out - t_go, 3) if t_out is not None and t_go is not None else "",
-        "n_rewards": len(rewards),
-        "reward_ms": sum(int(r.get("ms", 0)) * int(r.get("count", 1)) for r in rewards),
-        "reward_pulses": sum(int(r.get("count", 1)) for r in rewards),
+        "n_rewards": sum(1 for n in sent if n > 0),
+        "reward_ms": sum(int(r.get("ms", 0)) * n for r, n in zip(rewards, sent)),
+        "reward_pulses": sum(sent),
+        "reward_bursts": " ".join(f"{n}/{int(r.get('count', 1))}" for r, n in zip(rewards, sent)),
+        "reward_gap_ms": int(gaps[0]) if gaps else "",
         "partial": 1 if meta.get("partial") else 0,
         "git_sha": git.get("sha") or "", "git_dirty": "" if git.get("dirty") is None else int(bool(git["dirty"])),
     }
@@ -370,6 +384,39 @@ def sidecar_paths(run_folder) -> List[Path]:
         return sorted(p for p in Path(run_folder).glob(SIDECAR_GLOB) if not p.name.startswith("."))
     except OSError:
         return []
+
+
+def replace_trial(run_folder, meta: dict) -> bool:
+    """Rewrite one trial's trials.csv row from its (updated) sidecar -- Stop cut short a reward burst that ran
+    past the trial's end. Looked for in trials.csv and in any trials_<time>.csv that _append started beside an
+    older-header one; matched by trial and session; written to a temporary file, then swapped in. False
+    (nothing written) when no table with this code's columns holds exactly that one row: rebuild it instead."""
+    folder = Path(run_folder)
+    columns = trial_columns(str(meta.get("experiment", "")))
+    trial, session = str(meta.get("trial_index", "")), str(meta.get("session_id", ""))
+    stem, suffix = Path(TRIALS_CSV).stem, Path(TRIALS_CSV).suffix
+    found = []
+    for path in [folder / TRIALS_CSV] + sorted(folder.glob(f"{stem}_*{suffix}")):
+        if not path.is_file():
+            continue
+        with path.open(newline="") as f:
+            reader = csv.DictReader(f)
+            header, rows = reader.fieldnames, list(reader)
+        if header != columns:
+            continue
+        found += [(path, rows, i) for i, r in enumerate(rows)
+                  if r.get("trial") == trial and r.get("session_id", "") == session]
+    if len(found) != 1:
+        return False
+    path, rows, i = found[0]
+    rows[i] = trial_row(meta, folder.name)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with tmp.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    os.replace(tmp, path)
+    return True
 
 
 def sidecars(run_folder) -> List[dict]:

@@ -191,11 +191,21 @@ class FakeRing:
 
 
 def monitor(monkeypatch, **over):
+    """The monitor on a fake arm and ring. Its marks go through a real ExperimentControl (inert pulser, as the
+    orchestrator wires it: zones are sequenced reward events), so a zone pays only with reward_pulse.enabled;
+    the control is node.control."""
+    import test_reward_burst as rb
     clock = Clock()
     monkeypatch.setattr(fa, "time", clock)
     params = {**yaml_params(), "subject": "M1", **over}
     node, arm, ring, marks = stubs.FakeNode(params), FakeArm(), FakeRing(), []
-    mon = fa.ForageMonitor(node, arm, ring, lambda e, a=None: marks.append((e, a)))
+    node.control = rb.control((4, 120, 1, 300) if params["reward_pulse.enabled"] else None)
+    node.control.set_reward_events(("zone",), sequence=True)
+
+    def mark(e, a=None):
+        marks.append((e, a))
+        return node.control.on_event(e, a)
+    mon = fa.ForageMonitor(node, arm, ring, mark)
     return node, arm, ring, mon, marks, clock
 
 
@@ -226,6 +236,54 @@ def test_a_search_with_the_warm_cue_a_reward_flash_and_the_end(monkeypatch):
     assert got == ["forage_done"] and paid == [0, 1]
     r = mon.result()
     assert r["found"] == [0, 1] and r["n_found"] == 2 and r["path_m"] > 0
+    assert r["paid"] == [0, 1] and mon.last_paid()
+
+
+def test_without_rewards_a_zone_is_counted_with_no_reward_cue(monkeypatch):
+    """reward_pulse.enabled false: both zones are found and marked, but no pulse, no reward tone and no white
+    ring -- at the intermediate zone or the last one -- and the warm cue does not stay stuck on."""
+    node, arm, ring, mon, marks, clock = monitor(monkeypatch, **{
+        "reward_pulse.enabled": False, "forage.n_zones": 2, "forage.zone_radius_m": 0.02})
+    mon.pick(1)
+    got, paid = [], []
+    mon.start(paid.append, got.append)
+    z0, z1 = mon.zones
+    arm.pos = z0 + np.array([0, 0.03, 0.0])
+    tick(node)
+    assert ring.state() == "warm"
+    arm.pos = z0.copy()
+    tick(node)
+    assert ("zone", 0) in marks and paid == [] and ring.state() == "off" and marks[-1][0] == "warm_off"
+    assert ("reward", 1.0) not in ring.shown
+    arm.pos = z1.copy()
+    tick(node)
+    assert got == ["forage_done"] and ("zone", 1) in marks and paid == []
+    assert ("reward", 1.0) not in ring.shown and node.control._nsp.sent == []
+    r = mon.result()
+    assert r["found"] == [0, 1] and r["paid"] == [] and not mon.last_paid()
+
+
+def test_the_last_zones_reward_cue_follows_its_reward(monkeypatch):
+    """The trial's end (_end_trial, forage_done): the whole ring white only if the last zone paid. Zone and
+    outcome events and the end tone are the same either way."""
+    import test_trial_guards as guards
+    from unittest.mock import Mock
+    cls = guards._free_move_node_class(monkeypatch)
+    for paid in (True, False):
+        node = Mock()
+        node._trial_ending = node._stopping = node._ended = node._snatch = False
+        node.trial_count = 3
+        node.centre_out = node.n_choice = node.long_move = node.free_reach = node.maze = node.haptic = None
+        node.control.pays.side_effect = lambda token: token == "zone"
+        node.forage.last_paid.return_value = paid
+        for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end"):
+            setattr(node, name, getattr(cls, name).__get__(node))
+        cls._end_trial(node, "forage_done")
+        assert node.ring.reward.called is paid
+        if not paid:
+            node.ring.show.assert_called_with("off")
+        node.end_cue.start.assert_called_once()
+        assert [c.args for c in node.recorder.mark.call_args_list][:2] == [("forage_done", None), ("trial_end", 3)]
 
 
 def test_a_probe_ends_on_its_clock(monkeypatch):

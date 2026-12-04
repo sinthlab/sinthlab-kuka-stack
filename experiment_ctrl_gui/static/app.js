@@ -123,21 +123,8 @@ const GROUP_LABEL = { general: "Session", centre_out: "Choice", rule: "Color Rul
                       ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
 // mL per reward from the valve calibration (experiment_ctrl_gui/reward_volume.py does the same sums):
 // interpolated within a profile's calibrated widths, its straight-line fit outside them (marked).
-function rewardVolume(ms, count = 1, gap = 0) {
-  const p = ((S.cal && S.cal.profiles) || []).find((x) => x.burst === Number(count));
-  if (!p) return { ml: null, status: "none", note: S.cal && S.cal.set ? `no calibration for ${count} pulse(s)` : "no reward calibration" };
-  const [lo, hi] = p.valid_width_ms; ms = Number(ms);
-  let ul, status = "calibrated", note = "";
-  if (ms >= lo && ms <= hi) {
-    const pts = p.points; let i = 0;
-    while (i < pts.length - 2 && ms > pts[i + 1][0]) i++;
-    const [w0, v0] = pts[i], [w1, v1] = pts[i + 1];
-    ul = v0 + (v1 - v0) * (ms - w0) / (w1 - w0);
-  } else { ul = p.slope_ul_per_ms * ms + p.intercept_ul; status = "extrapolated"; note = `calibrated ${lo}–${hi} ms`; }
-  if (Number(count) > 1 && p.gap_ms && Number(gap) !== p.gap_ms) note = [note, `calibrated with a ${p.gap_ms} ms gap`].filter(Boolean).join("; ");
-  return { ml: Math.max(ul, 0) / 1000, status, note };
-}
-function fmtMl(v) { return v == null ? "–" : v === 0 ? "0 mL" : v >= 100 ? `${Math.round(v)} mL` : `${v.toFixed(v < 10 ? 2 : 1)} mL`; }
+// mL per reward, from the valve calibration (juice.js holds the sums, and fmtMl).
+function rewardVolume(ms, count = 1, gap = null) { return rewardVolumeFrom(S.cal, ms, count, gap); }
 // Set a parameter of the selected experiment: live while it runs (if live), else for the next run.
 async function setParam(name, value) {
   const p = (S.params[S.selected]?.params || []).find((x) => x.name === name);
@@ -480,7 +467,7 @@ function renderRunStats() {
   if (!on) { el.innerHTML = ""; return; }
   const j = SV.view === "monitor" && sessionKey() !== "reach_map" ? null : SV.juice;
   el.innerHTML = `<span class="k">⏱</span>${fmtDur(Date.now() / 1000 - r.started_at)}` +
-    (j && j.ml != null ? ` · <span class="k">juice</span>${j.unsure ? "≈ " : ""}${fmtMl(j.ml)}${j.rate ? ` <span class="k">${fmtMl(j.rate)}/h</span>` : ""}` : "");
+    (j && j.state !== "none" ? ` · <span class="k">juice</span>${esc(juiceText(j))}${j.rate ? ` <span class="k">${fmtMl(j.rate)}/h</span>` : ""}` : "");
 }
 function renderStatus() {
   renderRunStats();
@@ -1446,23 +1433,8 @@ function renderReachMap() {
   };
 }
 
-// Juice: each trial's rewards at their mean width and pulse count, through the valve calibration.
-function juiceOf(d) {
-  const rows = (d && d.rows) || [];
-  if (!(S.cal && S.cal.profiles.length) || !rows.length) return { ml: null };
-  let ml = 0, unsure = false;
-  for (const r of rows) {
-    const nr = num(r.n_rewards) || 0, pulses = num(r.reward_pulses) || nr, ms = num(r.reward_ms) || 0;
-    if (!nr) continue;
-    const v = rewardVolume(ms / pulses, Math.round(pulses / nr), 100);
-    if (v.ml == null) { unsure = true; continue; }
-    if (v.status !== "calibrated") unsure = true;
-    ml += nr * v.ml;
-  }
-  const t0 = num(rows[0].t_start), t1 = d.running ? Date.now() / 1000 : num(rows[rows.length - 1].t_end);
-  const hours = (t1 - t0) / 3600;
-  return { ml, unsure, rate: hours > 0.05 ? ml / hours : null };
-}
+// Juice: each reward commanded, through the valve calibration (juice.js: unknown, subtotal or total).
+function juiceOf(d) { return juiceTotal(d, S.cal, Date.now() / 1000); }
 // Operator stops stay in the trial strip but are excluded from performance metrics.
 const SESSION_TASKS = ["free_move", "restricted_move_horizontal", "restricted_move_vertical", "reach_map"];
 const LAST_N = 20;
@@ -1503,7 +1475,7 @@ function renderMonitor() {
     [session ? "Sessions" : "Trials", rows.length],
     session ? ["Rewards", rows.reduce((sum, r) => sum + (num(r.n_rewards) || 0), 0)]
             : ["Rewarded · last 20", recent.length ? `${rewarded}/${recent.length}` : "–"],
-    ["Juice", juice.ml == null ? "–" : `${juice.unsure ? "≈ " : ""}${fmtMl(juice.ml)}`],
+    ["Juice", esc(juiceText(juice)) || "–", "", juiceText(juice, true)],
     [session ? "Session length" : "Time to outcome", fmtS(latency), "", "Median of the last 10, from go cue to outcome"],
     ["Misses", misses, misses ? "warn" : "", "No response or early touch"],
   ];
@@ -1592,7 +1564,7 @@ function renderRunSummary(d, key, all) {
   const sm = d.summary, session = SESSION_TASKS.includes(key);
   const frac = (n, of) => (of ? `${Math.round(100 * n / of)}% <small>${n}/${of}</small>` : "–");
   const thirds = (xs) => `${xs.map((x) => (x == null ? "–" : x)).join("/")}%`;
-  const juice = juiceOf(d), juiceText = juice.ml == null ? "" : `${juice.unsure ? "≈ " : ""}${fmtMl(juice.ml)}`;
+  const juice = juiceOf(d), juiceNote = juiceText(juice, true);
   const t0 = num(all[0].t_start), t1 = num(all[all.length - 1].t_end);
   const row1 = [
     ["Completed", frac(sm.completed, sm.trials), "", `${session ? "Sessions" : "Trials"} that ended in a response, right or wrong, of all ${session ? "sessions" : "trials"} (Stop and Pause left out)`],
@@ -1600,7 +1572,7 @@ function renderRunSummary(d, key, all) {
   if (sm.correct) row1.push([sm.correct.label, frac(sm.correct.n, sm.correct.of), "", sm.correct.hint]);
   row1.push([session ? "Sessions" : "Trials", sm.trials],
     ["Experiment time", Number.isFinite(t0) && Number.isFinite(t1) ? fmtDur(t1 - t0) : "–", "", "The run's first trial to its last"],
-    ["Juice", juiceText || "–"],
+    ["Juice", esc(juiceText(juice)) || "–", "", juiceNote],
     [session ? "Session length" : "Time to outcome", fmtS(sm.latency_s ?? NaN), "", "Median over the run, from the go cue to the outcome"]);
   const row2 = [];
   if (sm.modes.length === 1) row2.push(["Mode", esc(sm.modes[0])]);         // several: the strip labels each
@@ -1609,7 +1581,7 @@ function renderRunSummary(d, key, all) {
     row2.push(["Completed by third", thirds(sm.by_third.completed), "", "First, middle and last third of the run"]);
     if (sm.by_third.correct) row2.push([`${esc(sm.correct ? sm.correct.label : "Correct")} by third`, thirds(sm.by_third.correct), "", "First, middle and last third of the run"]);
   }
-  const notes = [...sm.notes, juiceText && `juice ${juiceText}`].filter(Boolean).join(" · ");
+  const notes = [...sm.notes, juiceNote && `juice ${juiceNote}`].filter(Boolean).join(" · ");
   $("#session-view").innerHTML = `<div class="sum-head"><span class="muted small">Whole run</span>` +
     `<button class="btn small" id="copy-summary" title="${esc(notes)}">Copy summary</button></div>` +
     monitorTiles(row1, "row1") + (row2.length ? monitorTiles(row2, "row2 sum") : "") + outcomeStrip(all, key, 0, true);
