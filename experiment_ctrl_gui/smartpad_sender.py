@@ -1,15 +1,20 @@
-"""The SmartPad app's settings, sent by the dashboard: no clicking through five dialogs on the SmartPad.
+"""The SmartPad app's settings, sent by the dashboard: no clicking through six dialogs on the SmartPad.
 
 Once a second, the dashboard sends one line over UDP to the cabinet (CABINET_IP, PORT) with the settings
-of the task running, else the task selected on the page:
+of the run it launched, else the task selected on the page (server.App.smartpad_target). While a run
+started outside the dashboard (a terminal launch) reports, it sends nothing: that run's settings are not
+known here, and the selected task's would name the wrong task.
 
     SINTHLAB_SETTINGS v1;key=maze;task=Maze - Fixed rails;period=10;ip=172.31.1.148;
-        profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0
+        profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0;park=elbow_pos
 
 (one line). They come from the task's YAML, `smartpad.*` (helpers/stiffness_profiles.py lists the choices),
-with today's per-run edits. LbrImpedanceControlServer listens for a few seconds as it starts; with a line it
+with today's per-run edits, and are sent only if stiffness_profiles.task_settings_problem accepts them: a
+free-move task gets only the profile its trial guard demands. `park` is the sign of A4 in the task's
+move_to_park.target_joint_position (elbow_neg or elbow_pos): the app moves to its own pose for that park, in
+position control, and ROS takes over there. LbrImpedanceControlServer listens for a few seconds as it starts; with a line it
 shows the settings in ONE dialog (Use / Choose manually / Cancel); without one it offers Try again / Choose
-manually (its five questions, as before) / Cancel. Starting the app stays a SmartPad action. Sending all the time means the order does not matter:
+manually (its six questions) / Cancel. Starting the app stays a SmartPad action. Sending all the time means the order does not matter:
 start the app first or the dashboard first.
 
 Best effort, like the app's settings report (helpers/smartpad_link.py) and the TTL commands (ttl.py): a
@@ -23,6 +28,9 @@ import socket
 import threading
 import time
 from typing import Callable, Dict, Optional, Tuple
+
+import experiments  # noqa: F401  (puts sinthlab_bringup on sys.path)
+from sinthlab_bringup.helpers.stiffness_profiles import PARK_KEY, park_of
 
 # The cabinet (KUKA Sunrise controller, KLI port X66) and the app's listening port: SETTINGS_IN_PORT in
 # sunrise_controller_code/LbrImpedanceControlServer.java. Sunrise opens UDP 30000-30010 to applications.
@@ -39,7 +47,7 @@ def _field(text: str) -> str:
 
 
 def line(key: str, label: str, values: Dict[str, object]) -> str:
-    """The settings line for one task; `values` holds its smartpad.* parameters."""
+    """The settings line for one task; `values` holds its smartpad.* parameters and its park pose (PARK_KEY)."""
     return ";".join([
         MAGIC,
         f"key={_field(key)}",
@@ -49,6 +57,7 @@ def line(key: str, label: str, values: Dict[str, object]) -> str:
         f"profile={_field(str(values['smartpad.stiffness_profile']))}",
         f"damping={float(values['smartpad.damping']):g}",
         f"elbow={float(values['smartpad.nullspace_stiffness']):.1f}",
+        f"park={park_of(values[PARK_KEY])}",
     ])
 
 

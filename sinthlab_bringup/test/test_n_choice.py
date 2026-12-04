@@ -121,6 +121,70 @@ def test_validator():
     assert mon.check_live("n_choice.p_min", 0.2, {"n_choice.p_min": 0.2}) is None
 
 
+def gate(monkeypatch, mon, node):
+    """The node's parameter gate (ExperimentControl._gate) as rclpy runs it: a set accepted as a whole is
+    stored in the node's parameters at once; the actions take it at the next trial (mon.reload)."""
+    from types import SimpleNamespace
+    from unittest.mock import Mock
+    from test_reward_burst import control
+    from sinthlab_bringup.helpers import experiment_control as ec
+    monkeypatch.setattr(ec, "SetParametersResult", SimpleNamespace)
+    ctl = control(None)
+    ctl._experiment, ctl._node, ctl._smartpad = "n_choice", node, Mock()
+    ctl._smartpad.translational_stiffness.return_value = None
+    ctl._validators, ctl._pending, ctl._immediate, ctl._change_log = [mon.check_live], {}, {}, None
+    ctl._publish = lambda: None
+
+    def set_parameters(**values):
+        out = ctl._gate([SimpleNamespace(name="n_choice." + k, value=v) for k, v in values.items()])
+        if out.successful:
+            node.params.update({"n_choice." + k: v for k, v in values.items()})
+        return out
+    return ctl, set_parameters
+
+
+def test_the_range_is_checked_against_changes_waiting_for_the_next_trial(monkeypatch):
+    """0.1-0.9, then p_max 0.2 and p_min 0.7 before the next trial: the second is refused, as the first
+    already narrowed the range. The accepted one stays pending and the next trial loads it."""
+    node, ast, mon = monitor(p_max=0.9, p_min=0.1)
+    ctl, set_parameters = gate(monkeypatch, mon, node)
+    assert set_parameters(p_max=0.2).successful
+    out = set_parameters(p_min=0.7)
+    assert not out.successful and "n_choice.p_min (0.7) must not exceed n_choice.p_max (0.2)" in out.reason
+    assert ctl._pending == {"n_choice.p_max": 0.2} and node.params["n_choice.p_min"] == 0.1
+    assert set_parameters(p_min=0.15).successful
+    mon.reload()                                           # the next trial: no ValueError
+    assert (mon._bandit.p_min, mon._bandit.p_max) == (0.15, 0.2)
+
+
+def test_both_ends_can_move_together_in_one_set(monkeypatch):
+    """0.1-0.9 to 0.95-0.99: one end at a time would cross, both in one set do not. An inverted set is
+    refused whole, keeping what was in force."""
+    node, ast, mon = monitor(p_max=0.9, p_min=0.1)
+    ctl, set_parameters = gate(monkeypatch, mon, node)
+    assert not set_parameters(p_min=0.95).successful
+    assert not set_parameters(p_max=0.2, p_min=0.7).successful
+    assert ctl._pending == {} and (node.params["n_choice.p_min"], node.params["n_choice.p_max"]) == (0.1, 0.9)
+    assert set_parameters(p_min=0.95, p_max=0.99).successful
+    mon.reload()
+    assert (mon._bandit.p_min, mon._bandit.p_max) == (0.95, 0.99)
+    assert set_parameters(p_min=0.1, p_max=0.9).successful            # and back again, reversible
+    mon.reload()
+    assert (mon._bandit.p_min, mon._bandit.p_max) == (0.1, 0.9)
+
+
+def test_the_shared_check_and_the_monitors_own_agree():
+    node, ast, mon = monitor(p_max=0.9, p_min=0.1)
+    assert live_params.check_value("n_choice.p_min", 0.7, {"n_choice.p_max": 0.2}) is not None
+    assert live_params.check_value("n_choice.p_max", 0.2, {"n_choice.p_min": 0.7}) is not None
+    assert live_params.check_value("n_choice.p_min", 0.2, {"n_choice.p_max": 0.2}) is None
+    node.params["n_choice.p_max"] = 0.2                    # accepted, not yet in the bandit
+    assert mon.check_live("n_choice.p_min", 0.7, {}) is not None
+    assert mon.check_live("n_choice.p_min", 0.7, {"n_choice.p_max": 0.8}) is None
+    del node.params["n_choice.p_max"]                      # the other bound given: the parameter is not read
+    assert mon.check_live("n_choice.p_min", 0.7, {"n_choice.p_max": 0.8}) is None
+
+
 # ---------------------------------------------------------------- trials.csv / sessions.csv
 def trial(k, choice, paid, p, best):
     ev = lambda n, dt, a=None: {"event": n, "arg": a, "t_wall": 1e9 + 10 * k + dt}   # noqa: E731

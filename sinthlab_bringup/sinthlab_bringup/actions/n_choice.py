@@ -67,12 +67,20 @@ class NChoiceMonitor:
             f"{b.recover:g} per choice.")
 
     def check_live(self, name: str, value, context: dict) -> Optional[str]:
-        """ExperimentControl validator: p_min may not exceed p_max."""
-        if name not in (self._p + "p_min", self._p + "p_max"):
+        """ExperimentControl validator: p_min may not exceed p_max. The other bound comes from `context`,
+        else from the node's parameter (it holds a change accepted for the next trial), never from the
+        bandit, which only takes changes at the next trial. live_params.check_value runs the same check
+        first for the default prefix (n_choice.); this one covers any param_prefix."""
+        lo_name, hi_name = self._p + "p_min", self._p + "p_max"
+        if name not in (lo_name, hi_name):
             return None
-        lo = float(context.get(self._p + "p_min", self._bandit.p_min))
-        hi = float(context.get(self._p + "p_max", self._bandit.p_max))
-        return None if 0 <= lo <= hi <= 1 else f"{self._p}p_min ({lo:g}) must be <= p_max ({hi:g}), both 0-1"
+
+        def get(n):
+            if n == name:
+                return value
+            return context[n] if n in context else get_required_param(self._node, n)
+        lo, hi = float(get(lo_name)), float(get(hi_name))
+        return None if 0 <= lo <= hi <= 1 else f"{lo_name} ({lo:g}) must not exceed {hi_name} ({hi:g}), both 0-1"
 
     def state(self) -> dict:
         """For the trial's sidecar (`n_choice`): every direction's probability before the choice."""
