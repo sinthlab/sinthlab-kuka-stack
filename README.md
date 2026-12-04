@@ -1516,7 +1516,7 @@ bursts, at 20 it trembled, so `damping_ns_per_m` stays at about 40 or above (50 
 (`F = pinv(J)ᵀ τ_ext`), with a damped Jacobian inverse (`jacobian_damping`, per-run, 0.1) and the round threshold.
 It does not use lbr's estimated wrench topic, which applies its 2 N dead band per axis, so a diagonal push, split
 across axes that switch on and off independently, snaps between them. (That topic is still used elsewhere, e.g. the
-release check.) The torques also carry the arm's own model errors (gravity, dynamics, the tool's load data), which
+maze's release check.) The torques also carry the arm's own model errors (gravity, dynamics, the tool's load data), which
 the elbow amplifies most:
 
 | `jacobian_damping` | A push is read at | Direction bent by up to | 1 Nm of elbow (A4) error reads as |
@@ -1552,7 +1552,10 @@ model and depends on its posture, so it must be the start pose, not park (park b
 start about 49 deg). Without it, each trial's quiet window measures the tare, checked against the median of the
 run's last 9 (`free_move.tare_tol_n`, [`tare_check.py`](sinthlab_bringup/sinthlab_bringup/helpers/tare_check.py)):
 a hand resting on the apple would otherwise become the zero, and the arm would creep off when he let go (seen with a
-monkey on the horizontal rail, 2026-11-25).
+monkey on the horizontal rail, 2026-11-25). Both take valid, distinct readings only: a missing torque estimate is
+not a zero force, and a state repeated with the same cabinet time stamp is one reading. The calibration also needs
+them to cover the hold from `settle_sec` to its end with no gap over 0.15 s (timed by the cabinet's stamps), or it
+fails and says why; a quiet-window tare with no valid reading keeps the previous one.
 
 **Why a stiff profile.** The spring is what makes the arm follow the moving equilibrium and hold where it stops, so
 it must be firm: at 1000 N/m the arm trails by a few mm, and rotation 300 (120 in the "Z lock" profile) holds the
@@ -1562,7 +1565,9 @@ checks the profile the SmartPad app reports ([settings report](#smartpad-app-clo
 go cue, the full six-axis diagonal against the task's ("Uniform 1000" for Free Move, "Z lock 2500, X/Y 1000, rot
 120" for the others). With another profile, or a missing or stale report while the check is on, there is no go cue
 (`smartpad_mismatch`), the log says why, and the arm parks and holds: Stop, restart the app with the right profile,
-and Start again.
+and Start again. The dashboard applies the same requirement before the app is involved: the Per-run tab offers only
+the task's profile, and an edit, the settings sent to the app and Start are refused with another
+([`stiffness_profiles.py`](sinthlab_bringup/sinthlab_bringup/helpers/stiffness_profiles.py), `required_profile`).
 
 **The box and the arm's limits.** From the maze start, along one axis alone, the arm reaches about X −0.15 / +0.10,
 Y ±0.21 and Z −0.29 / +0.03 m, holding the start's orientation: only about 3 cm up, because the elbow straightens.
@@ -1584,7 +1589,7 @@ Every guard on the free-move tasks, from the setup to the trial:
 | **Speed trip** (`free_move_safety.max_speed_mps`) | 1.5 m/s for 5 samples | 1.5 m/s for 5 samples | the trial, from the go cue | safety stop: the trial ends (`safety_trip`) and the arm parks |
 | **Distance trip** (`free_move_safety.max_displacement_m`) | 0.32 m from the start in Free Move and Reach Map (8 cm past the box's farthest corner); off in the other box tasks | off: the rail bounds the motion | the trial, from the go cue | safety stop |
 | **Robot state watchdog** (`free_move_safety.state_timeout_sec`) | 0.5 s | 0.5 s | the trial, from the go cue | no `lbr_state` for that long: safety stop, logged "the arm stopped reporting" |
-| **SmartPad stiffness** (`free_move.smartpad_stiffness_n_per_m`) | yes | yes | before the go cue | another profile than the task's: no go cue; the arm parks and holds |
+| **SmartPad stiffness** (`free_move.smartpad_stiffness_n_per_m`) | yes | yes | the dashboard, on every edit, before sending to the app and at Start; then before every go cue | the dashboard offers and sends only the task's profile; at the go, another profile than the task's (or no current report): no go cue; the arm parks and holds |
 
 The speed trip is about twice the fastest hand push recorded (0.79 m/s sustained), so a strong push passes and a
 runaway does not; the speed is measured between the arm's tf updates, using their own timestamps. None of these

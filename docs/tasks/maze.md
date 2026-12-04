@@ -2,30 +2,32 @@
 
 Push the apple along felt rails to the goal. Generated: a new maze each day, one reward.
 
-**Status:** To confirm. Fixed rails was developed on the rig by Navin Modi from 2026-06; Generated is in `main` since 2026-12-01; no monkey sessions are recorded in the repository and the checks below are not yet dated (2026-12-03).
+**Status:** To confirm. Fixed rails was developed on the rig by Navin Modi from 2026-06; Generated is in `main` since 2026-12-01; no monkey sessions are recorded in the repository and the checks below are not yet dated (2026-12-04).
 
 ## At a glance
 
 - **What it measures:** finding the way through a maze by touch alone. He pushes the apple along rails in the plane facing him, from the start at the top to the goal below, and chooses a way at each fork. Nothing shows the layout.
 - **One trial:** after the go cue he pushes the apple along the rails, sideways and down, to the goal.
-- **Juice:** **Generated**: once, at the goal. **Fixed rails**: at the goal, and at the first visit to each of the two forks (`reward_pulse.maze_checkpoints`).
+- **Juice:** **Generated**: once, at the goal. **Fixed rails**: at the goal, and at the first visit to each of the two forks (`reward_pulse.maze_checkpoints`). Every reward comes with the reward cue: the 800 Hz tone and the whole ring white.
 - **Variants:** **Generated** (`maze_gen`, the default tab): a maze drawn from a few numbers, new each day, on the free-move node. **Fixed rails** (`maze`, Navin Modi's): one six-rail maze, on its own node. Chosen per run.
 - **Where it sits:** a task of its own under Experiments. **Generated** starts with the feel saved in the monkey's profile, so tune it in Free Move first.
-- **Arm:** both start with the end effector at about (0.38, 0.01, 1.03) m, the apple level toward him; the maze hangs below. SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30.
-- **Don't** confuse the two tones at 800 Hz: it is the goal tone in **Generated** and the time-out tone in **Fixed rails**.
+- **Arm:** both start with the end effector at about (0.38, 0.01, 1.03) m, the apple level toward him; the maze hangs below. SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30. Both park with the elbow positive: start the SmartPad app with the maze selected on the dashboard, or the run refuses its first move.
+- **After the outcome:** **Generated** snatches: the arm holds 0.5 s, then leaves for park whether or not he lets go. **Fixed rails** is the one task that still waits for the hand to let go before it parks.
 
 ## The trial
 
+Before trial 1, the SmartPad app has left the arm at the maze's park (elbow positive), and ROS checks the arm's measured elbow (A4) before its first move. If the elbow bends the other way, or is within 10° of straight, the move is refused and no trial starts ([Running a session](#running-a-session)).
+
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec` (2 s), moves to the start pose (`at_start`) and hands over to the CLIK (`fixture_active`).
-2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: low tone, yellow flashes, no juice, a quick park and a penalty wait.
-3. **The go.** The whole ring lights green for about 0.3 s, then goes dark as the go tone plays (`cue_go`; 1500 Hz, 0.5 s in **Generated**, 1.5 s in **Fixed rails**). The response clock starts: `armed` in **Generated**, `maze_armed` in **Fixed rails**.
+2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch tone (220 Hz, 0.8 s), yellow flashes, no juice, a quick park and a penalty wait. The window counts only fresh, valid robot-state readings; without them it waits (`quiet_state_wait`, then `quiet_state_ok`).
+3. **The go.** The whole ring lights green for about 0.3 s, then goes dark as the go tone plays (`cue_go`; 1500 Hz, 0.8 s, the same in every task: root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). The response clock starts: `armed` in **Generated**, `maze_armed` in **Fixed rails**.
 
 **Generated** (the free-move admittance on the maze's rails):
 
 4. **The search.** The arm moves at the push, but along a rail only the force along it counts, so leaning on a wall does nothing. Within 2 cm of a junction or a sharp corner the whole push in the plane counts, and at a junction the arm carries on into the branch he pushes toward. Every vertical leg goes down, never up.
-5. **A fork** is a T: the leg he comes down ends in a wall and he must push left or right. A push straight into the head of the T is held there. With `maze.junction_room` the head of the T is an open area he can move about in. Entering dead end k marks `maze_branch` k, reaching its end `dead_end` k, and coming back out `maze_route` k. A dead end costs time; nothing else.
-6. **The goal**, within `maze.end_tol_m` (1 cm) of the route's end: `goal`, the reward pulse, the end tone (800 Hz, 0.35 s) and the whole ring white until he lets go. The arm holds where it is until the hand force stays below 3 N for 1 s (`release_wait`, `released`), then parks. With `force_release.snatch` it leaves after `snatch_after_sec` instead.
-7. **No goal** within `response_timeout_sec` (30 s) of the go: `response_timeout`, silent, ring dark; then the same release wait and park.
+5. **A fork** is a T: the leg he comes down ends in a wall and he must push left or right. A push straight into the head of the T is held there. With `maze.junction_room` the head of the T is an open area he can move about in. Entering dead end k marks `maze_branch` k, reaching its end `dead_end` k (at least 5 mm further in than where he entered it), and coming back out `maze_route` k. A dead end costs time; nothing else.
+6. **The goal**, within `maze.end_tol_m` (1 cm) of the route's end: `goal`. With the reward pulse on (`reward_pulse.enabled`), the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white. The arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`, 1.25), taking the apple from his hand whether or not he lets go (`snatch`). The ring goes dark as the arm leaves; the reward tone plays on.
+7. **No goal** within `response_timeout_sec` (30 s) of the go: `response_timeout`, no tone, ring dark; then the same 0.5 s hold and snatch.
 
 **Fixed rails** (the CLIK fixture, Navin's):
 
@@ -42,30 +44,31 @@ Push the apple along felt rails to the goal. Generated: a new maze each day, one
    ```
 
    S is the start, G the goal, 1 and 2 the forks. The choice is where to go down: at fork 1 (the short route, 0.49 m) or at the far left (0.64 m). There are no dead ends.
-6. **A fork** reached for the first time this trial (within 2 cm): `checkpoint` k (0 = fork 1, 1 = fork 2), the reward pulse, a tone (1800 Hz, 0.3 s) and the whole ring white. From the go, the apple buzzes harder as it nears a fork not yet passed or the goal (`haptic.*`, from 6 cm).
-7. **The goal**, within 1.5 cm of G: `goal`, the reward pulse, the goal tone (2200 Hz, 0.6 s) and the ring white. The fixture stops, the arm holds, and it parks once the hand force stays below 3 N for 1 s (`release_wait`, `released`).
-8. **No goal** within `response_timeout_sec` (30 s) of `maze_armed`: `response_timeout`, the time-out tone (800 Hz, 0.8 s), ring dark; then the same release wait and park.
+6. **A fork** reached for the first time this trial (within 2 cm): `checkpoint` k (0 = fork 1, 1 = fork 2). With `reward_pulse.maze_checkpoints` (on by default) and the reward pulse on, the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s; with either off, the fork is only marked. Fork and goal rewards are queued so their pulses never overlap, and a reward tone is never dropped: a fork then the goal soon after play two tones, one after the other. From the go, the apple buzzes harder as it nears a fork not yet passed or the goal (`haptic.*`, from 6 cm).
+7. **The goal**, within 1.5 cm of G: `goal`. With the reward pulse on, the reward pulse, the reward tone and the whole ring white for 1 s. The fixture stops, the arm holds, and it parks once the hand force stays below 3 N for 1 s (`release_wait`, `released`).
+8. **No goal** within `response_timeout_sec` (30 s) of `maze_armed`: `response_timeout`, no tone, ring dark; then the same release wait and park.
 
-In both, the runaway stop (speed above 1.5 m/s for 5 samples, the floor, no robot state for 0.5 s; **Fixed rails** also more than 0.3 m from the start) ends the trial as `safety_trip` and parks at once, with no cue and no release wait. The [floor](../../README.md#the-floor--a-height-the-end-effector-never-goes-below) (0.88 m) is about 3 cm below the lowest row.
+In both, the runaway stop (speed above 1.5 m/s for 5 samples, the floor, no robot state for 0.5 s; **Fixed rails** also more than 0.3 m from the start) ends the trial as `safety_trip` and parks at once, with no cue, no hold and no release wait. The [floor](../../README.md#the-floor--a-height-the-end-effector-never-goes-below) (0.88 m) is about 3 cm below the lowest row. **Stop** cancels every reward pulse not yet sent (the rest of a burst, a queued fork reward) and no reward is given after it; **Pause** lets an earned reward finish while the arm parks.
 
 ## Outcomes and reward
 
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
-| `goal` | The end of the route (**Generated**: within `maze.end_tol_m`; **Fixed rails**: within `goal_radius`) | Yes | Whole ring white; end tone (**Generated**, 800 Hz) or goal tone (**Fixed rails**, 2200 Hz) | Success |
-| `checkpoint` (**Fixed rails**) | First visit to a fork in the trial | Yes, with `reward_pulse.maze_checkpoints` | Tone (1800 Hz); whole ring white | Not an outcome: the trial goes on |
-| `response_timeout` | No goal within `response_timeout_sec` of the go | No | Ring dark; silent (**Generated**) or the time-out tone (**Fixed rails**, 800 Hz) | Failure |
-| `early_touch` | Hand on the apple before the go | No | Low tone; yellow flashes | Failure |
+| `goal` | The end of the route (**Generated**: within `maze.end_tol_m`; **Fixed rails**: within `goal_radius`) | Yes, with `reward_pulse.enabled` | Reward cue, with the juice only: reward tone (800 Hz, 0.8 s); whole ring white (**Generated**: until the arm leaves; **Fixed rails**: 1 s) | Success; then the snatch (**Generated**) or the release wait (**Fixed rails**) |
+| `checkpoint` (**Fixed rails**) | First visit to a fork in the trial | Yes, with `reward_pulse.maze_checkpoints` | Reward cue, with the juice only: reward tone; whole ring white for 1 s | Not an outcome: the trial goes on |
+| `response_timeout` | No goal within `response_timeout_sec` of the go | No | Ring dark; no tone | Failure; then the snatch (**Generated**) or the release wait (**Fixed rails**) |
+| `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz, 0.8 s); yellow flashes | Failure; a quick park and a penalty wait |
 | `smartpad_mismatch` (**Generated**) | The cabinet does not report the required stiffness profile, checked before the go | No | | Aborted; the arm holds at park until **Stop** |
-| `safety_trip`, `stop_requested`, `paused` | A runaway limit, **Stop** or **Pause** | No | | Aborted |
+| `safety_trip`, `stop_requested`, `paused` | A runaway limit, **Stop** or **Pause** | No; **Stop** also cancels pulses not yet sent | | Aborted |
 | `go_cue_failed` | The ring or the tone not confirmed within 0.25 s | No | | Aborted; the arm stays at the start |
+| `park_mismatch` (a phase, before trial 1) | The run's first move refused: the measured elbow bends the other way from the maze's park, or is within 10° of straight | No | | No trial starts; the arm holds where the SmartPad app left it until **Stop** |
 
 ## Variants
 
-| Tab | Node | How the arm is held to the rails | The layout | Juice | Monkey profile |
-|---|---|---|---|---|---|
-| **Generated** (default) | `free_move_orchestrator`, `free_move.rail_axis: maze` | The admittance moves the equilibrium along the rail he is on, at the push | From the `maze` block, live between trials; with `maze.seed` 0 a new maze each day | Goal | Applies |
-| **Fixed rails** | `maze_orchestrator` | The equilibrium is his position projected onto the rail; off it, the cabinet spring pulls him back | Six rails in `maze_params.yaml`, per run; 22.5 × 11 cm | Each fork, and the goal | Does not apply |
+| Tab | Node | How the arm is held to the rails | The layout | Juice | After the outcome | Monkey profile |
+|---|---|---|---|---|---|---|
+| **Generated** (default) | `free_move_orchestrator`, `free_move.rail_axis: maze` | The admittance moves the equilibrium along the rail he is on, at the push | From the `maze` block, live between trials; with `maze.seed` 0 a new maze each day | Goal | Holds 0.5 s, then the snatch | Applies |
+| **Fixed rails** | `maze_orchestrator` | The equilibrium is his position projected onto the rail; off it, the cabinet spring pulls him back | Six rails in `maze_params.yaml`, per run; 22.5 × 11 cm | Each fork, and the goal | Waits for the hand to let go | Does not apply |
 
 The tab is chosen before **Start** and holds for the run. Use **Generated** for daily sessions: the layout's complexity is set from the front page and it changes with the day. **Fixed rails** is the same maze every day. Its **Fixture** (`virtual_fixture_profile`) also offers two diagnostic rungs, `free_plane` and `single_line`, for working out why the maze feels heavy ([Diagnostic ladder](#diagnostic-ladder)).
 
@@ -73,16 +76,18 @@ The tab is chosen before **Start** and holds for the run. Use **Generated** for 
 
 - **The route** is a staircase on the grid (`maze.cell_m`): straight legs alternately sideways and down, never up, because climbing fights the arm's gravity residual. So it cannot cross itself. Every fork is a T: where the route comes down and turns sideways, a dead end goes sideways the other way.
 - **The head of a rounded T** has a straight bar joining the two exits through the grid point, so coming back out of a dead end he carries straight on without going back round the curve. With `maze.junction_room` (on by default) the area the two arcs and the bar enclose is open: inside it the apple goes wherever it is pushed, and it leaves by whichever rail it is pushed across. It is exactly the area between rails already there, so it adds no way through the maze, and its size follows the corner radius (none at radius 0). While the arm is in it, the `maze_branch` and `maze_route` marks stay with the path it came from. The Task view shades each room.
+- **Dead ends long enough to count.** Reaching a dead end's end must take at least 5 mm more than entering it, measured from where it can be entered (with a corner radius, where the T's bar meets it; at radius 0, the junction). The generator draws the shortest dead end long enough for `maze.end_tol_m`, and redraws a route too short for it. A tolerance too long for the longest dead end the settings allow (`maze.branch_cells`) is refused, with the largest that would work, both before Start and live. The trial itself counts an end only 5 mm past where the arm came onto that path.
 - **Holding the arm to it** (`free_move.rail_axis: maze`): the equilibrium is projected onto the edge of the maze the arm is on, near where it was, never onto the whole maze, so a push cannot jump the arm through a wall onto a neighbouring corridor. Dead ends, the start and the goal are walls.
 - **The area** (`maze.left_m`, `right_m`, `depth_m`) is checked at start-up with Free Move's box posture check, and its lowest row against the floor, so any maze drawn inside it is safe without solving it again.
-- **`maze.seed` 0** is today's maze for this monkey, from the date and the monkey, like Foraging's environment.
+- **`maze.seed` 0** is today's maze for this monkey, from the date and the monkey, like Foraging's environment. The node and the dashboard's drawing use the same monkey ID, as typed.
 
 ## Settings to know
 
 **Before the first session**
 
-- **Generated:** the monkey's profile sets the feel, the timing and the reward. Tune the feel in Free Move and save it to the profile first. The area the maze may use (`maze.left_m`, `maze.right_m`, 0.12 m; `maze.depth_m`, 0.105 m) is per run and checked at start-up; 0.105 m down keeps the apple about 3 cm above the floor.
-- **Fixed rails:** the geometry is per run, in `maze_params.yaml`. After any edit run `check_maze.py` ([Changing or extending the maze](#changing-or-extending-the-maze)), and keep `config/clik_nullspace_maze.yaml` equal to the start pose. `reward_pulse.maze_checkpoints` (per run) turns the juice at the forks on or off.
+- **Both:** start the SmartPad app with the maze selected on the dashboard. Its dialog must show **Park: Elbow positive (maze, rails, Free Move, other tasks)** (the dashboard's checklist calls it **Park pose**; with **Choose manually** it is the sixth question). An app started for Apple Pluck or Restricted Plane (elbow negative), or an older app that always hands over at the elbow-negative park, makes the run refuse its first move.
+- **Generated:** the monkey's profile sets the feel, the timing and the reward. Tune the feel in Free Move and save it to the profile first. The area the maze may use (`maze.left_m`, `maze.right_m`, 0.12 m; `maze.depth_m`, 0.105 m) is per run and checked at start-up; 0.105 m down keeps the apple about 3 cm above the floor. The Per-run tab offers only the SmartPad profile the trial guard requires ("Z lock 2500, X/Y 1000, rot 120").
+- **Fixed rails:** the geometry is per run, in `maze_params.yaml`. After any edit run `check_maze.py` ([Changing or extending the maze](#changing-or-extending-the-maze)), and keep `config/clik_nullspace_maze.yaml` equal to the start pose. `reward_pulse.maze_checkpoints` (per run) turns the juice at the forks, and with it the reward cue there, on or off.
 
 **Between sessions, as he learns** (**Generated**; all live, from the next trial)
 
@@ -93,8 +98,9 @@ The tab is chosen before **Start** and holds for the run. Use **Generated** for 
 
 **Live, during a run**
 
-- **Generated:** the layout settings above, **Goal tolerance** (`maze.end_tol_m`), the feel, the quiet window and **Time to respond**. The area is not live.
+- **Generated:** the layout settings above, **Goal tolerance** (`maze.end_tol_m`, 0.01 m; refused if too long for the dead ends), the feel, the quiet window, **Time to respond** and the hold before the snatch (`force_release.snatch_after_sec`, 0.5 s). The area is not live.
 - **Fixed rails:** **Rail assist (+) / drag (−)** (`virtual_fixtures.rail_lead_sec`, 0.03 s): above 0 makes moving along a rail lighter, below 0 adds a drag that grows with speed; the walls are unchanged. Also `haptic.*`, the quiet window and **Time to respond**. The rails, the forks and the goal are not live.
+- **Both:** the tones and the go, reward and early-touch colours are the standard cues, shown read-only under **Fixed**; `audio_cue.enabled` (live) mutes every tone.
 
 ### Fixed rails: tuning the feel
 
@@ -123,23 +129,34 @@ No criterion is set. If he stalls, `farthest_route_m` on time-outs shows where a
 
 ## Before the first session
 
-Do these without a monkey, from `kuka test`.
+Do these without a monkey, from `kuka test`, with the chair empty.
+
+**Both**
+
+- [ ] The tool's load data are current for the mounted end effector (root README, [Tool Load Data](../../README.md#tool-load-data-payload-calibration)): wrong load data make the arm sink further on the free axes, shift the whole **Fixed rails** maze, and can get the handover at the maze's park refused (next check).
+- [ ] Start the SmartPad app with the maze selected: its dialog shows **Park: Elbow positive**, the arm goes to the maze's park in position control, and ROS takes over there with no external-torque refusal. The log says "First move: the arm is on this task's side of the elbow", and the first move is short.
+- [ ] Start the app with Apple Pluck selected, then select the maze and **Start**: no move, the banner says **First move refused** with the reason, and **Stop** ends the launch without moving the arm. Restart the app with the maze selected: the run starts normally.
+- [ ] The cues: the go tone 1500 Hz, the reward tone 800 Hz and the early-touch tone 220 Hz, each 0.8 s; the reward ring solid white, not the board's saved pattern; a time-out silent with the ring dark.
+- [ ] With `reward_pulse.count` 3, press **Stop** just after a reward: the remaining pulses do not fire, the trial's sidecar shows `issued` and `cancelled`, and `trials.csv` shows `reward_bursts` `1/3`. With **Pause** instead, all three fire while the arm parks.
 
 **Generated**
 
 - [ ] At **Start**, the area passes the start-up check and the pre-task calibration completes (keep clear of the apple while the arm holds at the start).
 - [ ] With `maze.turns` 1 to 2, try `maze.corner_radius_m` 0, 0.01, 0.02 and 0.03 (live, between trials) and compare how the corners feel.
 - [ ] At a fork, the head of the T is felt and both sides are easy to take, with `maze.junction_room` off and on.
+- [ ] With `maze.forks` 1 and the room on, push along the T's bar into the dead end: `maze_branch` is marked on entry and `dead_end` only near its end.
 - [ ] Leaning on a wall moves nothing, and an untouched apple stays where it is.
-- [ ] The maze drawn on the Task view matches what you feel; the goal gives the end tone, the white ring until you let go, and the reward pulse.
+- [ ] The maze drawn on the Task view matches what you feel; the goal gives the reward tone, the white ring and the reward pulse; 0.5 s later the arm leaves for park at the quick-retreat speed, whether or not you hold on, and the ring goes dark as it leaves.
+- [ ] A time-out: no tone, the ring dark, then the same 0.5 s hold and snatch.
 
 **Fixed rails**
 
-- [ ] The tool's load data are current for the mounted end effector (root README, [Tool Load Data](../../README.md#tool-load-data-payload-calibration)): wrong load data make the arm sink further on the free axes and shift the whole maze.
 - [ ] `check_maze.py` passes on the YAML in use.
 - [ ] Up the diagnostic ladder (`free_plane`, `single_line`, `maze`), the feel gets heavier only where expected.
-- [ ] Each fork gives the tone, the white ring and the reward pulse once per trial; the board's pattern is set to light the whole ring (root README, [End-effector board](../../README.md#67-end-effector-board--the-visual-cue)).
+- [ ] Each fork gives the reward tone, the whole ring white for 1 s and the reward pulse, once per trial; with `reward_pulse.maze_checkpoints` off, none of the three.
+- [ ] Reach fork 2 and the goal in quick succession: both reward tones play, one after the other, and the pulses do not overlap.
 - [ ] After the go, leave the apple for 3 s, then follow the route: the forks and the goal fire where the diagram puts them.
+- [ ] After the goal or a time-out, the arm holds until you let go, then parks.
 
 ## Running a session
 
@@ -147,17 +164,23 @@ Do these without a monkey, from `kuka test`.
 
 - **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the [pre-task calibration](free-move.md#the-pre-task-calibration)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
 - **The Task view** draws the maze in force, as he faces it, with its route length, turns, forks, corners and maze number, and any change queued for the next trial. The Arm view draws it with the arm in it.
-- **The status card** reads **In the maze**, **In a dead end**, **At the end of a dead end**, then **Goal reached and rewarded. Waiting for release** or **Time up. Waiting for release**.
+- **The status card** reads **In the maze**, **In a dead end**, **At the end of a dead end**, then **Goal reached and rewarded** or **Time up**, then **Outcome cue. The arm leaves in a moment** and **Moving to park (snatch)**.
 - **SmartPad profile wrong** (`smartpad_mismatch`): the arm holds at park with the reason in the log. Press **Stop**, select the profile on the SmartPad, and start again.
 - **Pause**, not **Stop**, for a break. A Stop and a new Start the same day still give the same maze with `maze.seed` 0.
 
 **Fixed rails**
 
-- **At Start**, the arm makes one slow move to park, then trial 1 begins at once (no calibration, no wait for **Resume**): have the monkey in place first, or **Pause** until he is.
+- **At Start**, the arm makes one short move to park, from where the SmartPad app left it (`move_to_park.first_move_speed_scale`, 0.5), then trial 1 begins at once (no calibration, no wait for **Resume**): have the monkey in place first, or **Pause** until he is.
+- **The status card** reads **Navigating maze**, then **Waiting for release** after the goal or a time-out: the arm parks only once the apple is let go.
 - **Where he is on the rails:** set `virtual_fixtures.debug_log_enabled` for a line per half second (a, b, on which rail, or how far off it). The checkpoint monitor's own log (`checkpoint_monitor.debug_log_enabled`, on) gives the distance to each fork and the goal.
 - **Heavy along the rails:** the levers, in order, are under [Fixed rails: tuning the feel](#fixed-rails-tuning-the-feel): `rail_lead_sec` first.
 
-**Both:** if the go cue is not confirmed (`go_cue_failed`), the log says so and the arm stays at the start: press **Stop**.
+**Both**
+
+- **First move refused** (phase `park_mismatch`; pill **Refused**): the arm's elbow bends the other way from the maze's park, or is nearly straight, so the run's first move would cross a straight elbow. No trial starts and the arm stays where the SmartPad app left it. Press **Stop**, restart the SmartPad app with the maze selected on the dashboard, then **Start** again. A **Stop** or **Pause** before the first move also holds the arm there.
+- **No valid robot state. Quiet window waiting (check FRI)** (`quiet_state_wait`): the quiet window counts only fresh, valid readings and waits until they come back (`quiet_state_ok`). Check FRI; **Stop** or **Pause** ends the trial.
+- **Go cue not confirmed** (`go_cue_failed`): the log says so and the arm stays at the start: press **Stop**.
+- **Stop** cancels any reward pulse not yet sent, including a queued fork reward; **Pause** lets an earned reward finish while the arm parks.
 
 No problems recorded yet with a monkey.
 
@@ -175,9 +198,11 @@ Work up the ladder and stop at the first rung that feels wrong.
 
 ## Data
 
-**Generated.** Events: `armed`, then `maze_branch` k, `dead_end` k and `maze_route` k for each dead end visited, then `goal` or `response_timeout`, `release_wait`, `released`. Per sample: the equilibrium's offset and the force that moved it (`eq_dx`, `eq_dy`, `eq_dz`, `f_adm_x`, `f_adm_y`, `f_adm_z`), `maze_path` (0 = the route, k = dead end k) and `maze_s` (how far along it, m), and the apple's force sensor (`end_effector.fsr_rate_hz` 100). The sidecar's `maze` holds the layout the trial ran on (the settings, the seed, the route and the dead ends); `maze_result` holds what he did (goal, time to it from the go, dead ends entered and reached, path length, the farthest point along the route). `trials.csv` and `sessions.csv` columns are in the reference below.
+**Generated.** Events: `armed`, then `maze_branch` k, `dead_end` k and `maze_route` k for each dead end visited, then `goal` or `response_timeout`, `snatch_wait` (the hold, s), `snatch`. Recordings made before 2026-12-04 have `release_wait`, `released` in place of the last two. Per sample: the equilibrium's offset and the force that moved it (`eq_dx`, `eq_dy`, `eq_dz`, `f_adm_x`, `f_adm_y`, `f_adm_z`), `maze_path` (0 = the route, k = dead end k) and `maze_s` (how far along it, m), and the apple's force sensor (`end_effector.fsr_rate_hz` 100). The sidecar's `maze` holds the layout the trial ran on (the settings, the seed, the route and the dead ends); `maze_result` holds what he did (goal, time to it from the go, dead ends entered and reached, path length, the farthest point along the route). `trials.csv` and `sessions.csv` columns are in the reference below.
 
 **Fixed rails.** Events: `fixture_active`, `cue_go`, `maze_armed`, `checkpoint` k, then `goal` or `response_timeout`, `release_wait`, `released` (root README, [Maze](../../README.md#maze)). Per sample: `rel_a`, `rel_b` (offsets from the anchor), `corridor`, `off_rail`, `rail_dist` and `rail_nearest` ([Maze only](../../README.md#maze-only)). The sidecar's `maze_geometry` keeps the rails as they were. This variant adds no columns to `trials.csv`: time to the goal is `outcome_latency_s`. `analysis/maze_drag.py` splits the resistance felt along a rail into lag, damping and inertia, from a recording.
+
+**Both.** A quiet window that lost the robot state adds `quiet_state_wait` and `quiet_state_ok`. Each reward in the sidecar's `rewards` keeps its scheduled `count` and a `burst` id; a burst that **Stop** cut short also gets `issued` (pulses sent) and `cancelled`, written back to the trial that earned it. In `trials.csv`, `reward_pulses`, `reward_ms` and `n_rewards` count pulses actually sent, `reward_bursts` gives sent/scheduled per reward (for example `1/1 1/1 1/1` for two forks and the goal), and `reward_gap_ms` the gap between pulses.
 
 ## Code
 
@@ -187,6 +212,7 @@ Work up the ladder and stop at the first rung that feels wrong.
 - [`actions/maze_monitor.py`](../../sinthlab_bringup/sinthlab_bringup/actions/maze_monitor.py): the trial's events and result.
 - [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py) and [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the motion and the trial.
 - [`helpers/outcome_tables.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py), `MazeTables`: the table columns.
+- [`test_end_tolerance.py`](../../sinthlab_bringup/test/test_end_tolerance.py): the dead ends and the goal against `maze.end_tol_m`.
 
 **Fixed rails**
 
@@ -195,6 +221,13 @@ Work up the ladder and stop at the first rung that feels wrong.
 - [`actions/checkpoint_monitor.py`](../../sinthlab_bringup/sinthlab_bringup/actions/checkpoint_monitor.py): the forks and the goal.
 - [`actions/haptic_guidance.py`](../../sinthlab_bringup/sinthlab_bringup/actions/haptic_guidance.py): the buzz.
 - [`diagnostics/check_maze.py`](../../sinthlab_bringup/diagnostics/check_maze.py): checks the geometry, offline.
+- [`actions/force_release_waiter.py`](../../sinthlab_bringup/sinthlab_bringup/actions/force_release_waiter.py): the wait for the hand to let go.
+
+**Both**
+
+- [`helpers/standard_cues.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py): the go, reward and early-touch cues, the same in every task (checked in [`test_standard_cues.py`](../../sinthlab_bringup/test/test_standard_cues.py)).
+- [`actions/park_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/park_move.py) and [`helpers/smartpad_link.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/smartpad_link.py), `first_move_check`: the run's first move and the elbow check before it.
+- [`helpers/experiment_control.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/experiment_control.py): the reward scheduler (bursts, the fork queue, **Stop** cancelling), tested in [`test_reward_burst.py`](../../sinthlab_bringup/test/test_reward_burst.py).
 
 ### Why the maze sits where it does
 
@@ -248,9 +281,19 @@ To make it harder, add rails (junctions, dead ends, loops), not width. Length is
 ## Open questions and history
 
 - Open (Navin): in **Fixed rails** the rails come on at the go and anchor 3 s later. Until then the fixture follows the arm, so a monkey who pushes at once is not on rails, and the maze anchors wherever he has moved the apple. Earlier documentation described the settle as coming before the go cue. Which is intended?
-- Open: 800 Hz is the goal tone in **Generated** and the time-out tone in **Fixed rails**.
+- Open: should **Fixed rails** snatch too? It is now the only task that waits for the hand to let go (`ForceReleaseWaiter`); #25 kept it and asked.
+- Open: the handover at the maze's park. On 2026-12-02, ROS taking over at the elbow-positive park read 2.2 Nm on A2, over the StateGuard's 2 Nm external-torque limit, and was refused. Since #39 every maze run hands over there. The root README keeps the limit at 2 Nm and asks for correct tool load data (#32), while #39's rig steps raise the test workspace to 4 Nm. Until the tool's load data are checked (asked of Navin in #39), the maze's handover may be refused.
 - Open: **Fixed rails** has no `trials.csv` columns of its own (forks passed, path length); they are only in the trial files.
 - Open: where the maze sits in training, and the criterion for adding turns and forks.
+- 2026-12-04: page updated for the merges below.
+- 2026-12-04, #25: the snatch in every free-move task (Zach). **Generated** no longer waits for release: it holds `force_release.snatch_after_sec` (0.5 s) after the outcome, then parks at the quick-retreat speed, a time-out included. `snatch_wait` and `snatch` replace `release_wait` and `released`; `force_release.snatch` and the release settings are gone. **Fixed rails** still waits for release.
+- 2026-12-04, #37: the standard cues in every task (Zach): go 1500 Hz, 0.8 s, green (it was 0.5 s in **Generated**, 1.5 s in **Fixed rails**); reward 800 Hz, 0.8 s, the whole ring white; early touch 220 Hz, 0.8 s, yellow flashes. In **Fixed rails** the reward tone and a 1 s white ring replace the fork tone (1800 Hz) and the goal tone (2200 Hz), and play only when the reward is given; the time-out tone (800 Hz) is gone, so a time-out is silent in both. This settles the earlier question of 800 Hz being the goal tone in one variant and the time-out tone in the other. Reward tones are never dropped.
+- 2026-12-04, #29: reaching a dead end's end takes at least 5 mm more than entering it. Dead ends are drawn long enough for `maze.end_tol_m`, a tolerance too long is refused, and `maze.end_tol_m` is checked live.
+- 2026-12-04, #39: the SmartPad app hands over at the task's own park, with the park as a sixth setting (**Park pose**); the maze's is elbow positive (design approved by Zach). Before the first move ROS compares the measured A4 with the park and refuses the move (`park_mismatch`) when the arm is on the other side or within 10° of straight, in both variants.
+- 2026-12-04, #34: **Stop** cancels every pending reward pulse, through one scheduler that also spaces the fork rewards of **Fixed rails**; **Pause** does not cancel (Zach, 2026-12-03). `trials.csv` gains `reward_bursts` and `reward_gap_ms`.
+- 2026-12-04, #30: the quiet window counts only fresh, valid robot-state readings (`quiet_state_wait`, `quiet_state_ok`), in both variants.
+- 2026-12-04, #32: **Generated**'s Per-run tab offers only the SmartPad profile its trial guard requires.
+- 2026-12-04, #33: the monkey ID is passed to ROS as typed, so today's maze on the node uses the same ID as the dashboard's drawing.
 - 2026-12-03: page written from the README and the code.
 - 2026-12-01: **Generated** added, on the free-move node (Zach). Every fork made a T, after a first version whose dead ends left a straight leg tangentially and could not be felt on the rig; a bar across the head of each rounded T, and `maze.junction_room`; the apple's force sensor recorded.
 - 2026-11-25: haptic guidance and the force sensor in **Fixed rails** (Navin).
@@ -276,7 +319,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Launch file | [`iiwa7_maze_gen.launch.py`](../../sinthlab_bringup/launch/iiwa7_maze_gen.launch.py) |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
-| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
+| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
 | Settings | 55 live, 62 per-run |
 
@@ -486,7 +529,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Launch file | [`iiwa7_maze.launch.py`](../../sinthlab_bringup/launch/iiwa7_maze.launch.py) |
 | Orchestrator node | `maze_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
-| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
+| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Does not apply: the YAML and today's edits only. |
 | Settings | 40 live, 93 per-run |
 

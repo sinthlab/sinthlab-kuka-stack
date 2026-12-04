@@ -2,41 +2,43 @@
 
 Reward probability drops for the chosen rail and recovers for the others.
 
-**Status:** Built. In `main` with tests and demo mode; not yet run on the rig (2026-12-03).
+**Status:** Built. In `main` with tests and demo mode; not yet run on the rig (2026-12-04).
 
 ## At a glance
 
 - **What it measures:** choosing among several directions whose payoffs change with his own choices. Each direction pays with a probability that falls each time he takes it and recovers while he leaves it alone. Nothing on the ring or in the tones says which direction is best; only his rewards tell him.
 - **One trial:** after the go cue he pushes the apple out along one rail of an asterisk, in the plane facing him, to its end. One choice per trial.
-- **Juice:** the chosen direction pays with its current probability. A paid choice gets the reward pulse and the reward cue (the whole ring white); an unpaid one gets the same confirmation tone and a dark ring.
+- **Juice:** the chosen direction pays with its current probability. A paid choice gets the reward pulse and the reward cue (the 800 Hz reward tone and the whole ring white); an unpaid one gets the wrong-choice cue (the 400 Hz tone, the ring dark).
 - **Variants:** the number of rails, 2 to 8 (the tabs **2 choices**, **3**, ... **8**), chosen per run and always evenly spaced. Start with 2 and add choices over sessions.
 - **Where it sits:** a task of its own under Experiments. He should already handle the arm in Free Move and make reaches along a rail (Cued Reaches, Horizontal or Vertical).
-- **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start), held to the asterisk. SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
-- **Watch out:** the probabilities change only with choices, never with time, and they carry over from trial to trial for the whole run. A **Stop** and a new **Start** begin again from `n_choice.start`.
+- **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start), held to the asterisk. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard offers for this task, and checked before every go cue), damping 0.7, elbow 30, park elbow positive. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
+- **Watch out:** the probabilities change only with choices, never with time, and they carry over from trial to trial for the whole run. A **Stop** and a new **Start** begin again from `n_choice.start`. The arm never waits for him to let go: 0.5 s after every outcome it takes the apple back to park.
 
 ## The trial
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose, the centre of the asterisk.
-2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: low tone, yellow flashes, no juice, the arm parks quickly, and a penalty wait follows.
-3. **The go cue.** The whole ring lights green for about 300 ms (`cue_preview`), then goes dark as the go tone plays (`cue_go`; `ring_cue.off_at: go`). The cue is the same on every trial and points nowhere. Every direction's probability, as it stands before the choice, goes into the trial's sidecar. The response clock starts at `armed`.
+2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch cue (the 220 Hz tone, yellow flashes), no juice, the arm parks quickly, and a penalty wait follows.
+3. **The go cue.** The whole ring lights green for about 300 ms (`cue_preview`), then goes dark as the go tone (1500 Hz, 800 ms) plays (`cue_go`; `ring_cue.off_at: go`). The cue is the same on every trial and points nowhere. Every direction's probability, as it stands before the choice, goes into the trial's sidecar. The response clock starts at `armed`.
 4. **The choice.** He pushes the apple along a rail. Near the start a push slides it out along the rail closest to the push's direction; once out on a rail it stays on it, and a sideways push only slides it back toward the start. Nothing moves toward or away from him. Reaching within `n_choice.end_tol_m` (1.5 cm) of a rail's end is the choice. That direction pays with its current probability:
-   - **paid:** `choice` with the direction. The reward pulse, the confirmation tone, and the reward cue (the whole ring white until he lets go).
-   - **not paid:** `choice_unrewarded` with the direction. The same confirmation tone; the ring stays dark.
+   - **paid:** `choice` with the direction. The reward pulse and the reward cue: the reward tone (800 Hz, 800 ms) and the whole ring white until the arm leaves.
+   - **not paid:** `choice_unrewarded` with the direction. The wrong-choice cue: the 400 Hz tone (800 ms); the ring stays dark.
 5. **The update.** The chosen direction depletes, p → p − `deplete` × (p − `p_min`); every other direction recovers, p → p + `recover` × (`p_max` − p). So a direction he keeps choosing gets worse, and one he leaves alone gets better again.
-6. **Release and park.** The arm holds where it is until he lets go (`force_release.snatch: false`), then parks.
-7. **No choice** within `response_timeout_sec` (30 s) ends the trial as `response_timeout`, in silence; the arm waits for release, then parks (see the root README, [The response time-out](../../README.md#the-response-time-out--no-response-no-reward)). The probabilities do not change.
+6. **The snatch and park.** The arm holds where it is for `force_release.snatch_after_sec` (0.5 s; event `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`), taking the apple from his hand whether or not he still holds it (`snatch`). The ring goes dark as it leaves; after a paid choice the reward tone plays on.
+7. **No choice** within `response_timeout_sec` (30 s) ends the trial as `response_timeout`, in silence, with the ring dark; the arm holds 0.5 s and snatches, as after a choice (see the root README, [The response time-out](../../README.md#the-response-time-out--no-response-no-reward)). The probabilities do not change.
 
 ## Outcomes and reward
 
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
-| `choice` | He reaches a rail's end and that direction's draw pays | Yes | Confirmation tone; whole ring white until he lets go | Success |
-| `choice_unrewarded` | He reaches a rail's end and the draw does not pay | No | Confirmation tone; ring dark | Success (a completed choice; `rewarded` is 0) |
+| `choice` | He reaches a rail's end and that direction's draw pays | Yes | Reward tone (800 Hz); whole ring white until the arm leaves | Success |
+| `choice_unrewarded` | He reaches a rail's end and the draw does not pay | No | Wrong-choice tone (400 Hz); ring dark | Success (a completed choice; `rewarded` is 0) |
 | `response_timeout` | No rail end within `response_timeout_sec` | No | Silent; ring dark | Failure |
-| `early_touch` | Hand on the apple before the go | No | Low tone; yellow flashes | Failure |
+| `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz); yellow flashes | Failure |
 | `safety_trip`, `smartpad_mismatch`, `go_cue_failed`, `stop_requested`, `paused` | A safety limit, the wrong SmartPad profile, an unconfirmed go cue, **Stop** or **Pause** | No | | Aborted |
 
 Both kinds of choice count as success in `trials.csv`: the task has no wrong answer, only better and worse directions. Whether a choice paid is the `rewarded` column; whether it was a best direction is `chose_best`.
+
+Every tone lasts 800 ms, and the cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). After a choice or a time-out the arm holds 0.5 s, then snatches the apple back to park; after an early touch or an abort it parks at once. With `reward_pulse.enabled` false, a draw that pays is still recorded as `choice` (`rewarded` 1), but nothing is given: no pulse, no tone, and the ring stays dark.
 
 ## Variants
 
@@ -67,7 +69,10 @@ Work up from **2 choices** over sessions. Each layout is checked against the arm
 
 **Live, during a run**
 
-All the `n_choice.*` settings apply from the next trial. The probabilities are kept, clipped to a new `p_min`-`p_max` range. A change that would put `p_min` above `p_max` is refused, but only against the values in force: two changes made before the next trial starts (`p_max` 0.2, then `p_min` 0.7) both get through, and the next trial fails ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28) fixes this). Until it is merged, change one bound, let a trial run, then change the other. The tab and the rail length are not live.
+- All the `n_choice.*` settings apply from the next trial. The probabilities are kept, clipped to a new `p_min`-`p_max` range. A change that would put `p_min` above `p_max` is refused with the reason, by the dashboard and by the node, checked against the values in force and any change already waiting for the next trial (`p_max` 0.2, then `p_min` 0.7: the second is refused). A set of both bounds that would invert the range is refused as a whole. Saved live edits that invert it cannot start a run: **Start** refuses them with the reason, and selecting the monkey warns; change or reset them under **All settings**.
+- `force_release.snatch_after_sec` (0.5 s): how long the arm holds after the outcome before it takes the apple back to park. The 0.8 s reward tone plays on as the arm leaves.
+
+The tab and the rail length are not live.
 
 ## Training
 
@@ -83,23 +88,27 @@ If he keeps to one direction whatever it pays, `choice_counts` shows it; a large
 
 Do these without a monkey, from `kuka test`:
 
+- [ ] With N-Choice selected on the dashboard, the SmartPad app's dialog shows **Park pose** "Elbow positive", and the app puts the arm at that park. At **Start** the log says "First move: the arm is on this task's side of the elbow", and the first move is short. The **Per-run** tab's stiffness list offers only the Z-lock profile.
 - [ ] With **2 choices** and **4**, Start passes the start-up posture check: the log lists the directions and the rail length, and no "not safe at this start pose" error. Then with **8**, for the diagonal rails.
 - [ ] Pushing out along each rail: the junction at the start is smooth, with no snag when committing to a rail, and once out on a rail a sideways push only slides it back toward the start.
-- [ ] Reaching each rail's end registers the choice with the right direction in the log, plays the confirmation tone, and lights the white ring only when it paid.
+- [ ] Reaching each rail's end registers the choice with the right direction in the log. A paid choice plays the reward tone (800 Hz) and lights the white ring; an unpaid one plays the low wrong-choice tone (400 Hz) with the ring dark. Every tone lasts 800 ms.
+- [ ] After a paid choice, an unpaid one and a time-out, the arm holds 0.5 s, then parks at the quick-retreat speed, whether or not the apple is held.
+- [ ] During a run, set **Highest reward probability** to 0.2, then **Lowest reward probability** to 0.7 before the next trial: the second is refused with the reason, and the next trial starts normally.
 - [ ] The Arm view draws the asterisk with each end marked, and the arm follows it.
 - [ ] With a monkey's profile selected, Start uses it: the run file header names the profile version, and the recording folder has `subject_profile.yaml`.
 
 ## Running a session
 
+- **Before Start**, start the SmartPad app with N-Choice selected on the dashboard: the app puts the arm at this task's park (elbow positive) before ROS takes over. If the app was started for Apple Pluck or Restricted Plane (elbow negative), or the arm's elbow is near straight, the run refuses its first move and does not move the arm: the phase shows **First move refused**. Press **Stop**, restart the app with this task selected, then **Start** again.
 - **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the pre-task calibration; see [Free Move](free-move.md)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
-- **The Run pane** shows **Options** (the number of rails) and **Chose best · last 20**, with the shared tiles.
-- **Pause**, not **Stop**, for a break: the probabilities survive a Pause. A **Stop** and a new **Start** begin again from `n_choice.start`.
+- **The Run pane** shows **Options** (the number of rails) and **Chose best · last 20**, with the shared tiles. In the session summary, **Switched** shows "–" until there are two choices.
+- **Pause**, not **Stop**, for a break: the probabilities survive a Pause, and a reward already earned finishes while the arm parks. **Stop** cancels every reward pulse not yet sent. A **Stop** and a new **Start** begin again from `n_choice.start`.
 
 No problems recorded yet; this task has not been run on the rig.
 
 ## Data
 
-**Events:** `choice` or `choice_unrewarded`, each with the direction chosen (named as under Variants).
+**Events:** `choice` or `choice_unrewarded`, each with the direction chosen (named as under Variants), or `response_timeout`; then `snatch_wait` (with the hold in seconds) and `snatch` as the arm leaves.
 
 **Sidecar:** each trial has an `n_choice` block, written before the choice: `p` (every direction's probability), `best` (the direction or directions with the highest) and `choices` (choices so far in the run).
 
@@ -109,7 +118,9 @@ No problems recorded yet; this task has not been run on the rig.
 
 - [`helpers/bandit_schedule.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/bandit_schedule.py): the probabilities, the draw, depletion and recovery (no ROS; tested in [`test_n_choice.py`](../../sinthlab_bringup/test/test_n_choice.py)).
 - [`helpers/rail_shapes.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/rail_shapes.py): the asterisk's layout, the rail a push follows, the posture check along each rail, and the direction names (tested in [`test_rail_shapes.py`](../../sinthlab_bringup/test/test_rail_shapes.py) and `test_n_choice.py`).
-- [`actions/n_choice.py`](../../sinthlab_bringup/sinthlab_bringup/actions/n_choice.py): watches for a rail's end and reports the choice.
+- [`actions/n_choice.py`](../../sinthlab_bringup/sinthlab_bringup/actions/n_choice.py): watches for a rail's end and reports the choice; its `check_live` refuses a `p_min` above `p_max`.
+- [`helpers/live_params.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/live_params.py): `_RANGES` holds the `p_min`-`p_max` pair, checked by the dashboard and the node (tested in `test_n_choice.py` and [`test_live_edits.py`](../../sinthlab_bringup/test/test_live_edits.py)).
+- [`helpers/standard_cues.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py): the reward and wrong-choice cues, the same in every task.
 - [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): holds the arm to the asterisk, and refuses at start-up a layout the arm cannot reach.
 - [`helpers/floor.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/floor.py): the dashboard's check of the layout and of the lowest rail's end against the floor.
 - [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the trial.
@@ -117,15 +128,21 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-04 ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): `p_min` <= `p_max` is checked against changes waiting for the next trial, by the dashboard and by the node, and a set that inverts the range is refused as a whole. **Start** refuses saved edits that invert it, with the reason, and selecting the monkey warns. With fewer than two choices, the session summary's **Switched** shows "–".
+- 2026-12-04 ([#25](https://github.com/sinthlab/sinthlab-kuka-stack/pull/25)): the arm no longer waits for him to let go. After every outcome, a time-out included, it holds `force_release.snatch_after_sec` (0.5 s), then parks at the quick-retreat speed (events `snatch_wait`, `snatch`, which replace `release_wait`, `released`). `force_release.snatch` is gone (Zach, after a rig test).
+- 2026-12-04 ([#37](https://github.com/sinthlab/sinthlab-kuka-stack/pull/37)): the cues are the same in every task. A paid choice plays the reward tone (800 Hz), an unpaid one the new wrong-choice tone (400 Hz); before, both played the same 800 Hz confirmation tone. Every tone lasts 800 ms; the go tone was 500 ms (Zach).
+- 2026-12-04 ([#34](https://github.com/sinthlab/sinthlab-kuka-stack/pull/34)): **Stop** cancels every reward pulse not yet sent; **Pause** lets an earned reward finish (Zach, 2026-12-03). `trials.csv` has the new common columns `reward_bursts` and `reward_gap_ms`.
+- 2026-12-04 ([#39](https://github.com/sinthlab/sinthlab-kuka-stack/pull/39)): the SmartPad app hands over at this task's own park (elbow positive), set in a sixth dialog, **Park pose**. A first move from the other side, or near a straight elbow, is refused (**First move refused**).
+- 2026-12-04 ([#32](https://github.com/sinthlab/sinthlab-kuka-stack/pull/32)): the dashboard offers, sends and starts only the Z-lock profile for this task, the one the trial guard requires.
 - 2026-12-03: page written.
 - 2026-11-25: changes shared by every free-move task: the quiet window starts at 0.5 s, with an optional staircase; an early touch gets a quick retreat and yellow flashes; the resting force is calibrated at Start, before the monkey is in.
 - 2026-11-24: one reward cue in every task, the whole ring white.
 - 2026-11-23: built (Zach chose an asterisk over a fan of rails in the lower half, starting at Move Vertical's start so rails can go up). The same day: the number of choices became the card's tabs, 2 to 8, always evenly spaced, to work up from 2 over sessions (Zach expects no more than 4 or 5); and a layout the arm cannot reach is refused at start-up and on the dashboard.
-- Open ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): `p_min` and `p_max` changed one after the other before the next trial can invert the range (Settings to know).
 - Open: with the defaults, the probabilities depend only on the order of his choices, and taking the directions in a fixed order (left, right, left, ...) always picks a best direction (checked by simulation for 2, 3 and 4 choices from a `full` start). Is `pct_chose_best` then a measure of tracking, or should the schedule differ between directions or carry some noise?
 - Open: recovery is applied after each choice, not each trial (a time-out or early touch changes nothing), although `n_choice.recover` and its dashboard label say "per trial". Which is intended?
 - Open: `session_sec` is shown as a live setting with "the next session starts automatically", but this task never uses it: every trial is one choice.
 - Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `n_choice.yaml`).
+- Open: with `reward_pulse.enabled` false, a draw that pays gives no cue at all (no tone, ring dark), while an unpaid one still plays the wrong-choice tone. Is that what we want when the pulse is off?
 
 ## Settings reference
 
@@ -142,7 +159,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Launch file | [`iiwa7_n_choice.launch.py`](../../sinthlab_bringup/launch/iiwa7_n_choice.launch.py) |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
-| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
+| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
 | Settings | 53 live, 59 per-run |
 

@@ -2,45 +2,46 @@
 
 Ring color cues left or right. The rule reverses without warning at criterion.
 
-**Status:** Built. In `main` with tests and demo mode; not yet run on the rig (2026-12-03).
+**Status:** Built. In `main` with tests and demo mode; not yet run on the rig (2026-12-04).
 
 ## At a glance
 
 - **What it measures:** learning a color-to-direction rule, then relearning it each time it flips without any signal. Only his outcomes tell him that the rule has changed.
 - **One trial:** the whole ring flashes red or blue, then he pushes the apple to the left or the right end. One choice per trial.
-- **Juice:** for the end the color means under the current rule. The other end gets no juice and a dark ring.
-- **Reversal:** once he reaches criterion in a block (by default 80 % of the last 20 choices correct, at least 20 choices in the block), red and blue swap ends from the next trial. Nothing on the ring or in the tones changes.
+- **Juice:** for the end the color means under the current rule, with the reward tone (800 Hz) and the whole ring white. The other end gets no juice, the wrong-choice tone (400 Hz) and a dark ring. These are the [standard cues](../../README.md#the-cues-the-same-in-every-task), the same in every task.
+- **Reversal:** once he reaches criterion in a block (by default 80 % of the last 20 choices correct, at least 20 choices in the block), red and blue swap ends from the next trial. Nothing marks the reversal: the cues stay the same, and only the outcome of his choices (reward or wrong-choice tone) changes.
 - **Variants:** **Rail** (held to a horizontal rail) or **No rail** (free in the plane facing him), chosen per run. The criterion is the same for both.
 - **Where it sits:** a task of its own under Experiments, not a training step. Some days it is all that runs. He should already make cued left/right reaches reliably (Cued Reaches, Horizontal, **Cued, one choice**).
-- **Arm:** the free-move node at the maze start, SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30.
+- **Arm:** the free-move node at the maze start, SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile it accepts), damping 0.7, elbow 30; the elbow-positive park. The arm takes the apple back 0.5 s after every outcome (the snatch).
 - **Don't** add haptic guidance to this task: the buzz grows toward the correct end, so it would give the answer away. `colour_rule.yaml` has no `haptic` block on purpose.
 
 ## The trial
 
-1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose.
-2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: low tone, yellow flashes, no juice, the arm parks quickly, and a penalty wait follows.
+1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose. (Before the run's first trial, the SmartPad app must have handed over at this task's park; see [Running a session](#running-a-session).)
+2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch tone (220 Hz, 800 ms), yellow flashes, no juice, the arm parks quickly, and a penalty wait follows. The window counts only fresh, valid force readings: if the robot state stalls, it waits (`quiet_state_wait`, "No valid robot state" on the dashboard).
 3. **The cue.** The **whole ring** lights red or blue for about 300 ms (`ring_cue.colours.rule_red` / `rule_blue`). Event `cue_colour` (red / blue), then `target` (the end that color means under the rule in force). Colors are drawn at random, never more than `rule.max_repeats` of the same color in a row.
-4. **The go.** The ring goes dark as the go tone plays (`ring_cue.off_at: go`). The response clock starts at `armed`.
+4. **The go.** The ring goes dark as the go tone plays (1500 Hz, 800 ms; `ring_cue.off_at: go`). The response clock starts at `armed`.
 5. **The choice.**
    - **Rail:** reaching an end of the rail, within `centre_out.end_tol_m` of it.
    - **No rail:** reaching `centre_out.free_reach_m` (0.12 m) to the left or the right of the start.
 
-   Either choice plays the same confirmation tone. The correct end also gets the reward pulse and the reward cue (the whole ring white). The wrong end leaves the ring dark.
-6. **Release and park.** The arm holds where it is until he lets go (`force_release.snatch: false`), then parks. A wrong choice is treated the same way; there is no quick retreat or extra time-out in this task.
-7. **No choice** within `response_timeout_sec` (30 s) ends the trial as `response_timeout`, in silence; the arm waits for release, then parks.
+   The correct end gets the reward pulse, the reward tone (800 Hz, 800 ms) and the reward cue (the whole ring white). The wrong end gets the wrong-choice tone (400 Hz, 800 ms) and a dark ring.
+6. **The snatch.** The arm holds where it is for `force_release.snatch_after_sec` (0.5 s), then parks at the quick retreat's speed, taking the apple from his hand (`snatch_wait`, `snatch`); the ring goes dark as it leaves, and the reward tone plays on. A wrong choice is treated the same way: there is no immediate retreat or extra time-out in this task.
+7. **No choice** within `response_timeout_sec` (30 s) ends the trial as `response_timeout`: no tone, the ring dark; the arm holds 0.5 s, then snatches, as after a choice.
 8. **The rule update.** After a choice, the block's window is updated. If the block now meets the criterion, the mapping flips for the next trial, and that trial's events start with `reversal`.
 
 ## Outcomes and reward
 
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
-| `reach` | He reaches the end the color means | Yes | Confirmation tone; whole ring white until he lets go | Success |
-| `reach_wrong` | He reaches the other end | No | Confirmation tone; ring dark | Failure |
-| `response_timeout` | No choice within `response_timeout_sec` | No | Silent; ring dark | Failure |
-| `early_touch` | Hand on the apple before the go | No | Low tone; yellow flashes | Failure |
-| `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | | Aborted |
+| `reach` | He reaches the end the color means | Yes | Reward tone (800 Hz, 800 ms); whole ring white until the arm leaves 0.5 s later | Success |
+| `reach_wrong` | He reaches the other end | No | Wrong-choice tone (400 Hz, 800 ms); ring dark; holds 0.5 s, then snatches | Failure |
+| `response_timeout` | No choice within `response_timeout_sec` | No | No tone; ring dark; holds 0.5 s, then snatches | Failure |
+| `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz, 800 ms); yellow flashes; quick park, then `quiet_gate.penalty_sec` | Failure |
+| `smartpad_mismatch` | The cabinet reports another stiffness profile (checked before the go) | No | No go cue; the arm parks and the run holds at park until **Stop** | Aborted |
+| `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | Ring dark; the arm parks | Aborted |
 
-Only `reach` and `reach_wrong` count toward the criterion. A trial with no choice neither helps nor hurts it.
+Only `reach` and `reach_wrong` count toward the criterion. A trial with no choice neither helps nor hurts it. With a burst reward (`reward_pulse.count` above 1), **Stop** cancels the pulses not yet sent; **Pause** lets an earned burst finish while the arm parks.
 
 ## Variants
 
@@ -59,6 +60,10 @@ Use **Rail** first. Move to **No rail** once he handles the rule on the rail. Th
 
 - The monkey's profile sets the feel, the reward and the rail ends (**Rail** only). Tune the feel in Free Move and save it to the profile first; the Color Rule then starts with it.
 - `rule.red_end`: which end red means in block 1. Every run starts at block 1 with this mapping, so a run that never reaches criterion always rewards the same color-to-end pairing.
+- `centre_out.end_tol_m` (**Rail**): both ends must lie at least 5 mm beyond it, or a hand that has not moved could score; a tolerance or a rail end that breaks this is refused on an edit and at **Start**, and by the node as a live change.
+- **SmartPad (Per-run tab):** this task runs only on "Z lock 2500, X/Y 1000, rot 120"; the stiffness dropdown offers only that profile, and **Start** refuses another.
+- `force_release.snatch_after_sec` (0.5 s, live): how long the arm holds after the outcome before it takes the apple back. The snatch itself is not a setting.
+- **The cues are fixed.** The tones and the go, reward and early-touch colors are shown read-only under **Fixed**. Red and blue (`ring_cue.colours.rule_red` / `rule_blue`) are this task's own cue colors.
 
 **Between sessions, as he learns**
 
@@ -74,7 +79,7 @@ All the `rule.*` settings are live. They apply from the next choice, and the blo
 
 Suggested; not yet tried with a monkey.
 
-1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then Cued Reaches, Horizontal, up to **Cued, one choice** with green quarter cues. The ring then tells him where to go; here the whole ring lights, and only its color says which end.
+1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then Cued Reaches, Horizontal, up to **Cued, one choice** with green quarter cues. The ring then tells him where to go; here the whole ring lights, and only its color says which end. The reward and wrong-choice tones are the same as in Cued Reaches, so he arrives knowing what they mean.
 2. **First sessions, Rail,** with the default criterion.
 3. **Reversals:** follow `choices_to_criterion` in `sessions.csv` across days. It should fall as he learns that the rule flips.
 4. **No rail,** once reversals on the rail are routine.
@@ -85,23 +90,29 @@ If he keeps choosing one end whatever the color, `chosen_end` in `trials.csv` sh
 
 Do these without a monkey, from `kuka test`:
 
+- [ ] **Park and the first move.** With the task selected, *Before you start* lists **Park pose** elbow positive, and the SmartPad app (the version with the per-task park) takes the arm there; after **Start** the first move is short. Started for Apple Pluck instead, the run shows **First move refused** and does not move.
+- [ ] **SmartPad profile.** On the Per-run tab the stiffness dropdown lists only "Z lock 2500, X/Y 1000, rot 120".
 - [ ] Red and blue are clearly different from where the monkey sits, with three ring quarters lit (quarter 3 is dark on the current ring, a hardware fault).
-- [ ] A reversal leaves no trace he could perceive: the same tones, the same cue, the same arm feel.
+- [ ] **Outcome cues.** A correct end plays the 800 Hz tone with the white ring; a wrong end plays the 400 Hz tone with the ring dark; a time-out plays nothing. Each tone lasts 800 ms.
+- [ ] **Snatch.** After a correct end, a wrong end or a time-out, the arm holds 0.5 s, then parks whether or not the apple is held, and is not violent against a firm grip.
+- [ ] A reversal leaves no trace he could perceive: the same go cue, the same tones for a correct and a wrong end, the same arm feel. Only which end pays changes.
 - [ ] **Rail:** pushing along the rail to each end registers the choice, with the right outcome for the color.
 - [ ] **No rail:** the plane feels free, the arm stays in the box, and 12 cm left and right is comfortable from the chair.
 - [ ] With a monkey's profile selected, Start uses it: the run file header names the profile version, and the recording folder has `subject_profile.yaml`.
 
 ## Running a session
 
+- **Before Start**, select the task on the dashboard, then start the SmartPad app, so it hands over at this task's park (elbow positive; root README, [Start-up posture](../../README.md#start-up-posture)). If the app was started for Apple Pluck or Restricted Plane, the dashboard says **First move refused** and the arm does not move: press **Stop**, restart the app with this task selected, then **Start** again.
 - **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the [pre-task calibration](free-move.md#the-pre-task-calibration)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
 - **The Run pane** shows the tab (**Mode**), the **Block**, the **Mapping** in force and the **Criterion window** (% correct over the window, as of the last trial).
-- **Pause**, not **Stop**, for a break: the block and its window survive a Pause. A Stop and a new Start begin again at block 1 with `rule.red_end`.
+- **Pause**, not **Stop**, for a break: the block and its window survive a Pause. A Stop and a new Start begin again at block 1 with `rule.red_end`. **Stop** also cancels any reward pulses still to come; **Pause** lets an earned burst finish.
+- The pre-task calibration and the quiet window need valid, fresh force readings: a dropout fails the calibration (**Resume** redoes it) or makes the window wait ("No valid robot state"; check FRI).
 
 No problems recorded yet; this task has not been run on the rig.
 
 ## Data
 
-**Events:** `reversal` (first trial of a new block; argument = the new mapping), `cue_colour` (red / blue), `target` (the end the color means), then `reach` or `reach_wrong` with the end chosen.
+**Events:** `reversal` (first trial of a new block; argument = the new mapping), `cue_colour` (red / blue), `target` (the end the color means), then `reach` or `reach_wrong` with the end chosen, or `response_timeout`; then `snatch_wait` and `snatch`. Recordings from before 2026-12-04 have `release_wait` and `released` instead.
 
 **Sidecar:** each trial has a `rule` block with the state before the choice: the mapping, the block number, the choices so far in the block, and the window's % correct.
 
@@ -116,6 +127,9 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-04 (#25): the snatch is the standard in every task and `force_release.snatch` is gone (Zach). This task used to wait for his hand to let go; it now holds 0.5 s after every outcome, time-outs included, then parks at the quick-retreat speed.
+- 2026-12-04 (#37): the standard cues (Zach). The old confirmation tone for either choice (800 Hz, 350 ms) is gone: a correct end plays the reward tone (800 Hz, 800 ms), a wrong end the new wrong-choice tone (400 Hz, 800 ms). The go tone is 800 ms (was 500 ms). A reversal still changes no cue: the outcome of his choices is the only sign.
+- 2026-12-04 (#29, #30, #32, #34, #39): every rail end at least 5 mm beyond `centre_out.end_tol_m`; force guards need valid, fresh readings; the Z-lock profile enforced on the Per-run tab; **Stop** cancels pending reward pulses, **Pause** does not; the SmartPad app hands over at this task's park, and a first move across the straight elbow is refused.
 - 2026-12-03: page written as the example for the task page standard.
 - 2026-11-24: one reward cue in every task, the whole ring white. White because red and blue are this task's cues.
 - 2026-11-23: built as a tab on Move Horizontal, then made a task of its own the same day (Zach): some days it is all that runs. **Rail** and **No rail** added, with the same criterion.
@@ -136,7 +150,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Launch file | [`iiwa7_colour_rule.launch.py`](../../sinthlab_bringup/launch/iiwa7_colour_rule.launch.py) |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
-| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
+| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
 | Settings | 56 live, 66 per-run |
 

@@ -90,6 +90,7 @@ def test_replace_block_rewrites_only_between_its_markers():
 def test_reference_marks_live_per_run_and_tab_only_settings():
     text = task_docs.reference([task_docs.ex.BY_KEY["colour_rule"]])
     assert "| Tabs | **Rail** · No rail" in text
+    assert "; park elbow positive. Sent by the dashboard" in text
     assert "`rule.criterion_pct` | `80.0` | 50 – 100 | Live |" in text
     assert "*Only in: No rail.*" in text                       # centre_out.free_reach_m
     assert "`centre_out.target`" not in text.split("All live settings")[1]   # hidden: fixed by the task

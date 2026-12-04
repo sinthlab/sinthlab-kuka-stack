@@ -205,7 +205,8 @@ def _experiment_reference(exp: ex.Experiment, several: bool) -> List[str]:
         f"| Orchestrator node | `{exp.node}` |",
         f"| ROS controller | `{exp.ros_controller}` |",
         f"| SmartPad | {_esc(sp['Cartesian stiffness (K diagonal)'])}; damping {_esc(sp['Damping ratio (D0)'])}; "
-        f"elbow {_esc(sp['Null-space (elbow) stiffness'])}. Sent by the dashboard; tap **Use** on the SmartPad. |",
+        f"elbow {_esc(sp['Null-space (elbow) stiffness'])}; park {_esc(sp.get('Park pose', '').split(' (')[0].lower())}. "
+        "Sent by the dashboard; tap **Use** on the SmartPad. |",
         "| Monkey profile | " + ("Applies: the feel, reach, pacing and reward below come from the monkey's profile."
                                  if profiles.applies_to(exp) else
                                  "Does not apply: the YAML and today's edits only.") + " |",

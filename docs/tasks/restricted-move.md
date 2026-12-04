@@ -2,7 +2,7 @@
 
 Move freely along one rail. Completing the timed session earns a reward.
 
-**Status:** To confirm. In `main` and in demo mode; its rig checks as a task of its own are still to do (2026-12-03).
+**Status:** To confirm. In `main` and in demo mode; its rig checks as a task of its own, the snatch at a session's end and the handover at its park among them, are still to do (2026-12-04).
 
 ## At a glance
 
@@ -11,28 +11,28 @@ Move freely along one rail. Completing the timed session earns a reward.
 - **Juice:** once, when a timed session runs its full `session_sec`. With `session_sec` 0 (the default) he gets no juice at all, on purpose: an untimed session gets him used to handling the arm without a trial structure (Zach, 2026-12-03).
 - **Variants:** **Horizontal** (left and right, ±0.15 m) and **Vertical** (up and down, ±0.07 m), two experiments on one card, chosen per run.
 - **Where it sits:** pre-training, after Free Move and before Cued Reaches on the same rail. Cued Reaches uses the same rails, with one reach to an end per trial; this task has no reach and no ends to reach.
-- **Arm:** the free-move node on `free_move.rail_axis` `y` (Horizontal, from the maze start) or `z` (Vertical, from 5 cm lower, the middle of the arm's vertical span). SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30.
+- **Arm:** the free-move node on `free_move.rail_axis` `y` (Horizontal, from the maze start) or `z` (Vertical, from 5 cm lower, the middle of the arm's vertical span). SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard allows for this task), damping 0.7, elbow 30, park elbow positive.
 - **The rail ends come from the monkey's profile** (his reach, measured in the Reach Map). The feel, the pre-task calibration and the profile are Free Move's: see [Free Move](free-move.md#the-feel).
 
 ## The trial
 
 A trial is one session. A "trial" row in `trials.csv` is one session on the rail, from the wait at park to the next park.
 
-1. **Once per run:** the first move to park and [the pre-task calibration](free-move.md#the-pre-task-calibration) at the variant's start pose. Then bring the monkey in and press **Resume**.
-2. **Park, then the start** (`trial_start`, `at_start`, `fixture_active`), and the guarded quiet window (`quiet_window_sec`, 0.5 s; root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as `early_touch`.
-3. **The go cue:** the rail's two ring quarters light green for 0.3 s (`cue_preview`), then go dark with the go tone (`cue_go`), then `armed`. Horizontal lights quarters 1 and 3 (right and left), Vertical 0 and 2 (up and down).
+1. **Once per run:** the first move to park and [the pre-task calibration](free-move.md#the-pre-task-calibration) at the variant's start pose. Then bring the monkey in and press **Resume**. The SmartPad app hands over at this task's park (elbow positive, the **Park pose** dialog); if the arm's elbow bends the other way or is near straight, the first move is refused (**First move refused**): **Stop**, restart the app with this variant selected, **Start** ([Free Move, The trial](free-move.md#the-trial)).
+2. **Park, then the start** (`trial_start`, `at_start`, `fixture_active`), and the guarded quiet window (`quiet_window_sec`, 0.5 s; root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as `early_touch` (the early-touch tone, 220 Hz, and yellow flashes). The window needs valid readings and can stall, as in [Free Move](free-move.md#the-trial).
+3. **The go cue:** the rail's two ring quarters light green for 0.3 s (`cue_preview`), then go dark with the go tone (1500 Hz, 0.8 s; `cue_go`), then `armed`. Horizontal lights quarters 1 and 3 (right and left), Vertical 0 and 2 (up and down).
 4. **The session.** Only his force along the rail counts. The arm moves only along it and stops at its ends (a soft wall: pushing further only stretches the spring).
-5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, in silence, and the arm parks at once ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)).
-6. **The end.** With `session_sec` above 0, the session ends as `session_end`: the arm holds where it is, the reward pulse fires and the whole ring turns white until he lets go (`release_wait`, `released`). The end tone plays as the arm leaves for park. With `session_sec` 0 it runs until **Pause** or **Stop**, which end it at once and park.
+5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, in silence, and the arm parks at once, with no hold ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)).
+6. **The end.** With `session_sec` above 0, the session ends as `session_end`: the reward pulse fires and the whole ring turns white, and the arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`). Then it leaves for park at the quick-retreat speed, taking the apple from his hand whether or not he has let go (`snatch`); the ring goes dark and the reward tone (800 Hz, 0.8 s) plays as it leaves. With `session_sec` 0 it runs until **Pause** or **Stop**, which end it at once and park, with no cue and no hold. **Stop** also cancels reward pulses not yet sent; **Pause** lets a reward already earned finish.
 7. **The next session** starts at park, from step 2.
 
 ## Outcomes and reward
 
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
-| `session_end` | `session_sec` runs out | Yes | Whole ring white until he lets go; end tone as the arm leaves | Success |
-| `response_timeout` | Arm not moved more than `quiet_gate.move_m` within `response_timeout_sec` of the go | No | Silent; ring dark; parks at once | Failure |
-| `early_touch` | Hand on the apple in the quiet window | No | Low tone; yellow flashes | Failure |
+| `session_end` | `session_sec` runs out | Yes | Whole ring white for the 0.5 s hold, dark as the arm leaves; the reward tone (800 Hz) as it leaves. Then the snatch | Success |
+| `response_timeout` | Arm not moved more than `quiet_gate.move_m` within `response_timeout_sec` of the go | No | Silent; ring dark; parks at once, no hold | Failure |
+| `early_touch` | Hand on the apple in the quiet window | No | Early-touch tone (220 Hz); yellow flashes; quick park | Failure |
 | `smartpad_mismatch`, `go_cue_failed` | As in [Free Move](free-move.md#outcomes-and-reward), with "Z lock 2500, X/Y 1000, rot 120" | No | | Aborted |
 | `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | | Aborted |
 
@@ -52,6 +52,7 @@ On the current ring quarter 3 (left) is dark, a hardware fault, so Horizontal's 
 **Before the first session**
 
 - The monkey's profile: its feel (tuned in Free Move) and its reach (from the Reach Map) set the rail ends.
+- The SmartPad: the dashboard sends "Z lock 2500, X/Y 1000, rot 120" and the elbow-positive park; the Per-run tab offers only that profile ([Free Move, The SmartPad](free-move.md#the-smartpad)).
 
 **Between sessions, as he learns**
 
@@ -76,18 +77,19 @@ No criterion for moving on has been set.
 
 Do these without a monkey, from `kuka test`, with a hand on the E-stop, on each rail:
 
+- [ ] **The handover.** With the variant selected, start the SmartPad app (chair empty): **Park pose** reads "Elbow positive", and the first move is short, with no drop ([Free Move](free-move.md#before-the-first-session)).
 - [ ] **Start check.** With the monkey's profile selected, **Start** passes the rail check, and the log names the rail ends his reach set.
 - [ ] **The calibration** at this variant's start pose, as in [Free Move](free-move.md#before-the-first-session).
 - [ ] **On the rail.** Pushing along it moves the arm; pushing across it only stretches the cabinet spring, and the arm returns to the rail. Each end is a soft wall.
 - [ ] **Vertical, hold.** Let go at a few heights on the rail: the arm stays where it is let go.
 - [ ] **Drift.** The arm does not creep along the rail after a let-go, over several sessions.
 - [ ] **Ring.** The rail's quarters light green at the go as seen from the chair (Diagnostics, **Visual cue**, **Quarter 0** to **3**, with the arm at the start pose).
-- [ ] **Timed session.** With `session_sec` 60: at the end the ring turns white and the pulse fires, the arm holds until let go, the end tone plays as it leaves, and the next session starts.
+- [ ] **Timed session.** With `session_sec` 60, holding the apple at the end: the ring turns white and the pulse fires, the arm holds 0.5 s, then parks at the quick-retreat speed whether or not the hand lets go; the ring goes dark and the reward tone (800 Hz) plays as it leaves, and the next session starts.
 - [ ] **Pause and Resume** mid-session: the arm parks and holds; **Resume** starts the next session.
 
 ## Running a session
 
-- **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**.
+- **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**. **First move refused**: the SmartPad app was started for another task; **Stop**, restart it with this variant selected, **Start**.
 - **The Run pane** shows **Experiment time**, **Sessions**, **Rewards**, **Juice**, **Session length**, **Misses** and the **Rail**.
 - **Watch the arm** as in [Free Move](free-move.md#running-a-session). The creep that led to the tare check was seen with a monkey on the horizontal rail (in Cued Reaches, 2026-11-25).
 - **Pause**, not **Stop**, for a break or to apply a change during an untimed session.
@@ -98,11 +100,11 @@ No problems recorded yet in this task itself.
 
 One trial file per session, recorded from `trial_start` at park to the end of the park move (root README, [Pre-training](../../README.md#pre-training) under Data Collected).
 
-**Events:** `trial_start`, `at_start`, `fixture_active`, `cue_preview`, `cue_go`, `armed`, the outcome, `trial_end`, `release_wait`, `released`. Movements are not segmented in this task (no `move_start` or `move_end`).
+**Events:** `trial_start`, `at_start`, `fixture_active`, (`quiet_state_wait`, `quiet_state_ok`, if the quiet window stalled), `cue_preview`, `cue_go`, `armed`, the outcome, `trial_end`, and after `session_end` `snatch_wait`, `snatch` (before 2026-12-04, `release_wait`, `released`). Movements are not segmented in this task (no `move_start` or `move_end`).
 
 **Trajectory columns:** `eq_dx`, `eq_dy`, `eq_dz` and `f_adm_x`, `f_adm_y`, `f_adm_z`, as in Free Move; on a rail the equilibrium moves along one axis only.
 
-**Sidecar:** the `tare` block and the `rewards`, as in Free Move.
+**Sidecar:** the `tare` block and the `rewards`, as in Free Move. The run folder is as in [Free Move, Data](free-move.md#data).
 
 **Learning measure:** none of its own: sessions completed and rewards per run. This task adds no columns to `trials.csv` or `sessions.csv`.
 
@@ -115,6 +117,12 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-04 (#25, Zach): no session waits for release; a timed session's end holds 0.5 s, then the snatch (`snatch_wait`, `snatch`).
+- 2026-12-04 (#37, Zach): the standard cues. The paid session end plays the 800 Hz, 0.8 s reward tone as the arm leaves (it was the 800 Hz, 0.6 s end tone); the go tone is 1500 Hz, 0.8 s; the early-touch tone 220 Hz, 0.8 s.
+- 2026-12-04 (#30): the calibration and the quiet window need valid, fresh readings ([Free Move](free-move.md#the-pre-task-calibration)).
+- 2026-12-04 (#39, #32): the SmartPad app hands over at this task's elbow-positive park, and a first move from the other side is refused; the dashboard holds both variants to the Z-lock profile.
+- 2026-12-04 (#33): the run's folder is found by its Start id; the subject is recorded as typed.
+- 2026-12-04 (#34): **Stop** cancels reward pulses not yet sent; **Pause** does not.
 - 2026-12-03: page written.
 - 2026-12-03 (Zach): an untimed session (`session_sec` 0, the default) pays nothing, on purpose. Free Move's **Session** tab and Restricted Move are for getting him used to handling the arm, without a trial structure; the more controlled tasks (Cued Reaches, Color Rule) may take over their training role. A timed session still pays at its end.
 - 2026-11-25: the pre-task calibration of the tare, in every free-move task.
@@ -123,7 +131,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 - Open (Zach): whether the unrewarded tasks get a heading of their own on the dashboard (for example Acclimatization), apart from the rewarded ones, or whether Pre-training is renamed Training with these under it.
 - Open: no criterion for moving on to Cued Reaches.
 - Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in either YAML).
-- Open: `response_timeout_sec`'s YAML comment says a time-out "holds for release before park"; in this task it parks at once.
+- Open: `response_timeout_sec`'s YAML comment in both YAMLs still says a time-out "holds for release before park" and calls it a choice time; no trial waits for release since 2026-12-04 (#25), and in this task a time-out parks at once. The comment needs fixing in the YAMLs (the settings reference repeats it).
 
 ## Settings reference
 
@@ -139,7 +147,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Launch file | [`iiwa7_pretrain_restricted_move_horizontal.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_restricted_move_horizontal.launch.py) |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
-| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
+| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
 | Settings | 47 live, 60 per-run |
 
@@ -305,7 +313,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Launch file | [`iiwa7_pretrain_restricted_move_vertical.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_restricted_move_vertical.launch.py) |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
-| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
+| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
 | Settings | 47 live, 60 per-run |
 

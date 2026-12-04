@@ -2,26 +2,26 @@
 
 Move within a virtual fixture. The default is a sinusoidal rail.
 
-**Status:** To confirm. Developed on the rig by Navin Modi from 2026-05; no monkey sessions are recorded in the repository and the checks below are not yet dated (2026-12-03).
+**Status:** To confirm. Developed on the rig by Navin Modi from 2026-05; no monkey sessions are recorded in the repository and the checks below are not yet dated (2026-12-04).
 
 ## At a glance
 
 - **What it measures:** a pull of the apple, as in Apple Pluck, along a path the arm imposes. By default the path is a sine-shaped rail that swings his hand sideways as he pulls down. The arm moves freely along the path and a spring pulls it back when he pushes off it (a virtual fixture).
 - **One trial:** after the go cue he pulls the apple 12 cm down, following the rail.
-- **Juice:** at the snap, when the apple is `cartesian_displacement_threshold_m` (0.12 m) from where it was at the go, measured along the vertical only. The arm then holds for 0.8 s and parks, whether or not he has let go.
+- **Juice:** at the snap, when the apple is `cartesian_displacement_threshold_m` (0.12 m) from where it was at the go, measured along the vertical only, with the reward cue: the reward tone (800 Hz) and the whole ring white for 1 s. The arm then holds for 0.8 s and parks, whether or not he has let go.
 - **Variants:** no tabs. **Fixture** on the front page (`virtual_fixture_profile`, per run) picks the geometry: `sine_wave` (default), `simple_plane`, `bounding_box`, `flat_table` or `cylinder_tube`.
 - **Where it sits:** an experiment of its own (Navin Modi's), not a training step. Nothing in the repository places it in the training sequence yet.
-- **Arm:** the start pose puts the end effector at about (0.38, 0.01, 1.03) m, the apple level toward him: the maze's end-effector pose with the elbow bent the other way. SmartPad "Uniform 1000", damping 0.7, elbow 30; the `kuka_clik_controller`.
+- **Arm:** the start pose puts the end effector at about (0.38, 0.01, 1.03) m, the apple level toward him: the maze's end-effector pose with the elbow bent the other way. SmartPad "Uniform 1000", damping 0.7, elbow 30, park elbow negative (as Apple Pluck); the `kuka_clik_controller`.
 - **Easy to get wrong:** the snap is judged on the vertical distance only, in either direction, whatever the fixture. With a fixture other than `sine_wave`, sideways or in-and-out movement never ends the trial. The monkey's profile does not apply: the feel, the timing and the reward come from the YAML and today's edits.
 
 ## The trial
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec` (2 s), moves to the start pose on the joint controller (`at_start`), then hands over to the CLIK.
-2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: low tone, yellow flashes, no juice, a quick park and a penalty wait of `quiet_gate.penalty_sec` (5 s).
-3. **The go.** The whole ring lights green for about 0.3 s (`cue_preview`), then goes dark as the go tone plays (1500 Hz, 1.5 s; `cue_go`). Once the tone and the light-off are confirmed, `armed`.
+2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch tone (220 Hz, 800 ms), yellow flashes, no juice, a quick park and a penalty wait of `quiet_gate.penalty_sec` (5 s).
+3. **The go.** The whole ring lights green for about 0.3 s (`cue_preview`), then goes dark as the go tone plays (1500 Hz, 800 ms; `cue_go`). Once the tone and the light-off are confirmed, `armed`. The cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)).
 4. **The fixture goes live at `armed`.** It is anchored on the start pose as commanded, and the pull's baseline is locked at the same moment. The response clock starts.
 5. **The pull.** With `sine_wave` the apple is free along the vertical and held on the rail sideways: the rail reaches 4 cm to his left about 5 cm down, comes back to the centre about 10.5 cm down and is 2 cm to his right at 12 cm. Pushing off it stretches the cabinet spring (Uniform 1000: 10 N per cm). In and out is pinned. The [floor](../../README.md#the-floor--a-height-the-end-effector-never-goes-below) (0.88 m, apple bottom) is 14 cm below the start.
-6. **The snap.** At 0.12 m from the baseline: `snap`, the reward pulse, the snap tone (2000 Hz, 0.5 s) and the reward cue (the whole ring white, for the board's cue length). The fixture stops and the arm holds where it is for `force_release_shutdown_delay_sec` (0.8 s), then hands back to the joint controller (`recover_start`) and parks. There is no wait for release.
+6. **The snap.** At 0.12 m from the baseline: `snap`, `trial_end`, the reward pulse, and with it the reward cue: the reward tone (800 Hz, 800 ms) and the whole ring solid white for 1 s. The fixture stops and the arm holds where it is for `force_release_shutdown_delay_sec` (0.8 s), then hands back to the joint controller (`recover_start`) and parks at the normal speed. It does not wait for him to let go, and there is no quick retreat: unlike Apple Pluck's snatch, this task keeps its 0.8 s hold.
 7. **No snap** within `response_timeout_sec` (30 s) of `armed` ends the trial as `response_timeout` ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)): silent, ring dark, and the arm parks at once.
 8. **The runaway stop** (`plane_safety`): farther than 0.3 m from the trial's start, faster than 1.8 m/s for 5 samples in a row, below the floor by `floor.trip_margin_m`, or no robot state for 0.5 s ends the trial as `safety_trip` and parks at once, with no cue.
 
@@ -29,11 +29,13 @@ Move within a virtual fixture. The default is a sinusoidal rail.
 
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
-| `snap` | The apple 0.12 m above or below the baseline | Yes | Snap tone; whole ring white | Success |
+| `snap` | The apple 0.12 m above or below the baseline; then the 0.8 s hold and the park | Yes | Reward tone (800 Hz, 800 ms); whole ring solid white for 1 s | Success |
 | `response_timeout` | No snap within `response_timeout_sec` of `armed` | No | Silent; ring dark | Failure |
-| `early_touch` | Hand on the apple before the go | No | Low tone; yellow flashes | Failure |
+| `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz, 800 ms); yellow flashes | Failure |
 | `safety_trip`, `stop_requested`, `paused` | A runaway limit, **Stop** or **Pause** | No | | Aborted |
 | `go_cue_failed` | The ring or the tone not confirmed within 0.25 s | No | | Aborted; the arm stays at the start |
+
+The reward is `reward_pulse.*` from the YAML; the monkey's profile does not set it. The reward cue comes only with a reward actually given: with `reward_pulse.enabled` off the snap plays no tone and the ring stays dark. **Stop** cancels any reward pulse still to come.
 
 ## Variants
 
@@ -67,10 +69,11 @@ Apple Pluck runs on the same SmartPad app and the same cabinet impedance, but st
 - **Pull threshold** (`apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m`). The floor is 14 cm below the start, so a downward pull meets the floor's soft wall at about 0.14 m: keep the threshold below that. The dashboard checks this for Apple Pluck but not for this task.
 - **Quiet window** (`quiet_window_sec`), or the staircase `quiet_ramp.*`: lengthen it as he learns to wait.
 - The reward, `reward_pulse.pulse_ms` and `reward_pulse.count`: set here, not by the monkey's profile.
+- The hold after the snap, `apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec` (0.8 s, live): how long the arm stays put before it parks. The reward tone (0.8 s) ends as the park begins.
 
 **Live, during a run**
 
-The threshold, **Time to respond**, the quiet window, the reward, the cues and the move speeds are live (from the next trial; the move speeds from the next move). The fixture and its geometry, the start pose and the runaway limits are not.
+The threshold, **Time to respond**, the quiet window, the hold after the snap, the reward, the cue switches (`audio_cue.enabled`, `visual_cue.*`) and the move speeds are live (from the next trial; the move speeds from the next move). The fixture and its geometry, the start pose and the runaway limits are not. The cue tones and colours are not settings: they are the same in every task, and the dashboard shows them read-only under Fixed.
 
 ## Training
 
@@ -85,29 +88,34 @@ No criterion is set. Follow % success in `sessions.csv` and `outcome_latency_s` 
 
 Do these without a monkey, from `kuka test`:
 
+- [ ] The SmartPad app, started with Restricted Plane selected on the dashboard, shows the dashboard's six settings in one dialog, "Uniform 1000" and **Park pose** elbow negative among them.
+- [ ] At **Start**, the log says "First move: the arm is on this task's side of the elbow" and the first move to park is short; with the app started for an elbow-positive task instead, the dashboard says **First move refused** and nothing moves.
 - [ ] After **Start** the arm parks, then goes to the start: the apple level and pointing at the chair, about 1.02 m above the ground at its bottom.
 - [ ] After the go, pulling the apple down follows the sine rail (left, back to the centre, then right), and a push off the rail sideways or in and out meets a spring that grows with distance.
-- [ ] At 12 cm: the snap tone, the whole ring white, and the reward pulse. The arm holds about 0.8 s, then parks. Check that the park move is acceptable with a hand still on the apple.
-- [ ] A push during the quiet window gives the low tone and yellow flashes, a quick park and a 5 s wait.
+- [ ] At 12 cm: the 800 Hz reward tone (800 ms), the whole ring solid white for 1 s with no spinning, and the reward pulse. The arm holds about 0.8 s, then parks. Check that the park move is acceptable with a hand still on the apple.
+- [ ] A push during the quiet window gives the 220 Hz tone (800 ms) and yellow flashes, a quick park and a 5 s wait.
 - [ ] No pull for 30 s: the trial ends in silence and the arm parks.
 - [ ] Any other **Fixture** you plan to use feels as described under Variants.
 
 ## Running a session
 
-- **At Start**, the arm makes one slow move to park, then trial 1 begins at once. There is no pre-task calibration and no wait for **Resume**: have the monkey in place first, or press **Pause** and then **Resume** when he is.
+- **Start the SmartPad app with Restricted Plane selected** on the dashboard, so it hands over at this task's park (elbow negative, the same as Apple Pluck's).
+- **At Start**, ROS checks the measured elbow against that park, the arm makes one short, slow move to park, then trial 1 begins at once. There is no pre-task calibration and no wait for **Resume**: have the monkey in place first, or press **Pause** and then **Resume** when he is.
+- **First move refused** (dashboard): the arm's elbow bends the other way from this task's park, or is within 10 deg of straight, usually because the app was started for an elbow-positive task. Nothing moves. Press **Stop**, restart the SmartPad app with Restricted Plane selected, then **Start** again.
 - **The status card** follows `trial_start`, `at_start`, `cue_go`, `armed`, `snap`, `trial_end`, `recover_start`.
 - **Go cue not confirmed** (`go_cue_failed`): the log says so and the arm stays at the start. Press **Stop**.
+- **"No valid robot state"** during the quiet window: the window needs fresh, valid joint readings and waits until they return (`quiet_state_wait`, then `quiet_state_ok`). Check FRI; **Stop** or **Pause** ends the trial.
 - **Pause** or **Stop** (root README, [Running an experiment](../../README.md#running-an-experiment)): nothing carries over between trials in this task, so a Pause only saves the restart.
 
 No problems recorded yet with a monkey.
 
 ## Data
 
-**Events:** `trial_start`, `at_start`, the go cue's events (`cue_preview`, `cue_go` and their confirmations), `armed`, then `snap` or another outcome, `trial_end`, `recover_start`.
+**Events:** `trial_start`, `at_start`, the go cue's events (`cue_preview`, `cue_go` and their confirmations), `armed`, then `snap` or another outcome, `trial_end`, `recover_start`. `quiet_state_wait` and `quiet_state_ok` appear when the quiet window waited for robot state.
 
 **Per sample:** `disp_m`, the distance along Z from the baseline locked at `armed` (`nan` before it and after the hold that follows the snap); see the root README, [Apple pluck / perturb only](../../README.md#apple-pluck--perturb-only). The apple's force sensor columns are recorded too (`end_effector.fsr_rate_hz` 100).
 
-**Sidecar:** `threshold_m` and `fixture` (the profile and its geometry), with the full parameter dump.
+**Sidecar:** `threshold_m` and `fixture` (the profile and its geometry), with the full parameter dump. Each entry of `rewards` has a `burst` id; when **Stop** cuts a burst short, the trial that earned it gains `issued` and `cancelled`.
 
 **Learning measures:** this task adds no columns to `trials.csv` or `sessions.csv`. Use `success` and `outcome_latency_s`, and `disp_m` for the shape of each pull.
 
@@ -117,15 +125,20 @@ No problems recorded yet with a monkey.
 - [`actions/move_restricted_on_a_plane.py`](../../sinthlab_bringup/sinthlab_bringup/actions/move_restricted_on_a_plane.py): the fixtures (also the base of the Maze's fixed rails).
 - [`actions/cartesian_impedance_displacement_monitor.py`](../../sinthlab_bringup/sinthlab_bringup/actions/cartesian_impedance_displacement_monitor.py): the pull and the snap, shared with Apple Pluck.
 - [`actions/safety_stop_monitor.py`](../../sinthlab_bringup/sinthlab_bringup/actions/safety_stop_monitor.py): the runaway stop (`plane_safety`).
-- No tests of its own; the fixture needs ROS and optas.
+- [`actions/park_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/park_move.py): the park move and the first move's elbow check; [`helpers/standard_cues.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py): the cues every task shares.
+- No tests of the trial; the fixture needs ROS and optas. [`test_standard_cues.py`](../../sinthlab_bringup/test/test_standard_cues.py) checks its cues and that its snap sends the white reward ring.
 
 ## Open questions and history
 
 - Open (Navin): the `bounding_box` and `flat_table` heights (Z above 0.3 m) are far below the start and the floor. Were they set for an earlier start pose?
 - Open: a 12 cm push up also counts as a snap (the distance is taken in either direction). Intended?
 - Open: the `sine_wave` notes in the YAML size the wave for a 20 cm pull, but the threshold is 12 cm and the floor 14 cm below the start, so he feels just over half a wave.
-- Open: the arm parks 0.8 s after the snap without waiting for him to let go (the Maze waits for release). Intended?
+- Open: the other tasks now snatch after a 0.5 s hold, at the quick-retreat speed; this task holds 0.8 s and parks at the normal speed. Should it snatch too?
 - Open: where this task sits in training.
+- 2026-12-04 (#25): no task waits for release any more except the fixed-rail Maze; Apple Pluck and the free-move tasks snatch. This task keeps its 0.8 s hold (`force_release_shutdown_delay_sec`), which already did not wait for release.
+- 2026-12-04 (#37): the same cues in every task (Zach, 2026-12-03; every tone 800 ms after the rig test on 2026-12-04). The snap plays the 800 Hz reward tone (it was 2000 Hz, 0.5 s) and the whole ring solid white for 1 s, sent whole instead of the board's saved pattern; only when the reward is given. The go tone is 800 ms (it was 1.5 s).
+- 2026-12-04 (#39): the SmartPad app hands over at the selected task's own park (elbow negative here) and asks a sixth question, **Park pose**; the dashboard's settings line carries `park=`. Before the first move, ROS refuses to move if the measured elbow is on the other side or within 10 deg of straight (Zach approved the design on 2026-12-04).
+- 2026-12-04 (#30): the quiet window needs fresh, valid robot state, and waits (`quiet_state_wait`) when it has none. (#34): **Stop** cancels every reward pulse still to come.
 - 2026-12-03: page written from the README and the code.
 - 2026-12-02: the SmartPad app's settings sent by the dashboard; the app hands over to ROS at the Apple Pluck park, which is this task's park (Zach).
 - 2026-11-25: early touch ends with a quick park and two yellow flashes; quiet window 0.5 s to begin training, with an optional staircase (Zach).
@@ -150,7 +163,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Launch file | [`iiwa7_move_restricted_plane.launch.py`](../../sinthlab_bringup/launch/iiwa7_move_restricted_plane.launch.py) |
 | Orchestrator node | `restricted_plane_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
-| SmartPad | Uniform 1000; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
+| SmartPad | Uniform 1000; damping 0.7 (Standard); elbow 30 (Standard); park elbow negative. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Does not apply: the YAML and today's edits only. |
 | Settings | 35 live, 73 per-run |
 

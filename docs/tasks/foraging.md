@@ -2,45 +2,47 @@
 
 Search the arena for hidden rewards. One environment per session, new each day.
 
-**Status:** Built. In `main` with tests and demo mode; not yet run on the rig (2026-12-03).
+**Status:** Built. In `main` with tests and demo mode; not yet run on the rig (2026-12-04).
 
 ## At a glance
 
 - **What it measures:** learning where hidden reward zones are within one session. The arena and the zones stay the same on every trial of the day, so the search should get shorter and more direct as the session goes on.
 - **One trial:** after the go cue he moves the apple freely inside a felt arena until he has found every zone, or until the time limit. Every trial starts from the same place, the start pose, near the arena's centre.
-- **Juice:** each zone pays once per trial, when his hand has stayed in it for `forage.dwell_sec` (0 s, on entry, by default). Several zones give several rewards in one trial.
+- **Juice:** each zone pays once per trial, when his hand has stayed in it for `forage.dwell_sec` (0 s, on entry, by default), with the reward cue (the 800 Hz reward tone and the whole ring white). Several zones give several rewards in one trial.
 - **Help:** a warm-zone cue lights the ring amber while his hand is near a zone he has not yet emptied. By default it narrows over the first trials of the run, then fades and goes off.
 - **Variants:** **Plane** (the plane facing him; zones are circles) or **3-D** (zones are spheres), chosen per run.
 - **Where it sits:** a task of its own under Experiments, and also a training stage. He should handle the arm in Free Move first.
-- **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start, as N-Choice), inside a custom box: about 30 cm side to side, 13 cm up and down, 8 cm in depth. SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
-- **Watch out:** the time limit is `forage.time_limit_sec` (60 s), not the profile's **Time to respond** (`response_timeout_sec` is unused here).
+- **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start, as N-Choice), inside a custom box: about 30 cm side to side, 13 cm up and down, 8 cm in depth. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard offers for this task, and checked before every go cue), damping 0.7, elbow 30, park elbow positive. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
+- **Watch out:** the time limit is `forage.time_limit_sec` (60 s), not the profile's **Time to respond** (`response_timeout_sec` is unused here). A probe has its own length, `forage.probe_sec`. The arm never waits for him to let go: 0.5 s after the trial ends it takes the apple back to park.
 
 ## The trial
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose.
-2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: low tone, yellow flashes, no juice, the arm parks quickly, and a penalty wait follows.
+2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch cue (the 220 Hz tone, yellow flashes), no juice, the arm parks quickly, and a penalty wait follows.
 3. **The trial's plan.** The warm-zone cue's radius and brightness for this trial are set, and whether it is a probe (event `probe`); they go into the sidecar's `forage` block.
-4. **The go cue.** The whole ring lights green for about 300 ms (`cue_preview`), then goes dark as the go tone plays (`cue_go`). In this task the light always goes out at the go; `ring_cue.off_at` is not used. The search clock starts at `armed`.
+4. **The go cue.** The whole ring lights green for about 300 ms (`cue_preview`), then goes dark as the go tone (1500 Hz, 800 ms) plays (`cue_go`). In this task the light always goes out at the go; `ring_cue.off_at` is not used. The search clock starts at `armed`: `forage.time_limit_sec` for a search, `forage.probe_sec` for a probe.
 5. **The search.** The arm follows his hand in the plane facing him (**Plane**) or in 3-D (**3-D**), inside the arena's walls, which he feels as a soft wall (see [Free Move](free-move.md) for the box). While his hand is within the warm radius of a zone he has not emptied this trial, the ring lights amber (`warm_on`, then `warm_off` when he leaves that radius).
-6. **A zone pays.** Entering a zone is `zone_enter`. Once his hand has stayed in it for `forage.dwell_sec`, it pays: `zone` with its index, the reward pulse, the reward tone (1800 Hz), and the reward cue, the whole ring white for 1 s; then the ring goes dark, or amber again near another zone. The pulses of zones found in quick succession wait for each other and never overlap. Entering a zone already emptied this trial is `zone_revisit`, and pays nothing.
+6. **A zone pays.** Entering a zone is `zone_enter`. Once his hand has stayed in it for `forage.dwell_sec`, it pays: `zone` with its index, the reward pulse, and the reward cue: the reward tone (800 Hz, 800 ms) and the whole ring white for 1 s; then the ring goes dark, or amber again near another zone. The pulses of zones found in quick succession wait for each other and never overlap, and their reward tones are never dropped: two zones close together play two tones, one after the other. The tone and the white ring follow the reward itself: with `reward_pulse.enabled` false, or after **Stop**, the zone is still marked and counted, with no tone and no white ring. Entering a zone already emptied this trial is `zone_revisit`, and pays nothing.
 7. **The end.**
-   - **Every zone found:** `forage_done`, at the last zone's reward. The confirmation tone plays with that zone's reward tone, and the ring stays white until he lets go.
-   - **Time up:** no more zones by `forage.time_limit_sec` (60 s) ends the trial as `response_timeout`, in silence. The zones found by then have paid.
-   - **A probe trial** (if probes are on) has no warm cue and pays nothing; it ends after `forage.probe_sec` (20 s) as `probe_end`, in silence.
-8. **Release and park.** The arm holds where it is until he lets go (`force_release.snatch: false`), then parks.
+   - **Every zone found:** `forage_done`, at the last zone's reward. That zone's reward tone is the only tone; there is no separate end tone. If that zone paid, the ring stays white until the arm leaves.
+   - **Time up:** no more zones by `forage.time_limit_sec` (60 s) ends the trial as `response_timeout`, in silence, with the ring dark. The zones found by then have paid.
+   - **A probe trial** (if probes are on) has no warm cue and pays nothing. It runs on its own clock, `forage.probe_sec` (20 s), whatever `forage.time_limit_sec` is, and ends as `probe_end`, in silence, with the ring dark.
+8. **The snatch and park.** However the trial ended, the arm holds where it is for `force_release.snatch_after_sec` (0.5 s; event `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`), taking the apple from his hand whether or not he still holds it (`snatch`). The ring goes dark as it leaves; a reward tone already playing carries on.
 
 ## Outcomes and reward
 
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
-| `zone` (not an outcome) | His hand stays `forage.dwell_sec` in a zone not yet emptied this trial | Yes, once per zone per trial | Reward tone; whole ring white for 1 s | (the trial goes on) |
-| `forage_done` | The last zone pays | Yes (the last zone's) | Reward and confirmation tones; whole ring white until he lets go | Success |
-| `response_timeout` | `forage.time_limit_sec` from `armed` before every zone has paid | The zones found have paid | Silent; ring dark | Failure |
+| `zone` (not an outcome) | His hand stays `forage.dwell_sec` in a zone not yet emptied this trial | Yes, once per zone per trial | Reward tone (800 Hz); whole ring white for 1 s | (the trial goes on) |
+| `forage_done` | The last zone is found | Yes (the last zone's) | That zone's reward tone only; whole ring white until the arm leaves | Success |
+| `response_timeout` | `forage.time_limit_sec` from `armed` before every zone has paid (not on a probe) | The zones found have paid | Silent; ring dark | Failure |
 | `probe_end` | A probe trial reaches `forage.probe_sec` | No | Silent; ring dark | Neither (blank) |
-| `early_touch` | Hand on the apple before the go | No | Low tone; yellow flashes | Failure |
+| `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz); yellow flashes | Failure |
 | `safety_trip`, `smartpad_mismatch`, `go_cue_failed`, `stop_requested`, `paused` | A safety limit, the wrong SmartPad profile, an unconfirmed go cue, **Stop** or **Pause** | No more zones | | Aborted |
 
-A time-out after some zones were found is still a failure in `success`; `n_found` says how far he got. Probes are left out of `n_searches` and `pct_all_found`.
+A time-out after some zones were found is still a failure in `success`; `n_found` says how far he got. Probes are left out of the scoring: `success` is blank for a probe in `trials.csv`, and `success_pct`, `n_searches` and `pct_all_found` in `sessions.csv`, the run summary and the Run pane's counts leave probes out. The summary's notes say "N trials and M probes". A probe that ends in `go_cue_failed` or `safety_trip` still counts as aborted.
+
+Every tone lasts 800 ms, and the cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). After `forage_done`, `response_timeout` and `probe_end` the arm holds 0.5 s, then snatches the apple back to park; after an early touch or an abort it parks at once. With `reward_pulse.enabled` false a zone gives no tone and no white ring, and the ring stays dark at `forage_done`.
 
 ## Variants
 
@@ -69,7 +71,8 @@ The arena is the box `free_move.box.*` (always the custom box), as a `rectangle`
 **Live, during a run**
 
 - `forage.dwell_sec` (**Dwell to pay [s]**): 0 at first, raised over training so that only a stop in the zone pays, not passing through it.
-- `forage.time_limit_sec` (**Search time limit [s]**, 60 s).
+- `forage.time_limit_sec` (**Search time limit [s]**, 60 s). It limits searches only; a probe always lasts `forage.probe_sec` (20 s).
+- `force_release.snatch_after_sec` (0.5 s): how long the arm holds after the trial's end before it takes the apple back to park. The 0.8 s reward tone plays on as the arm leaves.
 - `warm.mode` (**Warm-zone cue**): `schedule` (the default), `always` (full radius and brightness on every trial, the training version) or `off`. With `schedule`, over the first `warm.shrink_trials` trials (5) the warm radius shrinks from `warm.start_factor` (2.5) times the zone radius to the zone radius; over the next `warm.fade_trials` (5) the cue dims; then it is off. The schedule counts every trial of the run, early touches and paused trials included, and starts again at a new **Start**.
 - `probe.probability` (**Probe trials [fraction]**, 0 = none) and `probe.after_trial` (10): probes test where he searches without the cue or rewards. Unrewarded trials weaken learning, so keep them rare.
 
@@ -91,35 +94,42 @@ Within a session, `t_all_s`, `path_m` and `revisits` in `trials.csv` should fall
 
 Do these without a monkey, from `kuka test`:
 
+- [ ] With Foraging selected on the dashboard, the SmartPad app's dialog shows **Park pose** "Elbow positive", and the app puts the arm at that park. At **Start** the log says "First move: the arm is on this task's side of the elbow", and the first move is short. The **Per-run** tab's stiffness list offers only the Z-lock profile.
 - [ ] The arena passes the start-up posture check at this start, in **Plane** and in **3-D**.
 - [ ] The ellipse wall (`free_move.box.shape: ellipse`) feels like a wall, as the rectangle's does.
 - [ ] The amber warm cue reads clearly from where the monkey sits, and differs from the white reward, the green go and the yellow early-touch flashes. The fade dims the amber on top of `visual_cue.brightness` (0.02): check which fade trials are still visible, and that the dimmest ones keep their hue.
-- [ ] With `forage.dwell_sec` at 1 s, passing through a zone pays nothing and staying in it pays: the reward tone, the white ring for 1 s, and the pulse.
-- [ ] Finding the last zone plays both the reward tone and the confirmation tone, and the ring stays white until release.
+- [ ] With `forage.dwell_sec` at 1 s, passing through a zone pays nothing and staying in it pays: the reward tone (800 Hz, 800 ms), the white ring for 1 s, and the pulse.
+- [ ] With two zones close together, both reward tones play, one after the other, and the log has no "Audio cue skipped because playback was delayed".
+- [ ] Finding the last zone plays its reward tone and no other tone; the ring stays white, then the arm holds 0.5 s and parks at the quick-retreat speed, whether or not the apple is held. A time-out does the same, silent and with the ring dark.
+- [ ] With `reward_pulse.enabled` false, a zone gives no tone, no white ring and no pulse, and the ring stays dark when the last zone is found.
+- [ ] With `reward_pulse.count` 3, **Stop** right after a zone pays: the pulses not yet sent do not fire, and the trial's `reward_bursts` in `trials.csv` shows the pulses sent of 3 (for example `1/3`).
 - [ ] Zones pay where the Arm view draws them.
 - [ ] A restart the same day keeps the environment: the same seed in the start-up log, the same zones.
-- [ ] With `probe.probability` 1 and `probe.after_trial` 1, a trial runs without the warm cue, pays nothing and ends as `probe_end` after `forage.probe_sec` (keep `forage.time_limit_sec` longer; see Open questions).
+- [ ] With `probe.probability` 1, `probe.after_trial` 1, `forage.time_limit_sec` 10 and `forage.probe_sec` 20, a trial runs without the warm cue, pays nothing and ends as `probe_end` after 20 s, with `success` blank in `trials.csv`. With `probe.probability` back at 0, the next search ends as `response_timeout` after 10 s.
 
 ## Running a session
 
+- **Before Start**, start the SmartPad app with Foraging selected on the dashboard: the app puts the arm at this task's park (elbow positive) before ROS takes over. If the app was started for Apple Pluck or Restricted Plane (elbow negative), or the arm's elbow is near straight, the run refuses its first move and does not move the arm: the phase shows **First move refused**. Press **Stop**, restart the app with this task selected, then **Start** again.
 - **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the pre-task calibration; see [Free Move](free-move.md)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
-- **The Run pane** shows **Mode** (Plane or 3-D), **Zones found · last trial**, **Time to all · last 5** and the **Warm-zone cue**'s brightness on the last trial, with the shared tiles. The Arm view draws the arena and today's zones.
-- **Pause**, not **Stop**, for a break: the environment and the warm cue's schedule survive a Pause. After a **Stop**, a new **Start** the same day has the same environment, but the schedule starts again at trial 1.
+- **The Run pane** shows **Mode** (Plane or 3-D), **Zones found · last trial**, **Time to all · last 5** and the **Warm-zone cue**'s brightness on the last trial, with the shared tiles. The Arm view draws the arena and today's zones. The shared tiles leave probes out; hovering over **Trials** shows how many.
+- **Pause**, not **Stop**, for a break: the environment and the warm cue's schedule survive a Pause, and the rewards of zones already found finish while the arm parks. **Stop** cancels every reward pulse not yet sent, queued zone rewards included. After a **Stop**, a new **Start** the same day has the same environment, but the schedule starts again at trial 1.
 
 No problems recorded yet; this task has not been run on the rig.
 
 ## Data
 
-**Events:** `probe` (before the go, on a probe trial), `warm_on` / `warm_off`, `zone_enter`, `zone` and `zone_revisit` (each with the zone's index), then `forage_done`, `response_timeout` or `probe_end`.
+**Events:** `probe` (before the go, on a probe trial), `warm_on` / `warm_off`, `zone_enter`, `zone` and `zone_revisit` (each with the zone's index), then `forage_done`, `response_timeout` or `probe_end`, then `snatch_wait` (with the hold in seconds) and `snatch` as the arm leaves.
 
-**Sidecar:** each trial has a `forage` block (the seed, the space, the arena's shape, the zone radius, the zones' centres from the start, the warm radius and brightness, probe or not, the dwell) and a `forage_result` block (the zones in the order found, the time each paid from the go, revisits, the path length, the time the cue was lit). A trial ended by an early touch, **Pause** or **Stop** has no `forage_result`.
+**Sidecar:** each trial has a `forage` block (the seed, the space, the arena's shape, the zone radius, the zones' centres from the start, the warm radius and brightness, probe or not, the dwell) and a `forage_result` block (the zones in the order found, `paid` (the zones that sent a reward), the time each was found from the go, revisits, the path length, the time the cue was lit). Each reward is in the sidecar's `rewards` list with its burst id; a burst that **Stop** cut short also has `issued` and `cancelled`, and `trials.csv` shows each reward's pulses sent of those scheduled in `reward_bursts`. A trial ended by an early touch, **Pause** or **Stop** has no `forage_result`.
 
 **Learning measures:** per trial, `n_found`, `all_found`, `t_first_s`, `t_all_s`, `revisits` and `path_m`; per session, `pct_all_found` and the median time to find all over the first and the last three searches. The columns are listed in the reference below.
 
 ## Code
 
 - [`helpers/forage.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/forage.py): the day's seed, the zones, the arena's walls, the warm cue's schedule, probes and the zone tracker (no ROS; tested in [`test_forage.py`](../../sinthlab_bringup/test/test_forage.py)).
-- [`actions/forage.py`](../../sinthlab_bringup/sinthlab_bringup/actions/forage.py): runs the search, marks the zones and drives the warm cue.
+- [`actions/forage.py`](../../sinthlab_bringup/sinthlab_bringup/actions/forage.py): runs the search, marks the zones, drives the warm cue, and gives a zone's reward cue only when its reward was sent (`last_paid()` for the last zone).
+- [`helpers/standard_cues.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py): the reward cue, the same in every task.
+- [`helpers/experiment_control.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/experiment_control.py): the reward pulses, queued so that zones' bursts never overlap, and cancelled by **Stop** (tested in [`test_reward_burst.py`](../../sinthlab_bringup/test/test_reward_burst.py)).
 - [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): the arm in the arena, its walls and the start-up posture check.
 - [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the trial.
 - [`experiment_ctrl_gui/server.py`](../../experiment_ctrl_gui/server.py) refuses Start when the zones do not fit; [`experiment_ctrl_gui/live_view.py`](../../experiment_ctrl_gui/live_view.py) draws the arena and the zones.
@@ -127,11 +137,16 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-04 ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): a probe runs on its own clock, `forage.probe_sec`, whatever `forage.time_limit_sec` is, and ends as `probe_end`. Before, a shorter search limit cut it short as `response_timeout`. Scoring leaves probes out: the run summary, `success_pct` in `sessions.csv` and `success` in `trials.csv` (blank for a probe), older probes included.
+- 2026-12-04 ([#34](https://github.com/sinthlab/sinthlab-kuka-stack/pull/34)): a zone plays the reward tone and flashes the white ring only when its reward was actually sent, and the last zone's white ring at the trial's end needs `last_paid()`. Before, with `reward_pulse.enabled` false, zones still gave the cue. **Stop** cancels every reward pulse not yet sent, queued zone rewards included; **Pause** does not (Zach, 2026-12-03). New: `forage_result.paid`, and the common `trials.csv` columns `reward_bursts` and `reward_gap_ms`.
+- 2026-12-04 ([#25](https://github.com/sinthlab/sinthlab-kuka-stack/pull/25)): the arm no longer waits for him to let go. After every end (all found, time up, a probe's end) it holds `force_release.snatch_after_sec` (0.5 s), then parks at the quick-retreat speed (events `snatch_wait`, `snatch`, which replace `release_wait`, `released`). `force_release.snatch` is gone (Zach, after a rig test).
+- 2026-12-04 ([#37](https://github.com/sinthlab/sinthlab-kuka-stack/pull/37)): the cues are the same in every task. A zone's reward tone is 800 Hz, 800 ms (it was 1800 Hz, 300 ms), and the confirmation tone at the last zone is gone, so the question of whether both tones were audible together no longer arises. Reward tones are never dropped: two zones close together play one after the other. The go tone lasts 800 ms (it was 500 ms).
+- 2026-12-04 ([#39](https://github.com/sinthlab/sinthlab-kuka-stack/pull/39)): the SmartPad app hands over at this task's own park (elbow positive), set in a sixth dialog, **Park pose**. A first move from the other side, or near a straight elbow, is refused (**First move refused**).
+- 2026-12-04 ([#32](https://github.com/sinthlab/sinthlab-kuka-stack/pull/32)): the dashboard offers, sends and starts only the Z-lock profile for this task, the one the trial guard requires.
+- 2026-12-04 ([#33](https://github.com/sinthlab/sinthlab-kuka-stack/pull/33)): the subject reaches the node exactly as typed (`001` stays `001`), so the node's day seed uses the same subject as the dashboard's check that the zones fit.
 - 2026-12-03: page written.
 - 2026-11-25: changes shared by every free-move task: the quiet window starts at 0.5 s, with an optional staircase; an early touch gets a quick retreat and yellow flashes; the resting force is calibrated at Start, before the monkey is in.
 - 2026-11-24: designed with Zach and built the same day: one environment per session, Plane or 3-D, rectangle or ellipse, zones placed from a seed of the date and the monkey, a fixed start, a dwell that rises over training, a warm-zone cue that narrows then fades (on throughout in the training version), probes off by default. No context cue: one environment per session needs none.
-- Open ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): a probe is cut short by `forage.time_limit_sec` when that is shorter than `forage.probe_sec`, and then ends as `response_timeout`, counted as a failure. Keep the time limit longer than a probe until it is merged.
-- Open ([#34](https://github.com/sinthlab/sinthlab-kuka-stack/pull/34)): with `reward_pulse.enabled` false, a zone still plays the reward tone and lights the white ring.
 - Open: the warm cue's schedule and `probe.after_trial` count every trial of the run, early touches included. With the defaults, trial 10 is still the last fade step, so probes can start one trial before the cue is off. Should they count searches only?
 - Open: whether the zones fit is found by placing them from the seed, so a setting near the limit fits on some days and is refused on others (3 zones of 3 cm in **Plane** fitted on 1 day in 40, checked offline). Should Start then try another placement, or should the limit be stated per arena?
 - Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `forage.yaml`).
@@ -152,7 +167,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Launch file | [`iiwa7_forage.launch.py`](../../sinthlab_bringup/launch/iiwa7_forage.launch.py) |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
-| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
+| SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
 | Settings | 56 live, 71 per-run |
 
