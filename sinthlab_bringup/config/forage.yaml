@@ -261,10 +261,10 @@
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
     # The go cue: the whole ring green, a brief flash; it
     # goes dark at the go. During the search the warm-zone cue lights the whole ring amber near an unfound zone; each zone's
-    # reward lights it white for 1 s, and the last one until the hand lets go (the reward cue, the same in every task).
+    # reward lights it white for 1 s, and the last one until the arm leaves for park (the reward cue, the same in every task).
     ring_cue:  # which quarters light, and in what colour
       quarters: [0, 1, 2, 3]  # the whole ring, for the go cue
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # the cue -- green
         warm: [255, 96, 0, 0]  # the warm-zone cue -- amber, dimmed by the trial's brightness; no other cue uses it
-        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the hand lets go (1 s for a reward mid-session)
+        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

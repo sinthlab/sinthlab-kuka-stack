@@ -51,7 +51,7 @@
     # is let go, within a box around the start (free_move.box_*). No goal -- for getting used to holding and moving the arm. It
     # runs as one free-movement SESSION, for session_sec or (0) until Stop. The reward: the session's end,
     # or each long movement (long_move below).
-    # At its end the arm holds, waits to be let go, parks, and the next session starts; Stop parks at once.
+    # At its end the arm holds force_release.snatch_after_sec, then parks, taking the apple from the hand (the snatch), and the next session starts; Stop parks at once.
     #
     # HOW: ROS moves the cabinet spring's equilibrium at a speed proportional to the hand's force
     # (speed = force / free_move.damping_ns_per_m) and the cabinet spring pulls the arm after it. See
@@ -261,4 +261,4 @@
       quarters: [0, 1, 2, 3]  # all four quarters (ring quarters 0-3 = pixels 0-14, 15-29, 30-44, 45-59)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # free to move -- green
-        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the hand lets go (1 s for a reward mid-session)
+        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)
