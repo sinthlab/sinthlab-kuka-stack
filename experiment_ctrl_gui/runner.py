@@ -146,7 +146,7 @@ class LaunchRunner:
             # Own process group, so one signal reaches ros2 launch AND every node it spawned.
             self.proc = subprocess.Popen(
                 command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                text=True, bufsize=1, start_new_session=True,
+                text=True, errors="replace", bufsize=1, start_new_session=True,   # odd bytes: no crash
                 env={**os.environ, "RCUTILS_COLORIZED_OUTPUT": "0", "PYTHONUNBUFFERED": "1"})
             self.state = "running"
         threading.Thread(target=self._pump, args=(self.proc,), daemon=True).start()
@@ -193,20 +193,42 @@ class LaunchRunner:
         self.reap_group(proc.pid)
 
     def _pump(self, proc: subprocess.Popen) -> None:
-        for raw in proc.stdout:
-            line = _ANSI.sub("", raw.rstrip("\n"))
-            if line:
-                self.emit(line)
-        code = proc.wait()
-        with self._lock:
-            self.exit_code = code
-            self.state = "idle"
-            self.ended_at = time.time()
-        self.emit(f"Launch exited with code {code}.", "gui" if code in (0, -2, 130) else "error")
-        if self._log_fh:
-            self._log_fh.close()
-            self._log_fh = None
-        self._on_state()
+        """Relay the launch's output, then report its end. Whatever goes wrong while reading, the state still
+        reaches idle when the launch exits: a runner stuck in "running" would refuse every Start and Prime
+        until the dashboard restarts."""
+        try:
+            for raw in proc.stdout:
+                line = _ANSI.sub("", raw.rstrip("\n"))
+                if line:
+                    self.emit(line)
+        except Exception as exc:
+            try:
+                self.emit(f"Stopped showing the launch's output ({type(exc).__name__}: {exc}).", "warn")
+            except Exception:
+                pass
+            self._drain(proc)            # keep the pipe empty, or a launch still writing would block
+        finally:
+            code = proc.wait()
+            with self._lock:
+                self.exit_code = code
+                self.state = "idle"
+                self.ended_at = time.time()
+            try:
+                self.emit(f"Launch exited with code {code}.", "gui" if code in (0, -2, 130) else "error")
+            finally:
+                if self._log_fh:
+                    self._log_fh.close()
+                    self._log_fh = None
+                self._on_state()
+
+    @staticmethod
+    def _drain(proc: subprocess.Popen) -> None:
+        try:
+            raw = proc.stdout.buffer
+            while raw.read(65536):
+                pass
+        except Exception:
+            pass
 
     def emit(self, text: str, level: Optional[str] = None) -> None:
         self._seq += 1

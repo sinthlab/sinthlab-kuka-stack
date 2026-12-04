@@ -378,6 +378,10 @@ class DemoBridge:
                 self._phase_to("stop_requested", None, "STOP requested: ending the trial now and parking; then holding.")
         finally:
             self._in_trial = False
+        # A missed choice (time up, a Foraging probe's end) is not snatched, as in the orchestrator
+        # (free_move_orchestrator.MISSED_CHOICE: it waits for release): there is no outcome to snatch after.
+        missed = self._meta is not None and any(ev["event"] in ("response_timeout", "probe_end")
+                                                for ev in self._meta["events"])
         self._phase_to("trial_end", self._trial, f"--- TRIAL {self._trial} OVER ---")
         if self._meta is not None:
             row = ex.outcome_tables.trial_row(self._meta, self._run)
@@ -385,7 +389,7 @@ class DemoBridge:
                 self.trial_rows.append(row)
                 self._metas.append(self._meta)
             self._meta = None
-        if self._effective.get("force_release.snatch") and not (self._stopped or self._paused):
+        if self._effective.get("force_release.snatch") and not (missed or self._stopped or self._paused):
             sec = float(self._effective.get("force_release.snatch_after_sec", 0.5))
             self._phase_to("snatch_wait", sec, f"The arm holds {sec:g} s, then parks (snatch).")
             if not self._sleep(run_id, sec):

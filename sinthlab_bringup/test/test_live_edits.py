@@ -1,5 +1,7 @@
 """Carry accepted live settings through the dashboard's next Start and server restart."""
+import json
 import sys
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -128,3 +130,76 @@ def test_saved_values_are_checked_again_before_start(dashboard):
     assert not app.runner.running()
     post(f"/api/params/{TASK}/reset")
     start(post)
+
+
+# ---------------------------------------------------------------- N-Choice: p_min and p_max together
+P_MIN, P_MAX = "n_choice.p_min", "n_choice.p_max"
+
+
+def test_n_choice_range_is_checked_against_the_accepted_edit_before_the_next_trial(dashboard):
+    """0.1-0.9 (the YAML), then p_max 0.2 and p_min 0.7 before the next trial: the second is refused before
+    it reaches the node, and the monkey's saved edits keep the accepted p_max alone."""
+    app, post = dashboard()
+    post("/api/subject", subject="M1")
+    post("/api/start", experiment="n_choice", subject="M1")
+    p = app.params["n_choice"]
+    assert (p.current()[P_MIN], p.current()[P_MAX]) == (0.1, 0.9)
+    post("/api/live", name=P_MAX, value=0.2)
+    with pytest.raises(ValueError, match=r"n_choice.p_min \(0.7\) must not exceed n_choice.p_max \(0.2\)"):
+        post("/api/live", name=P_MIN, value=0.7)
+    app.bridge.set_params.assert_called_once_with(server.ex.BY_KEY["n_choice"], {P_MAX: 0.2})
+    assert json.loads(p.live_edits_path("M1").read_text()) == {P_MAX: 0.2}
+    rows = {r["name"]: r for r in p.describe()}
+    assert rows[P_MAX]["edited"] and rows[P_MAX]["saved_live"] and not rows[P_MIN]["edited"]
+    post("/api/live", name=P_MIN, value=0.15)              # inside the new range: accepted and saved
+    assert json.loads(p.live_edits_path("M1").read_text()) == {P_MAX: 0.2, P_MIN: 0.15}
+
+
+def test_n_choice_range_is_checked_against_a_pending_change_the_dashboard_did_not_make(dashboard):
+    """A run started in a terminal, p_max changed there: the node reports it pending; the dashboard checks
+    p_min against it."""
+    app, post = dashboard()
+    status = {"experiment": "n_choice", "_rx": time.time(), "live": {P_MIN: 0.1, P_MAX: 0.9}, "pending": {P_MAX: 0.2}}
+    app.bridge.status = lambda: status
+    with pytest.raises(ValueError, match="must not exceed"):
+        post("/api/live", name=P_MIN, value=0.7)
+    app.bridge.set_params.assert_not_called()
+
+
+def test_a_saved_inverted_n_choice_range_is_reported_and_refused_until_fixed(dashboard):
+    """Edits saved before the check existed: a warning when the monkey is chosen, Start refused with the
+    reason, and either value edited back into range (or a reset) lets it start."""
+    app, _ = dashboard()
+    path = app.params["n_choice"].live_edits_path("M1")
+    path.parent.mkdir(parents=True)
+    path.write_text(json.dumps({P_MAX: 0.2, P_MIN: 0.7}))
+
+    app, post = dashboard()
+    post("/api/subject", subject="M1")
+    warnings = [line["text"] for line in app.runner.lines if line["level"] == "warn"]
+    assert any("saved live edits for N-Choice cannot be used" in w and "must not exceed" in w for w in warnings)
+    with pytest.raises(ValueError, match="Not starting: n_choice.p_min .* must not exceed .*Review or reset"):
+        post("/api/start", experiment="n_choice", subject="M1")
+    assert not app.runner.running()
+    with pytest.raises(ValueError, match="must not exceed"):   # editing into another inverted pair: refused
+        post("/api/params/n_choice", name=P_MIN, value=0.5)
+    post("/api/params/n_choice", name=P_MIN, value=0.1)
+    assert json.loads(path.read_text()) == {P_MAX: 0.2}       # p_min back to the YAML's: no longer an edit
+    post("/api/start", experiment="n_choice", subject="M1")
+    assert app.runner.running()
+    config = yaml.safe_load(Path(app.runner.params_file).read_text())
+    flat = params.flatten(config["/**"]["ros__parameters"])
+    assert (flat[P_MIN], flat[P_MAX]) == (0.1, 0.2)
+
+
+def test_a_live_edit_is_not_checked_against_the_dashboards_per_run_values(dashboard):
+    """A run started in a terminal with 7 cm rails while the dashboard's next-run settings say 2 cm: an end
+    tolerance of 2.5 cm fits the running node and goes to it. The per-run partner is the node gate's to check."""
+    app, post = dashboard()
+    p = app.params["n_choice"]
+    p.session_edits["free_move.ray_length_m"] = 0.02          # the next run's, not the running node's
+    assert server.ex.live_params.check_value("n_choice.end_tol_m", 0.025, p.current()) is not None
+    status = {"experiment": "n_choice", "_rx": time.time(), "live": {"n_choice.end_tol_m": 0.015}, "pending": {}}
+    app.bridge.status = lambda: status
+    post("/api/live", name="n_choice.end_tol_m", value=0.025)
+    app.bridge.set_params.assert_called_once_with(server.ex.BY_KEY["n_choice"], {"n_choice.end_tol_m": 0.025})

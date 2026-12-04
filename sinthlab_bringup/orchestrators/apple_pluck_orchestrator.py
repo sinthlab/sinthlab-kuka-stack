@@ -16,7 +16,7 @@ from sinthlab_bringup.actions.audio_cue import AudioCue
 from sinthlab_bringup.actions.go_cue import GoCue
 from sinthlab_bringup.actions.visual_cue import VisualCue
 from sinthlab_bringup.actions.wait_action import WaitAction
-from sinthlab_bringup.actions.quiet_gate import QuietGate
+from sinthlab_bringup.actions.quiet_gate import QuietGate, record_state_wait
 from sinthlab_bringup.actions.resistance_softener import ResistanceSoftener
 from sinthlab_bringup.actions.safety_stop_monitor import SafetyStopMonitor
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
@@ -81,7 +81,8 @@ class ApplePluckOrchestratorNode(rclpyNode):
         )
         # The quiet window, guarded: moving or pushing the apple in it ends the trial (on_early_touch).
         self.quiet_window = QuietGate(
-            self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch)
+            self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch,
+            on_state_wait=record_state_wait(self))
         # No response: nothing within response_timeout_sec of "armed" (perturb bump: of the grasp wait
         # too) ends the trial (no reward, park).
         self.response_timeout = WaitAction(
@@ -151,6 +152,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
             extra_fn=lambda _T: [f"{self.monitor.current_disp():.6f}"],
             on_event=self.control.on_event,
         )
+        self.control.on_rewards_cancelled(self.recorder.note_rewards_cancelled)   # Stop's cut bursts, per trial
 
         self.go = GoCue(self, self.recorder, self.quiet_window, self.audio_cue, self.on_audio_complete)
 

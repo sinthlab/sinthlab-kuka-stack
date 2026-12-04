@@ -15,7 +15,7 @@ from sinthlab_bringup.actions.audio_cue import AudioCue
 from sinthlab_bringup.actions.go_cue import GoCue
 from sinthlab_bringup.actions.visual_cue import VisualCue
 from sinthlab_bringup.actions.wait_action import WaitAction
-from sinthlab_bringup.actions.quiet_gate import QuietGate
+from sinthlab_bringup.actions.quiet_gate import QuietGate, record_state_wait
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
 from sinthlab_bringup.helpers.node_utils import get_required_param, build_node
 from sinthlab_bringup.helpers.experiment_control import ExperimentControl
@@ -59,7 +59,8 @@ class MazeOrchestratorNode(rclpyNode):
         )
         # The quiet window, guarded: moving or pushing the apple in it ends the trial (on_early_touch).
         self.quiet_window = QuietGate(
-            self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch)
+            self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch,
+            on_state_wait=record_state_wait(self))
         # Audio and visual cues fire together at each site. The visual cue sends TIMING only --
         # what the ring shows is configured on the board itself. It is a no-op when
         # `visual_cue.enabled` is false, so the experiment runs unchanged before the ring is wired.
@@ -91,6 +92,7 @@ class MazeOrchestratorNode(rclpyNode):
             extra_fn=self.maze_fixtures.record_extra,
             on_event=self.control.on_event,
         )
+        self.control.on_rewards_cancelled(self.recorder.note_rewards_cancelled)   # Stop's cut bursts, per trial
 
         # --- cue delivery, as observed rather than assumed -------------------------------------
         # AudioCue.on_complete fires when Popen RETURNS (~49 ms on WSL2), which is ~290 ms before
