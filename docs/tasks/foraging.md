@@ -154,7 +154,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 66 live, 76 per-run |
+| Settings | 56 live, 71 per-run |
 
 #### On the front page (Task tab)
 
@@ -195,7 +195,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (66)</summary>
+<summary>All live settings (56)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -203,7 +203,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `quiet_gate.move_m` | `0.03` | 0.005 – 0.2 | Displacement that ends the trial during the quiet window [m] |
 | `quiet_gate.force_n` | `5.0` | 1 – 50 | Change in force that ends the trial during the quiet window [N] |
 | `quiet_gate.penalty_sec` | `5.0` | 0 – 120 | Extra wait at park after an early touch [s], in addition to move_to_park.hold_sec |
-| `quiet_gate.flash_colour` | `[255, 200, 0, 0]` |  | early-touch cue: the whole ring flashes this colour (yellow, used for nothing else), RGBW at full value; visual_cue.brightness sets how bright |
 | `quiet_gate.flashes` | `2` | 0 – 5 | how many flashes on an early touch, with the low tone; 0 = no visual cue |
 | `quiet_gate.flash_sec` | `0.15` | 0.05 – 1 | each flash is on this long, then off this long [s] |
 | `quiet_ramp.enabled` | `false` |  | on = after_trials trials in a row that reach the go cue add step_sec; an early touch takes back_sec off |
@@ -215,7 +214,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `session_sec` | `0.0` | 0 – 3600 | Session length [s]. Unused: every trial is one search |
 | `forage.time_limit_sec` | `60.0` | 5 – 600 | LIVE: the longest search from the go [s] (response_timeout); the zones found by then have paid |
 | `forage.dwell_sec` | `0.0` | 0 – 5 | LIVE: the hand must stay in a zone this long before it pays [s]; 0 = on entry; raise over training |
-| `forage.probe_sec` | `20.0` | 5 – 120 | LIVE: how long a probe trial lasts [s] |
+| `forage.probe_sec` | `20.0` | 5 – 120 | LIVE: how long a probe trial lasts [s], whatever time_limit_sec is (a probe has no search limit) |
 | `warm.mode` | `"schedule"` | `schedule` · `always` · `off` | schedule \| always \| off |
 | `warm.start_factor` | `2.5` | 1 – 6 | the warm radius at first, as a multiple of the zone radius (>= 1) |
 | `warm.shrink_trials` | `5` | 0 – 50 | trials over which the warm radius shrinks to the zone radius |
@@ -237,17 +236,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
-| `force_release.snatch` | `false` |  | true = after the outcome cue the arm parks at once, taking the apple from the hand (the quick retreat); false = it holds until the hand lets go |
-| `force_release.snatch_after_sec` | `0.5` | 0 – 5 | with snatch: how long the arm holds after the outcome (the reward cue and tone) before it leaves [s] |
+| `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | unused here: a search's limit is forage.time_limit_sec (this one is the monkey profile's pacing) |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
-| `audio_cue_play.frequency_hz` | `1500` | 37 – 32767 | go tone: pitch [Hz] |
-| `audio_cue_play.duration_ms` | `500` | 10 – 10000 | go tone: length [ms] |
-| `audio_cue_reward.frequency_hz` | `1800` | 37 – 32767 | reward tone: pitch [Hz] |
-| `audio_cue_reward.duration_ms` | `300` | 10 – 10000 | reward tone: length [ms] |
-| `audio_cue_end.frequency_hz` | `800` | 37 – 32767 | end tone: pitch [Hz] |
-| `audio_cue_end.duration_ms` | `350` | 10 – 10000 | confirmation tone: length [ms] |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | Cabinet address for pulse commands (UDP port 30002) |
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
@@ -262,20 +254,18 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
 | `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | the whole ring, for the go cue |
-| `ring_cue.colours.go` | `[0, 255, 0, 0]` | 0 – 255 | the cue -- green |
 | `ring_cue.colours.warm` | `[255, 96, 0, 0]` | 0 – 255 | the warm-zone cue -- amber, dimmed by the trial's brightness; no other cue uses it |
-| `ring_cue.colours.reward` | `[0, 0, 0, 255]` | 0 – 255 | the reward cue, the same in every task: the whole ring white with every reward given, until the hand lets go (1 s for a reward mid-session) |
 
 </details>
 
 <details>
-<summary>All per-run settings (76)</summary>
+<summary>All per-run settings (71)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
 | `smartpad.send_period_ms` | `10` | `1` · `2` · `5` · `10` | FRI send period [ms]: 1, 2, 5 or 10 |
 | `smartpad.remote_ip` | `"172.31.1.148"` | `172.31.1.148` · `192.170.10.100` | where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100 |
-| `smartpad.stiffness_profile` | `"Z lock 2500, X/Y 1000, rot 120"` | `Uniform 100` · `Uniform 400` · `Uniform 1000` · `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
+| `smartpad.stiffness_profile` | `"Z lock 2500, X/Y 1000, rot 120"` | `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
 | `smartpad.damping` | `0.7` | `0.1` · `0.2` · `0.3` · `0.7` · `1.0` | Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0 |
 | `smartpad.nullspace_stiffness` | `30.0` | `30.0` · `15.0` · `5.0` | elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5 |
 | `floor.height_m` | `0.88` | 0 – 1.3 | Floor height above ground [m] |
@@ -309,7 +299,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `move_to_park.move_to_pos_v_max` | `[60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0]` | 5 – 90 | peak joint speed, per joint [deg/s] |
 | `move_to_park.move_to_pos_a_max` | `4.0` | 0.5 – 20 | joint acceleration limit [rad/s^2] |
 | `move_to_park.move_to_pos_j_max` | `20.0` | 1 – 150 | joint jerk limit [rad/s^3] |
-| `move_to_park.first_move_speed_scale` | `0.5` |  | Speed multiplier for the run's first move, to park from the other family's park. That move crosses a straight elbow posture. |
+| `move_to_park.first_move_speed_scale` | `0.5` |  | Speed multiplier for the run's first move, to park from where the SmartPad app left the arm (per-run); a first move across the straight elbow is refused, not slowed |
 | `move_to_park.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `move_to_park.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `move_to_park.physical_arrival_timeout_sec` | `10.0` |  | Wait this long for the measured arm position to reach the target before issuing a warning [s] |
@@ -341,11 +331,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
 | `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
-| `force_release.update_rate` | `100` |  | Action loop rate [Hz] |
-| `force_release.release_force_threshold_newton` | `3.0` |  | released when the external force stays below this [N] |
-| `force_release.release_duration_sec` | `1.0` |  | ... continuously for this long [s] |
-| `force_release.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
-| `force_release.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once, the moment Start is pressed on the dashboard |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |

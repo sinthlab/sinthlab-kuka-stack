@@ -207,19 +207,20 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Launch file | [`iiwa7_apple_pluck_impedance_control.launch.py`](../../sinthlab_bringup/launch/iiwa7_apple_pluck_impedance_control.launch.py) |
 | Orchestrator node | `apple_pluck_orchestrator` |
 | ROS controller | `lbr_joint_position_command_controller` |
-| SmartPad | Uniform 100; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
+| SmartPad | Uniform 400; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Does not apply: the YAML and today's edits only. |
-| Settings | 60 live, 77 per-run |
+| Settings | 53 live, 77 per-run |
 
 #### On the front page (Task tab)
 
 | Setting | Name | Default | Range | When | Description |
 |---|---|---|---|---|---|
 | Pull threshold [m] | `apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m` | `0.1` | 0.005 – 0.5 | Live | pull from the baseline that counts as success (snap) [m] |
-| Felt stiffness [N/m] | `resistance.stiffness_n_per_m` | `100.0` | 50 – 100 | Live | felt stiffness of the pull [N/m] (live, from the next trial): 50 up to the base |
+| Felt stiffness [N/m] | `resistance.stiffness_n_per_m` | `100.0` | 50 – 400 | Live | felt stiffness of the pull [N/m] (live, from the next trial): 50 up to the base; 100 on the 400 base feels like the old Uniform 100 |
 | Time to respond [s] | `response_timeout_sec` | `30.0` | 2 – 600 | Live | no pluck within this long after armed (perturb bump: no grasp within this long after the go cue) -> the trial ends (event response_timeout), no reward, park [s] |
 | Quiet window [s] | `quiet_window_sec` | `0.5` | 0 – 60 | Live | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
-| Perturbation distance [m] | `perturb_start.polar_r_m` | `0.1` | 0 – 0.175 | Live | perturbation distance from the start [m] (~10 N on a held apple at Uniform 100) *Only in: Pluck perturb, Pluck perturb bump.* |
+| Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the snap cue before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
+| Perturbation distance [m] | `perturb_start.polar_r_m` | `0.1` | 0 – 0.175 | Live | perturbation distance from the start [m] (~40 N on a held apple at Uniform 400, ~10 N at Uniform 100) *Only in: Pluck perturb, Pluck perturb bump.* |
 | Perturbation direction [deg] | `perturb_start.polar_theta_deg` | `0.0` | -360 – 360 | Live | perturbation direction within polar_plane [deg] (frontal: 0 = +Y, 90 = up) *Only in: Pluck perturb, Pluck perturb bump.* |
 | Perturbation plane | `perturb_start.polar_plane` | `"frontal"` | `frontal` · `horizontal` · `sagittal` | Live | plane theta turns in: frontal (Y-Z) \| horizontal (X-Y) \| sagittal (X-Z) *Only in: Pluck perturb, Pluck perturb bump.* |
 | Delay before the perturbation [s] | `perturb_start.start_delay_sec` | `1.5` | 0 – 10 | Live | the delay in fixed mode [s] *Only in: Pluck perturb.* |
@@ -227,7 +228,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Delay after the grasp [s] | `grasp.delay_sec` | `0.0` | 0 – 10 | Live | the delay after the grasp in fixed mode [s]; 0 = at once *Only in: Pluck perturb bump.* |
 
 <details>
-<summary>All live settings (60)</summary>
+<summary>All live settings (53)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -235,7 +236,6 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `quiet_gate.move_m` | `0.03` | 0.005 – 0.2 | Displacement that ends the trial during the quiet window [m] |
 | `quiet_gate.force_n` | `5.0` | 1 – 50 | Change in force that ends the trial during the quiet window [N] |
 | `quiet_gate.penalty_sec` | `5.0` | 0 – 120 | Extra wait at park after an early touch [s], in addition to move_to_park.hold_sec |
-| `quiet_gate.flash_colour` | `[255, 200, 0, 0]` |  | early-touch cue: the whole ring flashes this colour (yellow, used for nothing else), RGBW at full value; visual_cue.brightness sets how bright |
 | `quiet_gate.flashes` | `2` | 0 – 5 | how many flashes on an early touch, with the low tone; 0 = no visual cue |
 | `quiet_gate.flash_sec` | `0.15` | 0.05 – 1 | each flash is on this long, then off this long [s] |
 | `quiet_ramp.enabled` | `false` |  | on = after_trials trials in a row that reach the go cue add step_sec; an early touch takes back_sec off |
@@ -244,16 +244,16 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `quiet_ramp.back_sec` | `0.1` | 0 – 2 | how much an early touch shortens it [s]; 0 = never shorter |
 | `quiet_ramp.min_sec` | `0.3` | 0 – 60 | never shorter than this [s] |
 | `quiet_ramp.max_sec` | `2.0` | 0.1 – 60 | never longer than this [s] |
-| `resistance.stiffness_n_per_m` | `100.0` | 50 – 100 | felt stiffness of the pull [N/m] (live, from the next trial): 50 up to the base |
+| `resistance.stiffness_n_per_m` | `100.0` | 50 – 400 | felt stiffness of the pull [N/m] (live, from the next trial): 50 up to the base; 100 on the 400 base feels like the old Uniform 100 |
+| `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the snap cue before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m` | `0.1` | 0.005 – 0.5 | pull from the baseline that counts as success (snap) [m] |
-| `apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec` | `0.8` | 0 – 10 | after the snap, the apple stays plucked (no pull-back) at least this long before parking [s] |
 | `move_to_start.target_joint_position` | `[0.0, -17.1, 0.0, -65.5, 0.0, 28.5, 0.0]` |  | start pose, joint angles A1..A7 [deg] |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[0.0, -55.0, 0.0, -95.0, 0.0, 10.0, 0.0]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
+| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch or a snatch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
-| `perturb_start.polar_r_m` | `0.1` | 0 – 0.175 | perturbation distance from the start [m] (~10 N on a held apple at Uniform 100) *Only in: Pluck perturb, Pluck perturb bump.* |
+| `perturb_start.polar_r_m` | `0.1` | 0 – 0.175 | perturbation distance from the start [m] (~40 N on a held apple at Uniform 400, ~10 N at Uniform 100) *Only in: Pluck perturb, Pluck perturb bump.* |
 | `perturb_start.polar_theta_deg` | `0.0` | -360 – 360 | perturbation direction within polar_plane [deg] (frontal: 0 = +Y, 90 = up) *Only in: Pluck perturb, Pluck perturb bump.* |
 | `perturb_start.polar_plane` | `"frontal"` | `frontal` · `horizontal` · `sagittal` | plane theta turns in: frontal (Y-Z) \| horizontal (X-Y) \| sagittal (X-Z) *Only in: Pluck perturb, Pluck perturb bump.* |
 | `perturb_start.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* *Only in: Pluck perturb.* |
@@ -269,10 +269,6 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `grasp.delay_sec` | `0.0` | 0 – 10 | the delay after the grasp in fixed mode [s]; 0 = at once *Only in: Pluck perturb bump.* |
 | `grasp.delay_min_sec` | `0.0` | 0 – 10 | the shortest delay after the grasp in random mode [s] *Only in: Pluck perturb bump.* |
 | `grasp.delay_max_sec` | `0.3` | 0 – 10 | the longest delay after the grasp in random mode [s] *Only in: Pluck perturb bump.* |
-| `audio_cue_play.frequency_hz` | `1500` | 37 – 32767 | trial-start (go) tone: pitch [Hz] |
-| `audio_cue_play.duration_ms` | `1500` | 10 – 10000 | trial-start (go) tone: length [ms] |
-| `audio_cue_snap.frequency_hz` | `2000` | 37 – 32767 | threshold-reached tone: pitch [Hz] |
-| `audio_cue_snap.duration_ms` | `500` | 10 – 10000 | threshold-reached tone: length [ms] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | no pluck within this long after armed (perturb bump: no grasp within this long after the go cue) -> the trial ends (event response_timeout), no reward, park [s] |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
@@ -289,8 +285,6 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = no visual cues at all |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `visual_cue.colours.play` | `[0, 255, 0, 0]` | 0 – 255 | trial start -- green |
-| `visual_cue.colours.snap` | `[0, 0, 0, 255]` | 0 – 255 | pull threshold reached, the reward -- white: the reward cue, the same in every task |
 
 </details>
 
@@ -301,7 +295,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 |---|---|---|---|
 | `smartpad.send_period_ms` | `10` | `1` · `2` · `5` · `10` | FRI send period [ms]: 1, 2, 5 or 10 |
 | `smartpad.remote_ip` | `"172.31.1.148"` | `172.31.1.148` · `192.170.10.100` | where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100 |
-| `smartpad.stiffness_profile` | `"Uniform 100"` | `Uniform 100` · `Uniform 400` · `Uniform 1000` · `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
+| `smartpad.stiffness_profile` | `"Uniform 400"` | `Uniform 100` · `Uniform 400` · `Uniform 1000` · `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
 | `smartpad.damping` | `0.7` | `0.1` · `0.2` · `0.3` · `0.7` · `1.0` | Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0 |
 | `smartpad.nullspace_stiffness` | `30.0` | `30.0` · `15.0` · `5.0` | elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5 |
 | `floor.height_m` | `0.88` | 0 – 1.3 | Floor height above ground [m] |
@@ -316,9 +310,9 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `pluck_safety.state_timeout_sec` | `0.5` |  | Stop if no robot state arrives within this time [s]. Normally lbr_state arrives every 10 ms. Use 0 to disable. |
 | `pluck_safety.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `pluck_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
-| `resistance.base_stiffness_n_per_m` | `100.0` | 50 – 5000 | fallback base until the SmartPad app reports its profile [N/m] (per-run) |
+| `resistance.base_stiffness_n_per_m` | `400.0` | 50 – 5000 | fallback base until the SmartPad app reports its profile [N/m] (per-run): Uniform 400, as smartpad.stiffness_profile |
 | `resistance.elbow_min_deg` | `35.0` | 10 – 60 | the equilibrium never follows the elbow (A4) closer to straight than this [deg] |
-| `resistance.park_wait_timeout_sec` | `5.0` | 0.5 – 30 | longest wait for the released arm to come to rest before parking [s] |
+| `resistance.park_wait_timeout_sec` | `5.0` | 0.5 – 30 | longest wait for a bent elbow before the snatch parks [s] |
 | `apple_pluck_impedance_control_displacement.update_rate` | `200` |  | Action loop rate [Hz] |
 | `apple_pluck_impedance_control_displacement.base_frame` | `"lbr_link_0"` |  | TF frame positions are measured in |
 | `apple_pluck_impedance_control_displacement.ee_frame` | `"lbr_link_ee"` |  | TF frame of the end effector being tracked |
@@ -340,10 +334,10 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `move_to_park.move_to_pos_v_max` | `[60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0]` | 5 – 90 | peak joint speed [deg/s] |
 | `move_to_park.move_to_pos_a_max` | `4.0` | 0.5 – 20 | joint acceleration limit [rad/s^2] |
 | `move_to_park.move_to_pos_j_max` | `20.0` | 1 – 150 | joint jerk limit [rad/s^3] |
-| `move_to_park.first_move_speed_scale` | `0.5` |  | Speed multiplier for the run's first move, to park (per-run): kept slow: if the arm starts at the other park (not after a SmartPad app start), it crosses a straight elbow |
+| `move_to_park.first_move_speed_scale` | `0.5` |  | Speed multiplier for the run's first move, to park from where the SmartPad app left the arm (per-run); a first move across the straight elbow is refused, not slowed |
 | `move_to_park.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_park.cartesian_move_tolerance` | `0.03` |  | Maximum distance from the park target at arrival [m] |
-| `move_to_park.physical_arrival_timeout_sec` | `10.0` |  | Wait this long for the measured arm position to reach the target before issuing a warning [s] |
+| `move_to_park.physical_arrival_timeout_sec` | `1.5` |  | stop waiting for the measured arm to reach park after this long, with a warning [s]; the hold at park (hold_sec) follows either way |
 | `move_to_park.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `move_to_park.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `perturb_start.update_rate` | `200` |  | Action loop rate [Hz] *Only in: Pluck perturb, Pluck perturb bump.* |

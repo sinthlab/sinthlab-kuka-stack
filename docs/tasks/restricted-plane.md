@@ -152,7 +152,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Uniform 1000; damping 0.7 (Standard); elbow 30 (Standard). Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Does not apply: the YAML and today's edits only. |
-| Settings | 42 live, 73 per-run |
+| Settings | 35 live, 73 per-run |
 
 #### On the front page (Task tab)
 
@@ -164,7 +164,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Fixture | `virtual_fixture_profile` | `"sine_wave"` | `bounding_box` · `cylinder_tube` · `flat_table` · `simple_plane` · `sine_wave` | Per-run | which block under virtual_fixtures is active |
 
 <details>
-<summary>All live settings (42)</summary>
+<summary>All live settings (35)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -172,7 +172,6 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `quiet_gate.move_m` | `0.03` | 0.005 – 0.2 | Displacement that ends the trial during the quiet window [m] |
 | `quiet_gate.force_n` | `5.0` | 1 – 50 | Change in force that ends the trial during the quiet window [N] |
 | `quiet_gate.penalty_sec` | `5.0` | 0 – 120 | Extra wait at park after an early touch [s], in addition to move_to_park.hold_sec |
-| `quiet_gate.flash_colour` | `[255, 200, 0, 0]` |  | early-touch cue: the whole ring flashes this colour (yellow, used for nothing else), RGBW at full value; visual_cue.brightness sets how bright |
 | `quiet_gate.flashes` | `2` | 0 – 5 | how many flashes on an early touch, with the low tone; 0 = no visual cue |
 | `quiet_gate.flash_sec` | `0.15` | 0.05 – 1 | each flash is on this long, then off this long [s] |
 | `quiet_ramp.enabled` | `false` |  | on = after_trials trials in a row that reach the go cue add step_sec; an early touch takes back_sec off |
@@ -182,16 +181,12 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `quiet_ramp.min_sec` | `0.3` | 0 – 60 | never shorter than this [s] |
 | `quiet_ramp.max_sec` | `2.0` | 0.1 – 60 | never longer than this [s] |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `audio_cue_play.frequency_hz` | `1500` | 37 – 32767 | trial-start (go) tone: pitch [Hz] |
-| `audio_cue_play.duration_ms` | `1500` | 10 – 10000 | trial-start (go) tone: length [ms] |
 | `apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m` | `0.12` | 0.005 – 0.5 | pull from the baseline that counts as success (snap) [m]; the floor is 14 cm below the start |
 | `apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec` | `0.8` | 0 – 10 | after the snap, hold the arm frozen this long, then park [s] |
 | `move_to_park.target_joint_position` | `[0.0, -55.0, 0.0, -95.0, 0.0, 10.0, 0.0]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
-| `audio_cue_snap.frequency_hz` | `2000` | 37 – 32767 | threshold-reached tone: pitch [Hz] |
-| `audio_cue_snap.duration_ms` | `500` | 10 – 10000 | threshold-reached tone: length [ms] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | no pull past the threshold within this long after armed -> the trial ends (event response_timeout), no reward, park [s] |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
@@ -208,8 +203,6 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = no visual cues at all |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `visual_cue.colours.play` | `[0, 255, 0, 0]` | 0 – 255 | trial start -- green |
-| `visual_cue.colours.snap` | `[0, 0, 0, 255]` | 0 – 255 | pull threshold reached, the reward -- white: the reward cue, the same in every task |
 
 </details>
 
@@ -252,7 +245,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `move_to_park.move_to_pos_v_max` | `[60.0, 60.0, 60.0, 60.0, 60.0, 60.0, 60.0]` | 5 – 90 | peak joint speed [deg/s] |
 | `move_to_park.move_to_pos_a_max` | `4.0` | 0.5 – 20 | joint acceleration limit [rad/s^2] |
 | `move_to_park.move_to_pos_j_max` | `20.0` | 1 – 150 | joint jerk limit [rad/s^3] |
-| `move_to_park.first_move_speed_scale` | `0.5` |  | Speed multiplier for the run's first move, to park (per-run): kept slow: if the arm starts at the other park (not after a SmartPad app start), it crosses a straight elbow |
+| `move_to_park.first_move_speed_scale` | `0.5` |  | Speed multiplier for the run's first move, to park from where the SmartPad app left the arm (per-run); a first move across the straight elbow is refused, not slowed |
 | `move_to_park.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_park.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `move_to_park.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |

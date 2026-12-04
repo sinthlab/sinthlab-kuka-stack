@@ -15,6 +15,7 @@ from launch import LaunchDescription
 from launch.actions import DeclareLaunchArgument, IncludeLaunchDescription, TimerAction
 from launch.substitutions import LaunchConfiguration, PathJoinSubstitution
 from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
 from launch_ros.substitutions import FindPackageShare
 from launch.launch_description_sources import PythonLaunchDescriptionSource
 from lbr_bringup.description import LBRDescriptionMixin
@@ -70,6 +71,13 @@ def generate_launch_description():
         default_value="",
         description="Subject ID, recorded with every trial (the dashboard asks for it at Start).",
     )
+    # The dashboard's id for this Start: the recorder writes it into the run folder (run_launch.json), so
+    # the dashboard finds this run's folder and no other. Empty from a terminal.
+    start_id = DeclareLaunchArgument(
+        "start_id",
+        default_value="",
+        description="The dashboard's Start id, written into the run folder. Empty from a terminal.",
+    )
     startup_delay = DeclareLaunchArgument(
         "startup_delay",
         default_value="0.0",
@@ -108,8 +116,11 @@ def generate_launch_description():
         parameters=[
             LaunchConfiguration("params_file"),
             robot_description,
+            # Typed as strings: untyped, ROS reads them as YAML, so subject 001 became 1, 0 and False
+            # became no subject, and null failed the launch.
             {"paradigm_override": LaunchConfiguration("paradigm"),
-             "subject": LaunchConfiguration("subject")},
+             "subject": ParameterValue(LaunchConfiguration("subject"), value_type=str),
+             "start_id": ParameterValue(LaunchConfiguration("start_id"), value_type=str)},
         ],
     )
     # Hold the orchestrator back by `startup_delay` s so the controller is active before it streams.
@@ -129,6 +140,7 @@ params_file,
             clik_nullspace_cfg,
             paradigm,
             subject,
+            start_id,
             startup_delay,
             hardware_launch,
             delayed_orchestrator,

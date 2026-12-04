@@ -21,8 +21,11 @@ class CartesianImpedanceDisplacementMonitor:
     - Relies on the Cartesian controller's natural spring physics to recoil the arm.
     """
 
-    def __init__(self, node: rclpyNode, *, param_prefix: str = "", on_complete: Callable[[], None], on_snap: Optional[Callable[[], None]] = None, on_armed: Optional[Callable[[], None]] = None) -> None:
+    def __init__(self, node: rclpyNode, *, param_prefix: str = "", on_complete: Callable[[], None], on_snap: Optional[Callable[[], None]] = None, on_armed: Optional[Callable[[], None]] = None, dwell: bool = True) -> None:
         self._node = node
+        # dwell: hold force_release_shutdown_delay_sec (required) after the snap before on_complete. False
+        # (apple pluck): no dwell and no such parameter -- on_complete runs at the snap.
+        self._dwell = dwell
         self._on_complete = on_complete
         self._on_snap = on_snap
         # Fired once when the baseline is locked (settle done) — i.e. "monitoring is live, pull now".
@@ -39,7 +42,7 @@ class CartesianImpedanceDisplacementMonitor:
         self._ee_frame = str(get_required_param(node, self._param_prefix + "ee_frame"))
         self._disp_axis = str(get_required_param(node, self._param_prefix + "cartesian_axis")).lower()
         self._disp_threshold_m = float(get_required_param(node, self._param_prefix + "cartesian_displacement_threshold_m"))
-        self._release_shutdown_delay = max(0.0, float(get_required_param(node, self._param_prefix + "force_release_shutdown_delay_sec")))
+        self._release_shutdown_delay = self._read_dwell()
         # Settle time to wait after start() before locking the baseline, so the "initial position"
         # is the SETTLED pose. 0 unless the orchestrator sets it (set_baseline_settle): apple pluck's
         # perturb paradigm does, so the baseline is the post-perturbation rest pose (the physical arm
@@ -128,7 +131,8 @@ class CartesianImpedanceDisplacementMonitor:
         Read by TrialRecorder once per sample. NaN whenever the monitor is not measuring this trial --
         before the baseline locks (`armed`) and after the monitor completes -- so no trial ever opens
         with the previous trial's displacement. During the post-snap hold it keeps the snap-time value
-        (the arm is frozen there)."""
+        (the arm is frozen there). Without a dwell (apple pluck) it keeps it until stop(), so the snatch's
+        hold reads the snap-time value too, and recovery does not read as displacement."""
         return self._last_disp
 
     def baseline_xyz(self) -> Optional[tuple]:
@@ -146,10 +150,17 @@ class CartesianImpedanceDisplacementMonitor:
         Called by the orchestrator at a trial boundary, while the monitor is idle."""
         node, pre = self._node, self._param_prefix
         self._disp_threshold_m = float(get_required_param(node, pre + "cartesian_displacement_threshold_m"))
-        self._release_shutdown_delay = max(0.0, float(get_required_param(node, pre + "force_release_shutdown_delay_sec")))
+        self._release_shutdown_delay = self._read_dwell()
         self._node.get_logger().info(
             f"Displacement monitor: disp_thr={self._disp_threshold_m:.4f} m, "
             f"dwell={self._release_shutdown_delay:.2f} s, settle={self._baseline_settle_sec:.2f} s")
+
+    def _read_dwell(self) -> float:
+        """force_release_shutdown_delay_sec: the hold after the snap before on_complete. Required with a dwell
+        (restricted plane); apple pluck passes dwell=False (its snatch parks the arm itself)."""
+        if not self._dwell:
+            return 0.0
+        return max(0.0, float(get_required_param(self._node, self._param_prefix + "force_release_shutdown_delay_sec")))
 
     def set_baseline_settle(self, sec: float) -> None:
         """Set the settle wait before the baseline locks (e.g. only after a perturbation move)."""
@@ -229,7 +240,9 @@ class CartesianImpedanceDisplacementMonitor:
         self._shutdown_requested = True
         self._ready = False
         self._shutting_down = False
-        self._last_disp = float("nan")   # done measuring: recovery must not read as displacement
+        if self._dwell:
+            self._last_disp = float("nan")   # done measuring: recovery must not read as displacement
+        # (no dwell: the snap-time value stays until stop(), at the snatch, as through a dwell's hold)
         self._node.get_logger().info("Displacement monitor sequence complete. Yielding control.")
         
         try:

@@ -27,7 +27,7 @@ What every task shares (installing the stack, starting the dashboard, the quiet 
 | **Reach Map**: Measure reach in each direction and save the results to the monkey’s profile. | Reach Map (`reach_map`) | Built | [reach-map.md](reach-map.md) (written) |
 | **Restricted Move**: Move freely along one rail. Completing the timed session earns a reward. | Horizontal (`restricted_move_horizontal`), Vertical (`restricted_move_vertical`) | To confirm | [restricted-move.md](restricted-move.md) (written) |
 
-Every task's `trials.csv` has the common columns `run`, `session_id`, `subject`, `experiment`, `paradigm`, `trial`, `t_start`, `t_go`, `t_outcome`, `t_end`, `outcome`, `success`, `outcome_latency_s`, `n_rewards`, `reward_ms`, `reward_pulses`, `partial`, `git_sha`, `git_dirty`; each page lists the columns its task adds.
+Every task's `trials.csv` has the common columns `run`, `session_id`, `subject`, `experiment`, `paradigm`, `trial`, `t_start`, `t_go`, `t_outcome`, `t_end`, `outcome`, `success`, `outcome_latency_s`, `n_rewards`, `reward_ms`, `reward_pulses`, `reward_bursts`, `reward_gap_ms`, `partial`, `git_sha`, `git_dirty`; each page lists the columns its task adds.
 <!-- END GENERATED: index -->
 
 *Status* is the page's own status line. *Stub* means the page has its generated settings reference, but its written sections are not filled in yet.

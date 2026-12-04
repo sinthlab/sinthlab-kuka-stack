@@ -20,6 +20,15 @@ here, so a table can be rebuilt at any time, for any run, including runs recorde
 Live, TrialRecorder.stop_and_save() appends each trial's rows as the trial ends (so a crash loses at most
 the trial under way), and the dashboard adds the run's sessions.csv row when the run ends.
 
+A REBUILD NEVER LOSES A ROW. rebuild_run() reads every sidecar first and refuses (RebuildRefused, the tables
+left as they were) if two claim the same trial or the sidecars mix experiments or sessions, if a trial in the
+existing tables has no readable sidecar (a copy still under way, a damaged file), or if the sidecars or tables
+change while it works. A sidecar that cannot be read whole and whose trial no table holds (the last trial of a
+run stopped mid-write) is left out, and the bulk command says so. Hidden `._*` files that macOS leaves on
+copied folders are not sidecars. Otherwise it writes the new tables to a staging folder,
+checks them, and only then moves them into place. sessions.csv is rewritten whole under a lock file
+(sessions.csv.lock), so a dashboard finishing a run and a bulk rebuild cannot drop each other's rows.
+
 No ROS here: the recorder, the dashboard and the analysis scripts all import it.
 
 ADDING A TASK'S TABLES. Subclass TaskTables and register it for the experiment keys it covers (see
@@ -56,6 +65,11 @@ import glob
 import json
 import os
 import re
+import shutil
+import tempfile
+import threading
+import uuid
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
@@ -110,6 +124,25 @@ def run_folders(parent: Path, experiment: Optional[str] = None, subject: Optiona
     return [folder for folder in parent.iterdir() if is_run_folder(folder, experiment, subject)]
 
 
+def is_legacy_run_folder(folder: Path) -> bool:
+    """A recording folder from before the subject-and-task names (analysis/expt_<launch>_<time>/), copied in.
+    Only a folder holding trial sidecars counts: expt_* alone names nothing in particular."""
+    try:
+        return (folder.name.startswith("expt_") and folder.is_dir()
+                and next(iter(sidecar_paths(folder)), None) is not None)
+    except OSError:                    # unreadable: not listed, the other runs still are
+        return False
+
+
+def recording_folders(parent: Path) -> List[Path]:
+    """Every recording folder directly in the data folder: run folders by their current names, plus older
+    expt_* folders that hold sidecars. Session History, the Post-processing picker and the bulk rebuild all
+    discover runs here; archived subfolders stay out. Unsorted."""
+    if not parent.is_dir():
+        return []
+    return [folder for folder in parent.iterdir() if is_run_folder(folder) or is_legacy_run_folder(folder)]
+
+
 TRIALS_CSV = "trials.csv"
 SESSIONS_CSV = "sessions.csv"
 
@@ -122,6 +155,8 @@ SUCCESS = ("snap", "goal", "reach", "choice", "choice_unrewarded", "forage_done"
 FAILURE = ("timeout", "reach_wrong", "response_timeout", "early_touch")
 # safety_trip, smartpad_mismatch, go_cue_failed, stop_requested, paused: aborted -- neither (success left blank).
 # probe_end (Foraging's probe trial, no rewards): neither too; response_timeout in Foraging may follow found zones.
+# A probe is neither whatever it ended with (probe = 1): before the probe had its own clock, the search limit
+# could end one as response_timeout. Its outcome stays as recorded; only success is left blank.
 
 COMMON = {
     "run": "the run folder (one Start-to-Stop session)",
@@ -135,11 +170,13 @@ COMMON = {
     "t_outcome": "the outcome event [Unix s]",
     "t_end": "trial_end [Unix s]",
     "outcome": "how the trial ended: " + ", ".join(OUTCOMES),
-    "success": "1 = success, 0 = failure, blank = aborted (safety, Stop, SmartPad) or no outcome",
+    "success": "1 = success, 0 = failure, blank = aborted (safety, Stop, SmartPad), a Foraging probe or no outcome",
     "outcome_latency_s": "go cue to outcome [s]",
-    "n_rewards": "reward pulses commanded in the trial",
-    "reward_ms": "total valve-open time commanded [ms] (every pulse of every burst)",
-    "reward_pulses": "valve openings commanded (a reward of reward_pulse.count pulses counts them all)",
+    "n_rewards": "rewards with at least one pulse commanded (a burst of reward_pulse.count pulses is one reward)",
+    "reward_ms": "total valve-open time commanded [ms] (every commanded pulse of every burst)",
+    "reward_pulses": "valve openings commanded (pulses Stop cancelled before they were sent are left out)",
+    "reward_bursts": "each reward as pulses commanded/scheduled, in order (3/3 1/3: Stop cut the second short)",
+    "reward_gap_ms": "closed valve between a burst's pulses [ms] (reward_pulse.gap_ms in force)",
     "partial": "1 = the trial's recording was cut short",
     "git_sha": "code version that ran the trial",
     "git_dirty": "1 = the code had uncommitted changes",
@@ -156,8 +193,8 @@ SESSION_COMMON = {
     "n_trials": "trials",
     "n_success": "successful trials",
     "success_pct": "successful trials over trials with an outcome [%]",
-    "n_rewards": "reward pulses",
-    "reward_ms": "total valve-open time [ms]",
+    "n_rewards": "rewards commanded",
+    "reward_ms": "total valve-open time commanded [ms]",
     "settings": "the task's key settings at the first trial (name=value; ...)",
     "changed": "settings changed during the run (name: first -> last; ...)",
     "git_sha": "code version(s)",
@@ -238,9 +275,25 @@ def tables_for(experiment: str) -> TaskTables:
     return _REGISTRY.get(experiment) or TaskTables()
 
 
+def trial_paradigm(meta: dict) -> str:
+    """The paradigm a trial ran, as trials.csv and the NWB trials table both give it: the task's own lookup
+    (TaskTables.paradigm, usually a parameter under `params`), else a top-level `paradigm`, which Apple Pluck
+    and older recordings write."""
+    tr = Trial(meta)
+    return tables_for(str(meta.get("experiment", ""))).paradigm(tr) or str(meta.get("paradigm") or "")
+
+
 # ---------------------------------------------------------------- rows
 def _num(x, nd=4):
     return "" if x is None else round(float(x), nd)
+
+
+def _issued(reward: dict) -> int:
+    """Pulses of one reward that were commanded: its scheduled `count`, unless Stop cancelled some (`issued`,
+    written by TrialRecorder.note_rewards_cancelled). Sidecars from before bursts or before cancellation was
+    recorded have no `issued`: every scheduled pulse counts, as they always did."""
+    count = int(reward.get("count", 1))
+    return max(0, min(count, int(reward.get("issued", count))))
 
 
 def trial_row(meta: dict, run: str = "") -> dict:
@@ -250,24 +303,30 @@ def trial_row(meta: dict, run: str = "") -> dict:
     outcome, t_out = tr.outcome()
     t_go = tr.t("cue_go")
     rewards = meta.get("rewards") or []
+    sent = [_issued(r) for r in rewards]
+    gaps = [r["gap_ms"] for r in rewards if r.get("gap_ms") is not None]
     git = meta.get("git") or {}
     row = {
         "run": run, "session_id": meta.get("session_id", ""), "subject": meta.get("subject") or "",
-        "experiment": meta.get("experiment", ""), "paradigm": task.paradigm(tr),
+        "experiment": meta.get("experiment", ""), "paradigm": trial_paradigm(meta),
         "trial": meta.get("trial_index", ""),
         "t_start": _num(tr.t("trial_start"), 3), "t_go": _num(t_go, 3), "t_outcome": _num(t_out, 3),
         "t_end": _num(tr.t("trial_end"), 3),
         "outcome": outcome or "",
         "success": 1 if outcome in SUCCESS else 0 if outcome in FAILURE else "",
         "outcome_latency_s": _num(t_out - t_go, 3) if t_out is not None and t_go is not None else "",
-        "n_rewards": len(rewards),
-        "reward_ms": sum(int(r.get("ms", 0)) * int(r.get("count", 1)) for r in rewards),
-        "reward_pulses": sum(int(r.get("count", 1)) for r in rewards),
+        "n_rewards": sum(1 for n in sent if n > 0),
+        "reward_ms": sum(int(r.get("ms", 0)) * n for r, n in zip(rewards, sent)),
+        "reward_pulses": sum(sent),
+        "reward_bursts": " ".join(f"{n}/{int(r.get('count', 1))}" for r, n in zip(rewards, sent)),
+        "reward_gap_ms": int(gaps[0]) if gaps else "",
         "partial": 1 if meta.get("partial") else 0,
         "git_sha": git.get("sha") or "", "git_dirty": "" if git.get("dirty") is None else int(bool(git["dirty"])),
     }
     extra = task.trial_fields(tr)
     row.update({k: extra.get(k, "") for k in task.trial_columns})
+    if extra.get("probe") == 1:
+        row["success"] = ""
     return row
 
 
@@ -306,19 +365,69 @@ def _append(path: Path, columns: List[str], rows: Iterable[dict]) -> None:
         w.writerows(rows)
 
 
+def _write_trial(dest: Path, run: str, meta: dict) -> None:
+    exp = str(meta.get("experiment", ""))
+    _append(dest / TRIALS_CSV, trial_columns(exp), [trial_row(meta, run)])
+    for name, rows in unit_rows(meta, run).items():
+        _append(dest / f"{name}.csv", unit_columns(exp, name), rows)
+
+
 def append_trial(run_folder, meta: dict) -> None:
     """Add one finished trial to its run's tables. Called by TrialRecorder.stop_and_save()."""
     folder = Path(run_folder)
-    exp = str(meta.get("experiment", ""))
-    _append(folder / TRIALS_CSV, trial_columns(exp), [trial_row(meta, folder.name)])
-    for name, rows in unit_rows(meta, folder.name).items():
-        _append(folder / f"{name}.csv", unit_columns(exp, name), rows)
+    _write_trial(folder, folder.name, meta)
+
+
+SIDECAR_GLOB = "*.meta.json"
+
+
+def sidecar_paths(run_folder) -> List[Path]:
+    """The run's sidecar files, sorted. Hidden names are left out: macOS adds `._<name>` files (AppleDouble)
+    beside every file it copies to an exFAT or FAT stick or an SMB share, and those are not sidecars."""
+    try:
+        return sorted(p for p in Path(run_folder).glob(SIDECAR_GLOB) if not p.name.startswith("."))
+    except OSError:
+        return []
+
+
+def replace_trial(run_folder, meta: dict) -> bool:
+    """Rewrite one trial's trials.csv row from its (updated) sidecar -- Stop cut short a reward burst that ran
+    past the trial's end. Looked for in trials.csv and in any trials_<time>.csv that _append started beside an
+    older-header one; matched by trial and session; written to a temporary file, then swapped in. False
+    (nothing written) when no table with this code's columns holds exactly that one row: rebuild it instead."""
+    folder = Path(run_folder)
+    columns = trial_columns(str(meta.get("experiment", "")))
+    trial, session = str(meta.get("trial_index", "")), str(meta.get("session_id", ""))
+    stem, suffix = Path(TRIALS_CSV).stem, Path(TRIALS_CSV).suffix
+    found = []
+    for path in [folder / TRIALS_CSV] + sorted(folder.glob(f"{stem}_*{suffix}")):
+        if not path.is_file():
+            continue
+        with path.open(newline="") as f:
+            reader = csv.DictReader(f)
+            header, rows = reader.fieldnames, list(reader)
+        if header != columns:
+            continue
+        found += [(path, rows, i) for i, r in enumerate(rows)
+                  if r.get("trial") == trial and r.get("session_id", "") == session]
+    if len(found) != 1:
+        return False
+    path, rows, i = found[0]
+    rows[i] = trial_row(meta, folder.name)
+    tmp = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    with tmp.open("w", newline="") as f:
+        w = csv.DictWriter(f, fieldnames=columns, extrasaction="ignore")
+        w.writeheader()
+        w.writerows(rows)
+    os.replace(tmp, path)
+    return True
 
 
 def sidecars(run_folder) -> List[dict]:
-    """The run's trial sidecars, in trial order."""
+    """The run's readable trial sidecars, in trial order; unreadable ones are skipped (for summaries that can
+    wait for a copy to finish; rebuild_run() reads them strictly instead)."""
     out = []
-    for p in sorted(glob.glob(os.path.join(str(run_folder), "*.meta.json"))):
+    for p in sorted(glob.glob(os.path.join(str(run_folder), SIDECAR_GLOB))):
         try:
             with open(p) as f:
                 out.append(json.load(f))
@@ -327,18 +436,221 @@ def sidecars(run_folder) -> List[dict]:
     return sorted(out, key=lambda m: int(m.get("trial_index") or 0))
 
 
-def rebuild_run(run_folder) -> int:
-    """Rewrite trials.csv and the unit tables of a run from its sidecars. Returns the number of trials."""
-    folder = Path(run_folder)
-    metas = sidecars(folder)
-    for p in [folder / TRIALS_CSV] + [folder / f"{n}.csv" for m in metas[:1]
-                                       for n in tables_for(str(m.get("experiment", ""))).unit_tables]:
-        if p.exists():
-            p.unlink()
+class RebuildRefused(ValueError):
+    """rebuild_run() left the run's tables as they were (the message says why)."""
+
+
+def _trial_key(value) -> Optional[int]:
+    """A trial number as a sidecar's trial_index or a table's trial column holds it. None when there is none
+    (older recordings wrote 0 or nothing); ValueError when it is not a whole number."""
+    if value is None or str(value).strip() == "":
+        return None
+    try:
+        if isinstance(value, bool):
+            raise ValueError
+        number = float(str(value).strip())
+        whole = int(number)
+    except (ValueError, OverflowError):
+        raise ValueError(f"trial number {value!r}") from None
+    if number != whole:
+        raise ValueError(f"trial number {value!r}")
+    return whole if whole > 0 else None
+
+
+def _signature(paths: Iterable[Path]) -> tuple:
+    """Names, sizes and modification times: changes while a copy is still writing."""
+    out = []
+    for p in sorted(set(paths)):
+        try:
+            st = p.stat()
+            out.append((p.name, st.st_size, st.st_mtime_ns))
+        except FileNotFoundError:
+            out.append((p.name, None, None))
+    return tuple(out)
+
+
+def _read_sidecars(run_folder) -> Tuple[List[dict], List[str]]:
+    """(the readable sidecars in trial order, "<name> (<error>)" for each one that cannot be read whole).
+    RebuildRefused when a readable one gives no usable trial number, two give the same trial, or they mix
+    experiments or sessions."""
+    found: List[Tuple[Optional[int], str, dict]] = []
+    unreadable, problems = [], []
+    for p in sidecar_paths(run_folder):
+        try:
+            with p.open(encoding="utf-8") as f:
+                meta = json.load(f)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            unreadable.append(f"{p.name} ({exc.__class__.__name__})")
+            continue
+        if not isinstance(meta, dict):
+            problems.append(f"{p.name} is not a trial sidecar")
+            continue
+        try:
+            key = _trial_key(meta.get("trial_index"))
+        except ValueError:
+            problems.append(f"{p.name} has trial_index {meta.get('trial_index')!r}")
+            continue
+        found.append((key, p.name, meta))
+    if problems:
+        raise RebuildRefused("; ".join(problems))
+    seen: Dict[int, str] = {}
+    for key, name, _ in found:
+        if key is not None:
+            if key in seen:
+                raise RebuildRefused(f"{seen[key]} and {name} are both trial {key}")
+            seen[key] = name
+    for field in ("experiment", "session_id"):
+        values = sorted({str(m[field]) for _, _, m in found if m.get(field) not in (None, "")})
+        if len(values) > 1:
+            raise RebuildRefused(f"the sidecars mix {field}s ({', '.join(values)})")
+    return [m for _, _, m in sorted(found, key=lambda f: f[0] or 0)], unreadable
+
+
+def read_sidecars_strict(run_folder) -> List[dict]:
+    """Every sidecar of the run, in trial order, or RebuildRefused: one cannot be read whole (still copying,
+    damaged) or gives no usable trial number, two give the same trial, or they mix experiments or sessions."""
+    metas, unreadable = _read_sidecars(run_folder)
+    if unreadable:
+        raise RebuildRefused("; ".join(f"{u} cannot be read (still copying?)" for u in unreadable))
+    return metas
+
+
+def unreadable_sidecars(run_folder) -> List[str]:
+    """Sidecars that cannot be read whole, "<name> (<error>)": usually the last trial of a run stopped while
+    the recorder was rewriting its sidecar, or a copy still under way. rebuild_run() leaves them out when no
+    table holds their trial, and refuses otherwise."""
+    out = []
+    for p in sidecar_paths(run_folder):
+        try:
+            with p.open(encoding="utf-8") as f:
+                json.load(f)
+        except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+            out.append(f"{p.name} ({exc.__class__.__name__})")
+    return out
+
+
+def _read_table(path: Path) -> Optional[Tuple[List[str], List[dict]]]:
+    """(header, rows) of an existing table, None if there is none; RebuildRefused if it cannot be read."""
+    if not path.exists():
+        return None
+    try:
+        with path.open(newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            rows = list(reader)
+            return list(reader.fieldnames or []), rows
+    except (OSError, UnicodeDecodeError, csv.Error) as exc:
+        raise RebuildRefused(f"{path.name} cannot be read ({exc.__class__.__name__}); move it aside to rebuild")
+
+
+def _check_covered(name: str, table: Tuple[List[str], List[dict]], metas: List[dict], whole_trials: bool,
+                   unreadable: Sequence[str] = ()) -> None:
+    """Every trial in an existing table must have a readable sidecar of the same session and experiment. An
+    unreadable sidecar names no trial, so one only blocks the rebuild when a table trial is left without one."""
+    why = (f" ({'; '.join(unreadable)} cannot be read: still copying?)" if unreadable
+           else " (still copying, or moved away?)")
+    header, rows = table
+    by_key = {}
     for m in metas:
-        append_trial(folder, m)
-    if metas:
-        write_column_docs(folder, str(metas[0].get("experiment", "")))
+        key = _trial_key(m.get("trial_index"))
+        if key is not None:
+            by_key[key] = m
+    missing, mismatched, unnumbered = set(), [], 0
+    for r in rows:
+        try:
+            key = _trial_key(r.get("trial"))
+        except ValueError:
+            key = None
+        if key is None:
+            unnumbered += 1
+            continue
+        m = by_key.get(key)
+        if m is None:
+            missing.add(key)
+            continue
+        for col in ("session_id", "experiment"):
+            mine, theirs = str(r.get(col) or ""), str(m.get(col) or "")
+            if mine and theirs and mine != theirs:
+                mismatched.append(f"trial {key} has {col} {mine} in {name} but {theirs} in its sidecar")
+    if missing:
+        listed = ", ".join(str(k) for k in sorted(missing)[:10]) + (" ..." if len(missing) > 10 else "")
+        raise RebuildRefused(f"{name} has trial(s) {listed} with no readable sidecar{why}")
+    if mismatched:
+        raise RebuildRefused("; ".join(mismatched[:5]))
+    # Rows without a trial number (older recordings): a whole-trial table may not shrink.
+    if whole_trials:
+        spare = sum(_trial_key(m.get("trial_index")) is None for m in metas)
+        if "trial" not in header:
+            spare, unnumbered = len(metas), len(rows)
+        if unnumbered > spare:
+            raise RebuildRefused(f"{name} has {unnumbered} rows without a trial number but only {spare} "
+                                 f"such readable sidecars{why if unreadable else ''}")
+
+
+def orphan_recordings(run_folder) -> List[str]:
+    """Trajectory CSVs with no sidecar beside them: a copy still under way, or (before September 2026) a
+    trial interrupted before its sidecar was written. The tables cannot include them either way."""
+    folder = Path(run_folder)
+    return sorted(p.name for p in folder.glob("robot_trajectory_*.csv")
+                  if not p.name.startswith(".") and not p.with_name(p.name[:-4] + ".meta.json").exists())
+
+
+def rebuild_run(run_folder) -> int:
+    """Rewrite trials.csv, the unit tables and tables.md of a run from its sidecars; return the number of
+    trials. Raises RebuildRefused, with every table left as it was, whenever the sidecars could not stand in
+    for the tables in full (module doc). A sidecar that cannot be read whole is left out when no table holds
+    its trial (a trial cut off by Stop; unreadable_sidecars() lists it). A run with no readable sidecars and
+    no tables is left alone and returns 0."""
+    folder = Path(run_folder)
+    if not folder.is_dir():
+        raise RebuildRefused(f"{folder} is not a folder")
+
+    def watched() -> List[Path]:
+        return sidecar_paths(folder) + [p for p in folder.glob("*.csv")
+                                         if not p.name.startswith(("robot_trajectory_", "."))]
+    before = _signature(watched())
+    metas, unreadable = _read_sidecars(folder)
+    trials = _read_table(folder / TRIALS_CSV)
+    # The sidecars' experiment sets the columns; with none, the table's own says which unit tables to keep.
+    exp = str(metas[0].get("experiment", "")) if metas else str(
+        next((r.get("experiment") for r in (trials[1] if trials else []) if r.get("experiment")), ""))
+    unit_names = list(tables_for(exp).unit_tables)
+    units = {n: _read_table(folder / f"{n}.csv") for n in unit_names}
+
+    if not metas:
+        held = [n for n, t in [(TRIALS_CSV, trials)] + [(f"{n}.csv", t) for n, t in units.items()] if t and t[1]]
+        if held:
+            raise RebuildRefused(f"no readable sidecars, but {', '.join(held)} holds trials"
+                                 + (f" ({'; '.join(unreadable)} cannot be read: still copying?)" if unreadable else ""))
+        return 0
+    if trials:
+        _check_covered(TRIALS_CSV, trials, metas, whole_trials=True, unreadable=unreadable)
+    for n, t in units.items():
+        if t:
+            _check_covered(f"{n}.csv", t, metas, whole_trials=False, unreadable=unreadable)
+
+    stage = Path(tempfile.mkdtemp(prefix=".rebuild-", dir=folder))
+    try:
+        for m in metas:
+            _write_trial(stage, folder.name, m)
+        write_column_docs(stage, exp)
+        staged = _read_table(stage / TRIALS_CSV)
+        if not staged or staged[0] != trial_columns(exp) or len(staged[1]) != len(metas):
+            raise RebuildRefused("the rebuilt trials.csv did not come out one row per sidecar")
+        expected = {TRIALS_CSV, "tables.md"} | {f"{n}.csv" for n in unit_names}
+        if {p.name for p in stage.iterdir()} - expected:     # a table split by _append, or one not registered
+            raise RebuildRefused("the sidecars gave tables with different columns")
+        if _signature(watched()) != before:
+            raise RebuildRefused("the sidecars or tables changed while rebuilding (still copying?); try again")
+        # Unit tables first and trials.csv last: each file is replaced whole, never left half written.
+        for n in unit_names:
+            if (stage / f"{n}.csv").exists():
+                os.replace(stage / f"{n}.csv", folder / f"{n}.csv")
+            elif (folder / f"{n}.csv").exists():
+                os.unlink(folder / f"{n}.csv")      # every trial checked above; none has a unit now
+        os.replace(stage / "tables.md", folder / "tables.md")
+        os.replace(stage / TRIALS_CSV, folder / TRIALS_CSV)
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
     return len(metas)
 
 
@@ -379,7 +691,8 @@ def summarize(run: str, rows: List[dict], first_params: dict, last_params: dict)
     starts = [float(r["t_start"]) for r in rows if r.get("t_start")]
     ends = [float(r["t_end"]) for r in rows if r.get("t_end")]
     t0 = min(starts) if starts else None
-    with_outcome = [r for r in rows if r["success"] in ("0", "1")]
+    # A Foraging probe has nothing to succeed at, also in a trials.csv written before success was blank for it.
+    with_outcome = [r for r in rows if r["success"] in ("0", "1") and r.get("probe") != "1"]
     n_ok = sum(r["success"] == "1" for r in rows)
     paradigms = list(dict.fromkeys(r["paradigm"] for r in rows if r["paradigm"]))
     first, last = first_params or {}, last_params or {}
@@ -440,25 +753,67 @@ def update_sessions(run_folder, sessions_csv=None) -> Optional[dict]:
     return row
 
 
+try:                                   # the cross-process lock: flock on Linux and macOS, msvcrt on Windows
+    import fcntl
+except ImportError:                    # pragma: no cover - Windows
+    fcntl = None
+    import msvcrt
+
+_INDEX_THREADS = threading.Lock()      # one writer per process too (msvcrt locks are not per open file)
+
+
+@contextmanager
+def _index_lock(path: Path):
+    """Hold <path>.lock for the whole read, modify and replace of an index file, across processes."""
+    with _INDEX_THREADS:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path.with_name(path.name + ".lock"), "a+b") as fh:
+            if fcntl is not None:
+                fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+            else:                      # pragma: no cover - Windows
+                fh.seek(0)
+                while True:
+                    try:
+                        msvcrt.locking(fh.fileno(), msvcrt.LK_LOCK, 1)
+                        break
+                    except OSError:    # LK_LOCK gives up after about 10 s; keep waiting
+                        continue
+            try:
+                yield
+            finally:
+                if fcntl is not None:
+                    fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+                else:                  # pragma: no cover - Windows
+                    fh.seek(0)
+                    msvcrt.locking(fh.fileno(), msvcrt.LK_UNLCK, 1)
+
+
 def upsert_session(row: dict, path) -> None:
     """Add (or replace, by run) one row in sessions.csv. Small file: rewritten whole, columns = the common
-    ones, then every task's own, in order of first appearance."""
+    ones, then every task's own, in order of first appearance. The read, the change and the replace happen
+    under sessions.csv.lock, through a temporary file of this writer's own, so two writers (the dashboard
+    finishing a run, a bulk rebuild) each keep the other's row."""
     path = Path(path)
-    rows = []
-    if path.exists():
-        with path.open(newline="") as f:
-            rows = [r for r in csv.DictReader(f) if r.get("run") != row["run"]]
-    rows.append(row)
-    rows.sort(key=session_order)
-    cols = list(SESSION_COMMON)
-    for r in rows:
-        cols += [k for k in r if k not in cols]
-    tmp = path.with_suffix(".csv.tmp")
-    with tmp.open("w", newline="") as f:
-        w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
-        w.writeheader()
-        w.writerows(rows)
-    os.replace(tmp, path)
+    with _index_lock(path):
+        rows = []
+        if path.exists():
+            with path.open(newline="") as f:
+                rows = [r for r in csv.DictReader(f) if r.get("run") != row["run"]]
+        rows.append(row)
+        rows.sort(key=session_order)
+        cols = list(SESSION_COMMON)
+        for r in rows:
+            cols += [k for k in r if k not in cols]
+        tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            with tmp.open("x", newline="") as f:
+                w = csv.DictWriter(f, fieldnames=cols, extrasaction="ignore")
+                w.writeheader()
+                w.writerows(rows)
+            os.replace(tmp, path)
+        finally:
+            if tmp.exists():
+                tmp.unlink()
 
 
 # Settings worth comparing across sessions in every task, then each task's own (TaskTables.settings).

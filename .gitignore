@@ -5,6 +5,9 @@ analysis/*.csv
 analysis/*.meta.json
 analysis/expt_*/
 analysis/[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9]_*/
+# sessions.csv's lock file and a writer's temporary copy (helpers/outcome_tables.py upsert_session).
+analysis/sessions.csv.lock
+analysis/.sessions.csv.*.tmp
 # Monkey profiles (experiment_ctrl_gui/profiles.py): one per subject, beside the recordings, with their change logs.
 analysis/subjects/
 # Live dashboard overrides stored by monkey and task.
