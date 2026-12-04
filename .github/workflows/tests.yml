@@ -1,4 +1,4 @@
-# Runs the ROS-free tests and the parameter-docs check on every pull request and every push to main.
+# Runs the ROS-free tests, the parameter-docs check and the task-pages check on every pull request and every push to main.
 # The tests import only numpy, scipy and pyyaml, so no ROS install is needed here.
 # The rig still has to test anything that moves the arm; see the PR template.
 name: tests
@@ -40,3 +40,6 @@ jobs:
 
       - name: Every YAML parameter has a description
         run: python experiment_ctrl_gui/check_param_docs.py
+
+      - name: Every task has a current page in docs/tasks
+        run: python experiment_ctrl_gui/task_docs.py --check
