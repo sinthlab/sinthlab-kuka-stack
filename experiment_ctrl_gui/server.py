@@ -636,7 +636,7 @@ class App:
         return None
 
     def tare_status(self, key: str) -> dict:
-        """Before you start: the selected task's saved tare calibration (tare.py), and what Calibrate all would
+        """The top bar: the selected task's saved tare calibration (tare.py), and what Calibrate all would
         measure (`all`: one line per start pose, the task whose launch measures it first)."""
         others = {k: p.current() for k, p in self.params.items()}
         records = tare_store.load_all(ex.DATA)
@@ -1079,7 +1079,7 @@ def make_handler(app: App):
                 return self._json(app.history((q.get("exp") or [""])[0], (q.get("subject") or [""])[0]))
             if path == "/api/post/state":
                 return self._json(app.post.state())
-            if path == "/api/tare":               # Before you start: the selected task's saved tare calibration
+            if path == "/api/tare":               # the top bar: the selected task's saved tare calibration
                 q = parse_qs(urlparse(self.path).query)
                 key = (q.get("exp") or [""])[0]
                 if key not in app.params:

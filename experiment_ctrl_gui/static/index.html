@@ -35,6 +35,12 @@
   </div>
   <!-- Second, slim row: connection and run state (status pills, not clickable), then the other pages (buttons). -->
   <div class="rb-foot">
+    <!-- Between runs: the selected task's saved tare calibration, Calibrate and Calibrate all (tare.js). -->
+    <div class="rb-tare hidden" id="tare-card">
+      <span id="tare-text"></span>
+      <button id="btn-calibrate" class="btn tool">Calibrate</button>
+      <button id="btn-calibrate-all" class="btn tool">Calibrate all</button>
+    </div>
     <div class="pills rb-pills" role="status" aria-label="Status">
       <span class="pill" id="pill-ros" title="ROS connection">ROS …</span>
       <span class="pill" id="pill-robot" title="FRI session state and lbr_state rate">Robot …</span>
@@ -79,13 +85,6 @@
       <div id="session-view"></div>
     </div>
 
-
-    <!-- Before a run: the selected task's saved tare calibration and the Calibrate button (tare.js). -->
-    <div class="card tare-card hidden" id="tare-card">
-      <span><strong>Tare</strong> <span id="tare-text" class="small"></span></span>
-      <span class="tare-buttons"><button id="btn-calibrate" class="btn small">Calibrate</button>
-        <button id="btn-calibrate-all" class="btn small">Calibrate all</button></span>
-    </div>
 
     <!-- Before a run: the SmartPad selections and the launch, folded to one line. -->
     <details class="card checklist-card" id="checklist-card">

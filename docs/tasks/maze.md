@@ -162,7 +162,7 @@ Do these without a monkey, from `kuka test`, with the chair empty.
 
 **Generated**
 
-- **Before Start**, with the chair empty: **Calibrate** under *Before you start* measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
+- **Before Start**, with the chair empty: **Calibrate** in the top bar (under the monkey) measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Task view** draws the maze in force, as he faces it, with its route length, turns, forks, corners and maze number, and any change queued for the next trial. The Arm view draws it with the arm in it.
 - **The status card** reads **In the maze**, **In a dead end**, **At the end of a dead end**, then **Goal reached and rewarded** or **Time up**, then **Outcome cue. The arm leaves in a moment** and **Moving to park (snatch)**.
 - **SmartPad profile wrong** (`smartpad_mismatch`): the arm holds at park with the reason in the log. Press **Stop**, select the profile on the SmartPad, and start again.

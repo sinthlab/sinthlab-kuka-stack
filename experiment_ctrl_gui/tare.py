@@ -1,6 +1,6 @@
 """The dashboard's side of the standalone tare calibration (sinthlab_bringup/helpers/tare_store.py).
 
-    status(key, values, records, others)   what Before you start shows for the selected task
+    status(key, values, records, others)   what the top bar shows for the selected task
     start_problem(values, records)         why Start refuses a task with no usable calibration (None: it may start)
     plan(values_by_key, records, selected) what Calibrate all measures: one launch per start pose and profile
 
@@ -41,7 +41,7 @@ def _source(values: Dict[str, object]) -> str:
 
 def status(key: str, values: Dict[str, object], records: List[dict], others: Dict[str, Dict[str, object]],
            now: Optional[float] = None) -> dict:
-    """For Before you start: does this task use a saved calibration, is there a usable one, how old, and which
+    """For the top bar: does this task use a saved calibration, is there a usable one, how old, and which
     other tasks share it (`others`: key -> current values of every task)."""
     now = time.time() if now is None else float(now)
     if not applies(values):
@@ -82,7 +82,7 @@ def start_problem(values: Dict[str, object], records: List[dict], now: Optional[
     rec, why = tare_store.choose(records, pose, profile, _max_age(values), now)
     if rec is not None:
         return None
-    return (f"{why}. With the chair empty, press Calibrate under Before you start (the arm goes to the start "
+    return (f"{why}. With the chair empty, press Calibrate in the top bar (the arm goes to the start "
             f"pose, holds about 4 s untouched and parks), then Start. Or set tare_calibration.source to "
             f"saved_or_here (calibrate in this run) on the Per-run tab")
 

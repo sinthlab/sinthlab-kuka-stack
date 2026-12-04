@@ -15,14 +15,16 @@ function renderTare() {
   card.classList.toggle("hidden", !show);
   if (!show) return;
   const rec = d.record;
-  let text;
-  if (!d.enabled) text = `<span class="muted">off: each trial's quiet window measures it</span>`;
-  else if (d.valid) text = `<span class="ok">${esc(rec.age)} old</span>`;
-  else if (d.source === "here") text = `<span class="muted">measured at Start</span>`;
-  else text = `<span class="warn">${rec ? `${esc(rec.age)} old, too old` : "none for this start pose"}</span>`
-    + (d.source === "saved" ? ": Calibrate with the chair empty before Start" : ": Start will calibrate in the run");
+  let text, hint = "";
+  if (!d.enabled) text = `Tare <span class="muted">off</span>`, hint = "Off: each trial's quiet window measures it. ";
+  else if (d.valid) text = `Tare <span class="ok">${esc(rec.age)} old</span>`;
+  else if (d.source === "here") text = `Tare <span class="muted">measured at Start</span>`;
+  else {
+    text = `Tare <span class="warn">${rec ? `too old (${esc(rec.age)})` : "none for this pose"}</span>`;
+    hint = d.source === "saved" ? "Calibrate with the chair empty before Start. " : "Start will calibrate in the run. ";
+  }
   $("#tare-text").innerHTML = text;
-  $("#tare-card").title = (rec ? `Measured ${rec.measured_at} by ${rec.by}: tare ${rec.tare_n.join(", ")} N. ` : "")
+  card.title = hint + (rec ? `Measured ${rec.measured_at} by ${rec.by}: tare ${rec.tare_n.join(", ")} N. ` : "")
     + `Valid ${d.max_age_h} h, under ${d.profile}.`
     + (d.shared_with.length ? ` Also serves ${d.shared_with.join(", ")}.` : "");
   $("#btn-calibrate").disabled = TARE.busy || !d.enabled;
