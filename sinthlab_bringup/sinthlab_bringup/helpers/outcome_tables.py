@@ -155,6 +155,8 @@ SUCCESS = ("snap", "goal", "reach", "choice", "choice_unrewarded", "forage_done"
 FAILURE = ("timeout", "reach_wrong", "response_timeout", "early_touch")
 # safety_trip, smartpad_mismatch, go_cue_failed, stop_requested, paused: aborted -- neither (success left blank).
 # probe_end (Foraging's probe trial, no rewards): neither too; response_timeout in Foraging may follow found zones.
+# A probe is neither whatever it ended with (probe = 1): before the probe had its own clock, the search limit
+# could end one as response_timeout. Its outcome stays as recorded; only success is left blank.
 
 COMMON = {
     "run": "the run folder (one Start-to-Stop session)",
@@ -168,7 +170,7 @@ COMMON = {
     "t_outcome": "the outcome event [Unix s]",
     "t_end": "trial_end [Unix s]",
     "outcome": "how the trial ended: " + ", ".join(OUTCOMES),
-    "success": "1 = success, 0 = failure, blank = aborted (safety, Stop, SmartPad) or no outcome",
+    "success": "1 = success, 0 = failure, blank = aborted (safety, Stop, SmartPad), a Foraging probe or no outcome",
     "outcome_latency_s": "go cue to outcome [s]",
     "n_rewards": "rewards with at least one pulse commanded (a burst of reward_pulse.count pulses is one reward)",
     "reward_ms": "total valve-open time commanded [ms] (every commanded pulse of every burst)",
@@ -323,6 +325,8 @@ def trial_row(meta: dict, run: str = "") -> dict:
     }
     extra = task.trial_fields(tr)
     row.update({k: extra.get(k, "") for k in task.trial_columns})
+    if extra.get("probe") == 1:
+        row["success"] = ""
     return row
 
 
@@ -687,7 +691,8 @@ def summarize(run: str, rows: List[dict], first_params: dict, last_params: dict)
     starts = [float(r["t_start"]) for r in rows if r.get("t_start")]
     ends = [float(r["t_end"]) for r in rows if r.get("t_end")]
     t0 = min(starts) if starts else None
-    with_outcome = [r for r in rows if r["success"] in ("0", "1")]
+    # A Foraging probe has nothing to succeed at, also in a trials.csv written before success was blank for it.
+    with_outcome = [r for r in rows if r["success"] in ("0", "1") and r.get("probe") != "1"]
     n_ok = sum(r["success"] == "1" for r in rows)
     paradigms = list(dict.fromkeys(r["paradigm"] for r in rows if r["paradigm"]))
     first, last = first_params or {}, last_params or {}

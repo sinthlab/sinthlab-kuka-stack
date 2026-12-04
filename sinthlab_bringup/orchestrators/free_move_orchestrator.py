@@ -349,9 +349,16 @@ class FreeMoveOrchestratorNode(rclpyNode):
         return self.free_reach is not None
 
     def _response_limit(self) -> float:
-        """The trial's time limit: Foraging's search limit (forage.time_limit_sec), else response_timeout_sec."""
+        """The trial's time limit: a Foraging probe's length (forage.probe_sec), Foraging's search limit
+        (forage.time_limit_sec), else response_timeout_sec."""
+        if self._probe_on():
+            return float(self.forage.settings().probe_sec)
         name = "forage.time_limit_sec" if self.has_parameter("forage.time_limit_sec") else "response_timeout_sec"
         return float(get_required_param(self, name))
+
+    def _probe_on(self) -> bool:
+        """This trial is a Foraging probe (no cue, no rewards): it runs for forage.probe_sec, not the search limit."""
+        return self._forage_on() and self.forage.plan is not None and bool(self.forage.plan.probe)
 
     def _forage_on(self) -> bool:
         return self.forage is not None
@@ -437,6 +444,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if self._off_at == "move" and self._keep_lit() and not self._forage_on():
             self.admittance.notify_moved(MOVE_ONSET_M, self._cue_out)
         self.safety.start()
+        self.response_timeout.set_duration(self._response_limit())    # per trial: a probe has its own length
         self.response_timeout.start()
         self._session_live = True
         if self._centre_out_on():
@@ -494,6 +502,10 @@ class FreeMoveOrchestratorNode(rclpyNode):
         end the session without the end cue and park. If it has, nothing happens -- except in centre-out,
         where the response is the reach itself: no reach by then ends the trial."""
         if self._trial_ending or self._stopping:
+            return
+        if self._probe_on():               # the probe's own clock: it is over, not missed
+            self.get_logger().info(f"Foraging: probe over ({self.response_timeout.duration_sec():g} s).")
+            self.on_forage_done("probe_end")
             return
         if self._choice_on():
             self.get_logger().warn(f"NO REACH within {self.response_timeout.duration_sec():g} s: waiting for release before parking.")

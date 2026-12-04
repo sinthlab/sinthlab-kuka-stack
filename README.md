@@ -1687,8 +1687,7 @@ near the arena's centre). There is no context cue: the trial is quiet window, go
   radius of a zone he has not emptied this trial (`warm_on` / `warm_off`). `schedule`: over the first `shrink_trials`
   the warm radius shrinks from `start_factor` × the zone radius to the zone radius, then over `fade_trials` the cue's
   brightness falls to off. `always`: on every trial at full radius (the training version). `off`.
-- **Probe trials** (`probe`, live): from `after_trial` on, with probability `probability` (0 = none, the default), a
-  probe has no cue and no rewards and lasts `forage.probe_sec` (`probe_end`).
+- **Probe trials** (`probe`, live): from `after_trial` on, with probability `probability` (0 = none, the default), a probe has no cue and no rewards and lasts `forage.probe_sec` (`probe_end`), whatever the search limit. Run summaries and `sessions.csv` leave probes out of success rates.
 
 **Recorded:** the sidecar's `forage` (seed, space, arena, zones, warm radius and brightness, probe, dwell) and
 `forage_result` (zones in the order found, the time each paid from the go, revisits, path length, time with the cue
