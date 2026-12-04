@@ -135,7 +135,7 @@ No criterion for moving on has been set. If he rests his hand on the apple witho
 
 Do these without a monkey, from `kuka test`, with a hand on the E-stop:
 
-- [ ] **The handover.** With Free Move selected on the dashboard, start the SmartPad app (chair empty): the dialogs show "Uniform 1000" and **Park pose** "Elbow positive", the arm goes to that park, and ROS takes over there (the log says "First move: the arm is on this task's side of the elbow"); the first move is short, with no drop. Then start the app with Apple Pluck selected, select Free Move and press **Start**: no move, **First move refused**, and **Stop** ends the launch without moving the arm.
+- [ ] **The handover.** With Free Move selected on the dashboard, start the SmartPad app (chair empty): the dialogs show "Uniform 1000" and **Park pose** "Elbow positive", the arm goes to that park, and ROS takes over there (the log says "First move: the arm is on this task's side of the elbow"); the first move is short, with no drop. Then, after an Apple Pluck run (the app holds the elbow-negative park), select Free Move and press **Start**: nothing launches until **Use** on the SmartPad, the arm then crosses to the elbow-positive park high over the base, and only then does ROS take over.
 - [ ] **The profile check.** On the Per-run tab the stiffness list offers only "Uniform 1000".
 - [ ] **Sign check (T1).** With `free_move.debug_log_enabled` on (per-run), push the tool gently sideways: the arm must move with the push. If it moves against it, stop at once: the force frame is wrong.
 - [ ] **No creep.** Leave the arm untouched for 10 s: it must not move. Then move it around the space he will use and tune `damping_ns_per_m` and `deadband_n` live.
@@ -152,7 +152,7 @@ Do these without a monkey, from `kuka test`, with a hand on the E-stop:
 ## Running a session
 
 - **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**.
-- **At the first move**, if the dashboard shows **First move refused**, the SmartPad app was started for another task (or is an older app): **Stop**, restart the app with Free Move selected, **Start**.
+- **At Start**, if the SmartPad app holds the other park, the run waits for **Use** on the SmartPad, which moves the arm to this task's park first (root README, [The app stays alive across runs](../../README.md#smartpad-app-stays-alive)). If the dashboard shows **First move refused** (an older app, or one the dashboard cannot hear): **Stop**, restart the app with Free Move selected, **Start**.
 - **The Run pane** shows **Experiment time** (from session 1), **Sessions**, **Rewards**, **Juice**, **Session length** (median of the last 10), **Misses** (no response or early touch) and the **Mode** (the tab). **Juice** reads `unknown` when the valve calibration has no profile for the reward's pulse count, and `≥` a subtotal when only some rewards are calibrated.
 - **"No valid robot state"** during the quiet window: the window is waiting for readings (FRI or the robot state). It runs on by itself once they are steady; **Pause** or **Stop** ends it as usual.
 - **Watch the arm.** Stop-go bursts or trembling: the damping is too low. Creep when nobody touches it: raise `deadband_n`, or check the tare lines in the log. Bobbing under a resting hand: raise `low_force_damping_ns_per_m`.
@@ -190,6 +190,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#25, Zach): no session waits for him to let go. After `session_end` the arm holds `force_release.snatch_after_sec` (0.5 s), then parks at the quick-retreat speed (`snatch_wait`, `snatch` replace `release_wait`, `released`); `force_release.snatch` and the release waiter are gone. A session nobody moved in still parks at once on time-out (#30).
 - 2026-12-04 (#37, Zach): the standard cues. The reward tone is 800 Hz, 0.8 s, with every reward given, and only then: it replaces the long-move tone (1800 Hz, 0.3 s) and the timed session's end tone (800 Hz, 0.6 s). An unpaid session end (**Long moves**) has no tone. The go tone is 1500 Hz, 0.8 s; the early-touch tone 220 Hz, 0.8 s. The tones and colours are fixed, no longer settings.
 - 2026-12-04 (#30): the pre-task calibration needs valid, distinct readings covering the hold from `settle_sec` to its end, no gap over 0.15 s; the quiet-window tare skips invalid readings; the quiet window needs fresh, new and valid readings and reports a stall (`quiet_state_wait`).
