@@ -408,7 +408,7 @@ redeploy from Sunrise Workbench whenever any of them changes.
 
 ### Tool Load Data (payload calibration)
 The cabinet must know the end‑effector's mass, or the compliant control modes (Cartesian / joint
-impedance) refuse to activate. With an uncalibrated tool the experiment launch aborts with:
+impedance) refuse to activate. With an uncalibrated tool the experiment launch aborts with (a log from when the limit was 2 Nm; it is now 4 Nm, see the [install step](#fri-torque-limit)):
 ```
 [lbr_fri_ros2::StateGuard]: External torque not in limits for joint lbr_A2. Measured: 2.4 Nm, limit: 2 Nm
 ... External torque limits exceeded. Perform load data calibration!
@@ -573,15 +573,15 @@ unmaster that axis, move it back, and master it again (manual §7.3):
    vcs import src --input https://raw.githubusercontent.com/sinthlab/sinthlab-kuka-stack/main/sinthlab_lbr_stack.repos
    rosdep install --from-paths src -i -r -y
    ```
-3. <a id="fri-torque-limit"></a>**(Hardware only)** Keep the FRI external-torque limit at **2 Nm** and check it. `lbr_fri_ros2`'s StateGuard checks the *external joint torque at activation of compliant control modes*: every time ROS switches the arm into impedance, each joint must read under the limit. The limit is in the upstream config `src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml`; the pinned version (`jazzy-v2.4.3`, in `sinthlab_lbr_stack.repos`) ships it at 2.0, and this repo does not override it. Leave it there, with the check enabled:
+3. <a id="fri-torque-limit"></a>**(Hardware only)** Set the FRI external-torque limit to **4.0 Nm** in both workspaces and check it. `lbr_fri_ros2`'s StateGuard checks the *external joint torque at activation of compliant control modes*: every time ROS switches the arm into impedance, each joint must read under the limit. The limit is in the upstream config `src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml`; the pinned version (`jazzy-v2.4.3`, in `sinthlab_lbr_stack.repos`) ships it at 2.0, and this repo does not override it, so edit that file in each workspace, with the check enabled:
    ```yaml
    state_guard:
      external_torque_safety_check: true
-     external_torque_limit: 2.0   # upstream default; the start-up handover was tested at this value
+     external_torque_limit: 4.0   # both stacks (2026-12-04): ROS takes over at the elbow + park
    ```
-   Each workspace has its own copy (`~/lbr-stack` for `kuka main`, `~/lbr-test-full` for `kuka test`). Check both with `grep -n external_torque_limit ~/lbr-stack/src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml` (and the same under `~/lbr-test-full`); after an edit, rebuild that workspace. The StateGuard's own error message also prints the limit in force (`limit: 2 Nm`).
+   Each workspace has its own copy (`~/lbr-stack` for `kuka main`, `~/lbr-test-full` for `kuka test`). Check both with `grep -n external_torque_limit ~/lbr-stack/src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml` (and the same under `~/lbr-test-full`); after an edit, rebuild that workspace. The StateGuard's own error message also prints the limit in force (`limit: 4 Nm`).
 
-   Why 2 Nm: the SmartPad app hands the arm to ROS at the Apple Pluck park because of this check. On the rig (2026-12-02) the StateGuard, in the workspace that test ran from, reported a 2 Nm limit; ROS taking over at the maze-family park read 2.2 Nm on A2 and was refused, and taking over at the Apple Pluck park passed ([Start-up posture](#start-up-posture)). That is the only handover evidence, and neither workspace's file has been re-read since: run the check above before relying on it. With a higher limit the maze-family handover would have passed too, so an installation set to 4 Nm neither reproduces that test nor validates it. An earlier version of this guide raised the limit to 4 Nm as a stopgap while the flange was load-free (~2.4 Nm on A2 at the extended apple-pluck start with no payload, a gravity-model and mastering margin). With a mounted tool, calibrate its load data instead (§2 "Tool Load Data") so the residual stays under 2 Nm. If a load-free flange ever needs a raised limit, note it in the run log, set it back to 2.0 before experiments, and repeat the handover check. Skip this for mock/sim.
+   Why 4 Nm (decided 2026-12-04): the SmartPad app hands the arm to ROS at the task's own park (#39), and for every task but Apple Pluck and Restricted Plane that is the elbow + park ([Start-up posture](#start-up-posture)). At rest there A2 reads 2.2 Nm, so with the upstream 2.0 the handover is refused (seen on the rig, 2026-12-02). Production (`~/lbr-stack`) and the test stack (`~/lbr-test-full`) both run 4.0, so a branch tried with `kuka test` meets the same check as `kuka main`. This replaces the earlier advice to keep 2 Nm and to set the limit back to 2.0 before experiments: do not set either workspace to 2.0. Open question: A2 reading 2.2 Nm with nothing touching the arm suggests the tool's load data do not match what is mounted. Navin is to check it (§2 "Tool Load Data"); if recalibrating brings the residual well under 2 Nm, the limit can be revisited. Skip this for mock/sim.
 4. Install the required Python packages (only needed once per WSL session install):
    ```bash
    pip install pyoptas ruckig --break-system-packages
