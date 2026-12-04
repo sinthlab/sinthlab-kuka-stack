@@ -188,7 +188,7 @@
     tare_calibration:  # measure the force reading at rest with nobody touching the apple
       enabled: true  # false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n)
       source: saved  # saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start
-      max_age_h: 4.0  # a saved calibration counts for this long after it was measured [h]
+      max_age_h: 12.0  # a saved calibration counts for this long after it was measured: one per work day [h]
       hold_sec: 4.0  # how long the arm holds at the start pose, untouched [s]
       settle_sec: 1.0  # the first part of the hold, while the arm settles, is not used [s]
       steady_n: 1.5  # every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N]

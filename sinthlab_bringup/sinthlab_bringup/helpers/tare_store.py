@@ -21,7 +21,9 @@ of them parks at the elbow-positive park; the park does not enter the tare, whic
 pose.
 
 STALENESS. The sensors drift as the arm warms up and over the day, so a calibration counts for max_age_h
-(tare_calibration.max_age_h, 4 h by default) after it was measured.
+(tare_calibration.max_age_h) after it was measured: 12 h by default, so one Calibrate all at room set-up lasts the
+work day and the next day starts with a new one. Each session's quiet window still records how far the reading is
+from the calibration (tare.off_n in the sidecar), so drift within the day shows in the data.
 
 WHERE. <data>/tare_calibrations/<run folder>/tare_calibration.json, where <data> is the recordings folder
 (outcome_tables.data_dir: $SINTHLAB_DATA_DIR, else the analysis folder), and the run folder is the

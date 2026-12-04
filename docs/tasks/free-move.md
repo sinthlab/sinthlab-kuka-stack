@@ -35,13 +35,15 @@ A trial is one session. A "trial" row in `trials.csv` is one session, from the w
 
 Every free-move task subtracts a resting force (the tare) from the arm's force reading. It is measured with nobody touching the apple: the arm goes to the start pose and holds there untouched for `tare_calibration.hold_sec` (4 s). The mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the whole run. It must be the start pose, not park: the error in the reading depends on the arm's posture.
 
-**Calibrate, then switch tasks freely.** With the chair empty, select the task, start the SmartPad app as for a run, and press **Calibrate** under *Before you start*. The selected task's own launch runs alone: the first move, the hold at the start pose, park; the calibration is saved and the launch ends. Every later run whose start pose and stiffness profile match uses it for `tare_calibration.max_age_h` (4 h), so the monkey can be brought in once and tasks switched as often as needed. *Before you start* shows the calibration's age and the tasks that share it. With today's settings three calibrations cover every free-move task:
+**Calibrate, then switch tasks freely.** With the chair empty, select the task, start the SmartPad app as for a run, and press **Calibrate** under *Before you start*. The selected task's own launch runs alone: the first move, the hold at the start pose, park; the calibration is saved and the launch ends. Every later run whose start pose and stiffness profile match uses it for `tare_calibration.max_age_h` (12 h: calibrate once a day at room set-up, and it lasts the work day), so the monkey can be brought in once and tasks switched as often as needed. *Before you start* shows the calibration's age and the tasks that share it. With today's settings three calibrations cover every free-move task:
 
 | Start pose | Profile | Tasks |
 |---|---|---|
 | The maze start | Z lock | Cued Reaches Horizontal, Restricted Move Horizontal, Color Rule, Generated Maze |
 | 5 cm lower | Z lock | Cued Reaches Vertical, Rails and Free, N-Choice, Foraging, Reach Map, Restricted Move Vertical |
 | The maze start | Uniform 1000 | Free Move |
+
+**Calibrate all** (beside **Calibrate**) measures them all in one go, for room set-up: one calibration launch per start pose and profile, one after another, each started as soon as the one before has saved and ended. The selected task's group goes first and measures with that task; the others measure with Cued Reaches Horizontal or Vertical (the plainest launch) and Free Move. Until the SmartPad app stays alive across launches (#26), the app ends with each launch: start it again for the next (the dashboard sends that launch's settings; press **Use**). A start pose measured in the last 30 min is skipped, so pressing it again after a failure or **Stop** measures only what is left. **Stop** ends the sequence; a launch that saves nothing ends it too. Its button's tooltip lists the launches it would run.
 
 Why it is keyed this way: the tare is the cabinet model's error at rest, which changes with posture, so it belongs to a start pose. The cabinet's stiffness does not change the tare, but the resting sag is the error divided by the stiffness, so the profile counts too. The park does not enter it (every free-move task parks at the elbow-positive park anyway). A calibration is also refused if the cabinet reported another tool than it did at the calibration.
 
@@ -408,7 +410,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
 | `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
-| `tare_calibration.max_age_h` | `4.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured [h] |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
