@@ -26,6 +26,9 @@ LEFTOVER_MARKERS = ("ros2_control_node", "robot_state_publisher", "controller_ma
                     "lib/controller_manager/spawner", "_orchestrator.py", "launch sinthlab_bringup")
 SIGTERM_GRACE_SEC = 5.0
 CLEANUP_GRACE_SEC = 3.0   # per signal, when ending processes a run left behind
+# The longest from a launch's end to its leftovers being gone: _watch's wait, then _end_all's SIGINT and
+# SIGTERM graces and SIGKILL's second.
+REAP_MAX_SEC = 3 * CLEANUP_GRACE_SEC + 1.0
 
 
 def classify(line: str) -> str:
@@ -48,6 +51,10 @@ class LaunchRunner:
         self.command: Optional[List[str]] = None
         self.params_file: Optional[str] = None
         self.exit_code: Optional[int] = None
+        # When the last launch ended (set with state "idle") and when what it left behind was ended
+        # (reap_group): its nodes can still publish in between (ours_until).
+        self.ended_at: Optional[float] = None
+        self.reaped_at: Optional[float] = None
         self.log_path: Optional[Path] = None
         self.lines: deque = deque(maxlen=5000)
         self._seq = 0
@@ -96,6 +103,20 @@ class LaunchRunner:
         left = [pid for pid, grp, _ in self._procs() if grp == pgid]
         if left:
             self._end_all(left, "processes the launch left behind")
+        with self._lock:
+            if self.proc is not None and self.proc.pid == pgid:
+                self.reaped_at = time.time()
+
+    def ours_until(self) -> Optional[float]:
+        """The latest time a message can still come from the last launch's nodes, which outlive ros2 launch
+        until reap_group ends them: when that finished (or the end, if a reap finished first: it ends the
+        whole group), or until then the longest it can take after the end (_watch's wait plus _end_all's
+        signals). None while a launch runs, or before the first one."""
+        with self._lock:
+            ended, reaped = self.ended_at, self.reaped_at
+        if ended is None:
+            return None
+        return max(reaped, ended) if reaped is not None else ended + REAP_MAX_SEC
 
     def clean_leftovers(self) -> None:
         """End processes of any earlier run -- a dashboard run, or one started from a terminal."""
@@ -120,6 +141,7 @@ class LaunchRunner:
             self._log_fh = open(self.log_path, "w", buffering=1)
             self.experiment, self.command, self.params_file = experiment, command, params_file
             self.started_at, self.exit_code = time.time(), None
+            self.ended_at = self.reaped_at = None
             self.emit(f"$ {' '.join(command)}", "cmd")
             # Own process group, so one signal reaches ros2 launch AND every node it spawned.
             self.proc = subprocess.Popen(
@@ -190,6 +212,7 @@ class LaunchRunner:
             with self._lock:
                 self.exit_code = code
                 self.state = "idle"
+                self.ended_at = time.time()
             try:
                 self.emit(f"Launch exited with code {code}.", "gui" if code in (0, -2, 130) else "error")
             finally:
