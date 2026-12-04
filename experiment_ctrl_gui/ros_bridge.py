@@ -286,7 +286,14 @@ class DemoBridge:
                 "stiffness": ex.SMARTPAD_PROFILES.get(profile, []), "damping": damping,
                 "nullspace_stiffness": float(p.get("smartpad.nullspace_stiffness", 30.0)),
                 "nullspace_damping": max(0.3, damping), "send_period_ms": int(p.get("smartpad.send_period_ms", 10)),
-                "tool": "SinthLabIiwa7EE", "startup": "park", "source": "dashboard", "task": self._exp.label}
+                "tool": "SinthLabIiwa7EE", "startup": "park", "park": self._park(), "source": "dashboard",
+                "task": self._exp.label}
+
+    def _park(self) -> Optional[str]:
+        try:
+            return ex.sp.park_of(self._params.get(ex.sp.PARK_KEY))
+        except ValueError:
+            return None
 
     def _phase_to(self, phase: str, arg=None, log: Optional[str] = None) -> None:
         self._phase, self._phase_arg, self._phase_t = phase, arg, time.time()

@@ -195,3 +195,78 @@ def test_choice_deadline_holds_until_release(task, monkeypatch):
     node.switch_to_joint.start.assert_called_once()
     cls.on_switched_to_joint(node)
     node.move_park.start.assert_called_once()
+
+
+def test_first_move_checks_the_park_the_app_reports():
+    """smartpad_link.first_move_check: the run's first move against the park the SmartPad app handed over at."""
+    check = smartpad_link.first_move_check
+    report = lambda **s: {"received": True, "settings": {"stiffness_profile": "Uniform 100", **s}}  # noqa: E731
+    assert check({"received": False}, "elbow_pos", waited_out=False) == ("wait", "")
+    verdict, why = check({"received": False, "reason": "none yet"}, "elbow_pos", waited_out=True)
+    assert verdict == "go" and "first_move_speed_scale" in why                # no report: as before
+    verdict, why = check(report(), "elbow_pos", waited_out=False)
+    assert verdict == "go" and "before the per-task park" in why             # an app without "park": as before
+    assert check(report(park="elbow_pos"), "elbow_pos", waited_out=False)[0] == "go"
+    assert check(report(park="elbow_neg"), "elbow_neg", waited_out=True)[0] == "go"
+    verdict, why = check(report(park="elbow_neg"), "elbow_pos", waited_out=False)
+    assert verdict == "refuse" and "elbow_neg park" in why and smartpad_link.RESTART_HINT in why
+    assert check(report(park="sideways"), "elbow_neg", waited_out=True)[0] == "refuse"
+
+
+def test_first_move_waits_for_the_report_then_goes_or_refuses(monkeypatch):
+    import test_early_touch_flash as flash
+    flash._ros_stand_ins()
+    from sinthlab_bringup.actions import park_move as pm
+
+    class Node(flash._Node):
+        def __init__(self, **params):
+            super().__init__(**params)
+            self.timers, self.destroyed = [], []
+
+        def create_timer(self, period, fn):
+            self.timers.append(fn)
+            return fn
+
+        def destroy_timer(self, t):
+            self.destroyed.append(t)
+
+    def park(a4, snapshots):
+        p = pm.ParkMove.__new__(pm.ParkMove)            # without __init__'s robot model and pose checks
+        p._node = Node(**{"move_to_park.target_joint_position": [0, 45, 0, a4, 0, 90, 0]})
+        p._speed_scale, p._first_scale, p._penalty, p._retreat, p._scale_after = 1.0, 0.5, 0.0, False, None
+        p._on_first, p._after = None, lambda: None
+        link = Mock()
+        link.snapshot.side_effect = snapshots
+        monkeypatch.setattr(pm.SmartPadLink, "get", classmethod(lambda cls, log: link))
+        return p
+
+    starts = []
+    monkeypatch.setattr(pm.MoveToPositionJointSpace, "start", lambda self: starts.append(self._speed_scale))
+    clock = [100.0]
+    monkeypatch.setattr(pm.time, "monotonic", lambda: clock[0])
+    none = {"received": False}
+    at = lambda token: {"received": True, "settings": {"park": token}}  # noqa: E731
+
+    # No report at first: wait (one timer), then the app reports this task's park: the first move, slowly.
+    p, parked, refused = park(95, [none, none, at("elbow_pos")]), Mock(), Mock()
+    p.start_first(parked, refused)
+    assert starts == [] and len(p._node.timers) == 1
+    assert p.active()                                    # a Stop now waits for it: no park move of its own
+    p._node.timers[0]()
+    p._node.timers[0]()
+    assert starts == [0.5] and p._node.destroyed == p._node.timers and not refused.called
+    p._done()
+    parked.assert_called_once()
+
+    # The app reports the other park: no move, the run is refused with the reason.
+    p, parked, refused = park(95, [at("elbow_neg")]), Mock(), Mock()
+    p.start_first(parked, refused)
+    assert starts == [0.5] and not parked.called
+    assert "restart the SmartPad app" in refused.call_args[0][0]
+
+    # Nothing within FIRST_MOVE_REPORT_WAIT_SEC (an older app's network, a firewall): the first move as before.
+    p = park(-95, [none, none])
+    p.start_first(Mock(), Mock())
+    clock[0] += smartpad_link.FIRST_MOVE_REPORT_WAIT_SEC
+    p._node.timers[0]()
+    assert starts == [0.5, 0.5]

@@ -135,11 +135,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
 
 ### Running an experiment
 1. **Select a task.** The task menu groups experiments and [pre-training tasks](#pre-training--free-move-reach-map-restricted-move-cued-reaches). Use the tabs beside the task name to choose a mode or rail, if offered.
-2. **Prepare the SmartPad.** Start `LbrImpedanceControlServer`. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness), so it shows them in one dialog: check the task name and values and tap **Use**. If it says no settings arrived, check the dashboard is open with the task selected and tap **Try again**; to choose by hand, tap **Choose manually** and make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app
-   then makes sure the arm is parked, out of reach: if it is already at a park pose (where every run
-   leaves it) it goes straight to the Apple Pluck park pose (from the maze-family park, high over the base); otherwise it goes to mechanical zero and on to the Apple Pluck park pose
-   `[0, −55, 0, −95, 0, 10, 0]` (no prompt; hold the enabling switch while it moves; see
-   [Start-up posture](#start-up-posture)). It then waits about 60 s for ROS.
+2. **Prepare the SmartPad.** Start `LbrImpedanceControlServer`. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness, park), so it shows them in one dialog: check the task name and values and tap **Use**. If it says no settings arrived, check the dashboard is open with the task selected and tap **Try again**; to choose by hand, tap **Choose manually** and make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app then puts the arm at **this task's park**, out of reach, in position control: if it is already at a park pose (where every run leaves it) it goes straight there (across to the other park if need be, high over the base); otherwise it goes to mechanical zero and on to the park (no prompt; hold the enabling switch while it moves; see [Start-up posture](#start-up-posture)). It then waits about 60 s for ROS. **Start the app with the task you will run selected**: an app started for a task of the other park family holds the wrong park, and the run then refuses its first move (restart the app).
    - **Cue over the serial link** (`visual_cue.trigger: serial`): the StarTech adapter must be
      attached to WSL — `ls /dev/ttyUSB*` shows `/dev/ttyUSB0`. After any WSL restart or crash, or a
      Windows reboot, [re-attach it](in_electric_flange_data_path/README.md#re-attach-after-wsl-restarts-or-crashes) first.
@@ -651,16 +647,14 @@ ros2 launch sinthlab_bringup iiwa7_moveit_apple.launch.py mode:=gazebo rviz:=tru
 > ⚠️ **Safety first.** On the first run of any scenario, operate in **T1** (reduced speed) with a
 > hand on the E‑stop. The arm is actively controlled the moment a SmartPad application is running.
 >
-> **Start-up posture.** Every time `LbrImpedanceControlServer` starts, it makes sure the arm is at a
-> park pose, in position control and without asking: already parked, it goes straight to the Apple Pluck park (high over the base); otherwise it goes
-> to mechanical zero and then to the Apple Pluck park pose `[0, −55, 0, −95, 0, 10, 0]`. Each experiment's
-> first move then begins from there. **Keep the space above the arm clear**: at zero the arm stands fully
-> upright. Why: [Start-up posture](#start-up-posture).
+> **Start-up posture.** Every time `LbrImpedanceControlServer` starts, it puts the arm at the park of the task being started, in position control and without asking: the Apple Pluck park `[0, −55, 0, −95, 0, 10, 0]` (elbow negative: Apple Pluck, Restricted Plane) or the maze-family park `[−3.6, 45, −3.6, 95, 0.7, 90, −15.7]` (elbow positive: every other task). Already parked, it goes straight there (high over the base); otherwise it goes to mechanical zero and then to the park. ROS takes over at that park, so each experiment's first move is short. **Keep the space above the arm clear**: at zero the arm stands fully upright. **Keep the chair empty while the app starts** (the start-up moves run without a prompt). Why: [Start-up posture](#start-up-posture).
 >
 > ⚠️ **Older copies of the app** (before December 2026) instead always bow forward to a "ready" pose
 > `[0, 10, 0, −80, 0, 90, 0]`, sweeping the apple ~0.69 m toward the monkey at ~0.8 m high; this broke
 > the end effector on the monkey chair. Start one only with the chair empty. An app with the park
 > start-up reports `"startup": "park"` in its settings (`smartpad_params.json` in each run's folder).
+>
+> An app with the park start-up but from before the per-task park (no `"park"` in its report) always hands over at the Apple Pluck park, so an elbow-positive task's first move crosses the straight elbow under impedance, slowly (`first_move_speed_scale`). Run elbow-positive tasks with that app only with the chair empty.
 
 ### Running from the dashboard
 The [dashboard](#quick-start-the-experiment-dashboard) runs exactly the launches below, with the
@@ -840,7 +834,7 @@ the monkey rather than along one base axis. Tilt, roll and height knobs are docu
 pose in `config/apple_pluck_impedance.yaml`.
 
 **Steps to run:**
-1. On the KUKA SmartPad, start the **`LbrImpedanceControlServer`** application. It opens five
+1. On the KUKA SmartPad, start the **`LbrImpedanceControlServer`** application. It opens six
    selection dialogs in sequence — choose:
 
    With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only after **Choose manually**, or if the dashboard's values are not among its choices.
@@ -852,6 +846,7 @@ pose in `config/apple_pluck_impedance.yaml`.
    | Cartesian stiffness (K diagonal) | `Uniform 100` — the base the resistance slider softens; see [Resistance](#resistance--the-felt-stiffness-of-the-pull) |
    | Damping ratio (D0) | `0.7 (Standard)` |
    | Null-space (elbow) stiffness | `30 (Standard)` |
+   | Park pose | `Elbow negative (Apple Pluck, Restricted Plane)`: the arm goes there before ROS takes over |
 
    *This app is hard‑wired to Cartesian Impedance control in `POSITION` command mode. Its four
    stiffness profiles are named by their values: `Uniform 100`, `Uniform 400` (a stiffer base for the
@@ -932,7 +927,7 @@ Along a free axis the equilibrium tracks the arm, so the spring error — and th
 the manifold it stays put, so the spring pulls the arm back.
 
 **Steps to run:**
-1. On the KUKA SmartPad, start the **`LbrImpedanceControlServer`** application. It opens five dialogs:
+1. On the KUKA SmartPad, start the **`LbrImpedanceControlServer`** application. It opens six dialogs:
 
    With the dashboard running, the app shows these settings in **one** dialog instead: check them and tap **Use** ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)). It asks the questions below only after **Choose manually**, or if the dashboard's values are not among its choices.
 
@@ -943,6 +938,7 @@ the manifold it stays put, so the spring pulls the arm back.
    | Cartesian stiffness (K diagonal) | **`Uniform 1000`** |
    | Damping ratio (D0) | `0.7 (Standard)` |
    | Null-space (elbow) stiffness | `30 (Standard)` |
+   | Park pose | `Elbow negative (Apple Pluck, Restricted Plane)`: the arm goes there before ROS takes over |
 
    The app then waits (~60 s) for the ROS client to connect.
 2. **Launch the experiment** — this connects ROS to the waiting FRI app and starts it:
@@ -1027,6 +1023,7 @@ The physical apple follows the anchor through the impedance spring, so it lags a
    | Cartesian stiffness (K diagonal) | `Uniform 100` — the base the resistance slider softens; see [Resistance](#resistance--the-felt-stiffness-of-the-pull) |
    | Damping ratio (D0) | `0.7 (Standard)` |
    | Null-space (elbow) stiffness | `30 (Standard)` |
+   | Park pose | `Elbow negative (Apple Pluck, Restricted Plane)`: the arm goes there before ROS takes over |
 
    The app then waits (~60 s) for the ROS client to connect.
 2. **Launch the experiment** — this connects ROS to the waiting FRI app and starts it:
@@ -1374,6 +1371,7 @@ Work up the ladder and stop at the first rung that feels wrong.
    | Cartesian stiffness (K diagonal) | **`Z lock 2500, X/Y 1000, rot 120`** — `{1000, 1000, 2500, 120, 120, 120}` |
    | Damping ratio (D0) | `0.7 (Standard)` |
    | Null-space (elbow) stiffness | `30 (Standard)` |
+   | Park pose | `Elbow positive (maze, rails, Free Move, other tasks)`: the arm goes there before ROS takes over |
 
    > **Use an anisotropic profile, not a uniform one.** The axes are the **flange's**, not the base's
    > (Sunrise impedance refers to the commanded frame, the flange). At the maze start the flange Z — the
@@ -2266,24 +2264,18 @@ flowchart LR
   So a change never lands mid-trial. The dashboard ([`experiment_ctrl_gui/`](experiment_ctrl_gui/README.md))
   is built on these interfaces, and anything else can use them too.
 
-  <a id="start-up-posture"></a>**Start-up posture: at park, out of reach.** Every time the **Sunrise
-  app** starts, before ROS is involved and with no prompt, it makes sure the arm is at a park pose, in
-  plain position control:
+  <a id="start-up-posture"></a>**Start-up posture: at the task's park, out of reach.** Every time the **Sunrise app** starts, before ROS is involved and with no prompt, it puts the arm at the park of the task being started, in plain position control:
 
   ```
-  already within 5° of either park pose (every joint)  ->  straight to the Apple Pluck park [0, −55, 0, −95, 0, 10, 0]
-  anywhere else  ->  mechanical zero [0, 0, 0, 0, 0, 0, 0]  ->  Apple Pluck park [0, −55, 0, −95, 0, 10, 0]
+  already within 5° of either park pose (every joint)  ->  straight to the task's park
+  anywhere else  ->  mechanical zero [0, 0, 0, 0, 0, 0, 0]  ->  the task's park
   ```
 
-  and only then opens FRI and switches Cartesian impedance on. ROS's first move (`move_to_park`) then
-  begins from the Apple Pluck park every time. ROS checks the external torque on every joint (2 Nm) as it
-  switches the arm into impedance. On the rig (2026-12-02) a maze start failed that check when ROS took over
-  at the maze-family park (A2 2.2 Nm), and passed at the Apple Pluck park, so the app always hands over there:
-  after a maze-family run it crosses back to the Apple Pluck park (the apple within 0.20 m in front of the
-  base and at least 1.10 m up), and the task's first move crosses again, slowly (`first_move_speed_scale`).
+  and only then opens FRI and switches Cartesian impedance on. The task's park is the elbow − park `[0, −55, 0, −95, 0, 10, 0]` (Apple Pluck, Restricted Plane) or the elbow + park `[−3.6, 45, −3.6, 95, 0.7, 90, −15.7]` (every other task). The dashboard's settings line says which (`park=elbow_neg` or `park=elbow_pos`, from the sign of A4 in the task's `move_to_park.target_joint_position`); with **Choose manually** it is the sixth question. The app takes only those two words and maps them to its own pose constants (`targetPark()`): it never moves to a pose received over the network. A line without `park` (an older dashboard) means the elbow − park, as before. ROS's first move (`move_to_park`) then begins at the task's own park, so it is short and never crosses the straight elbow.
 
-  *Out of reach all the way.* From zero to park the apple stays within 0.19 m in front of the base and at
-  least 0.92 m up, above and behind the trial start (~0.5–0.6 m out, ~1.05 m up). Until December 2026 the
+  *The handover and the torque check.* ROS checks the external torque on every joint as it switches the arm into impedance (`external_torque_limit` in `lbr_system_config.yaml` of the ROS stack, outside this repo). On the rig (2026-12-02) a maze start failed that check at the elbow + park with the limit at 2.0 Nm (A2 read 2.2 Nm). Production (`~/lbr-stack`) runs with 4.0 Nm; the test stack (`~/lbr-test-full`) must too, or ROS cannot take over at the elbow + park. A2 reading 2.2 Nm at rest suggests the tool's load data does not match what is mounted; until December 2026 the app avoided the question by always handing over at the elbow − park, which made every elbow + task's first move cross the straight elbow under impedance (the arm visibly dropped, and it failed a few times).
+
+  *Out of reach all the way.* Apple centre on each route (base frame, a joint-space PTP; the apple 0.2155 m along the tool axis): zero → elbow − park, x 0 to 0.19 m in front of the base, y 0, z 1.48 down to 1.10 m; zero → elbow + park, x 0 to 0.20 m, |y| ≤ 0.02 m, z 1.48 down to 1.14 m (the elbow joint comes forward to 0.28 m at 0.62 m up, where it sits at that park anyway); one park to the other (either way, the same path), x 0.17 to 0.20 m, |y| ≤ 0.02 m, z 1.10 to 1.38 m, crossing the straight elbow at 1.38 m in position control. All stay above and behind the trial start (~0.5–0.6 m out, ~1.05 m up). Until December 2026 the
   app always went zero → a "ready" pose `[0, 10, 0, −80, 0, 90, 0]` that bowed forward and down: the
   apple swept out to ~0.69 m at ~0.82 m high, past the trial start and into the monkey chair, and ROS's
   first move from there to the maze-family park swept the same space. That broke the end effector.
@@ -2328,11 +2320,7 @@ flowchart LR
   A park pose whose elbow bends the other way from the start is **refused** — by the dashboard, at a
   live start-pose change, and at start-up.
 
-  *The first move.* The run's first move goes from the park pose the arm is at to this experiment's.
-  When they differ (the SmartPad app's start-up pose is the elbow − park, and a run of the other family
-  leaves the arm at its own park), it **passes the straight elbow once**, at park height over the base,
-  out of reach. It runs slowly for that, `move_to_park.first_move_speed_scale` (0.5 in every experiment),
-  and a live speed change during it applies only after it. Every later move stays on one side. The move from park to the start runs at
+  *The first move.* The run's first move goes from the park pose the arm is at to this experiment's. The SmartPad app hands over at this experiment's own park, so the move is short. Before it, ROS checks the app's report (`"park"`, [`smartpad_link.first_move_check`](sinthlab_bringup/sinthlab_bringup/helpers/smartpad_link.py), waiting up to 3 s for one): if the app holds the **other** park (it was started with a task of the other family selected), the first move is **refused**: no move, the dashboard says *First move refused* with the reason, and the run holds where the app left the arm, out of reach. Press Stop, restart the SmartPad app with this task selected, then Start again. With an older app (no `"park"` in its report, so it handed over at the elbow − park) or no report at all, the first move goes as before: from the other family's park it **passes the straight elbow once**, at park height over the base, out of reach, slowly (`move_to_park.first_move_speed_scale`, 0.5 in every experiment). A live speed change during the first move applies only after it. Every later move stays on one side. The move from park to the start runs at
   `move_to_start.speed_scale` 0.7 (live) — a little slower than the other moves.
 
   *The wait at park.* After reaching park — the first time and after every trial — the arm waits
@@ -2383,17 +2371,17 @@ flowchart LR
 
   It is best effort: if no report arrives (an older app on the cabinet, the network, a firewall), the
   experiment runs exactly as before and the sidecar says `received: false` with the reason. The port
-  is `SETTINGS_PORT` on both sides (the Java app and `smartpad_link.py`); keep them equal. The report also says where the settings came from: `"source": "dashboard"` with the dashboard's `"task"`, or `"source": "smartpad"` when they were chosen in the five dialogs.
+  is `SETTINGS_PORT` on both sides (the Java app and `smartpad_link.py`); keep them equal. The report also says where the settings came from: `"source": "dashboard"` with the dashboard's `"task"`, or `"source": "smartpad"` when they were chosen in the six dialogs, and `"park"`: the park the app moved the arm to and handed over at (`elbow_neg` or `elbow_pos`; none from an older app), which the run's first move is checked against ([The first move](#park-pose--out-of-reach-between-trials)).
 
-  <a id="smartpad-settings-from-the-dashboard"></a>**SmartPad settings from the dashboard.** The app's five settings are task settings, so each task's YAML holds them as per-run parameters under `smartpad:` (`send_period_ms`, `remote_ip`, `stiffness_profile`, `damping`, `nullspace_stiffness`), and they can be changed for a run on the Per-run tab. Only the values the app itself offers are accepted; [`helpers/stiffness_profiles.py`](sinthlab_bringup/sinthlab_bringup/helpers/stiffness_profiles.py) lists them, and a test checks that its lists equal the Java arrays. The dashboard ([`smartpad_sender.py`](experiment_ctrl_gui/smartpad_sender.py)) sends them to the cabinet (`172.31.1.147`, or `$KUKA_CABINET_IP`), UDP port **30003**, once a second, as one line:
+  <a id="smartpad-settings-from-the-dashboard"></a>**SmartPad settings from the dashboard.** The app's five settings are task settings, so each task's YAML holds them as per-run parameters under `smartpad:` (`send_period_ms`, `remote_ip`, `stiffness_profile`, `damping`, `nullspace_stiffness`), and they can be changed for a run on the Per-run tab. The sixth, the park, follows the sign of A4 in `move_to_park.target_joint_position`. Only the values the app itself offers are accepted; [`helpers/stiffness_profiles.py`](sinthlab_bringup/sinthlab_bringup/helpers/stiffness_profiles.py) lists them, and a test checks that its lists equal the Java arrays. The dashboard ([`smartpad_sender.py`](experiment_ctrl_gui/smartpad_sender.py)) sends them to the cabinet (`172.31.1.147`, or `$KUKA_CABINET_IP`), UDP port **30003**, once a second, as one line:
 
   ```
-  SINTHLAB_SETTINGS v1;key=maze_gen;task=Maze - Generated;period=10;ip=172.31.1.148;profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0
+  SINTHLAB_SETTINGS v1;key=maze_gen;task=Maze - Generated;period=10;ip=172.31.1.148;profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0;park=elbow_pos
   ```
 
   - **Which task.** While a run is going, the settings it started with; otherwise the task selected on the page, with today's edits. *Before you start* says which task is being sent. Because the dashboard sends all the time, it does not matter whether the app or the dashboard starts first.
-  - **On the SmartPad.** As it starts, the app listens on 30003 for up to 3 s. With a valid line it shows the task name and the five values in one dialog: **Use**, **Choose manually** (the five questions, as before) or **Cancel**. With no line it says so and offers **Try again** (open the dashboard, select the task, then tap it), **Choose manually** or **Cancel**. With a value that is not one of its own choices it logs why and asks the five questions. Starting the app stays a SmartPad action.
-  - **Checks.** Start refuses a task whose `smartpad.*` values are not among the app's. Free-move tasks still check the reported profile before every go cue, so a different profile chosen by hand is caught as before.
+  - **On the SmartPad.** As it starts, the app listens on 30003 for up to 3 s. With a valid line it shows the task name, the five values and the park in one dialog: **Use**, **Choose manually** (six questions: the five settings and the park) or **Cancel**. With no line it says so and offers **Try again** (open the dashboard, select the task, then tap it), **Choose manually** or **Cancel**. With a value that is not one of its own choices (a park other than `elbow_neg` or `elbow_pos` included) it logs why and asks the six questions. A line without `park` (an older dashboard, e.g. production before this change, since the cabinet's app is shared) means the elbow − park, as before. Starting the app stays a SmartPad action.
+  - **Checks.** Start refuses a task whose `smartpad.*` values are not among the app's, or whose park pose has A4 = 0. Free-move tasks still check the reported profile before every go cue, so a different profile chosen by hand is caught as before. Every task checks the reported park before its first move ([The first move](#park-pose--out-of-reach-between-trials)).
   - **Not sent** in demo mode, and only one dashboard should run at a time (two would both send). The port is `SETTINGS_IN_PORT` in the Java app and `PORT` in `smartpad_sender.py`; keep them equal. Sunrise opens UDP 30000 to 30010 to applications (30001: settings report, 30002: TTL commands, 30003: these settings).
 
   A trial is then literally a chain of actions — e.g. apple‑pluck:
@@ -2414,7 +2402,7 @@ sequenceDiagram
 
     Op->>CAB: Start LbrImpedanceControlServer, pick the scenario's stiffness profile
     Note over Op,CAB: hold the enabling switch
-    CAB->>CAB: already at a park pose: PTP to the Apple Pluck park; else joint PTP to mechanical zero,<br/>then to the Apple Pluck park [0, −55, 0, −95, 0, 10, 0] (position control)
+    CAB->>CAB: to the task's park (park=elbow_neg / elbow_pos from the dashboard): already at a park pose, one PTP;<br/>else joint PTP to mechanical zero, then the park (position control)
     Note over CAB: opens FRI, waits ~60 s for the FRI client
     Op->>ROS: ros2 launch sinthlab_bringup iiwa7_*.launch.py
     ROS->>CM: start ros2_control_node (FRI client) + robot_state_publisher

@@ -7,7 +7,12 @@ a second until it ends:
 
     {"app": "LbrImpedanceControlServer", "stiffness_profile": "Uniform 100",
      "stiffness": [100, 100, 100, 300, 300, 300], "damping": 0.7, "nullspace_stiffness": 30,
-     "nullspace_damping": 0.7, "send_period_ms": 10, "tool": "SinthLabIiwa7EE"}
+     "nullspace_damping": 0.7, "send_period_ms": 10, "tool": "SinthLabIiwa7EE", "startup": "park",
+     "park": "elbow_neg", "source": "dashboard", "task": "Apple Pluck"}
+
+`park` is the park the app moved the arm to, in position control, before ROS took over (elbow_neg or
+elbow_pos, helpers/stiffness_profiles.py PARKS); an app from before the per-task park sends none.
+first_move_check() holds the run's first move against the task's own park.
 
 SmartPadLink listens in a background thread and keeps the latest report -- what the app last said it
 runs with. The selections cannot change during a run, so the report never goes out of date; it is
@@ -28,10 +33,42 @@ import os
 import time
 import socket
 import threading
-from typing import Optional
+from typing import Optional, Tuple
 
 # Must equal SETTINGS_PORT in sunrise_controller_code/LbrImpedanceControlServer.java.
 SETTINGS_PORT = 30001
+# The run's first move waits this long for a report before it goes without one (ParkMove.start_first).
+# The app sends one a second from before its start-up moves, so one is normally there already.
+FIRST_MOVE_REPORT_WAIT_SEC = 3.0
+RESTART_HINT = "Press Stop, restart the SmartPad app with this task selected on the dashboard, then Start again"
+
+
+def first_move_check(snapshot: dict, expected: str, waited_out: bool) -> Tuple[str, str]:
+    """Where the SmartPad app handed over, against this task's park `expected` (elbow_neg / elbow_pos), for
+    the run's first move. `snapshot` is SmartPadLink.snapshot(). Returns (verdict, why):
+
+      "wait"   no report yet and not `waited_out` (FIRST_MOVE_REPORT_WAIT_SEC): ask again shortly;
+      "go"     the app reports this task's park (a short first move), or cannot say (an older app with no
+               "park", or no report at all): the first move goes from wherever the arm is, as before,
+               at first_move_speed_scale;
+      "refuse" the app reports the other park: the first move would cross the straight elbow (A4 = 0)
+               under Cartesian impedance, so it is not made.
+    """
+    if not snapshot.get("received"):
+        if not waited_out:
+            return "wait", ""
+        return "go", (f"no report from the SmartPad app within {FIRST_MOVE_REPORT_WAIT_SEC:g} s, so where it "
+                      f"handed over is unknown: the first move goes from wherever the arm is, slowly "
+                      f"(first_move_speed_scale)")
+    got = (snapshot.get("settings") or {}).get("park")
+    if got is None:
+        return "go", ("the SmartPad app does not report its park (an app from before the per-task park, which "
+                      "hands over at the elbow_neg park): the first move goes from there, slowly "
+                      "(first_move_speed_scale)")
+    if got == expected:
+        return "go", f"the SmartPad app handed over at this task's park ({expected}): a short first move"
+    return "refuse", (f"the SmartPad app put the arm at the {got} park, but this task parks at {expected}: its "
+                      f"first move would cross a straight elbow. {RESTART_HINT}")
 
 
 class SmartPadLink:

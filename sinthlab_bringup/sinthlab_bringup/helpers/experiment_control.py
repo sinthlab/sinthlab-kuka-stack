@@ -186,6 +186,13 @@ class ExperimentControl:
             self._log.error(f"Holding at park: {why}. Press Stop to end the run.")
             self._publish()
 
+    def refuse_first_move(self, why: str) -> None:
+        """The run's first move was refused (ParkMove.start_first): the SmartPad app holds the other park.
+        No trial starts; the arm stays where the app left it, at that park, out of reach, and the run counts
+        as held so the dashboard's Stop ends the launch at once. Phase `park_mismatch`, with the reason."""
+        self._stopped = self._held = True
+        self._set_phase("park_mismatch", why)
+
     def pause_at_park(self, note: str, message: str) -> None:
         """Pause from the orchestrator itself, before the next trial, with no trial to end: the next
         begin_trial holds at park until Resume. `note` tells the dashboard why (e.g. `calibrated`: the

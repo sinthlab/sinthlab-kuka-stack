@@ -110,3 +110,16 @@ def test_a_paused_trial_is_aborted_in_the_tables():
         {"event": "paused", "t_wall": 3.0}, {"event": "trial_end", "arg": 1, "t_wall": 3.0}]}
     row = ot.trial_row(meta)
     assert row["outcome"] == "paused" and row["success"] == ""
+
+
+def test_a_refused_first_move_holds_and_stop_never_parks():
+    """ParkMove.start_first refused (the SmartPad app holds the other park): no trial, and Stop must not run
+    the stop hooks, whose park move would cross the straight elbow. The dashboard's Stop ends the launch."""
+    c, o = control()
+    c.refuse_first_move("the SmartPad app put the arm at the elbow_neg park")
+    assert c._held and c._stopped and c.phases[-1] == "park_mismatch"
+    r = call(c._on_stop)
+    assert r.message == "already holding at park" and o.marks == [] and not o.parking
+    assert not call(c._on_pause).success and not call(c._on_resume).success
+    c.begin_trial(o.next_trial)
+    assert o.trials == 0

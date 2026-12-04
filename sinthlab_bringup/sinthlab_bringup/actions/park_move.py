@@ -2,10 +2,12 @@
 """Move to the PARK pose (`move_to_park`): out of the monkey's reach, between trials.
 
 Every experiment runs   park -> (hold_sec) -> start -> trial -> park -> (hold_sec) -> start -> ...
-The run's first move goes to park from wherever the arm is -- normally the SmartPad app's start-up pose
-(the elbow-negative park, where the app always hands over) -- at `first_move_speed_scale`
-(slow: from the other family's park that move passes a straight elbow, see below); every later move
-uses `speed_scale` as usual.
+The run's first move goes to park from wherever the arm is -- normally this task's own park, where the
+SmartPad app hands over (the dashboard tells it which; helpers/smartpad_link.py) -- at
+`first_move_speed_scale` (slow, in case an older app left the arm at the other family's park: that move
+passes a straight elbow, see below); every later move uses `speed_scale` as usual. Before it, the app's
+report is checked (first_move_check): if the app says it holds the OTHER park, the first move is refused
+(on_refused) and the arm stays where the app left it, out of reach.
 
 Start and park must bend the elbow (A4) the same way. Between poses whose A4 have opposite signs,
 every joint-space move passes A4 = 0 -- a straight, singular elbow, where the cabinet's Cartesian
@@ -20,6 +22,7 @@ move; the next park move is back at speed_scale.
 """
 from __future__ import annotations
 
+import time
 from typing import Callable, Optional
 
 import numpy as np
@@ -30,6 +33,8 @@ from sinthlab_bringup.actions.wait_action import WaitAction
 from sinthlab_bringup.helpers.floor import Floor
 from sinthlab_bringup.helpers.live_params import check_same_elbow
 from sinthlab_bringup.helpers.node_utils import get_required_param
+from sinthlab_bringup.helpers.smartpad_link import FIRST_MOVE_REPORT_WAIT_SEC, SmartPadLink, first_move_check
+from sinthlab_bringup.helpers.stiffness_profiles import park_of
 
 
 _START, _PARK = "move_to_start.target_joint_position", "move_to_park.target_joint_position"
@@ -126,14 +131,46 @@ class ParkMove(MoveToPositionJointSpace):
         if fn is not None:
             fn()
 
-    def start_first(self, on_parked: Callable[[], None]) -> None:
-        """The run's first move: to park from wherever the arm is, at first_move_speed_scale."""
+    def start_first(self, on_parked: Callable[[], None],
+                    on_refused: Optional[Callable[[str], None]] = None) -> None:
+        """The run's first move: to park from wherever the arm is, at first_move_speed_scale -- once the
+        SmartPad app's report says it handed over at this task's park, or cannot say (first_move_check). If
+        it reports the other park, no move: on_refused(why) (ExperimentControl.refuse_first_move)."""
+        self._first_deadline = time.monotonic() + FIRST_MOVE_REPORT_WAIT_SEC
+        self._first_args = (on_parked, on_refused)
+        self._first_timer = None
+        self._check_first()
+
+    def _check_first(self) -> None:
+        on_parked, on_refused = self._first_args
+        expected = park_of(get_required_param(self._node, "move_to_park.target_joint_position"))
+        log = self._node.get_logger()
+        verdict, why = first_move_check(SmartPadLink.get(log).snapshot(), expected,
+                                        time.monotonic() >= self._first_deadline)
+        if verdict == "wait":
+            if self._first_timer is None:
+                self._first_timer = self._node.create_timer(0.2, self._check_first)
+            return
+        if self._first_timer is not None:
+            self._node.destroy_timer(self._first_timer)
+            self._first_timer = None
+        if verdict == "refuse":
+            log.error(f"First move refused: {why}.")
+            if on_refused is not None:
+                on_refused(why)
+            return
+        (log.info if why.startswith("the SmartPad app handed over") else log.warn)(f"First move: {why}.")
         self._on_first = on_parked
         self._normal_scale = self._speed_scale
         self._speed_scale = self._first_scale
-        self._node.get_logger().info(
-            f"First move: to the park pose at speed scale {self._first_scale:g}, from wherever the arm is.")
+        log.info(f"First move: to the park pose at speed scale {self._first_scale:g}, from wherever the arm is.")
         self.start()
+
+    def active(self) -> bool:
+        """Also True while the run's first move waits for the app's report (start_first): a Stop then lets
+        that first move go (or be refused) instead of starting a park move of its own, at full speed, from
+        a park that may be on the other side of the straight elbow."""
+        return getattr(self, "_first_timer", None) is not None or super().active()
 
     def set_speed_scale(self, scale: float) -> None:
         if self._scale_after is not None:   # during an early touch's retreat: applies from the next move
