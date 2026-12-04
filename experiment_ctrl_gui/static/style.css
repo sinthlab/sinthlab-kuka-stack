@@ -525,6 +525,7 @@ details.card > summary { cursor: pointer; list-style: revert; }
   .rb-task { grid-column: 1 / -1; grid-row: 2; }
   .rb-reward { grid-column: 1 / -1; grid-row: 3; justify-self: start; }
   .rb-foot { justify-content: flex-start; }
+  .rb-tare { padding-left: 0; }
   .layout2 { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
@@ -612,8 +613,8 @@ table.hist tr.sel td { background: color-mix(in srgb, var(--accent) 8%, transpar
 .mz-bar { stroke: var(--muted); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .mz-lab { font-size: 0.0065px; fill: var(--muted); text-anchor: middle; font-family: var(--sans); }
 
-/* The selected task's saved tare calibration, above Before you start (tare.js). */
-.tare-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
-.tare-card .ok { color: var(--ok); }
-.tare-card .warn { color: var(--warn); }
-.tare-card .tare-buttons { display: flex; gap: 8px; flex-shrink: 0; }
+/* The selected task's saved tare calibration, at the left of the run bar's second row (tare.js). */
+.rb-tare { display: flex; align-items: center; gap: 6px; margin-right: auto; padding-left: 42px; font-size: 11.5px; white-space: nowrap; }
+.rb-tare .ok { color: var(--ok); font-weight: 650; }
+.rb-tare .warn { color: var(--warn); font-weight: 650; }
+.rb-tare .muted { color: var(--muted); }

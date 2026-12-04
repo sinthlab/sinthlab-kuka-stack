@@ -251,7 +251,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if source == "saved_or_here":
             self.get_logger().warn(f"Tare: {why}; calibrating in this run instead. Keep clear of the apple.")
             return self._start_calibration
-        self.control.hold(f"{why}. Calibrate first: Stop, then press Calibrate under Before you start with the "
+        self.control.hold(f"{why}. Calibrate first: Stop, then press Calibrate in the dashboard's top bar with the "
                           f"chair empty (or set tare_calibration.source to saved_or_here)")
         return self._next_trial
 

@@ -207,7 +207,7 @@
     # THE TARE CALIBRATION (per-run): with the chair empty, the arm goes to the start pose and holds there
     # untouched; that reading is the force "zero" (the tare) for the whole run, instead of one measured in each
     # quiet window, where an early grab spoils it. It must be the start pose: the reading's error depends on the
-    # arm's posture. Measured on its own with the dashboard's Calibrate (Before you start) and saved, so later
+    # arm's posture. Measured on its own with the dashboard's Calibrate (top bar) and saved, so later
     # runs and task switches reuse it with the monkey in the room (source saved), or in each run at Start
     # (source here). helpers/tare_check.py, helpers/tare_store.py.
     tare_calibration:  # measure the force reading at rest with nobody touching the apple
