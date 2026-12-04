@@ -228,6 +228,14 @@ class ExperimentControl:
         self._paused = False
         self._set_phase("park_mismatch", why)
 
+    def end_run(self, phase: str, arg, message: str) -> None:
+        """A run with nothing more to do (the standalone tare calibration, once saved): held at park, as after
+        Stop, with `phase` telling the dashboard why; the dashboard then ends the launch."""
+        self._log.info(message)
+        self._stopped = self._held = True
+        self._paused = False
+        self._set_phase(phase, arg)
+
     def pause_at_park(self, note: str, message: str) -> None:
         """Pause from the orchestrator itself, before the next trial, with no trial to end: the next
         begin_trial holds at park until Resume. `note` tells the dashboard why (e.g. `calibrated`: the

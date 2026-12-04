@@ -78,6 +78,13 @@ def generate_launch_description():
         default_value="",
         description="The dashboard's Start id, written into the run folder. Empty from a terminal.",
     )
+    # The dashboard's Calibrate: the free-move orchestrator only measures the tare at the start pose, saves it
+    # (helpers/tare_store.py), parks and ends. Other orchestrators ignore it.
+    tare_calibration_only = DeclareLaunchArgument(
+        "tare_calibration_only",
+        default_value="false",
+        description="true = calibrate the tare with the chair empty, save it and end (no trials).",
+    )
     startup_delay = DeclareLaunchArgument(
         "startup_delay",
         default_value="0.0",
@@ -120,7 +127,8 @@ def generate_launch_description():
             # became no subject, and null failed the launch.
             {"paradigm_override": LaunchConfiguration("paradigm"),
              "subject": ParameterValue(LaunchConfiguration("subject"), value_type=str),
-             "start_id": ParameterValue(LaunchConfiguration("start_id"), value_type=str)},
+             "start_id": ParameterValue(LaunchConfiguration("start_id"), value_type=str),
+             "tare_calibration_only": ParameterValue(LaunchConfiguration("tare_calibration_only"), value_type=str)},
         ],
     )
     # Hold the orchestrator back by `startup_delay` s so the controller is active before it streams.
@@ -141,6 +149,7 @@ params_file,
             paradigm,
             subject,
             start_id,
+            tare_calibration_only,
             startup_delay,
             hardware_launch,
             delayed_orchestrator,
