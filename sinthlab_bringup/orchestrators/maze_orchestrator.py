@@ -60,8 +60,8 @@ class MazeOrchestratorNode(rclpyNode):
         # The quiet window, guarded: moving or pushing the apple in it ends the trial (on_early_touch).
         self.quiet_window = QuietGate(
             self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch)
-        # Audio and visual cues fire together at each site. The visual cue sends TIMING only --
-        # what the ring shows is configured on the board itself. It is a no-op when
+        # Audio and visual cues fire together at each site. The go cue is the solid ring in its colour; the
+        # reward cue (show_reward) the whole ring white for REWARD_FLASH_SEC, as in every task. A no-op when
         # `visual_cue.enabled` is false, so the experiment runs unchanged before the ring is wired.
         self.go_cue = AudioCue(
             self, param_prefix="audio_cue_play", on_complete=None,
@@ -178,7 +178,7 @@ class MazeOrchestratorNode(rclpyNode):
         self.recorder.mark("checkpoint", index)
         if self.control.pays("checkpoint"):    # the reward cue only with the juice (helpers/standard_cues.py)
             self.reward_cue.start()
-            self.reward_cue_visual.start()
+            self.reward_cue_visual.show_reward()   # the white ring, solid, REWARD_FLASH_SEC: as in every task
 
     def on_goal_reached(self):
         self._end_trial("goal")
@@ -222,7 +222,7 @@ class MazeOrchestratorNode(rclpyNode):
             self.get_logger().info("Maze solved! Waiting for release before reset.")
             if self.control.pays("goal"):      # the reward cue only with the juice (helpers/standard_cues.py)
                 self.reward_cue.start()
-                self.goal_cue_visual.start()
+                self.goal_cue_visual.show_reward()
         else:
             self.get_logger().info("Timeout reached. Ring dark, no tone; waiting for release before reset.")
             self.timeout_cue_visual.start()

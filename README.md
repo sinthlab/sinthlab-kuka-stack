@@ -713,11 +713,11 @@ A monkey moves between tasks over training, so each cue means the same thing in 
 | Cue | Tone | Ring | When |
 |---|---|---|---|
 | **Go** | 1500 Hz, 800 ms (`audio_cue_play`) | green, out at the go (or later, `ring_cue.off_at`) | the trial's go |
-| **Reward** | 800 Hz, 600 ms (`audio_cue_reward`) | the whole ring white | with every reward that is given: a correct reach or choice, a paid N-Choice ray, the maze goal or a paid fork, a Foraging zone, a long move, Apple Pluck's snap, a timed session's end |
-| **Wrong choice** | 400 Hz, 350 ms (`audio_cue_wrong`) | dark | a choice that was not paid: `reach_wrong` (Cued Reaches one choice, Color Rule, Cued Reaches Free) and `choice_unrewarded` (N-Choice). Only tasks with choices have it |
-| **Early touch** | 220 Hz, 350 ms | flashes yellow (`quiet_gate.flash_colour`) | the apple moved in the quiet window |
+| **Reward** | 800 Hz, 800 ms (`audio_cue_reward`) | the whole ring solid white: until the arm leaves at a free-move trial's end, else 1 s (`REWARD_FLASH_SEC`) | with every reward that is given: a correct reach or choice, a paid N-Choice ray, the maze goal or a paid fork, a Foraging zone, a long move, Apple Pluck's snap, a timed session's end |
+| **Wrong choice** | 400 Hz, 800 ms (`audio_cue_wrong`) | dark | a choice that was not paid: `reach_wrong` (Cued Reaches one choice, Color Rule, Cued Reaches Free) and `choice_unrewarded` (N-Choice). Only tasks with choices have it |
+| **Early touch** | 220 Hz, 800 ms | flashes yellow (`quiet_gate.flash_colour`) | the apple moved in the quiet window |
 
-No reward given (the reward pulse off, a maze fork with `reward_pulse.maze_checkpoints` off) means no reward cue either. Nothing else plays a tone: a time-out, a Foraging probe's end and a session end that pays nothing leave the ring dark and silent. Cued, can correct plays nothing at the wrong end (the trial goes on). The cues are not settings: the dashboard shows the tones and the go, reward and early-touch colours read-only under Fixed, refuses an edit, and drops a value saved for a monkey (with a warning in the log). `audio_cue.enabled` (live) mutes every tone; `quiet_gate.flashes` and `flash_sec` stay settings.
+Every tone lasts 800 ms. With the snatch (a 0.5 s hold), the reward tone plays on as the arm leaves. Every task sends the reward ring's pattern itself, so the board's saved cue pattern (which may spin, and has its own length) never shows a reward. No reward given (the reward pulse off, a maze fork with `reward_pulse.maze_checkpoints` off) means no reward cue either. Nothing else plays a tone: a time-out, a Foraging probe's end and a session end that pays nothing leave the ring dark and silent. Cued, can correct plays nothing at the wrong end (the trial goes on). The cues are not settings: the dashboard shows the tones and the go, reward and early-touch colours read-only under Fixed, refuses an edit, and drops a value saved for a monkey (with a warning in the log). `audio_cue.enabled` (live) mutes every tone; `quiet_gate.flashes` and `flash_sec` stay settings.
 
 **A requirement for every task, including new ones.** A task YAML has the go and reward tones, the wrong-choice tone if it has choices (a `centre_out`, `n_choice` or `free_reach` block), the green go, white reward and yellow early-touch colours, and no other `audio_cue_<name>` tone. CI checks every task YAML in `sinthlab_bringup/config` ([`test_standard_cues.py`](sinthlab_bringup/test/test_standard_cues.py)). A new outcome plays its tone through the orchestrator's outcome (in the free-move tasks, `helpers.standard_cues.outcome_tone`), never a tone of its own. To change a cue, change `standard_cues.py` and every YAML in one commit.
 
@@ -2713,8 +2713,8 @@ visual_cue:
 
 Either way each cue site can carry its own colour (`visual_cue.colours`): green at trial start, and white
 for every reward (the snap, Maze checkpoints and goal): the reward cue, the same in every task. A Maze
-timeout is dark: no reward, no reward cue. The board's own pattern applies to these cues, so set it to light
-the whole ring (`pattern=solid`) for the reward to look as it does in the free-move tasks. Maze pays once per checkpoint per trial when `reward_pulse.maze_checkpoints` is enabled. The goal also pays. Closely spaced rewards use separate valve pulses. Commands go out from one background thread, so a
+timeout is dark: no reward, no reward cue. The reward cue is sent whole, not left to the board's saved pattern
+(`VisualCue.show_reward`): the whole ring solid white for 1 s (`REWARD_FLASH_SEC`), then dark, as in the free-move tasks. Maze pays once per checkpoint per trial when `reward_pulse.maze_checkpoints` is enabled. The goal also pays. Closely spaced rewards use separate valve pulses. Commands go out from one background thread, so a
 slow or missing board never stalls a trial; every cue is logged with its round trip, a failed one says
 why, and the board's acknowledgement — sent only once the ring is lit — is recorded as
 `cue_visual_ack`. [`VisualCue`](sinthlab_bringup/sinthlab_bringup/actions/visual_cue.py) is called

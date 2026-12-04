@@ -75,12 +75,12 @@ def test_the_tasks_with_choices_have_the_wrong_choice_tone(name, choices):
 
 def _good(choices=True):
     f = {"audio_cue_play.frequency_hz": 1500, "audio_cue_play.duration_ms": 800,
-         "audio_cue_reward.frequency_hz": 800, "audio_cue_reward.duration_ms": 600,
+         "audio_cue_reward.frequency_hz": 800, "audio_cue_reward.duration_ms": 800,
          "ring_cue.colours.go": [0, 255, 0, 0], "ring_cue.colours.reward": [0, 0, 0, 255],
          "quiet_gate.flash_colour": [255, 200, 0, 0]}
     if choices:
         f.update({"centre_out.enabled": True,
-                  "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 350})
+                  "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 800})
     return f
 
 
@@ -102,7 +102,7 @@ def test_the_check_names_what_departs():
     missing = {k: v for k, v in _good().items() if not k.startswith("audio_cue_wrong")}
     assert sc.cue_problems(missing) == [
         "audio_cue_wrong is missing (a task with choices plays the wrong-choice tone)"]
-    extra = {**_good(False), "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 350}
+    extra = {**_good(False), "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 800}
     assert len(sc.cue_problems(extra)) == 1 and sc.cue_problems(extra)[0].startswith("audio_cue_wrong: only")
 
 
@@ -188,15 +188,72 @@ def test_navins_tasks_play_the_reward_cue_only_with_the_juice(monkeypatch, paid)
         node.control.pays.side_effect = lambda token: paid and token == "snap"
         node.monitor.current_disp.return_value = 0.1
         cls.on_monitor_snap(node)
-        assert node.audio_cue_snap.start.call_count == node.visual_cue_snap.start.call_count == int(paid), name
+        assert node.audio_cue_snap.start.call_count == node.visual_cue_snap.show_reward.call_count == int(paid), name
+        node.visual_cue_snap.start.assert_not_called()           # never the board's saved pattern
     cls = _orchestrator(monkeypatch, "maze")
     node = Mock(_trial_ending=False)
     node.control.pays.side_effect = lambda token: paid and token in ("checkpoint", "goal")
     cls.on_checkpoint_reward(node, 0)
-    assert node.reward_cue.start.call_count == node.reward_cue_visual.start.call_count == int(paid)
+    assert node.reward_cue.start.call_count == node.reward_cue_visual.show_reward.call_count == int(paid)
     cls._end_trial(node, "goal")
     assert node.reward_cue.start.call_count == 2 * int(paid)
-    assert node.goal_cue_visual.start.call_count == int(paid)
+    assert node.goal_cue_visual.show_reward.call_count == int(paid)
+    node.reward_cue_visual.start.assert_not_called(), node.goal_cue_visual.start.assert_not_called()
     node._trial_ending = False
     cls._end_trial(node, "response_timeout")                 # a time-out: no tone, ever
     assert node.reward_cue.start.call_count == 2 * int(paid)
+
+
+class _Timer:
+    def __init__(self, fn):
+        self.fn, self.cancelled = fn, False
+
+    def cancel(self):
+        self.cancelled = True
+
+
+def test_the_reward_ring_is_the_same_whole_white_ring_in_every_task():
+    """Navin's tasks send the reward ring themselves (VisualCue.show_reward), the request the free-move tasks'
+    RingStateCue.reward() sends, then turn it off after REWARD_FLASH_SEC unless the ring has moved on."""
+    import test_centre_out_monitor as stubs
+    from sinthlab_bringup.actions.ring_state_cue import RingStateCue
+    from sinthlab_bringup.actions.visual_cue import VisualCue
+
+    class Sender:
+        def __init__(self):
+            self.sent = []
+
+        def show(self, path, label):
+            self.sent.append((path, label))
+
+        def fire(self, label, colour):
+            self.sent.append(("CUE", label))
+
+    class Node(stubs.FakeNode):
+        def create_timer(self, period, fn):
+            self.timers.append((period, _Timer(fn)))
+            return self.timers[-1][1]
+
+        def destroy_timer(self, timer):
+            pass
+
+    sender = Sender()
+    VisualCue._senders, VisualCue._brightness = {"serial": sender}, None
+    try:
+        node = Node({"visual_cue.enabled": True, "visual_cue.trigger": "serial",
+                     "visual_cue.colours.snap": sc.WHITE, "visual_cue.colours.play": sc.GREEN,
+                     "ring_cue.colours.reward": sc.WHITE, "ring_cue.quarters": [0, 1, 2, 3]})
+        snap, go = VisualCue(node, label="snap", on_complete=None), VisualCue(node, label="play", on_complete=None)
+        snap.show_reward()
+        assert sender.sent == [(RingStateCue(node).path_for("reward", [0, 1, 2, 3]), "snap")]
+        assert sender.sent[0][0] == sc.reward_ring_path(sc.WHITE)
+        (period, timer), = node.timers
+        assert period == sc.REWARD_FLASH_SEC == 1.0
+        timer.fn()
+        assert timer.cancelled and sender.sent[-1] == ("/off", "snap_off")          # one shot, then dark
+        snap.show_reward()                                       # a reward, then the ring moves on before 1 s
+        go.preview("go_on")
+        node.timers[-1][1].fn()
+        assert sender.sent[-1][1] == "go_on"                     # the green go cue stays
+    finally:
+        VisualCue._senders, VisualCue._brightness = {}, None

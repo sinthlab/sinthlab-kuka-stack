@@ -36,9 +36,9 @@ from rclpy.node import Node as rclpyNode
 
 from sinthlab_bringup.helpers import forage as fg
 from sinthlab_bringup.helpers.node_utils import get_launch_param, get_required_param
+from sinthlab_bringup.helpers.standard_cues import REWARD_FLASH_SEC   # a zone's reward cue, then back to the warm cue
 
 RATE_HZ = 100.0
-REWARD_FLASH_SEC = 1.0          # a zone's reward cue (the whole ring white), then back to the warm cue
 ALL = [0, 1, 2, 3]
 LIVE = ("forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.mode", "warm.start_factor", "warm.shrink_trials",
         "warm.fade_trials", "probe.probability", "probe.after_trial")

@@ -142,7 +142,7 @@ def _fake_beeper(monkeypatch, ac):
 
 def test_two_reward_tones_close_together_both_play_but_a_late_go_tone_is_dropped(monkeypatch):
     """Two rewards 0.1 s apart (two Foraging zones, a maze fork then the goal): the second waits ~0.25 s for
-    the first 600 ms reward tone to finish. The reward player plays it anyway; the go player drops a tone that late."""
+    the first 800 ms reward tone to finish. The reward player plays it anyway; the go player drops a tone that late."""
     import time
     from sinthlab_bringup.actions import audio_cue as ac
     sent = _fake_beeper(monkeypatch, ac)
@@ -152,11 +152,11 @@ def test_two_reward_tones_close_together_both_play_but_a_late_go_tone_is_dropped
         ac.AudioCue.warmup(channel)
         now = time.monotonic()
         player = ac.AudioCue._players[channel]
-        player.jobs.put((now, 800, 600, None, None, log))           # the first reward
-        player.jobs.put((now - 0.25, 801, 600, None, None, log))    # the second, 0.1 s later, 0.25 s in the queue
+        player.jobs.put((now, 800, 800, None, None, log))           # the first reward
+        player.jobs.put((now - 0.25, 801, 800, None, None, log))    # the second, 0.1 s later, 0.25 s in the queue
     deadline = time.monotonic() + 2.0
     while len(sent) < 3 and time.monotonic() < deadline:
         time.sleep(0.01)
     time.sleep(0.05)
-    assert sorted(sent) == ["800 600", "800 600", "801 600"]       # both rewards; the late go tone dropped
+    assert sorted(sent) == ["800 800", "800 800", "801 800"]       # both rewards; the late go tone dropped
     log.warn.assert_called_once_with("Audio cue skipped because playback was delayed.")

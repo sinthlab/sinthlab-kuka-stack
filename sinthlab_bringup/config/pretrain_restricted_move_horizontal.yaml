@@ -186,7 +186,7 @@
       release_force_threshold_newton: 3.0  # released when the external force stays below this [N]
       release_duration_sec: 1.0  # ... continuously for this long [s]
       snatch: false  # true = after the outcome cue the arm parks at once, taking the apple from the hand (the quick retreat); false = it holds until the hand lets go
-      snatch_after_sec: 0.5  # with snatch: how long the arm holds after the outcome before it leaves; the 0.6 s reward tone can outlast it [s]
+      snatch_after_sec: 0.5  # with snatch: how long the arm holds after the outcome before it leaves; the 0.8 s reward tone plays on as it leaves [s]
       debug_log_enabled: false  # Enable periodic debug logging for this action
       debug_log_rate_hz: 2.0  # Debug log frequency [Hz]
 
@@ -200,7 +200,7 @@
       duration_ms: 800  # go tone: length [ms]
     audio_cue_reward:  # the reward tone, with every reward given: the same in every task
       frequency_hz: 800  # reward tone: pitch [Hz]
-      duration_ms: 600  # reward tone: length [ms]
+      duration_ms: 800  # reward tone: length [ms]
     nsp_sync:  # TTL sync pulses to the Blackrock NSP, through the cabinet's Beckhoff outputs
       enabled: true  # send a pulse at Start (experiment start) and at every trial start and trial end
       cabinet_ip: "172.31.1.147"  # Cabinet address for pulse commands (UDP port 30002)

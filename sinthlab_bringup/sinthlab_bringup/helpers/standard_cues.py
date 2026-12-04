@@ -5,10 +5,13 @@ must mean the same thing in all of them, so its sound and its light are the same
 
     go            the 1500 Hz tone (800 ms) and the ring green (it goes out at the go, or later with
                   ring_cue.off_at)
-    reward        the 800 Hz tone (600 ms) and the whole ring white, with every reward that is given
-    wrong choice  the 400 Hz tone (350 ms) and the ring dark: a choice was made and it was not paid
+    reward        the 800 Hz tone (800 ms) and the whole ring white, solid, with every reward that is given:
+                  until the arm leaves at a free-move trial's end, else for REWARD_FLASH_SEC (a reward
+                  mid-session, Navin's tasks). Every task sends the ring's pattern itself (reward_ring_path),
+                  never the board's saved cue pattern
+    wrong choice  the 400 Hz tone (800 ms) and the ring dark: a choice was made and it was not paid
                   (a wrong reach, a wrong end in the Colour Rule, an N-Choice ray that did not pay)
-    early touch   the 220 Hz tone (350 ms) and the ring flashing yellow (quiet_gate.flash_colour; how many
+    early touch   the 220 Hz tone (800 ms) and the ring flashing yellow (quiet_gate.flash_colour; how many
                   flashes and how long, quiet_gate.flashes and flash_sec, stay task settings)
 
 A task YAML carries the tones as `audio_cue_play` (go), `audio_cue_reward` and, for a task with choices,
@@ -24,9 +27,9 @@ from __future__ import annotations
 from typing import Dict, List, Optional
 
 GO_TONE = {"frequency_hz": 1500, "duration_ms": 800}
-REWARD_TONE = {"frequency_hz": 800, "duration_ms": 600}
-WRONG_TONE = {"frequency_hz": 400, "duration_ms": 350}
-EARLY_TOUCH_TONE = {"frequency_hz": 220, "duration_ms": 350}
+REWARD_TONE = {"frequency_hz": 800, "duration_ms": 800}
+WRONG_TONE = {"frequency_hz": 400, "duration_ms": 800}
+EARLY_TOUCH_TONE = {"frequency_hz": 220, "duration_ms": 800}
 
 # The YAML block of each tone a task may have.
 TONES = {"audio_cue_play": GO_TONE, "audio_cue_reward": REWARD_TONE, "audio_cue_wrong": WRONG_TONE}
@@ -40,6 +43,18 @@ EARLY_TOUCH_COLOUR = "quiet_gate.flash_colour"     # how many flashes and how lo
 GO_COLOURS = ("ring_cue.colours.go", "visual_cue.colours.play")
 REWARD_COLOURS = ("ring_cue.colours.reward", "visual_cue.colours.reward", "visual_cue.colours.snap",
                   "visual_cue.colours.goal")
+
+# A reward that does not end the trial with the arm held (a long move, a Foraging zone, Apple Pluck's and
+# Restricted Plane's snap, a maze fork or goal): the white ring shows this long, then goes dark.
+REWARD_FLASH_SEC = 1.0
+
+
+def reward_ring_path(colour) -> str:
+    """The board request for the reward ring: the whole ring solid in `colour` (r, g, b, w), the request
+    RingStateCue.reward() sends."""
+    c = ",".join(str(int(v)) for v in list(colour) + [0] * (4 - len(colour)))
+    return "/segments?factor=4&colors=" + ".".join([c] * 4)
+
 
 # Outcomes that are a choice the monkey made and that was not paid.
 WRONG_CHOICES = ("reach_wrong", "choice_unrewarded")

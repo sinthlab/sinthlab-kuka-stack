@@ -27,11 +27,10 @@ from sinthlab_bringup.actions.quiet_gate import QuietGate
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
 from sinthlab_bringup.helpers.node_utils import get_required_param, build_node
 from sinthlab_bringup.helpers.experiment_control import ExperimentControl, REWARD_EVENTS
-from sinthlab_bringup.helpers.standard_cues import outcome_tone
+from sinthlab_bringup.helpers.standard_cues import REWARD_FLASH_SEC, outcome_tone
 
 JOINT_CTRL = "lbr_joint_position_command_controller"
 CLIK_CTRL = "kuka_clik_controller"
-REWARD_FLASH_SEC = 1.0      # a reward mid-session (Long moves, New best): the reward cue shows this long
 MOVE_ONSET_M = 0.01         # ring_cue.off_at move: the go cue's light goes out once the arm has moved this far [m]
 OFF_AT = ("go", "move", "end")
 

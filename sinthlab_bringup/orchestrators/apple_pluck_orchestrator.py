@@ -95,8 +95,8 @@ class ApplePluckOrchestratorNode(rclpyNode):
         self.audio_cue_snap = AudioCue(
             self, param_prefix="audio_cue_reward", on_complete=lambda: None
         )
-        # Audio and visual cues fire together. The visual cue sends TIMING only --
-        # what the ring shows is configured on the board itself. It is a no-op when
+        # Audio and visual cues fire together. The go cue is the solid ring in its colour; the reward
+        # cue (show_reward) the whole ring white for REWARD_FLASH_SEC, as in every task. A no-op when
         # `visual_cue.enabled` is false, so the experiment runs unchanged before the
         # ring is wired.
         self.visual_cue = VisualCue(
@@ -328,7 +328,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
         self._trial_over("snap", round(self.monitor.current_disp(), 6))
         if self.control.pays("snap"):       # the reward cue only with the juice (helpers/standard_cues.py)
             self.audio_cue_snap.start()
-            self.visual_cue_snap.start()
+            self.visual_cue_snap.show_reward()   # the white ring, solid, REWARD_FLASH_SEC: as in every task
         self.recorder.mark("cue_snap")
         self.resistance.release()   # the equilibrium follows the arm: no pull-back
         self.recorder.mark("freeze")
