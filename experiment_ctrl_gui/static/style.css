@@ -616,3 +616,4 @@ table.hist tr.sel td { background: color-mix(in srgb, var(--accent) 8%, transpar
 .tare-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; }
 .tare-card .ok { color: var(--ok); }
 .tare-card .warn { color: var(--warn); }
+.tare-card .tare-buttons { display: flex; gap: 8px; flex-shrink: 0; }

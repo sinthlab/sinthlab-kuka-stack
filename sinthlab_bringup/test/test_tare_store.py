@@ -289,3 +289,90 @@ def test_calibrate_launches_the_task_alone_and_start_then_goes_ahead(dash, monke
 def test_calibrate_refuses_a_task_without_the_calibration(dash):
     with pytest.raises(ValueError, match="no tare calibration"):
         dash.post("/api/tare/calibrate", experiment="apple_pluck")
+
+
+# ---------------------------------------------------------------- Calibrate all
+def test_calibrate_all_groups_the_tasks_by_start_pose_and_profile():
+    import tare
+    vals = _task_values()
+    gs = tare.groups(vals, selected="move_vertical")
+    assert [(g["pose"], g["profile"]) for g in gs] == [(VERT, ZLOCK), (HORIZ, ZLOCK), (HORIZ, "Uniform 1000")]
+    assert gs[0]["key"] == "move_vertical"                         # the selected task measures its own group
+    assert gs[1]["key"] == "move_horizontal" and gs[2]["key"] == "free_move"   # else Cued Reaches, else the first
+    assert "Color Rule" in gs[1]["labels"] and "Foraging" in gs[0]["labels"]
+    assert sum(len(g["labels"]) for g in gs) == len([v for v in vals.values() if tare.applies(v)])
+    # Free Move selected: its group first, then the Z lock ones
+    assert [g["profile"] for g in tare.groups(vals, selected="free_move")] == ["Uniform 1000", ZLOCK, ZLOCK]
+    # a task that calibrates at its own Start, or not at all, needs nothing from Calibrate all
+    vals["free_move"] = {**vals["free_move"], "tare_calibration.source": "here"}
+    vals["move_vertical"] = {**vals["move_vertical"], "tare_calibration.enabled": False}
+    gs = tare.groups(vals)
+    assert len(gs) == 2 and "Cued Reaches · Vertical" not in gs[0]["labels"] + gs[1]["labels"]
+
+
+def test_calibrate_all_skips_a_start_pose_measured_in_the_last_half_hour(tmp_path):
+    import tare
+    vals = _task_values()
+    saved(tmp_path, pose=VERT, age_h=10 / 60, name="fresh")
+    saved(tmp_path, pose=HORIZ, age_h=40 / 60, name="valid_but_older")
+    todo = tare.plan(vals, ts.load_all(tmp_path), now=NOW)
+    assert [(g["pose"], g["profile"]) for g in todo] == [(HORIZ, ZLOCK), (HORIZ, "Uniform 1000")]
+
+
+def _save_for(app, launch):
+    """What the orchestrator does in a calibration launch: save a record with the launch's Start id, at the
+    launched task's start pose and profile, then report it saved and held at park."""
+    import server
+    v = app.params[launch.key].current()
+    rec = ts.make_record(CAL, experiment=launch.key, start_pose_deg=v[server.ex.START_POSE],
+                         stiffness_profile=v["smartpad.stiffness_profile"], park="elbow_pos", smartpad=None,
+                         settings={}, start_id=launch.start_id)
+    ts.save(rec, ts.folder(server.ex.DATA) / f"20261204_calibration_{launch.key}_{launch.start_id}")
+
+
+def test_calibrate_all_runs_one_launch_per_start_pose_in_turn(dash, monkeypatch):
+    import test_launch_identity as tli
+    app = dash
+    app.selected = "colour_rule"
+    monkeypatch.setattr(app.runner, "stop", Mock())
+    assert len(app.tare_status("colour_rule")["all"]) == 3
+    app.post("/api/tare/calibrate_all")
+    measured = []
+    for n in range(3):
+        tli.wait_until(lambda: len(app.launched) == n + 1)
+        assert "tare_calibration_only:=true" in app.launched[-1]
+        launch = app._run_launch
+        measured.append(launch.key)
+        _save_for(app, launch)
+        app._on_status({"held": True, "phase": "tare_saved", "experiment": launch.key})
+        tli.finish(app)
+    assert measured == ["colour_rule", "move_vertical", "free_move"]
+    assert app.tare_all is None and any("Calibrate all done" in e["text"] for e in app.runner.lines)
+    for key in ("move_horizontal", "maze_gen", "n_choice", "reach_map", "free_move"):
+        assert app.tare_status(key)["valid"], key
+    assert app.tare_status("move_horizontal")["all"] == []
+    msg = app.post("/api/tare/calibrate_all")["message"]                # nothing left to measure
+    assert "nothing to measure" in msg and len(app.launched) == 3
+
+
+def test_calibrate_all_ends_at_a_launch_that_saved_nothing_and_at_stop(dash, monkeypatch):
+    import test_launch_identity as tli
+    app = dash
+    app.selected = "move_horizontal"
+    monkeypatch.setattr(app.runner, "stop", Mock())
+    app.post("/api/tare/calibrate_all")
+    tli.finish(app)                                                     # ended without saving
+    assert app.tare_all is None and len(app.launched) == 1
+    assert any("Calibrate all stopped: 3 of 3" in e["text"] for e in app.runner.lines)
+    # a second press resumes; Stop during it ends the sequence too
+    app.post("/api/tare/calibrate_all")
+    _save_for(app, app._run_launch)
+    monkeypatch.setattr(app.bridge, "stop", Mock(return_value=(True, "stopping")), raising=False)
+    app.post("/api/stop")
+    assert app.tare_all is None
+    tli.finish(app)
+    time.sleep(0.05)
+    assert len(app.launched) == 2                                       # no next launch after Stop
+    with pytest.raises(RuntimeError, match="already under way"):
+        app.tare_all = {"todo": [], "done": [], "total": 0}
+        app.calibrate_all()

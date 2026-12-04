@@ -1,5 +1,6 @@
 // The standalone tare calibration (experiment_ctrl_gui/tare.py): the selected task's saved calibration, its age,
-// and Calibrate, which runs the task's own launch alone with the chair empty. Shown only between runs, for the
+// and Calibrate, which runs the task's own launch alone with the chair empty, and Calibrate all, which does that once
+// per start pose and stiffness profile the tasks use. Shown only between runs, for the
 // tasks that have the calibration (the free-move tasks). Uses app.js's S, $, esc, api, act and statusLive.
 const TARE = { key: null, data: null, busy: false };
 
@@ -25,6 +26,10 @@ function renderTare() {
     + `Valid ${d.max_age_h} h, under ${d.profile}.`
     + (d.shared_with.length ? ` Also serves ${d.shared_with.join(", ")}.` : "");
   $("#btn-calibrate").disabled = TARE.busy || !d.enabled;
+  const all = $("#btn-calibrate-all");
+  all.disabled = TARE.busy || d.all_running || !d.all.length;
+  all.title = d.all.length ? `One launch per start pose: ${d.all.join("; ")}`
+    : `Every start pose was calibrated in the last ${d.fresh_min} min`;
 }
 
 async function refreshTare() {
@@ -42,6 +47,18 @@ $("#btn-calibrate").onclick = async () => {
   if (!confirm(`Calibrate the tare at ${label}'s start pose?\n\nThe chair must be empty. Start the SmartPad app with this task selected first. The arm moves to the start pose, holds still for about 4 s untouched, parks, and the launch ends by itself.`)) return;
   TARE.busy = true; renderTare();
   await act(() => api("/api/tare/calibrate", { experiment: S.selected }), "Calibrating");
+  TARE.busy = false; refreshTare();
+};
+
+$("#btn-calibrate-all").onclick = async () => {
+  const all = (TARE.data && TARE.data.all) || [];
+  if (!confirm(`Calibrate all: ${all.length} launch${all.length === 1 ? "" : "es"}, one per start pose.\n\n`
+    + all.map((t, i) => `${i + 1}. ${t}`).join("\n")
+    + `\n\nThe chair must be empty throughout. Start the SmartPad app for each launch (the app ends with each one). `
+    + `Each launch moves the arm to its start pose, holds about 4 s untouched, parks and ends; the next starts by itself. `
+    + `Stop ends the sequence.`)) return;
+  TARE.busy = true; renderTare();
+  await act(() => api("/api/tare/calibrate_all", {}), "Calibrating all");
   TARE.busy = false; refreshTare();
 };
 

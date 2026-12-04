@@ -126,6 +126,7 @@ class App:
         self._clients: List[queue.Queue] = []
         self._clients_lock = threading.Lock()
         self.stopping = False   # Stop pressed: the arm is parking, then the launch stops
+        self.tare_all: Optional[dict] = None   # Calibrate all under way: {"todo", "done", "total"} (calibrate_all)
         self.runner = LaunchRunner(on_line=lambda e: self.broadcast("log", e),
                                    on_state=self._on_runner_state)
         self.bridge = make_bridge(demo, robot_name, self._on_status)
@@ -523,6 +524,8 @@ class App:
                     launch = self._ended_launch()
                     if launch:
                         self._finish_launch(launch)
+                        if launch.calibration and self.tare_all is not None:
+                            self._calibrate_all_after(launch)
                     self._apply_profile()    # a profile saved during the run reaches this task now
         self.broadcast("state", self.state())
 
@@ -633,9 +636,15 @@ class App:
         return None
 
     def tare_status(self, key: str) -> dict:
-        """Before you start: the selected task's saved tare calibration (tare.py)."""
+        """Before you start: the selected task's saved tare calibration (tare.py), and what Calibrate all would
+        measure (`all`: one line per start pose, the task whose launch measures it first)."""
         others = {k: p.current() for k, p in self.params.items()}
-        return tare.status(key, others[key], tare_store.load_all(ex.DATA), others)
+        records = tare_store.load_all(ex.DATA)
+        out = tare.status(key, others[key], records, others)
+        out["all"] = [_group_text(g) for g in tare.plan(others, records, key)]
+        out["all_running"] = self.tare_all is not None
+        out["fresh_min"] = tare.FRESH_MIN
+        return out
 
     def _max_age_text(self, key: str) -> str:
         return f"{tare._max_age(self.params[key].current()):g} h"
@@ -647,6 +656,68 @@ class App:
         if not tare.applies(self.params[key].current()):
             raise ValueError(f"{ex.BY_KEY[key].label} has no tare calibration")
         return self.start(key, calibrate=True)
+
+    def calibrate_all(self) -> dict:
+        """Calibrate all: one calibration launch per start pose and stiffness profile the tasks use (tare.plan),
+        one after another, each started as soon as the one before has saved its calibration and ended. Each is a
+        Calibrate (all of Start's checks). Until the SmartPad app stays alive across launches (#26), the app
+        ends with each launch: start it again for the next one; the dashboard sends that launch's settings. A
+        start pose measured in the last tare.FRESH_MIN minutes is skipped, so pressing it again after a stop
+        or a failure measures what is left. Stop ends the sequence."""
+        if self.tare_all is not None:
+            raise RuntimeError("Calibrate all is already under way: Stop ends it")
+        others = {k: p.current() for k, p in self.params.items()}
+        todo = tare.plan(others, tare_store.load_all(ex.DATA), self.selected)
+        if not todo:
+            msg = (f"Every start pose the tasks use was calibrated in the last {tare.FRESH_MIN:g} min: "
+                   f"nothing to measure.")
+            self.runner.emit(msg, "gui")
+            return {"ok": True, "message": msg}
+        self.tare_all = {"todo": todo, "done": [], "total": len(todo)}
+        self.runner.emit(f"Calibrate all: {len(todo)} start poses, one launch each: "
+                         + "; ".join(_group_text(g) for g in todo)
+                         + ". Keep the chair empty. Start the SmartPad app for each launch.", "gui")
+        try:
+            self._calibrate_next()
+        except BaseException:
+            self.tare_all = None
+            raise
+        return {"ok": True}
+
+    def _calibrate_next(self) -> None:
+        q = self.tare_all
+        g = q["todo"].pop(0)
+        self.runner.emit(f"Calibrate all, {len(q['done']) + 1} of {q['total']}: {g['label']} "
+                         f"({g['profile']}). Start the SmartPad app (Use).", "gui")
+        self.start(g["key"], calibrate=True)
+
+    def _calibrate_all_after(self, launch: RunLaunch) -> None:
+        """A Calibrate all launch has ended (runner thread, settings_lock held): the next one, in its own
+        thread so this callback returns; the sequence ends at the first launch that saved nothing."""
+        q = self.tare_all
+        if tare_store.by_start_id(tare_store.load_all(ex.DATA), launch.start_id) is None:
+            self.tare_all = None
+            left = len(q["todo"]) + 1
+            self.runner.emit(f"Calibrate all stopped: {left} of {q['total']} start poses not measured. Press "
+                             f"Calibrate all again for those.", "warn")
+            return
+        q["done"].append(launch.key)
+        if not q["todo"]:
+            self.tare_all = None
+            self.runner.emit(f"Calibrate all done: {q['total']} start poses measured.", "gui")
+            return
+
+        def next_launch():
+            with self.settings_lock:
+                if self.tare_all is not q:
+                    return
+                try:
+                    self._calibrate_next()
+                except Exception as exc:
+                    self.tare_all = None
+                    self.runner.emit(f"Calibrate all stopped: {exc}", "warn")
+            self.broadcast("state", self.state())
+        threading.Thread(target=next_launch, daemon=True).start()
 
     def start(self, key: str, subject: str = "", calibrate: bool = False) -> dict:
         exp = ex.BY_KEY[key]
@@ -765,6 +836,10 @@ class App:
         return {"ok": True, "message": msg}
 
     def stop(self) -> dict:
+        if self.tare_all is not None:            # Stop also ends Calibrate all: the next launch never starts
+            self.tare_all = None
+            self.runner.emit("Calibrate all ended by Stop: the start poses not yet measured keep no calibration.",
+                             "warn")
         exp = self.running_experiment()
         if not self.runner.running():
             if exp and not self._own_heartbeat(self.status() or {}):
@@ -1055,7 +1130,7 @@ def make_handler(app: App):
             try:
                 body = self._body()
                 # A live response must be saved before another request can switch monkey or launch.
-                if path in ("/api/start", "/api/tare/calibrate", "/api/subject", "/api/profile/save", "/api/live") or path.startswith(
+                if path in ("/api/start", "/api/tare/calibrate", "/api/tare/calibrate_all", "/api/subject", "/api/profile/save", "/api/live") or path.startswith(
                         ("/api/params/", "/api/start_height/")):
                     with app.settings_lock:
                         result = self._post(path, body)
@@ -1071,6 +1146,8 @@ def make_handler(app: App):
                 return app.start(body["experiment"], str(body.get("subject", "")))
             if path == "/api/tare/calibrate":   # the standalone tare calibration, chair empty (tare.py)
                 return app.calibrate(str(body.get("experiment", "")))
+            if path == "/api/tare/calibrate_all":   # one Calibrate per start pose and profile, in turn (tare.plan)
+                return app.calibrate_all()
             if path == "/api/diag/board":
                 return app.board(str(body.get("addr", "")), str(body.get("cmd", "")), dict(body.get("params") or {}),
                                  str(body.get("path", "wifi")), str(body.get("port", "")))
@@ -1227,6 +1304,12 @@ def _start_height(p) -> dict:
 
 
 SUBJECT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
+
+
+def _group_text(g: dict) -> str:
+    """One Calibrate all launch: the task that measures it, and the others it serves."""
+    others = [l for l in g["labels"] if l != g["label"]]
+    return g["label"] + (f" (also {', '.join(others)})" if others else "")
 
 
 def check_subject(subject: str) -> str:
