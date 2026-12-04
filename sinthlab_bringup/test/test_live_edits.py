@@ -248,3 +248,21 @@ def test_a_dropped_setting_is_saved_away_so_the_warning_comes_once(dashboard):
     assert not any("Dropped" in text for text, _ in emitted)
     assert app.params[TASK].live_edits == {REWARD: 350}
     assert dwell in app.params["restricted_plane"].defaults    # not retired where it still exists
+
+
+def test_a_saved_non_standard_cue_colour_is_discarded_not_left_to_block_start(dashboard):
+    """A dimmer white reward saved for a monkey before the cues were fixed: the row is hidden and the value
+    would be refused, so it is dropped on load, with a warning, and Start goes ahead."""
+    app, _ = dashboard()
+    path = app.params[TASK].live_edits_path("M1")
+    path.parent.mkdir(parents=True)
+    path.write_text('{"ring_cue.colours.reward": [0, 0, 0, 120], "reward_pulse.pulse_ms": 350}')
+
+    app, post = dashboard()
+    emitted = []
+    app.runner.emit = lambda text, kind="gui": emitted.append((text, kind))
+    post("/api/subject", subject="M1")
+    assert app.params[TASK].live_edits == {REWARD: 350}
+    assert any("ring_cue.colours.reward" in text and kind == "warn" for text, kind in emitted)
+    start(post)
+    assert app.runner.running()

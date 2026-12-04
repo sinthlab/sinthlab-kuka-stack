@@ -100,11 +100,12 @@ class ApplePluckOrchestratorNode(rclpyNode):
             self, param_prefix="audio_cue_play", on_complete=None,
             on_finished=lambda secs: self.recorder.mark("cue_audio_end", round(secs, 4)),
         )
+        # At the snap: the reward tone, the same in every task (helpers/standard_cues.py).
         self.audio_cue_snap = AudioCue(
-            self, param_prefix="audio_cue_snap", on_complete=lambda: None
+            self, param_prefix="audio_cue_reward", on_complete=lambda: None
         )
-        # Audio and visual cues fire together. The visual cue sends TIMING only --
-        # what the ring shows is configured on the board itself. It is a no-op when
+        # Audio and visual cues fire together. The go cue is the solid ring in its colour; the reward
+        # cue (show_reward) the whole ring white for REWARD_FLASH_SEC, as in every task. A no-op when
         # `visual_cue.enabled` is false, so the experiment runs unchanged before the
         # ring is wired.
         self.visual_cue = VisualCue(
@@ -341,8 +342,9 @@ class ApplePluckOrchestratorNode(rclpyNode):
     def on_monitor_snap(self):
         self.response_timeout.stop()
         self._trial_over("snap", round(self.monitor.current_disp(), 6))
-        self.audio_cue_snap.start()
-        self.visual_cue_snap.start()
+        if self.control.pays("snap"):       # the reward cue only with the juice (helpers/standard_cues.py)
+            self.audio_cue_snap.start()
+            self.visual_cue_snap.show_reward()   # the white ring, solid, REWARD_FLASH_SEC: as in every task
         self.recorder.mark("cue_snap")
         # The snatch: the resistance holds as during the pull for snatch_after_sec, then the arm leaves.
         self.get_logger().info(f"Threshold reached: the arm holds {self._snatch_sec:g} s, then parks (snatch).")

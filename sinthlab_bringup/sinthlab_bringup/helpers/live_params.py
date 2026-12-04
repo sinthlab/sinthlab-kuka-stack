@@ -20,6 +20,7 @@ import ipaddress
 from fnmatch import fnmatch
 from typing import Dict, List, Optional, Tuple
 
+from sinthlab_bringup.helpers import standard_cues as _cues
 from sinthlab_bringup.helpers import stiffness_profiles as _sp
 from sinthlab_bringup.helpers import reach_targets as _reach, switch_rails as _switch
 
@@ -33,9 +34,7 @@ _COMMON = [
     "move_to_park.target_joint_position",
     "quiet_gate.*",                # the guarded quiet window: early touch -> no reward, park, time-out
     "quiet_ramp.*",                # the quiet-window staircase (helpers/quiet_ramp.py), off by default
-    "audio_cue.enabled",           # master switch for every beep
-    "audio_cue_*.frequency_hz",
-    "audio_cue_*.duration_ms",
+    "audio_cue.enabled",           # master switch for every beep (the tones are fixed: helpers/standard_cues.py)
     "visual_cue.enabled",          # master switch for the NeoPixel ring
     "visual_cue.trigger",          # serial (the RS-422 link) or wifi (the board's access point)
     "visual_cue.colours.*",
@@ -186,8 +185,6 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "quiet_gate.flash_sec": (0.05, 1.0),
     "move_to_park.early_touch_speed_scale": (0.25, 2.0),
     "response_timeout_sec": (2.0, 600.0),
-    "audio_cue_*.frequency_hz": (37, 32767),      # [console]::Beep refuses anything outside this
-    "audio_cue_*.duration_ms": (10, 10000),
     "visual_cue.colours.*": (0, 255),
     # The ring's brightness: 0 = leave the board's own. Capped at 0.3, where colour cues start to exceed the
     # end effector's 5 V converter (end_effector_metro_code/code.py, POWER); Diagnostics can go higher.
@@ -588,6 +585,10 @@ def check_value(name: str, value, context: Optional[dict] = None) -> Optional[st
 
     `context` holds the other parameter values in effect (name -> value). With it, parameters that are
     only valid together are checked together -- the perturbation's r against its plane's cap."""
+    standard = _cues.standard_value(name)
+    if standard is not None and value != standard:
+        return (f"{name} is a standard cue, the same in every task: {standard} "
+                f"(sinthlab_bringup/helpers/standard_cues.py)")
     if name in CHOICE_GEOMETRY and context:
         problem = choice_geometry_problem({**context, name: value})
         if problem:
