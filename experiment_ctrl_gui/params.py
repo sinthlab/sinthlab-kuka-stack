@@ -23,10 +23,14 @@ import experiments as ex
 import profiles
 
 RUNS_DIR = Path(__file__).resolve().parent / "runs"
-# Settings that no longer exist, which a monkey's saved live edits may still hold: dropped on load, with a
-# warning (server.select_subject), not left to block Start. Name -> why it went.
+# Settings that no longer exist, which a monkey's saved live edits may still hold: dropped on load (in a task
+# that no longer has the setting), with a warning, and the file saved without them (server.select_subject),
+# not left to block Start. Name -> why it went.
 RETIRED_SETTINGS = {
     "force_release.snatch": "the snatch is the standard in every task (no release option)",
+    # Apple Pluck's hold after the snap; Restricted Plane still has it, so it is not dropped there.
+    "apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec":
+        "Apple Pluck has no hold after the snap any more: the snatch parks the arm",
 }
 
 
@@ -220,7 +224,7 @@ class ExperimentParams:
             return {}
         if not isinstance(stored, dict):
             raise ValueError("expected a mapping of parameter names to values")
-        self.retired_edits = sorted(name for name in stored if name in RETIRED_SETTINGS)
+        self.retired_edits = sorted(name for name in stored if name in RETIRED_SETTINGS and name not in self.defaults)
         return {name: value for name, value in stored.items()
                 if name in self.defaults and ex.tier(self.exp, name) == "live"}
 

@@ -146,3 +146,30 @@ def test_a_saved_snatch_switch_is_dropped_with_a_warning_not_left_to_block_start
     assert any("force_release.snatch " in text and kind == "warn" for text, kind in emitted)
     start(post)
     assert app.runner.running()
+
+
+def test_a_dropped_setting_is_saved_away_so_the_warning_comes_once(dashboard):
+    """The cleaned edits are written back at once; Apple Pluck's old dwell is retired too, Restricted Plane keeps it."""
+    app, _ = dashboard()
+    path = app.params[TASK].live_edits_path("M1")
+    path.parent.mkdir(parents=True)
+    path.write_text('{"force_release.snatch": true, "reward_pulse.pulse_ms": 350}')
+    dwell = "apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec"
+    pluck = app.params["apple_pluck"].live_edits_path("M1")
+    pluck.write_text('{"%s": 0.8}' % dwell)
+
+    app, post = dashboard()
+    emitted = []
+    app.runner.emit = lambda text, kind="gui": emitted.append((text, kind))
+    post("/api/subject", subject="M1")
+    assert sum(kind == "warn" and "Dropped" in text for text, kind in emitted) == 2
+    assert "force_release.snatch" not in path.read_text() and REWARD in path.read_text()
+    assert not pluck.exists()                                   # nothing left to save: the file goes
+
+    app, post = dashboard()
+    emitted = []
+    app.runner.emit = lambda text, kind="gui": emitted.append((text, kind))
+    post("/api/subject", subject="M1")
+    assert not any("Dropped" in text for text, _ in emitted)
+    assert app.params[TASK].live_edits == {REWARD: 350}
+    assert dwell in app.params["restricted_plane"].defaults    # not retired where it still exists

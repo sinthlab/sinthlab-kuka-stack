@@ -96,7 +96,7 @@
     # spring's equilibrium, which is at or behind the hand, so the arm heads straight back toward park.
     # The same setting as Cued Reaches, with the same 0.5 s default hold.
     force_release:  # after the snap: the snatch, in every trial
-      snatch_after_sec: 0.5  # how long the arm holds after the snap cue before it leaves for park, so the snap cue, tone and reward pulses finish first [s]
+      snatch_after_sec: 0.5  # how long the arm holds after the snap cue before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s]
 
     # Apple-pluck drives a joint position controller (LBRJointPositionCommandController) via the
     # MoveToPositionJointSpace action; the cabinet (LbrImpedanceControlServer) provides compliance.

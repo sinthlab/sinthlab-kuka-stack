@@ -6,10 +6,11 @@ and rail_max_m from the start). At the go cue the ring lights green, and the tri
 the arm reaches:
 
     go cue          the ring lights -- event `target` (an end's name, or "either")
-    a goal end      `reach` -> the reward pulse, then the release wait and park, as any trial
+    a goal end      `reach` -> the reward pulse, then the snatch to park, as any trial
     the other end   cued, can correct (retry): `wrong_end` -- nothing else happens, he may go on to the cued end
                     cued, one choice (cued) / the colour rule: `reach_wrong` -> no reward; one choice parks at
-                    once (no release wait, the quick retreat, centre_out.wrong_timeout_sec at park)
+                    once (no snatch hold, the quick retreat, centre_out.wrong_timeout_sec at park); the colour
+                    rule's wrong choice snatches, as a reach
     neither within response_timeout_sec -> `response_timeout`, as in every experiment
 
     centre_out.target  either -- both ends are goals; the WHOLE ring lights green at the go cue: no

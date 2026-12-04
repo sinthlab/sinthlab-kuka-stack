@@ -128,6 +128,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
             self, param_prefix="apple_pluck_impedance_control_displacement",
             on_complete=self.on_monitor_complete, on_snap=self.on_monitor_snap,
             on_armed=self.on_monitor_armed,   # baseline locked -> mark it; reaction time = snap - armed
+            dwell=False,                      # no hold after the snap: the snatch parks the arm
         )
         self._apply_settle()
         # Felt stiffness of the pull, below the SmartPad profile (live: resistance.stiffness_n_per_m),

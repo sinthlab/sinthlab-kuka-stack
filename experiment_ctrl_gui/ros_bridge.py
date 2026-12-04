@@ -197,6 +197,14 @@ class UnavailableBridge:
         pass
 
 
+# The outcomes the orchestrators end with the snatch (free_move_orchestrator._end_trial, Apple Pluck's snap).
+# A response time-out snatches only in a choice task, the only kind whose time-out the demo plays; an early
+# touch, a safety trip, Stop, Pause and a wrong reach under cued, one choice park at once.
+_SNATCH_OUTCOMES = {"reach", "reach_wrong", "choice", "choice_unrewarded", "goal", "forage_done", "session_end",
+                    "snap", "response_timeout"}
+_ENDINGS = _SNATCH_OUTCOMES | {"early_touch", "safety_trip", "timeout", "stop_requested", "paused"}
+
+
 class _DemoStop(Exception):
     """Stop, inside a demo trial: jump to parking."""
 
@@ -212,6 +220,8 @@ class DemoBridge:
         self._lock = threading.Lock()
         self._status: Optional[dict] = None
         self._run_id = 0
+        self._outcome: Optional[str] = None      # how this trial ended (_ENDINGS), for the snatch
+        self._parks_at_once = False              # a wrong reach under cued, one choice: no snatch hold
 
     def attach_log(self, emit: Callable[[str, Optional[str]], None]) -> None:
         self._emit = emit
@@ -290,6 +300,10 @@ class DemoBridge:
 
     def _phase_to(self, phase: str, arg=None, log: Optional[str] = None) -> None:
         self._phase, self._phase_arg, self._phase_t = phase, arg, time.time()
+        if phase == "trial_start":
+            self._outcome, self._parks_at_once = None, False
+        if phase in _ENDINGS:
+            self._outcome = phase
         if phase == "trial_start":
             self._meta = {"experiment": self._exp.key, "trial_index": arg, "subject": self._subject,
                           "session_id": self._run, "params": {**self._params, **self._effective},
@@ -385,8 +399,9 @@ class DemoBridge:
                 self.trial_rows.append(row)
                 self._metas.append(self._meta)
             self._meta = None
-        # The snatch, in every task that has it (not the maze or restricted plane).
-        if "force_release.snatch_after_sec" in self._effective and not (self._stopped or self._paused):
+        # The snatch, in every task that has it (not the maze or restricted plane), after an outcome that snatches.
+        if ("force_release.snatch_after_sec" in self._effective and self._outcome in _SNATCH_OUTCOMES
+                and not self._parks_at_once and not (self._stopped or self._paused)):
             sec = float(self._effective["force_release.snatch_after_sec"])
             self._phase_to("snatch_wait", sec, f"The arm holds {sec:g} s, then parks (snatch).")
             if not self._sleep(run_id, sec):
@@ -684,6 +699,7 @@ class DemoBridge:
                     self._phase_to("reach", end, f"Centre-out: reached the {end} end -- reward.")
                     self._reward("reach")
                 else:
+                    self._parks_at_once = mode == "cued"     # cued, one choice: the quick retreat at once, no hold
                     self._phase_to("reach_wrong", end, f"Centre-out: reached the {end} end, the target was {target} -- no reward.")
             elif self._exp.group == "pretraining":
                 # Runs for session_sec, or (0) until Stop. Long moves (Free Move): a movement every few

@@ -88,8 +88,8 @@ class ParkMove(MoveToPositionJointSpace):
 
     def retreat(self) -> None:
         """Make the next park move a quick retreat (move_to_park.early_touch_speed_scale), with no time-out:
-        the snatch after a trial's outcome (force_release.snatch; Cued Reaches, Apple Pluck), taking the apple
-        from the hand."""
+        the snatch after a trial's outcome (every free-move task and Apple Pluck, after
+        force_release.snatch_after_sec), taking the apple from the hand."""
         self._retreat = True
 
     def start(self) -> None:

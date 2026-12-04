@@ -140,3 +140,41 @@ def test_validator_accepts_an_abort_during_the_snatch_hold(abort, monkeypatch):
     missing = events[:9] + ["recover_start"]          # neither snatch nor an abort: still a failure
     order = validator.snatch_or_release(validator.ORDER["apple_pluck"], missing)
     assert not all(missing.count(t) == 1 for t in order)
+
+
+def _monitor(monkeypatch, dwell, params):
+    import importlib
+    import types
+    import test_centre_out_monitor as stubs
+    for name in ("rclpy.duration", "rclpy.time", "tf2_ros"):          # the monitor's ROS imports, stood in
+        monkeypatch.setitem(sys.modules, name, MagicMock())
+    monkeypatch.setitem(sys.modules, "geometry_msgs.msg", types.SimpleNamespace(TransformStamped=object))
+    monkeypatch.delitem(sys.modules, "sinthlab_bringup.actions.cartesian_impedance_displacement_monitor", raising=False)
+    m = importlib.import_module("sinthlab_bringup.actions.cartesian_impedance_displacement_monitor")
+    pre = "apple_pluck_impedance_control_displacement."
+    base = {"update_rate": 200, "base_frame": "lbr_link_0", "ee_frame": "lbr_link_ee", "cartesian_axis": "norm",
+            "cartesian_displacement_threshold_m": 0.1, "debug_log_enabled": False, "debug_log_rate_hz": 2.0}
+    node = stubs.FakeNode({pre + k: v for k, v in {**base, **params}.items()})
+    done = Mock()
+    mon = m.CartesianImpedanceDisplacementMonitor(node, param_prefix=pre[:-1], on_complete=done, dwell=dwell)
+    return mon, done
+
+
+def test_the_dwell_is_required_where_it_is_used_and_absent_in_apple_pluck(monkeypatch):
+    with pytest.raises(ValueError, match="force_release_shutdown_delay_sec"):
+        _monitor(monkeypatch, True, {})                       # Restricted Plane without its dwell: refused
+    mon, _ = _monitor(monkeypatch, True, {"force_release_shutdown_delay_sec": 0.8})
+    assert mon._release_shutdown_delay == 0.8
+    mon, _ = _monitor(monkeypatch, False, {})                 # Apple Pluck: none, and none needed
+    assert mon._release_shutdown_delay == 0.0
+
+
+def test_without_a_dwell_the_snap_value_holds_until_stop(monkeypatch):
+    """Apple Pluck: the recorder's disp_m keeps the snap-time value through the snatch's hold, not NaN."""
+    mon, done = _monitor(monkeypatch, False, {})
+    mon._last_disp, mon._shutdown_requested = 0.104, False
+    mon._shutdown()
+    done.assert_called_once()
+    assert mon.current_disp() == 0.104
+    mon.stop()                                                # on_snatch
+    assert mon.current_disp() != mon.current_disp()           # NaN

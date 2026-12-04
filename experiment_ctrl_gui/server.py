@@ -277,9 +277,15 @@ class App:
                 except (OSError, ValueError) as exc:
                     p.live_edits = {}
                     self.runner.emit(f"Could not load {subject}'s live edits for {p.exp.label}: {exc}", "warn")
-                for name in getattr(p, "retired_edits", []):
+                retired = getattr(p, "retired_edits", [])
+                for name in retired:
                     self.runner.emit(f"Dropped {subject}'s saved {name} for {p.exp.label}: "
                                      f"{RETIRED_SETTINGS[name]}", "warn")
+                if retired:
+                    try:
+                        p.save_live_edits(subject)      # once: the warning does not come back on the next select
+                    except OSError as exc:
+                        self.runner.emit(f"Could not save {subject}'s live edits for {p.exp.label}: {exc}", "warn")
         self.subject = subject
         self.profile = profile
         self._apply_profile()
