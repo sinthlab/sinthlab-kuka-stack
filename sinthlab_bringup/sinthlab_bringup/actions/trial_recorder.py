@@ -46,7 +46,7 @@ import numpy as np
 from rclpy.node import Node as rclpyNode
 
 from lbr_fri_idl.msg import LBRState
-from sinthlab_bringup.helpers import outcome_tables
+from sinthlab_bringup.helpers import outcome_tables, run_identity
 from sinthlab_bringup.helpers.node_utils import get_launch_param
 from sinthlab_bringup.helpers.smartpad_link import SmartPadLink
 
@@ -103,7 +103,11 @@ class TrialRecorder:
         self._node = node
         self._experiment = experiment
         # Set at launch (the dashboard asks for a subject ID under Start).
-        self._subject = str(get_launch_param(node, "subject", "") or "").strip() or None
+        # Exactly as typed: the launch passes it as a string, so 001 stays 001 (helpers/run_identity.py).
+        self._subject = run_identity.launch_text(get_launch_param(node, "subject", ""))
+        # The dashboard's Start id (start_id:=), written into the run folder so the dashboard finds THIS
+        # run's folder; None for a launch from a terminal.
+        self._start_id = run_identity.check_start_id(get_launch_param(node, "start_id", ""))
         started = dt.datetime.now()
         parent = Path(save_dir).expanduser() if save_dir else outcome_tables.data_dir()
         self._extra_header = list(extra_header) if extra_header else []
@@ -143,6 +147,7 @@ class TrialRecorder:
         self._docs_written = False
         # What the SmartPad app runs with: one file per run, beside the trials (helpers/smartpad_link.py).
         self._save_dir = str(outcome_tables.create_run_folder(parent, self._subject, experiment, started))
+        run_identity.write(Path(self._save_dir), self._start_id, self._subject, experiment, self._session_id, started)
         SmartPadLink.get(node.get_logger()).write_to(self._save_dir)
         self._experiment_start = self._send_experiment_start()
 
