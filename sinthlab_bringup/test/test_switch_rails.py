@@ -135,3 +135,67 @@ def test_the_admittance_changes_rail_on_reload():
     assert adm.rail_axis() == "z" and adm.rail_ends() == (-0.07, 0.07) and adm._open is None
     assert np.allclose(adm._rail[0], [0, 0, 1])
     assert any("vertical rail" in m for _, m in adm._node.log.lines)
+
+
+class _RosNode(stubs.FakeNode):
+    """The fake node, with what AdmittanceMoveAction's constructor also asks of a real one."""
+
+    def get_namespace(self):
+        return "/lbr"
+
+    def create_subscription(self, *args):
+        return None
+
+    def create_publisher(self, *args):
+        from unittest.mock import Mock
+        return Mock()
+
+
+def _construct(monkeypatch, task_params, problem_for=lambda direction: None):
+    """AdmittanceMoveAction built the way the orchestrator builds it, from a task's YAML values. The robot model is a
+    stand-in; the rail posture check records each rail it is asked about (base direction, min, max) and answers
+    problem_for(direction)."""
+    from unittest.mock import Mock
+    from sinthlab_bringup.actions import admittance_move as am
+    monkeypatch.setattr(am.optas, "RobotModel", lambda **kw: Mock(), raising=False)
+    monkeypatch.setattr(am, "HandForce", Mock())
+    monkeypatch.setattr(am.StartGrid, "__init__", lambda self, *a, **kw: None)
+    checked = []
+
+    def directed_rail_problem(self, start, direction, lo, hi, steps=15):
+        checked.append(("xyz"[int(np.argmax(direction))], lo, hi))
+        return problem_for("xyz"[int(np.argmax(direction))])
+
+    monkeypatch.setattr(am.StartGrid, "directed_rail_problem", directed_rail_problem)
+    node = _RosNode(task_params)
+    return am.AdmittanceMoveAction(node, param_prefix="free_move"), node, checked
+
+
+def test_the_switchable_rails_construct_from_their_yaml_with_both_rails_checked(monkeypatch):
+    """The shipped move_rails YAML: both rails' posture checks run, once each, and the constructor finishes (it used
+    to repeat the fixed-rail check with the axis "switch" and raise ValueError: substring not found)."""
+    adm, node, checked = _construct(monkeypatch, params())
+    assert checked == [("y", -0.15, 0.15), ("z", -0.07, 0.07)]
+    assert adm.rail_axis() == "y" and adm.rail_ends() == (-0.15, 0.15)
+    assert any("Both rails" in m for _, m in node.log.lines)
+    node.params["rails.axis"] = "vertical"
+    adm.reload()
+    assert adm.rail_axis() == "z" and adm.rail_ends() == (-0.07, 0.07)
+
+
+@pytest.mark.parametrize("unsafe,name", [("y", "horizontal"), ("z", "vertical")])
+def test_the_switchable_rails_still_refuse_an_unsafe_rail(monkeypatch, unsafe, name):
+    with pytest.raises(ValueError, match=f"The {name} rail is not safe"):
+        _construct(monkeypatch, params(), lambda axis: "out of reach" if axis == unsafe else None)
+
+
+@pytest.mark.parametrize("task,axis,ends", [("pretrain_move_horizontal.yaml", "y", (-0.15, 0.15)),
+                                            ("pretrain_move_vertical.yaml", "z", None)])
+def test_a_fixed_rail_is_still_checked_once_on_its_own_axis(monkeypatch, task, axis, ends):
+    p = flat(next(iter(yaml.safe_load((CFG.parent / task).read_text()).values()))["ros__parameters"])
+    adm, _, checked = _construct(monkeypatch, p)
+    expected = ends or (p["free_move.rail_min_m"], p["free_move.rail_max_m"])
+    assert checked == [(axis, *expected)]
+    assert adm.rail_axis() == axis and adm.rail_ends() == expected
+    with pytest.raises(ValueError, match=f"The {axis} rail is not safe"):
+        _construct(monkeypatch, p, lambda a: "out of reach")
