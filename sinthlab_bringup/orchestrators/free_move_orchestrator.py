@@ -10,7 +10,7 @@ from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction
 from sinthlab_bringup.actions.safety_stop_monitor import SafetyStopMonitor
 from sinthlab_bringup.actions.force_release_waiter import ForceReleaseWaiter
 from sinthlab_bringup.helpers.live_params import CHOICE_GEOMETRY, choice_geometry_problem
-from sinthlab_bringup.helpers.stiffness_profiles import SMARTPAD_PROFILES, required_profile
+from sinthlab_bringup.helpers.stiffness_profiles import GUARD_PARAM, SMARTPAD_PROFILES, guard_requirement
 from sinthlab_bringup.actions.audio_cue import AudioCue
 from sinthlab_bringup.actions.go_cue import GoCue
 from sinthlab_bringup.actions.visual_cue import VisualCue
@@ -484,13 +484,11 @@ class FreeMoveOrchestratorNode(rclpyNode):
 
     def _smartpad_ok(self) -> bool:
         """Check the task's six-axis stiffness diagonal before opening the response window."""
-        need = float(get_required_param(self, "free_move.smartpad_stiffness_n_per_m"))
-        if need <= 0.0:
+        need = float(get_required_param(self, GUARD_PARAM))
+        name, problem = guard_requirement(self.experiment, need)   # the dashboard checks the same
+        if name is None:
             return True
-        name = required_profile(self.experiment)
-        expected = SMARTPAD_PROFILES[name]
-        problem = (f"configured X stiffness {need:g} disagrees with {name}" if need != expected[0]
-                   else self.control.smartpad().stiffness_problem(expected))
+        problem = problem or self.control.smartpad().stiffness_problem(SMARTPAD_PROFILES[name])
         if problem is None:
             return True
         self.get_logger().error(f"Cannot start trial: {problem}. Check the cabinet report and select {name}.")
