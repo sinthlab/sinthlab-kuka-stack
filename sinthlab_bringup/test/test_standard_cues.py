@@ -242,7 +242,8 @@ def test_the_reward_ring_is_the_same_whole_white_ring_in_every_task():
     try:
         node = Node({"visual_cue.enabled": True, "visual_cue.trigger": "serial",
                      "visual_cue.colours.snap": sc.WHITE, "visual_cue.colours.play": sc.GREEN,
-                     "ring_cue.colours.reward": sc.WHITE, "ring_cue.quarters": [0, 1, 2, 3]})
+                     "ring_cue.colours.reward": sc.WHITE, "ring_cue.colours.go": sc.GREEN,
+                     "ring_cue.quarters": [0, 1, 2, 3]})
         snap, go = VisualCue(node, label="snap", on_complete=None), VisualCue(node, label="play", on_complete=None)
         snap.show_reward()
         assert sender.sent == [(RingStateCue(node).path_for("reward", [0, 1, 2, 3]), "snap")]
@@ -255,5 +256,16 @@ def test_the_reward_ring_is_the_same_whole_white_ring_in_every_task():
         go.preview("go_on")
         node.timers[-1][1].fn()
         assert sender.sent[-1][1] == "go_on"                     # the green go cue stays
+        # Whatever else shows on the ring within the second stays too: a ring state, the early-touch flashes.
+        from sinthlab_bringup.actions.go_cue import GoCue
+        flashes = GoCue.__new__(GoCue)
+        flashes._node, flashes._flash_path, flashes._flash = node, "/segments?factor=1&colors=255,200,0,0", []
+        for show in (lambda: RingStateCue(node).show("go"),
+                     lambda: (flashes._flash.append((0.0, True)), flashes._step_flash())):
+            snap.show_reward()
+            show()
+            shown = sender.sent[-1]
+            node.timers[-1][1].fn()
+            assert sender.sent[-1] == shown and shown[0] != "/off", shown
     finally:
         VisualCue._senders, VisualCue._brightness = {}, None

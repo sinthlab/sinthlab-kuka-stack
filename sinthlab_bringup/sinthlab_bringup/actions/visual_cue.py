@@ -66,7 +66,7 @@ class VisualCue:
     # the board go out one at a time whichever object sends them.
     _senders = {}
     _warned_trigger = None
-    _ring_sent = 0      # counts what the ring is given, so a timed reward clear never darkens a later cue
+    _ring_sent = 0      # counts what the ring is given (send), so a timed reward clear never darkens a later cue
 
     @staticmethod
     def warmup(node: rclpyNode) -> None:
@@ -168,11 +168,18 @@ class VisualCue:
         return tuple(max(0, min(255, v)) for v in vals)
 
     @classmethod
-    def clear_ring(cls, node: rclpyNode, *, label="ring_off") -> None:
+    def send(cls, sender, path: str, label: str) -> None:
+        """Show a ring state (`/segments?...` or `/off`) through `sender`. Everything that changes the ring
+        goes through here -- the cue sites, RingStateCue, the early-touch flashes -- so a reward ring's timed
+        clear (show_reward) knows when something else has been shown since and leaves it."""
         cls._ring_sent += 1
+        sender.show(path, label)
+
+    @classmethod
+    def clear_ring(cls, node: rclpyNode, *, label="ring_off") -> None:
         sender = cls.sender(node)
         if sender is not None:
-            sender.show("/off", label)
+            cls.send(sender, "/off", label)
 
     def enabled(self) -> bool:
         return self._enabled
@@ -181,10 +188,9 @@ class VisualCue:
         """Show a solid cue until the go controller explicitly turns the ring off."""
         sender = self.sender(self._node)
         if self._enabled and sender is not None:
-            VisualCue._ring_sent += 1
             colour = self._colour if self._colour is not None else (0, 255, 0, 0)   # full value: brightness scales it
             if any(colour):
-                sender.show("/segments?factor=1&colors=" + ",".join(map(str, colour)), label)
+                VisualCue.send(sender, "/segments?factor=1&colors=" + ",".join(map(str, colour)), label)
 
     def show_reward(self) -> None:
         """The reward cue, the same in every task: the whole ring solid in this site's colour (white, checked
@@ -194,10 +200,9 @@ class VisualCue:
             try:
                 sender = VisualCue.sender(self._node)
                 if sender is not None:
-                    VisualCue._ring_sent += 1
-                    shown = VisualCue._ring_sent
                     colour = self._colour if self._colour is not None else tuple(WHITE)
-                    sender.show(reward_ring_path(colour), self._label)
+                    VisualCue.send(sender, reward_ring_path(colour), self._label)
+                    shown = VisualCue._ring_sent
                     node, timer = self._node, []
 
                     def end():
