@@ -42,6 +42,17 @@ closed valve between them (the cabinet stretches a pulse that is still high, so 
 Failures (timeout, early touch, safety trip, Stop) send none. Independent of nsp_sync.enabled; same
 cabinet_ip.
 
+THE REWARD TONE GOES WITH THE PULSE. The orchestrator hands its reward tone to set_reward_tone(), and the reward
+itself starts it: in the same step, under the same lock, that commands each reward's FIRST pulse, the tone is
+queued and then the pulse is sent, a fraction of a millisecond apart. So the tone and the valve start together in
+every task, whatever else the trial's end does (the sidecar writes, the monitors stopping, the snatch), and a
+reward a sequenced queue delays (a second Foraging zone, a maze fork then the goal) gets its tone when its pulse
+goes, not when it was earned. A burst plays one tone, with its first pulse. A reward not given (reward_pulse.enabled
+false, or Stop) plays no tone, because no pulse is commanded. The tone is queued first because its path (the
+Windows audio player, actions/audio_cue.py) is the slower of the two; the log line "Reward tone on <event>: started
+N ms after its pulse was commanded" (the player's START, the software estimate of the sound's onset) shows the gap
+that remains.
+
 A burst's later pulses are timers, and every reward's timers, sequenced or not, are tracked the same way.
 STOP cancels every pulse not yet commanded, at the moment Stop is accepted, and no reward is scheduled after
 it; a timer that races Stop either commanded its pulse before Stop was accepted or commands nothing (one
@@ -167,6 +178,13 @@ class ExperimentControl:
         self._burst_seq = 0
         self._rewards_stopped = False                       # Stop accepted: no further reward pulses
         self._cancel_hooks: List[Callable[[List[dict]], None]] = []
+        self._reward_tone = None                            # set_reward_tone: started with each reward's first pulse
+
+    def set_reward_tone(self, cue) -> None:
+        """The reward tone (an AudioCue): started by the reward itself, just before each reward's first pulse is
+        commanded, and only then (module doc, "The reward tone goes with the pulse"). Every task that pays calls
+        this once, and plays the reward tone nowhere else."""
+        self._reward_tone = cue
 
     def on_rewards_cancelled(self, fn: Callable[[List[dict]], None]) -> None:
         """Register who records a cancelled burst: fn([{burst, event, count, issued, cancelled}, ...]), called
@@ -315,8 +333,7 @@ class ExperimentControl:
                 label = f"reward on {token}" if k == 0 else f"reward {k + 1}/{count} on {token}"
                 wait = delay + k * spacing
                 if wait == 0:
-                    self._nsp.pulse(output, ms, label)
-                    burst["issued"] += 1
+                    self._command(burst, output, ms, label)
                 else:
                     timer = threading.Timer(wait, self._fire_pulse, args=(burst, epoch, output, ms, label))
                     timer.daemon = True
@@ -338,10 +355,36 @@ class ExperimentControl:
             self._reward_timers = [t for t in self._reward_timers if t is not me]
             if epoch != self._reward_epoch:
                 return
-            self._nsp.pulse(output, ms, label)
-            burst["issued"] += 1
+            self._command(burst, output, ms, label)
             if burst["issued"] >= burst["count"]:
                 self._bursts.pop(burst["id"], None)
+
+    def _command(self, burst: dict, output: int, ms: int, label: str) -> None:
+        """Command one pulse of a reward; the first also starts the reward tone, just before the pulse goes. Called
+        with the reward lock held, so Stop never falls between the two."""
+        started = None
+        if burst["issued"] == 0 and self._reward_tone is not None:
+            started = self._start_tone(burst["event"])
+        self._nsp.pulse(output, ms, label)
+        if started is not None:
+            started[0] = time.monotonic()
+        burst["issued"] += 1
+
+    def _start_tone(self, token: str) -> Optional[list]:
+        """Queue the reward tone (a queue put: it never waits on the audio). Returns a cell for the pulse's
+        time; the player's START (on its thread) logs the gap between the two, for checking it on the rig."""
+        sent = [None]
+
+        def on_started():
+            if sent[0] is not None:
+                self._log.info(f"Reward tone on {token}: started {(time.monotonic() - sent[0]) * 1000:.0f} ms "
+                               "after its pulse was commanded (the Windows player's START).")
+        try:
+            self._reward_tone.start(on_started=on_started)
+        except Exception as exc:              # the reward itself must never fail for its tone
+            self._log.warn(f"The reward tone on {token} did not start: {exc}")
+            return None
+        return sent
 
     def _cancel_rewards(self, why: str) -> List[dict]:
         """Stop: refuse every later reward, cancel every pulse not yet commanded, and tell the recorder how far
