@@ -47,6 +47,7 @@ const PHASE_TEXT = {
   cue_visual_off: "Go cue", cue_audio_start: "Go cue", cue_go: "Go cue", armed: "Waiting for pull", snap: "Pull threshold reached",
   cue_snap: "Pull threshold reached", release_wait: "Waiting for release", recover_start: "Moving to park", trial_end: "Trial ended",
   parking: "Moving slowly to park",
+  park_mismatch: "First move refused",
   perturb_delay_start: "Waiting to apply perturbation", perturb_applied: "Perturbation applied. Settling",
   fixture_active: "Fixture active. Quiet window", maze_armed: "Navigating maze", checkpoint: "Navigating maze",
   goal: "Goal reached. Waiting for release", timeout: "Timed out. Waiting for release",
@@ -415,6 +416,7 @@ function renderControls() {
   else { pp.className = "pill"; pp.textContent = "Robot: no state"; }
   const pl = $("#pill-run");
   if (stopping) { pl.className = "pill warn"; pl.textContent = "Stopping…"; }
+  else if (s && s.phase === "park_mismatch") { pl.className = "pill warn"; pl.textContent = `Refused · ${expLabel(s.experiment)}`; }
   else if (s && s.held && s.paused && s.pause_note === "calibrated") { pl.className = "pill pause"; pl.textContent = `Calibrated, waiting · ${expLabel(s.experiment)}`; }
   else if (s && s.held && s.paused) { pl.className = "pill pause"; pl.textContent = `Paused · ${expLabel(s.experiment)}`; }
   else if (s && s.held) { pl.className = "pill pause"; pl.textContent = `Parked · ${expLabel(s.experiment)}`; }
@@ -432,6 +434,7 @@ function renderControls() {
   if (s && s.held && s.paused && s.pause_note === "calibrated") { msg = "Calibrated: the force reading was measured at the start pose with nobody touching it. Bring the monkey in, then press Resume to start the first trial."; cls = "banner ok"; }
   if (s && s.held && s.paused && s.pause_note === "calibration_failed") { msg = "Calibration failed: the force reading at the start pose was not steady, or not valid throughout the hold (someone touched the apple, the arm had not settled, or the robot state dropped out). Keep clear of it and press Resume to try again. The log has the reason."; }
   if (s && s.phase === "tare_calibration" && !s.held) { msg = "Calibrating: the arm goes to the start pose and holds still for a few seconds. Keep clear of the apple."; }
+  if (s && s.phase === "park_mismatch") { msg = `First move refused: ${s.phase_arg}.`; }
   if (s && s.phase === "early_touch") { msg = "Early touch. The apple moved before the go cue. The trial ends without reward. The arm parks and waits before the next trial."; }
   bn.className = msg ? cls : "banner hidden"; bn.textContent = msg;
 
@@ -473,7 +476,7 @@ function renderStatus() {
   renderRunStats();
   const s = statusLive();
   $("#st-trial").textContent = s ? s.trial || "–" : "–";
-  const phaseName = s ? (s.held ? (s.paused ? (s.pause_note ? `paused_${s.pause_note}` : "paused_held") : "stopped") : s.phase) : null;
+  const phaseName = s ? (s.held && s.phase !== "park_mismatch" ? (s.paused ? (s.pause_note ? `paused_${s.pause_note}` : "paused_held") : "stopped") : s.phase) : null;
   const text = s ? ((PHASE_TEXT_BY_EXP[s.experiment] || {})[phaseName] ?? PHASE_TEXT[phaseName] ?? phaseName) : "Not running";
   $("#st-phase").textContent = text;
   $("#st-phase-t").textContent = s ? `${Math.max(0, (Date.now() / 1000 - s.phase_t)).toFixed(0)} s` : "–";
@@ -528,11 +531,14 @@ function renderSmartpadReport(s) {
     diffs.push(`damping ${g.damping}, checklist says ${num(want["Damping ratio (D0)"])}`);
   if (want["Null-space (elbow) stiffness"] && Math.abs(num(g.nullspace_stiffness) - num(want["Null-space (elbow) stiffness"])) > 1e-6)
     diffs.push(`elbow ${g.nullspace_stiffness}, checklist says ${num(want["Null-space (elbow) stiffness"])}`);
+  const park = { elbow_neg: "Elbow negative", elbow_pos: "Elbow positive" }[g.park];
+  if (g.park && want["Park pose"] && !(park && want["Park pose"].startsWith(park)))
+    diffs.push(`park ${g.park}, checklist says “${want["Park pose"]}”`);
   box.className = `sp-report ${diffs.length ? "warn" : "ok"}`;
   const how = g.source === "dashboard" ? `, sent by the dashboard${g.task ? ` for ${esc(g.task)}` : ""}`
     : g.source === "smartpad" ? ", chosen on the SmartPad" : "";
   box.innerHTML = `<strong>Reported SmartPad settings</strong> ${esc(g.stiffness_profile)} <code>[${(g.stiffness || []).join(", ")}]</code>, ` +
-    `damping ${esc(g.damping)}, elbow ${esc(g.nullspace_stiffness)}${how}` +
+    `damping ${esc(g.damping)}, elbow ${esc(g.nullspace_stiffness)}${g.park ? `, park ${esc(g.park)}` : ""}${how}` +
     (diffs.length ? `<br><strong>Differs from the checklist:</strong> ${diffs.map(esc).join("; ")}.` : ". These settings match the checklist.");
 }
 function noteEvent(s) {

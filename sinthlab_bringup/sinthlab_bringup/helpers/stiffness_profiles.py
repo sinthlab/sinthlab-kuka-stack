@@ -2,10 +2,11 @@
 
 Every list here is a copy of the matching array in sunrise_controller_code/LbrImpedanceControlServer.java
 (test_smartpad_settings.py checks they are equal). Each task's YAML picks one of each under `smartpad.*`;
-the dashboard sends those to the app (experiment_ctrl_gui/smartpad_sender.py), which accepts only values
-from its own lists. Tasks on the free-move orchestrator also need one particular profile (required_profile,
-checked against the cabinet's report before every go cue): task_settings_problem holds the dashboard to it
-while editing, before sending and at Start.
+the dashboard sends those to the app (experiment_ctrl_gui/smartpad_sender.py), with the task's park (from the
+sign of A4 in move_to_park.target_joint_position), and the app accepts only values from its own lists. Tasks
+on the free-move orchestrator also need one particular profile (required_profile, checked against the
+cabinet's report before every go cue): task_settings_problem holds the dashboard to it while editing,
+before sending and at Start.
 """
 from typing import Dict, List, Optional, Tuple
 
@@ -112,13 +113,37 @@ def option(value: object, values: List[float], options: List[str]) -> str:
             break
     return str(value)
 
-# The task YAML's keys, in the order the app asks for them.
+# The app's park poses, by token: the dashboard's park=... and the report's "park" (park_tokens_ in the
+# Java, which maps each to its own pose constant), and the app's names for them (park_options_). A task's
+# park is the one whose elbow (A4) bends the same way as its move_to_park.target_joint_position.
+PARKS: List[str] = ["elbow_neg", "elbow_pos"]
+PARK_OPTIONS: List[str] = ["Elbow negative (Apple Pluck, Restricted Plane)",
+                           "Elbow positive (maze, rails, Free Move, other tasks)"]
+PARK_KEY = "move_to_park.target_joint_position"
+
+
+def park_of(park_deg) -> str:
+    """The park token for a park pose (A1..A7, degrees): elbow_pos if A4 > 0, elbow_neg if A4 < 0.
+    ValueError for A4 = 0 (a straight elbow is neither) or a pose that is not seven numbers."""
+    try:
+        joints = [float(v) for v in park_deg]
+    except (TypeError, ValueError):
+        raise ValueError(f"{PARK_KEY} is not a list of numbers: {park_deg!r}") from None
+    if len(joints) != 7:
+        raise ValueError(f"{PARK_KEY} must have 7 joints, got {len(joints)}")
+    if joints[3] == 0.0:
+        raise ValueError(f"{PARK_KEY} has A4 = 0, a straight elbow: neither park")
+    return PARKS[1] if joints[3] > 0 else PARKS[0]
+
+
+# The task YAML's keys, in the order the app asks for them (the park last).
 SETTINGS = ("smartpad.send_period_ms", "smartpad.remote_ip", "smartpad.stiffness_profile",
-            "smartpad.damping", "smartpad.nullspace_stiffness")
+            "smartpad.damping", "smartpad.nullspace_stiffness", PARK_KEY)
 
 
 def settings_problem(values: Dict[str, object]) -> Optional[str]:
-    """None if the task's smartpad.* values are all among the app's choices, else the first reason."""
+    """None if the task's smartpad.* values are all among the app's choices and its park pose names a park,
+    else the first reason."""
     try:
         if int(values["smartpad.send_period_ms"]) not in SEND_PERIODS_MS:
             return f"smartpad.send_period_ms must be one of {SEND_PERIODS_MS}"
@@ -130,8 +155,9 @@ def settings_problem(values: Dict[str, object]) -> Optional[str]:
             return f"smartpad.damping must be one of {DAMPINGS}"
         if not any(abs(float(values["smartpad.nullspace_stiffness"]) - k) < 1e-9 for k in NULLSPACE_STIFFNESSES):
             return f"smartpad.nullspace_stiffness must be one of {NULLSPACE_STIFFNESSES}"
+        park_of(values[PARK_KEY])
     except KeyError as exc:
         return f"{exc.args[0]} is missing"
     except (TypeError, ValueError) as exc:
-        return f"a smartpad setting is not a number: {exc}"
+        return f"a smartpad setting is not valid: {exc}"
     return None

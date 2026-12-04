@@ -2,10 +2,13 @@
 """Move to the PARK pose (`move_to_park`): out of the monkey's reach, between trials.
 
 Every experiment runs   park -> (hold_sec) -> start -> trial -> park -> (hold_sec) -> start -> ...
-The run's first move goes to park from wherever the arm is -- normally the SmartPad app's start-up pose
-(the elbow-negative park, where the app always hands over) -- at `first_move_speed_scale`
-(slow: from the other family's park that move passes a straight elbow, see below); every later move
-uses `speed_scale` as usual.
+The run's first move goes to park from wherever the arm is -- normally this task's own park, where the
+SmartPad app hands over (the dashboard tells it which) -- at `first_move_speed_scale`; every later move uses
+`speed_scale` as usual. Before it, the MEASURED elbow (A4 from lbr_state) is checked against the task's park
+(helpers/smartpad_link.py first_move_check): if it bends the other way (an older app, which always hands
+over at the elbow-negative park, or an app started for a task of the other family), the first move would
+cross a straight elbow under impedance, so it is refused (ExperimentControl.refuse_first_move) and the arm
+stays where the app left it, at a park, out of reach. A Stop or Pause before the first move holds there too.
 
 Start and park must bend the elbow (A4) the same way. Between poses whose A4 have opposite signs,
 every joint-space move passes A4 = 0 -- a straight, singular elbow, where the cabinet's Cartesian
@@ -30,6 +33,8 @@ from sinthlab_bringup.actions.wait_action import WaitAction
 from sinthlab_bringup.helpers.floor import Floor
 from sinthlab_bringup.helpers.live_params import check_same_elbow
 from sinthlab_bringup.helpers.node_utils import get_required_param
+from sinthlab_bringup.helpers.smartpad_link import SmartPadLink, describe_report, first_move_check
+from sinthlab_bringup.helpers.stiffness_profiles import park_of
 
 
 _START, _PARK = "move_to_start.target_joint_position", "move_to_park.target_joint_position"
@@ -127,14 +132,67 @@ class ParkMove(MoveToPositionJointSpace):
         if fn is not None:
             fn()
 
-    def start_first(self, on_parked: Callable[[], None]) -> None:
-        """The run's first move: to park from wherever the arm is, at first_move_speed_scale."""
+    def start_first(self, on_parked: Callable[[], None], control) -> None:
+        """The run's first move: to park from wherever the SmartPad app left the arm, at
+        first_move_speed_scale, once the MEASURED elbow is on this task's side (first_move_check). `control`
+        is the run's ExperimentControl: on_event("parking") as the move starts, refuse_first_move(why) if the
+        elbow bends the other way (no move), and halted() (Stop or Pause before the move: no move, hold)."""
+        self._first_args = (on_parked, control)
+        self._first_timer = None
+        self._first_waited = 0
+        self._check_first()
+
+    def _measured_a4_deg(self) -> Optional[float]:
+        """The arm's A4 [deg] from lbr_state, or None before the first state has arrived."""
+        if not self._init:
+            return None
+        return float(np.degrees(self._q_meas_completion[3]))
+
+    def _check_first(self) -> None:
+        on_parked, control = self._first_args
+        log = self._node.get_logger()
+        try:
+            expected = park_of(get_required_param(self._node, "move_to_park.target_joint_position"))
+            link = SmartPadLink.get(log)
+            report = describe_report(link.snapshot(), link.report_age())
+            verdict, why = first_move_check(self._measured_a4_deg(), expected, report)
+        except ValueError as exc:            # a park pose with A4 = 0: neither side
+            verdict, why = "refuse", str(exc)
+        if verdict == "wait" and not control.stopped():    # Pause: wait on; the side must be known before a hold
+            if self._first_timer is None:
+                self._first_timer = self._node.create_timer(0.2, self._check_first)
+            self._first_waited += 1
+            if self._first_waited == 25:      # 5 s
+                log.warn("First move: still waiting for the arm's joint state (lbr_state).")
+            return
+        self._end_first_wait()
+        if verdict == "refuse":
+            log.error(f"First move refused: {why}.")
+            control.refuse_first_move(why)
+            return
+        if control.halted():                  # Stop or Pause came first: hold where the app left the arm
+            log.warn(f"First move not made: the run was stopped or paused first; holding where the SmartPad app "
+                     f"left the arm ({why or 'joint state not seen yet'}).")
+            on_parked()                       # begin_trial: holds (stopped, or paused until Resume)
+            return
+        log.info(f"First move: {why}.")
+        control.on_event("parking")
         self._on_first = on_parked
         self._normal_scale = self._speed_scale
         self._speed_scale = self._first_scale
-        self._node.get_logger().info(
-            f"First move: to the park pose at speed scale {self._first_scale:g}, from wherever the arm is.")
+        log.info(f"First move: to the park pose at speed scale {self._first_scale:g}, from wherever the arm is.")
         self.start()
+
+    def _end_first_wait(self) -> None:
+        if self._first_timer is not None:
+            self._node.destroy_timer(self._first_timer)
+            self._first_timer = None
+
+    def active(self) -> bool:
+        """Also True while the run's first move waits for the joint state (start_first): a Stop or Pause then
+        does not start a park move of its own, at full speed, from a park that may be on the other side of
+        the straight elbow; _check_first sees the run halted and holds instead."""
+        return getattr(self, "_first_timer", None) is not None or super().active()
 
     def set_speed_scale(self, scale: float) -> None:
         if self._scale_after is not None:   # during an early touch's retreat: applies from the next move

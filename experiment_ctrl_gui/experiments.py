@@ -80,6 +80,10 @@ class Experiment:
         smartpad.* values (`values`, the YAML with today's edits), else the usual ones."""
         v = values or {}
         ip = str(v.get("smartpad.remote_ip", "172.31.1.148"))
+        try:                # the park follows the sign of A4 in the task's park pose
+            park = sp.PARK_OPTIONS[sp.PARKS.index(sp.park_of(v.get(sp.PARK_KEY)))]
+        except ValueError:
+            park = "this task's (move_to_park.target_joint_position)"
         return {
             "SmartPad application": "LbrImpedanceControlServer",
             "FRI send period [ms]": str(v.get("smartpad.send_period_ms", 10)),
@@ -88,8 +92,9 @@ class Experiment:
             "Damping ratio (D0)": sp.option(v.get("smartpad.damping", 0.7), sp.DAMPINGS, sp.DAMPING_OPTIONS),
             "Null-space (elbow) stiffness": sp.option(v.get("smartpad.nullspace_stiffness", 30.0),
                                                       sp.NULLSPACE_STIFFNESSES, sp.NULLSPACE_OPTIONS),
-            "Then, automatically": ("arm goes to the Apple Pluck park (via mechanical zero unless already parked); "
-                                    "keep the space above the arm clear"),
+            "Park pose": park,
+            "Then, automatically": ("arm goes to this park in position control (via mechanical zero unless "
+                                    "already at a park); keep the space above the arm clear"),
         }
 
 
