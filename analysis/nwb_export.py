@@ -59,6 +59,11 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
 
+_BRINGUP = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sinthlab_bringup")
+if _BRINGUP not in sys.path:
+    sys.path.insert(0, _BRINGUP)
+from sinthlab_bringup.helpers import outcome_tables  # noqa: E402  (no ROS: the trial table's paradigm lookup)
+
 Progress = Callable[[str, float], None]          # (message, fraction 0..1 or -1 for unknown)
 
 NSX_EXTS = (".ns1", ".ns2", ".ns3", ".ns4", ".ns5", ".ns6")
@@ -654,7 +659,8 @@ def export(robot_folder: str, out_path: str, meta: Metadata, nsp_path: Optional[
 
     # ---- trials
     for col, desc in (("trial_index", "Trial number in the run."), ("experiment", "Experiment."),
-                      ("paradigm", "Paradigm."), ("threshold_m", "Displacement threshold [m], if any."),
+                      ("paradigm", "Paradigm, as in trials.csv: the task's paradigm setting, or a top-level "
+                                    "paradigm in the sidecar (Apple Pluck, older recordings)."), ("threshold_m", "Displacement threshold [m], if any."),
                       ("partial", "The trial's recording was cut short."),
                       ("sidecar_json", "The trial's sidecar (.meta.json) as written by the recorder.")):
         nwb.add_trial_column(col, desc)
@@ -667,7 +673,7 @@ def export(robot_folder: str, out_path: str, meta: Metadata, nsp_path: Optional[
         thr = tr.meta.get("threshold_m")
         nwb.add_trial(start_time=t_start, stop_time=max(t_stop, t_start),
                       trial_index=int(tr.meta.get("trial_index", i + 1)), experiment=str(tr.meta.get("experiment", "")),
-                      paradigm=str(tr.meta.get("paradigm", "")),
+                      paradigm=outcome_tables.trial_paradigm(tr.meta),
                       threshold_m=float(thr) if isinstance(thr, (int, float)) else float("nan"),
                       partial=bool(tr.meta.get("partial", False)),
                       sidecar_json=json.dumps(tr.meta, default=str))
