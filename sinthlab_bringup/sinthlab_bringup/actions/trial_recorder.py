@@ -38,6 +38,7 @@ import json
 import os
 import subprocess
 import time
+from collections import deque
 from pathlib import Path
 from typing import Callable, Optional, Sequence
 
@@ -45,7 +46,7 @@ import numpy as np
 from rclpy.node import Node as rclpyNode
 
 from lbr_fri_idl.msg import LBRState
-from sinthlab_bringup.helpers import outcome_tables
+from sinthlab_bringup.helpers import outcome_tables, run_identity
 from sinthlab_bringup.helpers.node_utils import get_launch_param
 from sinthlab_bringup.helpers.smartpad_link import SmartPadLink
 
@@ -102,7 +103,11 @@ class TrialRecorder:
         self._node = node
         self._experiment = experiment
         # Set at launch (the dashboard asks for a subject ID under Start).
-        self._subject = str(get_launch_param(node, "subject", "") or "").strip() or None
+        # Exactly as typed: the launch passes it as a string, so 001 stays 001 (helpers/run_identity.py).
+        self._subject = run_identity.launch_text(get_launch_param(node, "subject", ""))
+        # The dashboard's Start id (start_id:=), written into the run folder so the dashboard finds THIS
+        # run's folder; None for a launch from a terminal.
+        self._start_id = run_identity.check_start_id(get_launch_param(node, "start_id", ""))
         started = dt.datetime.now()
         parent = Path(save_dir).expanduser() if save_dir else outcome_tables.data_dir()
         self._extra_header = list(extra_header) if extra_header else []
@@ -142,6 +147,7 @@ class TrialRecorder:
         self._docs_written = False
         # What the SmartPad app runs with: one file per run, beside the trials (helpers/smartpad_link.py).
         self._save_dir = str(outcome_tables.create_run_folder(parent, self._subject, experiment, started))
+        run_identity.write(Path(self._save_dir), self._start_id, self._subject, experiment, self._session_id, started)
         SmartPadLink.get(node.get_logger()).write_to(self._save_dir)
         self._experiment_start = self._send_experiment_start()
 
@@ -217,24 +223,28 @@ class TrialRecorder:
             "t": (time.time() - self._t0) if self._t0 is not None else 0.0, "t_wall": time.time()})
         self._write_sidecar()
 
-    def mark(self, event: str, arg: Optional[float] = None) -> None:
+    def mark(self, event: str, arg: Optional[float] = None) -> Optional[dict]:
         """Log an event: fire the sync pulse, record the exact moment, tag the next CSV sample.
 
         The CSV column is quantised to the sample grid -- the token lands on the next row, so its
         cabinet timestamp is 0-10 ms late. That is fine for reading the file but not for lining up
         against a TTL, so the PRECISE moment goes into the sidecar's event log as well. Use the CSV
-        column to find the event, the sidecar to time it."""
+        column to find the event, the sidecar to time it.
+
+        Returns the reward the event scheduled (its `rewards` entry), else None, so feedback that means
+        "reward" (the reward cue, the reward tone) can follow the reward itself."""
         if not self._active:
-            return
+            return None
         reward = None
+        entry = None
         if self._on_event is not None:
             try:
                 reward = self._on_event(event, arg)   # sync pulse first: nothing above should delay it
             except Exception as exc:
                 self._node.get_logger().warn(f"TrialRecorder sync hook failed on '{event}': {exc}")
-        if isinstance(reward, dict):            # the event sent the reward pulse: keep what was commanded
-            self._sidecar.setdefault("rewards", []).append({
-                **reward, "event": event, "row": self._rows, "t_wall": time.time()})
+        if isinstance(reward, dict):            # the event sent the reward pulse: keep what was scheduled
+            entry = {**reward, "event": event, "row": self._rows, "t_wall": time.time()}
+            self._sidecar.setdefault("rewards", []).append(entry)
         m = self._last_msg
         self._events.append({
             "event": event, "arg": arg, "row": self._rows,
@@ -246,6 +256,56 @@ class TrialRecorder:
         })
         self._pending.append((event, arg))
         self._write_sidecar()   # ~10 small writes a trial; keeps the sidecar current if we are killed
+        return entry
+
+    def note_rewards_cancelled(self, cut: list) -> None:
+        """Stop cancelled pulses of these bursts before they were commanded (ExperimentControl.on_rewards_cancelled):
+        mark each burst's `rewards` entry with `issued` and `cancelled` in the trial that EARNED it -- the one
+        recording now, or, for a burst that ran past its trial's end, the saved sidecar and its trials.csv row.
+        Each burst is attributed once, to its own trial."""
+        todo = {c["burst"]: c for c in cut}
+
+        def apply(meta: dict) -> bool:
+            hit = False
+            for r in meta.get("rewards") or []:
+                c = todo.pop(r.get("burst"), None)
+                if c is not None:
+                    r["issued"], r["cancelled"] = int(c["issued"]), int(c["cancelled"])
+                    hit = True
+            return hit
+
+        if self._active and apply(self._sidecar):
+            self._write_sidecar()
+        for path, meta in list(self._saved()):
+            if not todo:
+                break
+            if not apply(meta):
+                continue
+            try:
+                tmp = f"{path}.{os.getpid()}.tmp"           # then swapped in: a kill mid-write keeps the old record
+                try:
+                    with open(tmp, "w") as f:
+                        json.dump(meta, f, indent=2, default=str)
+                    os.replace(tmp, path)
+                finally:
+                    if os.path.exists(tmp):
+                        os.remove(tmp)
+                if not outcome_tables.replace_trial(self._save_dir, meta):
+                    raise RuntimeError("its trials.csv row was not found")
+            except Exception as exc:
+                self._node.get_logger().warn(
+                    f"TrialRecorder: trial {meta.get('trial_index')}'s cancelled reward pulses not fully recorded "
+                    f"({exc}); rebuild its tables with analysis/outcome_tables.py")
+        if todo:
+            self._node.get_logger().warn(f"TrialRecorder: cancelled reward bursts {sorted(todo)} belong to no "
+                                         f"recent trial; not recorded.")
+
+    def _saved(self) -> deque:
+        """The last few saved trials (sidecar path, sidecar), newest first: where a burst that outlived its
+        trial is written back if Stop cuts it short."""
+        if not isinstance(getattr(self, "_recent", None), deque):
+            self._recent = deque(maxlen=3)
+        return self._recent
 
     def stop_and_save(self) -> Optional[str]:
         if not self._active:
@@ -266,6 +326,8 @@ class TrialRecorder:
             if self._fh:
                 self._fh.close()
             self._write_sidecar()
+            if self._sidecar.get("rewards"):
+                self._saved().appendleft((path[:-4] + ".meta.json", self._sidecar))
             self._node.get_logger().info(
                 f"TrialRecorder: {self._rows} samples -> {os.path.basename(path)} (+ .meta.json)")
         except Exception as exc:

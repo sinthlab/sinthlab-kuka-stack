@@ -68,6 +68,25 @@ MAZE_ENDINGS = ("goal", "response_timeout", "timeout", "safety_trip")   # "timeo
 # A perturb_bump trial either times out waiting for the grasp, or runs these, in order.
 BUMP_GRASPED = ["grasp", "perturb_delay_start", "perturb_applied", "armed", "snap", "cue_snap", "freeze"]
 
+
+# Tokens that end a trial during the snatch's hold, before the arm leaves (`snatch` then never comes).
+SNATCH_ABORTS = ("safety_trip", "stop_requested", "paused")
+
+
+def snatch_or_release(tokens, got):
+    """Apple pluck after the snap: the snatch, `snatch_wait` (the hold), then `snatch` -- unless the trial
+    was ended during the hold (a safety trip, Stop or Pause after `snatch_wait`). Recordings from before
+    2026-12-04 may have the release (`freeze`) instead, when it was an option. Expect whichever the trial ran."""
+    if "snatch_wait" not in got:
+        return list(tokens)
+    after = got[got.index("snatch_wait") + 1:]
+    aborted = any(t in SNATCH_ABORTS for t in after)
+    out = []
+    for t in tokens:
+        out += (["snatch_wait"] if aborted else ["snatch_wait", "snatch"]) if t == "freeze" else [t]
+    return out
+
+
 HEALTHY = {"session": (4, "COMMANDING_ACTIVE"), "safety": (0, "NORMAL_OPERATION"),
            "drive": (2, "ACTIVE")}
 
@@ -295,6 +314,7 @@ def validate(path) -> bool:
         r.note("ended by the response time-out (no response in time, no reward)")
         order = [t for t in order if t not in ("snap", "cue_snap", "freeze")]
         order.insert(order.index("trial_end") if "trial_end" in order else len(order), "response_timeout")
+    order = snatch_or_release(order, got)
     for tok in order:
         r.check(got.count(tok) == 1, f"'{tok}' appears exactly once (found {got.count(tok)})")
     # trial_end: at the outcome now, at park in recordings made before -- its place is not checked.
@@ -374,7 +394,8 @@ def validate(path) -> bool:
             r.check("grasp" not in got and "perturb_applied" not in got,
                     "no grasp within the timeout: no perturbation either")
         else:
-            grasped = [t for t in BUMP_GRASPED if not (timed_out and t in ("snap", "cue_snap", "freeze"))]
+            grasped = snatch_or_release([t for t in BUMP_GRASPED
+                                         if not (timed_out and t in ("snap", "cue_snap", "freeze"))], got)
             for tok in grasped:
                 r.check(got.count(tok) == 1, f"'{tok}' appears exactly once (found {got.count(tok)})")
             seq = [got.index(t) for t in grasped if t in got]

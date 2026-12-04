@@ -45,9 +45,9 @@ class PostProcessor:
 
     @staticmethod
     def runs() -> list:
-        """Local run folders, newest first."""
+        """Local recording folders (current names and older expt_* copies), newest first."""
         out = []
-        for p in sorted(ex.outcome_tables.run_folders(ex.DATA), key=lambda p: p.stat().st_mtime, reverse=True):
+        for p in sorted(ex.outcome_tables.recording_folders(ex.DATA), key=lambda p: p.stat().st_mtime, reverse=True):
             out.append({"path": str(p), "name": p.name, "trials": len(list(p.glob("robot_trajectory_*.csv")))})
         return out
 

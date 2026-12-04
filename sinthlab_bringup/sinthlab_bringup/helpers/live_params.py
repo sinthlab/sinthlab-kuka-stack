@@ -22,6 +22,7 @@ from typing import Dict, List, Optional, Tuple
 
 from sinthlab_bringup.helpers import standard_cues as _cues
 from sinthlab_bringup.helpers import stiffness_profiles as _sp
+from sinthlab_bringup.helpers import reach_targets as _reach, switch_rails as _switch
 
 # Cue and sync switches every experiment has.
 _COMMON = [
@@ -48,12 +49,11 @@ _COMMON = [
 _REWARD = ["reward_pulse.enabled", "reward_pulse.output", "reward_pulse.pulse_ms",
            "reward_pulse.count", "reward_pulse.gap_ms"]
 
-# The pull threshold and its dwell. Deliberately NOT cartesian_axis: that changes what the
-# threshold means, so it is a different experiment, not a different trial.
-_PULL = [
-    "apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m",
-    "apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec",
-]
+# The pull threshold, and (restricted plane only) its dwell: apple pluck has none, its snatch parks the
+# arm. Deliberately NOT cartesian_axis: that changes what the threshold means, so it is a different
+# experiment, not a different trial.
+_PULL = ["apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m"]
+_DWELL = ["apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec"]
 
 # Move speed of every joint-space move (start, park, the perturbation): one scale per move that
 # time-stretches it -- 0.5 = twice as long, 2 = half as long. It scales that move's v/a/j limits
@@ -88,8 +88,7 @@ _FREE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     "long_move.*",
     "session_sec",
     "response_timeout_sec",        # not moved in time -> the session ends, park
-    # After the outcome: park at once, taking the apple from the hand (snatch), or wait for the hand to let go.
-    "force_release.snatch",
+    # After the outcome the arm holds this long, then parks, taking the apple from the hand (the snatch).
     "force_release.snatch_after_sec",
     # The feel of the admittance -- see pretrain_free_move.yaml.
     "free_move.damping_ns_per_m",
@@ -108,6 +107,8 @@ LIVE_PARAMS: Dict[str, List[str]] = {
     # Every paradigm. perturb_start.* act only in perturb / perturb_bump, grasp.* only in perturb_bump.
     "apple_pluck": _COMMON + _REWARD + _PULL + _SPEED + _POSE + _RESIST + [
         "response_timeout_sec",    # no pluck in time -> the trial ends, no reward, park
+        # After the snap the arm holds this long, then parks, taking the apple from the hand (the snatch).
+        "force_release.snatch_after_sec",
         "perturb_start.baseline_settle_sec",
         # The perturbation itself -- the manipulated variable, so it is the one most worth varying
         # trial to trial. Recorded per trial in the sidecar's `perturbation` block.
@@ -127,7 +128,7 @@ LIVE_PARAMS: Dict[str, List[str]] = {
         "grasp.delay_min_sec",
         "grasp.delay_max_sec",
     ],
-    "restricted_plane": _COMMON + _REWARD + _PULL + _SPEED + ["response_timeout_sec"],
+    "restricted_plane": _COMMON + _REWARD + _PULL + _DWELL + _SPEED + ["response_timeout_sec"],
     "maze": _COMMON + _REWARD + _SPEED + _HAPTIC + [
         "response_timeout_sec",    # the trial's time limit from the go cue
         # How easy moving along a rail feels -- see rail_lead_sec in maze_params.yaml. Walls unchanged.
@@ -191,7 +192,7 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "*.cartesian_displacement_threshold_m": (0.005, 0.5),
     "*.force_release_shutdown_delay_sec": (0.0, 10.0),
     "*.baseline_settle_sec": (0.0, 10.0),
-    # Apple pluck (per-run): the elbow wall and the wait for the released arm (resistance_softener.py).
+    # Apple pluck (per-run): the elbow wall and the longest wait for a bent elbow before the snatch parks.
     "resistance.elbow_min_deg": (10.0, 60.0),
     "resistance.park_wait_timeout_sec": (0.5, 30.0),
     # The floor (per-run): height above the ground [m]; the arm cannot reach far above 1.3 m.
@@ -462,17 +463,50 @@ CHOICES: Dict[str, List[str]] = {
 # sagittal). One step further out (frontal 0.15, sagittal 0.125), that 15 cm pull runs out of reach.
 PERTURB_R_MAX: Dict[str, float] = {"frontal": 0.125, "horizontal": 0.175, "sagittal": 0.10}
 _R, _PLANE = "perturb_start.polar_r_m", "perturb_start.polar_plane"
-# Delay ranges (min, max): perturb's after the go cue, perturb_bump's after the grasp.
-_DELAY_RANGES = (("perturb_start.start_delay_min_sec", "perturb_start.start_delay_max_sec"),
-                 ("grasp.delay_min_sec", "grasp.delay_max_sec"))
+# Ranges (min, max) whose ends may not cross: perturb's delay after the go cue, perturb_bump's after the
+# grasp, and N-Choice's reward probabilities (actions/n_choice.py; bandit_schedule raises on p_min > p_max).
+_RANGES = (("perturb_start.start_delay_min_sec", "perturb_start.start_delay_max_sec"),
+           ("grasp.delay_min_sec", "grasp.delay_max_sec"),
+           ("n_choice.p_min", "n_choice.p_max"))
 _SYNC_OUTPUTS = ("nsp_sync.trial_start_output", "nsp_sync.trial_end_output", "nsp_sync.experiment_start_output",
                  "reward_pulse.output")
 CHOICE_GEOMETRY = ("free_move.rail_axis", "free_move.ray_length_m", "n_choice.end_tol_m",
                    "centre_out.free_reach_m", "free_move.box.preset") + tuple(
-    f"free_move.box.{axis}_{end}_m" for axis in "xyz" for end in ("min", "max"))
+    f"free_move.box.{axis}_{end}_m" for axis in "xyz" for end in ("min", "max")) + (
+    # The centre-out reach's tolerance against every end it can be scored at (centre_out_tolerance_problem).
+    "centre_out.end_tol_m", "centre_out.enabled", "free_move.rail_min_m", "free_move.rail_max_m") + _switch.PARAMS[1:]
+
+
+def centre_out_tolerance_problem(params) -> Optional[str]:
+    """None if centre_out.end_tol_m leaves the hand MIN_TRAVEL_M to travel toward every end of the rail it can be
+    scored on, else the reason (helpers/reach_targets.tolerance_problem). A fixed rail has two ends; Rails
+    (switchable) has four, all checked, since rails.axis changes live. No rail (frontal) uses no tolerance."""
+    tol = params.get("centre_out.end_tol_m")
+    enabled = params.get("centre_out.enabled", True)
+    if tol is None or enabled is False or str(enabled).strip().lower() in ("false", "0", "no", "off"):
+        return None
+    axis = str(params.get("free_move.rail_axis", "")).strip().lower()
+    try:
+        if axis == _switch.SWITCH:
+            ends = [(f"{rail} rail's {end}", params[name])
+                    for rail, base in _switch.AXES.items()
+                    for end, name in zip(_switch.ENDS[base], _switch.LENGTHS[base])]
+        elif axis in ("x", "y", "z"):
+            names = {"y": ("left", "right"), "z": ("down", "up")}.get(axis, ("min", "max"))
+            ends = list(zip(names, (params["free_move.rail_min_m"], params["free_move.rail_max_m"])))
+        else:
+            return None
+        return _reach.tolerance_problem(ends, float(tol))
+    except KeyError:
+        return None                 # a partial set of values: the full set is checked at Start and on the node
+    except (TypeError, ValueError):
+        return "centre_out.end_tol_m and the rail's ends must be numbers"
 
 
 def choice_geometry_problem(params):
+    problem = centre_out_tolerance_problem(params)
+    if problem:
+        return problem
     axis = params.get("free_move.rail_axis")
     if axis == "rays" and "n_choice.end_tol_m" in params:
         if not 0 < params["n_choice.end_tol_m"] < params.get("free_move.ray_length_m", 0):
@@ -488,7 +522,7 @@ def choice_geometry_problem(params):
     return None
 
 
-PAIRED = CHOICE_GEOMETRY + (_R, _PLANE, _START, _PARK, _K, _K_BASE) + sum(_DELAY_RANGES, ()) + _SYNC_OUTPUTS   # checked together: see check_value(context=...)
+PAIRED = CHOICE_GEOMETRY + (_R, _PLANE, _START, _PARK, _K, _K_BASE) + sum(_RANGES, ()) + _SYNC_OUTPUTS   # checked together: see check_value(context=...)
 
 
 def check_perturbation(r, plane) -> Optional[str]:
@@ -646,7 +680,7 @@ def _check_pair(name, value, context) -> Optional[str]:
         k = value if name == _K else ctx.get(_K)
         base = value if name == _K_BASE else ctx.get(_K_BASE)
         return check_stiffness(k, base)
-    for dmin, dmax in _DELAY_RANGES:
+    for dmin, dmax in _RANGES:
         if name in (dmin, dmax):
             ctx = context or {}
             lo = value if name == dmin else ctx.get(dmin)

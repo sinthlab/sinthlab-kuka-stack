@@ -184,7 +184,7 @@ def test_navins_tasks_play_the_reward_cue_only_with_the_juice(monkeypatch, paid)
     from unittest.mock import Mock
     for name in ("apple_pluck", "restricted_plane"):
         cls = _orchestrator(monkeypatch, name)
-        node = Mock(_snatch=False)
+        node = Mock(_snatch_sec=0.5)
         node.control.pays.side_effect = lambda token: paid and token == "snap"
         node.monitor.current_disp.return_value = 0.1
         cls.on_monitor_snap(node)

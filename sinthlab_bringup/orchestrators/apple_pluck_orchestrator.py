@@ -16,7 +16,7 @@ from sinthlab_bringup.actions.audio_cue import AudioCue
 from sinthlab_bringup.actions.go_cue import GoCue
 from sinthlab_bringup.actions.visual_cue import VisualCue
 from sinthlab_bringup.actions.wait_action import WaitAction
-from sinthlab_bringup.actions.quiet_gate import QuietGate
+from sinthlab_bringup.actions.quiet_gate import QuietGate, record_state_wait
 from sinthlab_bringup.actions.resistance_softener import ResistanceSoftener
 from sinthlab_bringup.actions.safety_stop_monitor import SafetyStopMonitor
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
@@ -31,8 +31,9 @@ class ApplePluckOrchestratorNode(rclpyNode):
     """Apple-pluck trial loop, in one of the PARADIGMS (`paradigm`, fixed for the run):
 
       pluck    [first: move_park, slowly, from wherever the arm is]
-               move_to_start -> quiet_window -> go cue -> monitor -> (threshold) snap cue + release
-               -> move_park (out of reach) -> repeat.
+               move_to_start -> quiet_window -> go cue -> monitor -> (threshold) snap cue
+               -> the snatch: after force_release.snatch_after_sec the arm leaves for park at once, at the
+               quick retreat's speed, taking the apple from the hand -> repeat.
       perturb  the same, but after the go cue the apple is displaced: perturb_delay -> perturbation
                (a polar (r, theta) offset in a plane, perturb_start.*) -> the monitor arms once the arm
                has settled there (perturb_start.baseline_settle_sec).
@@ -44,6 +45,13 @@ class ApplePluckOrchestratorNode(rclpyNode):
       random_start  as pluck, but each trial starts at one of random_start.positions -- [a, b] offsets
                from the start pose in random_start.plane, solved to joints by helpers/start_grid.py --
                in shuffled blocks: every position once before any repeats.
+
+    THE SNATCH (every trial; the hold before it is force_release.snatch_after_sec, live). The park move
+    starts from the spring's equilibrium, which during the pull stays at or behind the hand (the
+    resistance follows only part of the pull), so the arm heads straight back toward park and the hand
+    feels the apple pulled away. The release it replaced let the equilibrium follow the arm completely:
+    the arm coasted on in the pull direction (one trial ran the apple into the wall) or floated for
+    seconds before parking, so it was removed (rig test, 2026-12-04).
 
     Two cues only: the go cue at trial start and the snap cue at the threshold -- no cue when the
     monitor arms after a perturbation. Every trial is recorded as experiment "apple_pluck", with
@@ -81,7 +89,8 @@ class ApplePluckOrchestratorNode(rclpyNode):
         )
         # The quiet window, guarded: moving or pushing the apple in it ends the trial (on_early_touch).
         self.quiet_window = QuietGate(
-            self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch)
+            self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch,
+            on_state_wait=record_state_wait(self))
         # No response: nothing within response_timeout_sec of "armed" (perturb bump: of the grasp wait
         # too) ends the trial (no reward, park).
         self.response_timeout = WaitAction(
@@ -121,15 +130,18 @@ class ApplePluckOrchestratorNode(rclpyNode):
             self, param_prefix="apple_pluck_impedance_control_displacement",
             on_complete=self.on_monitor_complete, on_snap=self.on_monitor_snap,
             on_armed=self.on_monitor_armed,   # baseline locked -> mark it; reaction time = snap - armed
+            dwell=False,                      # no hold after the snap: the snatch parks the arm
         )
         self._apply_settle()
         # Felt stiffness of the pull, below the SmartPad profile (live: resistance.stiffness_n_per_m),
-        # from the moment the monitor arms. At the threshold it RELEASES: the equilibrium follows the arm,
-        # so the apple is "plucked" -- no pull-back -- until the arm comes to rest. Never toward a
-        # straight elbow or below the floor (resistance_softener.py).
+        # from the moment the monitor arms; it holds past the threshold until the snatch parks the arm.
+        # Never toward a straight elbow or below the floor (resistance_softener.py).
         self.resistance = ResistanceSoftener(self, param_prefix="resistance")
         self._park_wait_timeout = float(get_required_param(self, "resistance.park_wait_timeout_sec"))
-        self._park_wait = None       # timer: after the dwell, park once the arm has settled
+        self._park_wait = None       # timer: park once the arm is ready (_park_when)
+        # The snatch: the hold after the snap (force_release.snatch_after_sec), then the arm leaves for park.
+        self.snatch_wait = WaitAction(self, duration_sec=0.0, on_complete=self.on_snatch, name="snatch")
+        self._read_snatch()
         self.move_park = ParkMove(self, on_complete=self.on_park_complete)
         # The floor (helpers/floor.py): abort the trial and park if the apple is pulled below it. Armed
         # from the arrival at the start to the park; distance and speed checks are off (pluck_safety).
@@ -152,6 +164,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
             extra_fn=lambda _T: [f"{self.monitor.current_disp():.6f}"],
             on_event=self.control.on_event,
         )
+        self.control.on_rewards_cancelled(self.recorder.note_rewards_cancelled)   # Stop's cut bursts, per trial
 
         self.go = GoCue(self, self.recorder, self.quiet_window, self.audio_cue, self.on_audio_complete)
 
@@ -181,6 +194,10 @@ class ApplePluckOrchestratorNode(rclpyNode):
         settle = (float(get_required_param(self, "perturb_start.baseline_settle_sec"))
                   if self.paradigm == "perturb" else 0.0)
         self.monitor.set_baseline_settle(settle)
+
+    def _read_snatch(self):
+        """force_release.snatch_after_sec (live; re-read between trials)."""
+        self._snatch_sec = max(0.0, float(get_required_param(self, "force_release.snatch_after_sec")))
 
     def _read_delay(self):
         """The delay before the perturbation, fixed or drawn per trial (uniformly from [min, max]).
@@ -323,31 +340,51 @@ class ApplePluckOrchestratorNode(rclpyNode):
         self.recorder.annotate(baseline=self.monitor.baseline_xyz())
 
     def on_monitor_snap(self):
-        self.get_logger().info("Threshold reached — the apple is plucked: the pull-back is released.")
         self.response_timeout.stop()
         self._trial_over("snap", round(self.monitor.current_disp(), 6))
         if self.control.pays("snap"):       # the reward cue only with the juice (helpers/standard_cues.py)
             self.audio_cue_snap.start()
             self.visual_cue_snap.show_reward()   # the white ring, solid, REWARD_FLASH_SEC: as in every task
         self.recorder.mark("cue_snap")
-        self.resistance.release()   # the equilibrium follows the arm: no pull-back
-        self.recorder.mark("freeze")
+        # The snatch: the resistance holds as during the pull for snatch_after_sec, then the arm leaves.
+        self.get_logger().info(f"Threshold reached: the arm holds {self._snatch_sec:g} s, then parks (snatch).")
+        self.recorder.mark("snatch_wait", self._snatch_sec)
+        self.snatch_wait.set_duration(max(0.02, self._snatch_sec))
+        self.snatch_wait.start()
+
+    def on_snatch(self):
+        """The snatch: leave for park now, at the quick retreat's speed, whether or not the hand
+        still holds the apple. The park move starts from the spring's equilibrium (at or behind the hand),
+        so it heads straight back toward park."""
+        if self._stopping:
+            return
+        self.recorder.mark("snatch")
+        self.monitor.stop()
+        self.move_park.retreat()
+        # Normally at once. Only an elbow pulled toward straight (a threshold set far out) waits: a park
+        # move from there can fold it the wrong way (resistance_softener.py).
+        self._park_when(self.resistance.elbow_bent, "bent its elbow back")
 
     def on_monitor_complete(self):
-        # Dwell elapsed. Park only once the arm has come to rest with the elbow bent: a park move that
-        # starts while the arm is pulled straight can fold the elbow the wrong way (resistance_softener.py).
-        self.recorder.mark("release_wait")
-        self._wait_t0 = time.monotonic()
-        self._park_wait = self.create_timer(0.05, self._park_when_settled)
+        # The monitor is done at the snap (no dwell here): the snatch parks the arm.
+        pass
 
-    def _park_when_settled(self):
-        ready = self.resistance.settled() and self.resistance.elbow_bent()
+    def _park_when(self, ready, what: str):
+        """Park as soon as ready() -- checked now, then every 50 ms -- or after
+        resistance.park_wait_timeout_sec anyway, with a warning."""
+        self._park_ready, self._park_what = ready, what
+        self._wait_t0 = time.monotonic()
+        if not self._park_if_ready():
+            self._park_wait = self.create_timer(0.05, self._park_if_ready)
+
+    def _park_if_ready(self) -> bool:
+        ready = self._park_ready()
         if not ready and time.monotonic() - self._wait_t0 < self._park_wait_timeout:
-            return
+            return False
         self._cancel_park_wait()
         if not ready:
             self.get_logger().warn(
-                f"The arm has not come to rest with the elbow bent within {self._park_wait_timeout:g} s "
+                f"The arm has not {self._park_what} within {self._park_wait_timeout:g} s "
                 f"(elbow A4 {self.resistance.elbow_deg():.0f} deg): parking anyway.")
         self.get_logger().info("Apple plucked! Parking.")
         self._check_elbow()
@@ -355,6 +392,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
         self.resistance.stop()
         self.safety.stop()
         self.move_park.start()
+        return True
 
     def _cancel_park_wait(self):
         if self._park_wait is not None:
@@ -444,6 +482,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
             self.grasp.stop()
         self.move_to_start.cancel()
         self.monitor.stop()
+        self.snatch_wait.stop()
         self._cancel_park_wait()
         self.resistance.stop()
         self.recorder.mark("recover_start")
@@ -455,6 +494,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
             cue.reload()
         self.monitor.reload()
         self._apply_settle()
+        self._read_snatch()         # the hold before the snatch
         self.resistance.reload()    # felt stiffness of the pull
         self.quiet_window.set_duration(float(get_required_param(self, "quiet_window_sec")))
         self.quiet_window.reload()
