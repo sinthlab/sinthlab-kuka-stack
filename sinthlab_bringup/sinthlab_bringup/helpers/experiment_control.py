@@ -481,8 +481,10 @@ class ExperimentControl:
 
     def _gate(self, params) -> SetParametersResult:
         # Values in force once this request lands -- the node's current ones, overridden by the request
-        # -- so parameters that are only valid together (the perturbation's r and plane) are checked
-        # together, whether they arrive one at a time or in the same call.
+        # -- so parameters that are only valid together (the perturbation's r and plane, N-Choice's p_min
+        # and p_max) are checked together, whether they arrive one at a time or in the same call. The
+        # node's parameters already hold changes accepted for the next trial (rclpy stores an accepted set
+        # at once; _pending only tracks when the actions take them), so a change is checked against those.
         context = {n: _plain(self._node.get_parameter(n).value) for n in PAIRED
                    if self._node.has_parameter(n)}
         context.update({p.name: _plain(p.value) for p in params})
