@@ -760,10 +760,7 @@ Every experiment ends a trial in which the animal does not respond in time, with
 `response_timeout_sec`: **30 s** in every YAML, live (2–600 s). When it runs out:
 
 1. the trial **ends without reward** — event `response_timeout`, then `trial_end` (the NSP pulse);
-2. the arm **parks**, and the next trial follows as usual. In the maze the timeout cue plays and the
-   arm waits for release first. Centre-out, Color Rule and N-Choice hold for `force_release.snatch_after_sec`
-   (0.5 s), in silence, then snatch the apple back to park. Their choice window starts at `armed`. Partial
-   movement does not extend it.
+2. the arm **parks**, and the next trial follows as usual. In the fixed-rail Maze the timeout cue shows (the ring dark, no tone) and the arm waits for release first. Every free-move task with a trial outcome (Cued Reaches, Color Rule, N-Choice, Foraging, the generated maze) holds for `force_release.snatch_after_sec` (0.5 s), in silence, then snatches the apple back to park, as after any other outcome. A free-movement session nobody moved in (Free Move, Reach Map, Restricted Move) parks at once, as do Apple Pluck and Restricted Plane. The choice tasks' window starts at `armed`. Partial movement does not extend it.
 
 | Experiment | Counts from | A response is |
 |---|---|---|

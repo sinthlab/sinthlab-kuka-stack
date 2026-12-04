@@ -139,8 +139,7 @@ No problems recorded yet; this task has not been run on the rig.
 - 2026-11-24: one reward cue in every task, the whole ring white.
 - 2026-11-23: built (Zach chose an asterisk over a fan of rails in the lower half, starting at Move Vertical's start so rails can go up). The same day: the number of choices became the card's tabs, 2 to 8, always evenly spaced, to work up from 2 over sessions (Zach expects no more than 4 or 5); and a layout the arm cannot reach is refused at start-up and on the dashboard.
 - Open: with the defaults, the probabilities depend only on the order of his choices, and taking the directions in a fixed order (left, right, left, ...) always picks a best direction (checked by simulation for 2, 3 and 4 choices from a `full` start). Is `pct_chose_best` then a measure of tracking, or should the schedule differ between directions or carry some noise?
-- Open: recovery is applied after each choice, not each trial (a time-out or early touch changes nothing), although `n_choice.recover` and its dashboard label say "per trial". Which is intended?
-- Open: `session_sec` is shown as a live setting with "the next session starts automatically", but this task never uses it: every trial is one choice.
+- Open: recovery is applied after each choice, not each trial (a time-out or early touch changes nothing); `n_choice.recover`'s help and dashboard label now say so (#36). Should a missed trial let the directions recover too?
 - Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `n_choice.yaml`).
 - Open: with `reward_pulse.enabled` false, a draw that pays gives no cue at all (no tone, ring dark), while an unpaid one still plays the wrong-choice tone. Is that what we want when the pulse is off?
 

@@ -282,7 +282,7 @@ To make it harder, add rails (junctions, dead ends, loops), not width. Length is
 
 - Open (Navin): in **Fixed rails** the rails come on at the go and anchor 3 s later. Until then the fixture follows the arm, so a monkey who pushes at once is not on rails, and the maze anchors wherever he has moved the apple. Earlier documentation described the settle as coming before the go cue. Which is intended?
 - Open: should **Fixed rails** snatch too? It is now the only task that waits for the hand to let go (`ForceReleaseWaiter`); #25 kept it and asked.
-- Open: the handover at the maze's park. On 2026-12-02, ROS taking over at the elbow-positive park read 2.2 Nm on A2, over the StateGuard's 2 Nm external-torque limit, and was refused. Since #39 every maze run hands over there. The root README keeps the limit at 2 Nm and asks for correct tool load data (#32), while #39's rig steps raise the test workspace to 4 Nm. Until the tool's load data are checked (asked of Navin in #39), the maze's handover may be refused.
+- Open: the tool's load data. On 2026-12-02, ROS taking over at the elbow-positive park read 2.2 Nm on A2 at rest, over the StateGuard's external-torque limit of 2 Nm at the time, and was refused. Since #39 every maze run hands over there, and since 2026-12-04 both stacks run the limit at 4.0 Nm ([install step](../../README.md#fri-torque-limit)), so the handover passes. Whether the tool's load data explain the 2.2 Nm at rest is for Navin to check.
 - Open: **Fixed rails** has no `trials.csv` columns of its own (forks passed, path length); they are only in the trial files.
 - Open: where the maze sits in training, and the criterion for adding turns and forks.
 - 2026-12-04: page updated for the merges below.
