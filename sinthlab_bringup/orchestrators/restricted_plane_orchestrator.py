@@ -12,7 +12,7 @@ from sinthlab_bringup.actions.audio_cue import AudioCue
 from sinthlab_bringup.actions.go_cue import GoCue
 from sinthlab_bringup.actions.visual_cue import VisualCue
 from sinthlab_bringup.actions.wait_action import WaitAction
-from sinthlab_bringup.actions.quiet_gate import QuietGate
+from sinthlab_bringup.actions.quiet_gate import QuietGate, record_state_wait
 from sinthlab_bringup.actions.move_restricted_on_a_plane import MoveRestrictedOnAPlaneAction
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
 from sinthlab_bringup.helpers.node_utils import get_required_param, build_node
@@ -56,7 +56,8 @@ class RestrictedPlaneOrchestratorNode(rclpyNode):
         )
         # The quiet window, guarded: moving or pushing the apple in it ends the trial (on_early_touch).
         self.quiet_window = QuietGate(
-            self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch)
+            self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch,
+            on_state_wait=record_state_wait(self))
         # No response: nothing within response_timeout_sec of "armed" ends the trial (no reward, park).
         self.response_timeout = WaitAction(
             self, duration_sec=float(get_required_param(self, "response_timeout_sec")),
@@ -65,11 +66,12 @@ class RestrictedPlaneOrchestratorNode(rclpyNode):
             self, param_prefix="audio_cue_play", on_complete=None,
             on_finished=lambda secs: self.recorder.mark("cue_audio_end", round(secs, 4)),
         )
+        # At the snap: the reward tone, the same in every task (helpers/standard_cues.py).
         self.audio_cue_snap = AudioCue(
-            self, param_prefix="audio_cue_snap", on_complete=lambda: None
+            self, param_prefix="audio_cue_reward", on_complete=lambda: None
         )
-        # Audio and visual cues fire together. The visual cue sends TIMING only --
-        # what the ring shows is configured on the board itself. It is a no-op when
+        # Audio and visual cues fire together. The go cue is the solid ring in its colour; the reward
+        # cue (show_reward) the whole ring white for REWARD_FLASH_SEC, as in every task. A no-op when
         # `visual_cue.enabled` is false, so the experiment runs unchanged before the
         # ring is wired.
         self.visual_cue = VisualCue(
@@ -105,6 +107,7 @@ class RestrictedPlaneOrchestratorNode(rclpyNode):
             extra_fn=lambda _T: [f"{self.monitor.current_disp():.6f}"],
             on_event=self.control.on_event,
         )
+        self.control.on_rewards_cancelled(self.recorder.note_rewards_cancelled)   # Stop's cut bursts, per trial
         self.go = GoCue(self, self.recorder, self.quiet_window, self.audio_cue, self.on_audio_complete)
 
         # Move speed sliders act at once, from each move's next start (live_params.IMMEDIATE).
@@ -154,8 +157,9 @@ class RestrictedPlaneOrchestratorNode(rclpyNode):
         self.response_timeout.stop()
         self._trial_over("snap")
         self.restricted_plane.stop()
-        self.audio_cue_snap.start()
-        self.visual_cue_snap.start()
+        if self.control.pays("snap"):       # the reward cue only with the juice (helpers/standard_cues.py)
+            self.audio_cue_snap.start()
+            self.visual_cue_snap.show_reward()   # the white ring, solid, REWARD_FLASH_SEC: as in every task
 
     def on_early_touch(self, why: str):
         """The apple was moved or pushed during the quiet window (actions/quiet_gate.py): end the trial

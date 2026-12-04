@@ -33,8 +33,7 @@ class SessionHistory:
 
     def _scan(self, indexed: dict) -> None:
         # Only immediate children are recordings. Archived subfolders stay out of the history.
-        folders = ot.run_folders(self._data_dir)
-        folders.extend(p for p in self._data_dir.glob("expt_*") if p.is_dir())
+        folders = ot.recording_folders(self._data_dir)
         copied = {}
         for folder in folders:
             if folder.name in indexed:

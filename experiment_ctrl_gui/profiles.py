@@ -35,6 +35,7 @@ import yaml
 
 import experiments as ex
 from sinthlab_bringup.helpers.rail_shapes import layout_degs
+from sinthlab_bringup.helpers.reach_targets import MIN_TRAVEL_M
 
 
 @dataclass(frozen=True)
@@ -325,6 +326,10 @@ def overlay(profile: Optional[dict], exp: ex.Experiment, context: Dict[str, obje
             notes[name] = f"Limited to the task’s range ({lim[0]} to {lim[1]} m). Requested value: {v:.3f} m."
         out[name] = capped
     notes.update(reach_notes(vals, ctx))
+    # A short reach can leave the task's end tolerance covering the start: Start refuses that, so say so here.
+    if ex.live_params.centre_out_tolerance_problem({**context, **out}):
+        notes["centre_out.end_tol_m"] = (f"Too long for this monkey’s reach: each end must start at least "
+                                         f"{MIN_TRAVEL_M * 1000:g} mm from the centre, or Start refuses it.")
     return out, notes, mapped(exp, context)
 
 

@@ -42,6 +42,17 @@ closed valve between them (the cabinet stretches a pulse that is still high, so 
 Failures (timeout, early touch, safety trip, Stop) send none. Independent of nsp_sync.enabled; same
 cabinet_ip.
 
+A burst's later pulses are timers, and every reward's timers, sequenced or not, are tracked the same way.
+STOP cancels every pulse not yet commanded, at the moment Stop is accepted, and no reward is scheduled after
+it; a timer that races Stop either commanded its pulse before Stop was accepted or commands nothing (one
+lock, one generation counter). Repeated Stops cancel nothing more. PAUSE does not cancel: a reward already
+earned finishes while the arm parks, as at any trial's end (and a sequenced queue still holds the next
+trial back until it is done); Stop during the pause cancels what remains. Each reward in the sidecar keeps
+its scheduled `count` and its `burst` id; a cancelled burst also gets `issued` (pulses commanded) and
+`cancelled`, written back to the trial that earned it even when the burst ran past that trial's end
+(on_rewards_cancelled -> TrialRecorder.note_rewards_cancelled). Commanded means the UDP command was sent at
+its time; it is not proof that the cabinet pulsed or the valve opened (the NSP's SYNC line is).
+
 QUIET-WINDOW STAIRCASE (helpers/quiet_ramp.py, quiet_ramp.*; off by default). At each trial_end, a trial
 that reached the go cue (`cue_go`) counts toward lengthening quiet_window_sec and an `early_touch`
 shortens it; a change is set as the live parameter quiet_window_sec, so it applies from the next trial
@@ -123,8 +134,7 @@ class ExperimentControl:
             for name in node._parameters if is_live(experiment, name)}   # noqa: SLF001
         self._reward_events = REWARD_EVENTS
         self._sequence_rewards = False
-        self._reward_ready_at = 0.0
-        self._reward_timers: List[threading.Timer] = []
+        self._init_rewards()
         self._reward_wait = None
         self._nsp = NspPulser(self._log)
         self._read_nsp()
@@ -147,10 +157,26 @@ class ExperimentControl:
         self._reward_events = tuple(tokens)
         self._sequence_rewards = sequence
 
+    def _init_rewards(self) -> None:
+        """The reward scheduler's state: every pulse still to be commanded, ordinary or sequenced."""
+        self._reward_lock = threading.Lock()
+        self._reward_epoch = 0                              # bumped by Stop: older timers command nothing
+        self._reward_ready_at = 0.0                         # sequenced rewards: when the queue is empty
+        self._reward_timers: List[threading.Timer] = []     # every pulse timer not yet fired
+        self._bursts: Dict[int, dict] = {}                  # burst id -> its state, while pulses remain
+        self._burst_seq = 0
+        self._rewards_stopped = False                       # Stop accepted: no further reward pulses
+        self._cancel_hooks: List[Callable[[List[dict]], None]] = []
+
+    def on_rewards_cancelled(self, fn: Callable[[List[dict]], None]) -> None:
+        """Register who records a cancelled burst: fn([{burst, event, count, issued, cancelled}, ...]), called
+        on the executor thread when Stop cancels pulses not yet commanded (TrialRecorder.note_rewards_cancelled)."""
+        self._cancel_hooks.append(fn)
+
     def pays(self, token: str) -> bool:
         """Whether this event sends the reward pulse (reward_pulse.enabled and one of the reward events): the
-        moment the reward cue shows."""
-        return self._reward is not None and token in self._reward_events
+        moment the reward cue shows. Never after Stop was accepted."""
+        return self._reward is not None and token in self._reward_events and not self._rewards_stopped
 
     def on_reload(self, fn: Callable[[], None]) -> None:
         """Register a function that re-reads live parameters. Called at a trial boundary."""
@@ -244,8 +270,9 @@ class ExperimentControl:
 
     def on_event(self, token: str, arg=None) -> Optional[dict]:
         """Every trial event: NSP sync pulse first (timing matters), then status. Returns what was
-        commanded if the event sent the reward pulse ({"output", "ms"}), else None -- the recorder keeps
-        it in the trial's sidecar (`rewards`), from which trials.csv counts rewards and valve time."""
+        scheduled if the event sent the reward ({"output", "ms", "count", "gap_ms", "burst"}, and "delay_ms"
+        when a sequenced queue delayed it), else None -- the recorder keeps it in the trial's sidecar
+        (`rewards`), from which trials.csv counts rewards, pulses and valve time."""
         if token == "cue_audio_end":
             return None  # playback telemetry must not replace the current trial phase
         if self._nsp_enabled and token in NSP_OUTPUTS:
@@ -257,36 +284,87 @@ class ExperimentControl:
             return
         reward = None
         if self._reward is not None and token in self._reward_events:
-            output, ms, count, gap = self._reward
-            now = time.monotonic()
-            spacing = (ms + gap) / 1000.0
-            delay = 0.0
-            sequence = self._sequence_rewards
-            if sequence:
-                delay = max(0.0, self._reward_ready_at - now)
-                self._reward_ready_at = now + delay + count * spacing
-                self._reward_timers = [t for t in self._reward_timers if t.is_alive()]
-            for k in range(count):
-                label = f"reward on {token}" if k == 0 else f"reward {k + 1}/{count} on {token}"
-                wait = delay + k * spacing
-                if wait == 0:
-                    self._nsp.pulse(output, ms, label)
-                else:
-                    timer = threading.Timer(wait, self._nsp.pulse, args=(output, ms, label))
-                    timer.daemon = True
-                    timer.start()
-                    if sequence:
-                        self._reward_timers.append(timer)
-            self._log.info(f"Reward: PULSE {output} {ms} (SYNC {output}, valve open {ms} ms)"
-                           + (f" x {count}, {gap} ms apart" if count > 1 else "") + f" on {token}.")
-            reward = {"output": output, "ms": ms, "count": count, "gap_ms": gap}
-            if delay > 0:
-                reward["delay_ms"] = round(delay * 1000, 1)
+            reward = self._schedule_reward(token)
         self._ramp_event(token)
         if token == "trial_start" and arg is not None:
             self._trial = int(arg)
         self._set_phase(token, arg)
         return reward
+
+    # ------------------------------------------------------------------ the reward pulses
+
+    def _schedule_reward(self, token: str) -> Optional[dict]:
+        """Command the reward's first pulse now (unless a sequenced queue delays it) and time the rest.
+        Returns what was scheduled, for the sidecar; None once Stop has been accepted. Stop is read under the
+        lock that _on_stop sets it under, so no caller, on any thread, can schedule a reward after Stop."""
+        output, ms, count, gap = self._reward
+        spacing = (ms + gap) / 1000.0
+        with self._reward_lock:
+            if self._rewards_stopped:
+                self._log.warn(f"Reward on {token} not sent: Stop was accepted.")
+                return None
+            now = time.monotonic()
+            delay = 0.0
+            if self._sequence_rewards:
+                delay = max(0.0, self._reward_ready_at - now)
+                self._reward_ready_at = now + delay + count * spacing
+            self._burst_seq += 1
+            burst = {"id": self._burst_seq, "event": token, "count": count, "issued": 0}
+            epoch = self._reward_epoch
+            for k in range(count):
+                label = f"reward on {token}" if k == 0 else f"reward {k + 1}/{count} on {token}"
+                wait = delay + k * spacing
+                if wait == 0:
+                    self._nsp.pulse(output, ms, label)
+                    burst["issued"] += 1
+                else:
+                    timer = threading.Timer(wait, self._fire_pulse, args=(burst, epoch, output, ms, label))
+                    timer.daemon = True
+                    self._reward_timers.append(timer)
+                    timer.start()        # its callback waits for this lock, so it cannot run ahead
+            if burst["issued"] < count:
+                self._bursts[burst["id"]] = burst
+        self._log.info(f"Reward: PULSE {output} {ms} (SYNC {output}, valve open {ms} ms)"
+                       + (f" x {count}, {gap} ms apart" if count > 1 else "") + f" on {token}.")
+        reward = {"output": output, "ms": ms, "count": count, "gap_ms": gap, "burst": burst["id"]}
+        if delay > 0:
+            reward["delay_ms"] = round(delay * 1000, 1)
+        return reward
+
+    def _fire_pulse(self, burst: dict, epoch: int, output: int, ms: int, label: str) -> None:
+        """A timed pulse of a burst (timer thread). Commands nothing if Stop was accepted before it ran."""
+        with self._reward_lock:
+            me = threading.current_thread()
+            self._reward_timers = [t for t in self._reward_timers if t is not me]
+            if epoch != self._reward_epoch:
+                return
+            self._nsp.pulse(output, ms, label)
+            burst["issued"] += 1
+            if burst["issued"] >= burst["count"]:
+                self._bursts.pop(burst["id"], None)
+
+    def _cancel_rewards(self, why: str) -> List[dict]:
+        """Stop: refuse every later reward, cancel every pulse not yet commanded, and tell the recorder how far
+        each burst got."""
+        with self._reward_lock:
+            self._rewards_stopped = True
+            self._reward_epoch += 1
+            for timer in self._reward_timers:
+                timer.cancel()
+            self._reward_timers = []
+            cut = [{"burst": b["id"], "event": b["event"], "count": b["count"], "issued": b["issued"],
+                    "cancelled": b["count"] - b["issued"]} for b in self._bursts.values()]
+            self._bursts.clear()
+            self._reward_ready_at = min(self._reward_ready_at, time.monotonic())
+        if cut:
+            n = sum(c["cancelled"] for c in cut)
+            self._log.warn(f"{why}: {n} reward pulse(s) not yet sent were cancelled.")
+            for fn in self._cancel_hooks:
+                try:
+                    fn(cut)
+                except Exception as exc:
+                    self._log.error(f"recording the cancelled reward failed: {exc}")
+        return cut
 
     # ------------------------------------------------------------------ the quiet-window staircase
 
@@ -359,9 +437,7 @@ class ExperimentControl:
 
     def _on_stop(self, request, response):
         self._stopped = True
-        for timer in self._reward_timers:
-            timer.cancel()
-        self._reward_timers.clear()
+        self._cancel_rewards("STOP")
         if self._reward_wait is not None:
             self._node.destroy_timer(self._reward_wait)
             self._reward_wait = None
@@ -387,6 +463,7 @@ class ExperimentControl:
         elif self._paused:
             response.message = "already paused" + (" at park" if self._held else "; parking")
         else:
+            # Not _cancel_rewards: a reward already earned finishes while the arm parks (module doc).
             self._paused, self._pause_note = True, None
             if not self._held:
                 self._log.warn("PAUSE requested: ending the trial now and parking; then holding until Resume.")
@@ -420,8 +497,10 @@ class ExperimentControl:
 
     def _gate(self, params) -> SetParametersResult:
         # Values in force once this request lands -- the node's current ones, overridden by the request
-        # -- so parameters that are only valid together (the perturbation's r and plane) are checked
-        # together, whether they arrive one at a time or in the same call.
+        # -- so parameters that are only valid together (the perturbation's r and plane, N-Choice's p_min
+        # and p_max) are checked together, whether they arrive one at a time or in the same call. The
+        # node's parameters already hold changes accepted for the next trial (rclpy stores an accepted set
+        # at once; _pending only tracks when the actions take them), so a change is checked against those.
         context = {n: _plain(self._node.get_parameter(n).value) for n in PAIRED
                    if self._node.has_parameter(n)}
         context.update({p.name: _plain(p.value) for p in params})

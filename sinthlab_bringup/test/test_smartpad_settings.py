@@ -110,9 +110,9 @@ def test_sender_sends_the_target_and_skips_none():
     s._target, s._log, s._address = (lambda: target[0]), Mock(), rx.getsockname()
     s._sock, s._last_error, s.last_line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), None, None
     assert s.send_once() is None
-    target[0] = ("apple_pluck", "Apple Pluck", {**VALUES, "smartpad.stiffness_profile": "Uniform 100"})
+    target[0] = ("apple_pluck", "Apple Pluck", {**VALUES, "smartpad.stiffness_profile": "Uniform 400"})
     sent = s.send_once()
-    assert rx.recv(2048).decode() == sent and "profile=Uniform 100" in sent
+    assert rx.recv(2048).decode() == sent and "profile=Uniform 400" in sent
 
 
 def test_checklist_shows_the_tasks_values_as_the_app_names_them():
@@ -121,7 +121,7 @@ def test_checklist_shows_the_tasks_values_as_the_app_names_them():
     assert rows["Damping ratio (D0)"] == "0.2 (Light)"
     assert rows["Null-space (elbow) stiffness"] == "15 (Light)"
     assert rows["Remote IP address"] == "172.31.1.148 (this ROS computer)"
-    assert ex.BY_KEY["apple_pluck"].smartpad()["Cartesian stiffness (K diagonal)"] == "Uniform 100"
+    assert ex.BY_KEY["apple_pluck"].smartpad()["Cartesian stiffness (K diagonal)"] == "Uniform 400"
 
 
 @pytest.fixture
@@ -151,7 +151,7 @@ def test_server_sends_the_selected_task_then_the_run(app):
     assert a.smartpad_target() is None                      # nothing selected yet
     post("/api/select", experiment="apple_pluck")
     key, label, values = a.smartpad_target()
-    assert (key, values["smartpad.stiffness_profile"]) == ("apple_pluck", "Uniform 100")
+    assert (key, values["smartpad.stiffness_profile"]) == ("apple_pluck", "Uniform 400")
     post("/api/subject", subject="M1")
     post("/api/params/maze_gen", name="smartpad.damping", value=0.3)       # a per-run edit is sent
     post("/api/start", experiment="maze_gen", subject="M1")
@@ -172,6 +172,238 @@ def test_server_refuses_to_send_or_start_with_a_value_the_app_lacks(app):
     assert a.smartpad_target() is None
     with pytest.raises(ValueError, match="smartpad.damping"):
         post("/api/start", experiment="maze_gen", subject="M1")
+
+
+# ---------------------------------------------------------------- the task's own stiffness requirement
+# The free-move tasks' trial guard (free_move_orchestrator._smartpad_ok) refuses every go cue unless the
+# cabinet reports the task's required_profile. The dashboard holds the settings it edits, sends and starts
+# with to the same requirement (stiffness_profiles.task_settings_problem), and only for tasks with the guard.
+
+GUARDED = [e for e in ex.EXPERIMENTS if sp.GUARD_PARAM in params.ExperimentParams(e).current()]
+
+
+def test_every_shipped_task_passes_its_own_requirement():
+    assert {e.key for e in GUARDED} >= {"free_move", "move_horizontal", "move_vertical", "n_choice", "maze_gen"}
+    assert "apple_pluck" not in {e.key for e in GUARDED}
+    for e in ex.EXPERIMENTS:
+        values = params.ExperimentParams(e).current()
+        assert sp.task_settings_problem(e.key, values) is None, e.key
+        assert values["smartpad.stiffness_profile"] in sp.allowed_profiles(e.key, values)
+
+
+@pytest.mark.parametrize("exp", GUARDED, ids=lambda e: e.key)
+def test_guarded_tasks_accept_only_the_profile_their_guard_demands(exp):
+    values = params.ExperimentParams(exp).current()
+    need = sp.required_profile(exp.key)
+    assert sp.allowed_profiles(exp.key, values) == [need]
+    for other in set(sp.SMARTPAD_PROFILES) - {need}:
+        problem = sp.task_settings_problem(exp.key, {**values, "smartpad.stiffness_profile": other})
+        assert problem and need in problem
+    off = {**values, sp.GUARD_PARAM: 0.0}                 # the guard off: any of the app's profiles
+    assert sp.allowed_profiles(exp.key, off) == list(sp.SMARTPAD_PROFILES)
+    assert all(sp.task_settings_problem(exp.key, {**off, "smartpad.stiffness_profile": p}) is None
+               for p in sp.SMARTPAD_PROFILES)
+    assert "disagrees" in sp.task_settings_problem(exp.key, {**values, sp.GUARD_PARAM: 400.0})
+
+
+def test_tasks_without_the_guard_keep_every_profile():
+    """Apple Pluck, Restricted Plane and the fixed-rail maze have no trial guard: any profile the app offers,
+    including Uniform 400 for Apple Pluck (open PR #25)."""
+    for key in ("apple_pluck", "restricted_plane", "maze"):
+        values = params.ExperimentParams(ex.BY_KEY[key]).current()
+        assert sp.GUARD_PARAM not in values
+        assert sp.allowed_profiles(key, values) == list(sp.SMARTPAD_PROFILES)
+        for p in sp.SMARTPAD_PROFILES:
+            assert sp.task_settings_problem(key, {**values, "smartpad.stiffness_profile": p}) is None
+    pluck = params.ExperimentParams(ex.BY_KEY["apple_pluck"])
+    assert pluck.set_edit("smartpad.stiffness_profile", "Uniform 400") == "Uniform 400"
+
+
+def test_per_run_edit_refuses_a_profile_the_trial_guard_would_reject():
+    """Review finding: Cued Reaches (horizontal) took Uniform 1000 and sent it, then its first trial refused
+    the cabinet's report of that same profile."""
+    p = params.ExperimentParams(ex.BY_KEY["move_horizontal"])
+    with pytest.raises(ValueError, match="Z lock 2500"):
+        p.set_edit("smartpad.stiffness_profile", "Uniform 1000")
+    assert "smartpad.stiffness_profile" not in p.edits
+    row = next(r for r in p.describe() if r["name"] == "smartpad.stiffness_profile")
+    assert row["choices"] == ["Z lock 2500, X/Y 1000, rot 120"]
+    with pytest.raises(ValueError, match="disagrees"):
+        p.set_edit(sp.GUARD_PARAM, 400.0)
+    p.set_edit(sp.GUARD_PARAM, 0.0)                       # guard off: every profile is offered and taken
+    row = next(r for r in p.describe() if r["name"] == "smartpad.stiffness_profile")
+    assert row["choices"] == list(sp.SMARTPAD_PROFILES)
+    p.set_edit("smartpad.stiffness_profile", "Uniform 1000")
+    with pytest.raises(ValueError, match="Z lock 2500"):  # and the guard cannot come back on under it
+        p.set_edit(sp.GUARD_PARAM, 1000.0)
+
+
+def test_the_requirement_follows_the_yamls_experiment_which_the_page_cannot_edit():
+    """Central review: the orchestrator's guard names its task by the YAML's `experiment`, the dashboard by
+    its key. Editing `experiment` on Cued Reaches to free_move made the orchestrator want Uniform 1000 while
+    the dashboard still asked for the Z lock. It is read-only now, and the check follows it anyway."""
+    for e in GUARDED:
+        assert params.ExperimentParams(e).current()["experiment"] == e.key
+    p = params.ExperimentParams(ex.BY_KEY["move_horizontal"])
+    with pytest.raises(ValueError, match="experiment cannot be edited"):
+        p.set_edit("experiment", "free_move")
+    assert "experiment" not in p.edits
+    row = next(r for r in p.describe() if r["name"] == "experiment")
+    assert row["read_only"] and row["value"] == "move_horizontal"
+    assert next(r for r in p.describe() if r["name"] == sp.GUARD_PARAM)["read_only"] is None
+    renamed = {**p.current(), "experiment": "free_move", sp.GUARD_PARAM: 1000.0}
+    assert sp.allowed_profiles("move_horizontal", renamed) == ["Uniform 1000"]
+    assert "must be Uniform 1000" in sp.task_settings_problem("move_horizontal", renamed)
+
+
+def test_per_run_dropdown_can_leave_a_profile_the_guard_rejects():
+    """Central review: with only the required profile listed, a wrong current one (a YAML or saved edit)
+    showed as if the required one were chosen, so choosing it sent nothing and Start kept refusing."""
+    p = params.ExperimentParams(ex.BY_KEY["move_horizontal"])
+    z_lock = "Z lock 2500, X/Y 1000, rot 120"
+    p.session_edits["smartpad.stiffness_profile"] = "Uniform 1000"
+    row = next(r for r in p.describe() if r["name"] == "smartpad.stiffness_profile")
+    assert row["value"] == "Uniform 1000" and row["choices"] == ["Uniform 1000", z_lock]
+    assert p.set_edit("smartpad.stiffness_profile", z_lock) == z_lock
+    row = next(r for r in p.describe() if r["name"] == "smartpad.stiffness_profile")
+    assert row["choices"] == [z_lock]
+    assert sp.task_settings_problem("move_horizontal", p.current()) is None
+
+
+def test_other_smartpad_edits_are_not_blocked_by_a_problem_they_do_not_touch():
+    """Central review: with the profile already wrong, editing the damping was refused with the profile's
+    message. It is now taken; edits that cause a problem, or leave their own setting wrong, are not."""
+    p = params.ExperimentParams(ex.BY_KEY["move_horizontal"])
+    p.session_edits["smartpad.stiffness_profile"] = "Uniform 1000"
+    assert p.set_edit("smartpad.damping", 0.3) == 0.3
+    with pytest.raises(ValueError, match="smartpad.stiffness_profile must be Z lock"):
+        p.set_edit("smartpad.stiffness_profile", "Uniform 100")          # still wrong: refused
+    assert sp.task_settings_problem("move_horizontal", p.current()).startswith("smartpad.stiffness_profile")
+    p.session_edits.pop("smartpad.stiffness_profile")
+    with pytest.raises(ValueError, match="disagrees"):
+        p.set_edit(sp.GUARD_PARAM, 400.0)                                # causes a problem: refused
+    current = p.current()
+    for name, bad in (("smartpad.send_period_ms", 3), ("smartpad.remote_ip", "1.2.3.4"),
+                      ("smartpad.stiffness_profile", "Uniform 7"), ("smartpad.damping", 0.5),
+                      ("smartpad.nullspace_stiffness", 7.0), (sp.GUARD_PARAM, 400.0)):
+        assert sp.task_settings_problem("move_horizontal", {**current, name: bad}).startswith(name)
+
+
+def test_server_neither_sends_nor_starts_a_profile_the_guard_rejects(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.params["move_horizontal"].session_edits["smartpad.stiffness_profile"] = "Uniform 1000"   # a hand edit
+    post("/api/select", experiment="move_horizontal")
+    assert a.smartpad_target() is None
+    assert a.state()["smartpad_sending"] is None
+    with pytest.raises(ValueError, match="smartpad.stiffness_profile must be Z lock"):
+        post("/api/start", experiment="move_horizontal", subject="M1")
+    assert not a.runner.running()
+    a.params["move_horizontal"].session_edits.clear()
+    assert a.smartpad_target()[2]["smartpad.stiffness_profile"] == "Z lock 2500, X/Y 1000, rot 120"
+
+
+# ---------------------------------------------------------------- whose settings are sent
+def _heartbeat(a, experiment, age=0.0):
+    """The bridge's experiment status: `experiment`'s last heartbeat, received `age` s ago (now by default)."""
+    import time
+    rx = time.time() - age
+    a.bridge.status = lambda: {"experiment": experiment, "node": "x", "_rx": rx}
+
+
+def test_sender_sends_nothing_while_a_run_outside_the_dashboard_reports(app):
+    """Review finding: N-Choice launched from a terminal, Free Move selected on the page: the run-status API
+    said N-Choice, the sender offered Free Move."""
+    a, post = app
+    a.runner.emit = Mock()
+    post("/api/select", experiment="free_move")
+    assert a.smartpad_target()[0] == "free_move"           # idle: the selected task
+    _heartbeat(a, "n_choice")
+    assert a.running_experiment().key == "n_choice"
+    assert a.smartpad_target() is None and a.smartpad_target() is None
+    assert a.state()["external"] and a.state()["smartpad_sending"] is None
+    said = [c.args[0] for c in a.runner.emit.call_args_list]
+    assert len(said) == 1 and "N-Choice is running outside the dashboard" in said[0]   # once, not every second
+    _heartbeat(a, "someone_elses_task")                     # not one of ours: still nothing
+    assert a.smartpad_target() is None
+    _heartbeat(a, "n_choice", age=server.STATUS_STALE_SEC + 1)  # stale: it has ended, back to the selected task
+    assert a.smartpad_target()[0] == "free_move"
+
+
+def _heartbeat_at(a, experiment, rx):
+    """The bridge's experiment status: `experiment`'s last heartbeat, received at time `rx`."""
+    a.bridge.status = lambda: {"experiment": experiment, "node": "x", "_rx": rx}
+
+
+def _launch_ends(a, reaped_after=None):
+    """Our launch ends the way LaunchRunner._pump records it (state and ended_at under its lock), without
+    the server's _on_runner_state having run yet; its leftovers reaped `reaped_after` s later, if given."""
+    import time
+    with a.runner._lock:
+        a.runner.proc, a.runner.state = SimpleNamespace(poll=lambda: 0, pid=4242), "idle"
+        a.runner.ended_at = time.time()
+        a.runner.reaped_at = None if reaped_after is None else a.runner.ended_at + reaped_after
+    return a.runner.ended_at
+
+
+def test_sender_keeps_our_runs_settings_while_it_runs_stops_and_winds_down(app):
+    a, post = app
+    a.runner.emit = Mock()
+    post("/api/subject", subject="M1")
+    post("/api/start", experiment="n_choice", subject="M1")
+    post("/api/select", experiment="free_move")
+    _heartbeat(a, "n_choice")
+    assert a.smartpad_target()[0] == "n_choice"            # running
+    a.runner.proc, a.runner.state = SimpleNamespace(poll=lambda: 0), "stopping"
+    assert a.smartpad_target()[0] == "n_choice"            # stopping, launch process already gone
+    ended = _launch_ends(a)                                # idle, before _on_runner_state (the old race)
+    assert a.smartpad_target()[0] == "n_choice"            # its last heartbeat, still fresh
+    _heartbeat_at(a, "n_choice", ended + 1.0)              # its nodes outlive ros2 launch until reaped
+    assert a.smartpad_target()[0] == "n_choice"
+    st = a.state()
+    assert not st["external"] and st["smartpad_sending"]["key"] == "n_choice"   # no "from a terminal" banner
+    with pytest.raises(RuntimeError, match="nothing is running"):
+        post("/api/stop")
+    a._on_runner_state()
+    assert a.smartpad_target()[0] == "n_choice"
+    assert not any("outside the dashboard" in c.args[0] for c in a.runner.emit.call_args_list)
+    post("/api/start", experiment="n_choice", subject="M1")    # Start is not refused by our own heartbeat
+    assert a.runner.running()
+    ended = _launch_ends(a, reaped_after=1.0)              # reaped 1 s after the end: nothing of ours after
+    a._on_runner_state()
+    _heartbeat_at(a, "n_choice", ended + 2.0)
+    assert a.smartpad_target() is None and a.state()["external"]
+    with pytest.raises(RuntimeError, match="outside the dashboard"):
+        post("/api/start", experiment="n_choice", subject="M1")
+    _heartbeat_at(a, "free_move", ended - 0.5)             # another task: never ours
+    assert a.smartpad_target() is None and a.state()["external"]
+    a.bridge.status = lambda: None
+    assert a.smartpad_target()[0] == "n_choice"            # idle again: the selected task (the last Start's)
+
+
+def test_runner_records_the_end_and_the_reap_of_its_launch(tmp_path, monkeypatch):
+    """LaunchRunner.ended_at is set with state "idle" under one lock; ours_until reaches past it until the
+    launch's leftovers are reaped, at most REAP_MAX_SEC."""
+    import time
+    import runner as rn
+    monkeypatch.setattr(rn, "LOG_DIR", tmp_path)
+    monkeypatch.setattr(rn, "CLEANUP_GRACE_SEC", 0.0)
+    seen = []
+    r = rn.LaunchRunner(lambda _: None, lambda: seen.append((r.state, r.ended_at)))
+    assert r.ours_until() is None
+    r.start("free_move", [sys.executable, "-c", "pass"], None)
+    assert r.ours_until() is None
+    deadline = time.time() + 10
+    while r.reaped_at is None and time.time() < deadline:
+        time.sleep(0.05)
+    assert seen[0] == ("running", None)
+    state, ended = seen[-1]
+    assert state == "idle" and ended is not None           # the state callback already sees the end
+    assert r.ours_until() == max(r.reaped_at, ended)     # a reap may finish before _pump sees the exit
+    r.reaped_at = ended - 1.0                              # reaped before the exit was seen: nothing after the end
+    assert r.ours_until() == ended
+    r.reaped_at = None                                     # not reaped yet: the longest the reap can take
+    assert r.ours_until() == ended + rn.REAP_MAX_SEC
 
 
 def test_park_of_follows_the_elbow():

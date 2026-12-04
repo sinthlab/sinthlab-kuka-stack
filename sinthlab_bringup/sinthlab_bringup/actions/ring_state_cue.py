@@ -93,9 +93,9 @@ class RingStateCue:
             if sender is not None:
                 path = self.path_for(state, quarters, scale)
                 if label is None:
-                    sender.show(path, f"ring_{state}")
+                    VisualCue.send(sender, path, f"ring_{state}")
                 elif path != "/off":
-                    sender.show(path, label)
+                    VisualCue.send(sender, path, label)
         except Exception as exc:
             self._node.get_logger().warn(f"Ring cue '{state}' not sent: {exc}")
 

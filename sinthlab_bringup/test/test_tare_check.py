@@ -70,7 +70,7 @@ def test_every_free_move_task_has_the_check_and_the_new_trial_end_settings(path)
     assert p["free_move"]["tare_tol_n"] == 2.0 < p["free_move"]["deadband_n"]   # under the threshold that moves it
     assert lp.check_value("free_move.tare_tol_n", 2.0) is None
     fr = p["force_release"]
-    assert fr["snatch"] is (path.name in CUED)               # Cued Reaches snatch; the others wait for release
+    assert set(fr) == {"snatch_after_sec"}                  # the snatch in every task: no release wait, no switch
     assert lp.check_value("force_release.snatch_after_sec", fr["snatch_after_sec"]) is None
     off_at = p["ring_cue"].get("off_at")
     if path.name == "forage.yaml":
@@ -180,16 +180,16 @@ def test_calibration_takes_the_steady_reading_after_the_settle():
     rng = np.random.default_rng(1)
     settle = [ARM + [0, 0, 3.0 * (1 - k / 100)] for k in range(100)]       # 1 s settling transient
     still = [ARM + rng.normal(0, 0.4, 3) for _ in range(300)]                # then 3 s at rest, sample noise
-    rec = tc.calibrate(held(settle + still), 1.0, 10.0, 1.5)
+    rec = tc.calibrate(held(settle + still), 1.0, 10.0, 1.5, end_sec=4.0)
     assert rec["ok"] and np.linalg.norm(np.array(rec["tare_n"]) - ARM) < 0.1 and rec["n"] == 300
 
 
 def test_calibration_refuses_a_touch_too_few_readings_and_a_hard_press():
     touched = [ARM] * 200 + [ARM + HAND] * 50 + [ARM] * 150                  # a hand for 0.5 s mid-hold
-    rec = tc.calibrate(held(touched), 1.0, 10.0, 1.5)
+    rec = tc.calibrate(held(touched), 1.0, 10.0, 1.5, end_sec=4.0)
     assert not rec["ok"] and "touched" in rec["why"]
-    assert not tc.calibrate(held([ARM] * 110), 1.0, 10.0)["ok"]              # 10 readings after the settle
-    assert not tc.calibrate(held([ARM + [0, 12.0, 0]] * 400), 1.0, 10.0)["ok"]
+    assert not tc.calibrate(held([ARM] * 110), 1.0, 10.0, end_sec=1.1)["ok"]  # 10 readings after the settle
+    assert not tc.calibrate(held([ARM + [0, 12.0, 0]] * 400), 1.0, 10.0, end_sec=4.0)["ok"]
 
 
 def test_a_calibrated_run_ignores_the_quiet_window_even_on_its_first_trial(monkeypatch):

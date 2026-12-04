@@ -3,9 +3,12 @@
 Every list here is a copy of the matching array in sunrise_controller_code/LbrImpedanceControlServer.java
 (test_smartpad_settings.py checks they are equal). Each task's YAML picks one of each under `smartpad.*`;
 the dashboard sends those to the app (experiment_ctrl_gui/smartpad_sender.py), with the task's park (from the
-sign of A4 in move_to_park.target_joint_position), and the app accepts only values from its own lists.
+sign of A4 in move_to_park.target_joint_position), and the app accepts only values from its own lists. Tasks
+on the free-move orchestrator also need one particular profile (required_profile, checked against the
+cabinet's report before every go cue): task_settings_problem holds the dashboard to it while editing,
+before sending and at Start.
 """
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Tuple
 
 # The SmartPad app's stiffness profiles {X, Y, Z, A, B, C} -- a copy of stiffness_profiles_ /
 # stiffness_vals_ in sunrise_controller_code/LbrImpedanceControlServer.java, kept in step with it. Every
@@ -21,6 +24,72 @@ SMARTPAD_PROFILES: Dict[str, List[float]] = {
 def required_profile(experiment: str) -> str:
     """Required cabinet profile for tasks on the free-move orchestrator."""
     return "Uniform 1000" if experiment == "free_move" else "Z lock 2500, X/Y 1000, rot 120"
+
+
+# The free-move orchestrator's trial guard (_smartpad_ok): before each go cue it checks that the cabinet
+# reports the task's required_profile. This parameter is the X stiffness the guard expects; 0 turns it off.
+# Only the free-move tasks' YAMLs have it, so only they are held to a profile.
+GUARD_PARAM = "free_move.smartpad_stiffness_n_per_m"
+
+
+def guard_requirement(experiment: str, need: float) -> Tuple[Optional[str], Optional[str]]:
+    """The trial guard's requirement for `experiment` with GUARD_PARAM = `need`: (profile, problem).
+    (None, None) if the guard is off (need <= 0). Else the required profile, and a problem if `need`
+    disagrees with that profile's X stiffness (every trial would then end before its go cue)."""
+    if need <= 0.0:
+        return None, None
+    name = required_profile(experiment)
+    if need != SMARTPAD_PROFILES[name][0]:
+        return name, f"configured X stiffness {need:g} disagrees with {name}"
+    return name, None
+
+
+def _guard(experiment: str, values: Dict[str, object]) -> Tuple[Optional[str], Optional[str]]:
+    """guard_requirement from a task's parameter values; (None, None) for a task without the guard. The
+    orchestrator names its task by the YAML's `experiment` parameter, so that wins over `experiment`."""
+    if GUARD_PARAM not in values:
+        return None, None
+    try:
+        need = float(values[GUARD_PARAM])
+    except (TypeError, ValueError):
+        return None, f"{GUARD_PARAM} is not a number"
+    name, problem = guard_requirement(str(values.get("experiment", experiment)), need)
+    return name, (f"{GUARD_PARAM}: {problem}" if problem else None)
+
+
+def allowed_profiles(experiment: str, values: Dict[str, object]) -> List[str]:
+    """The stiffness profiles `experiment` can run with, given its parameter `values`: the one its trial
+    guard demands, else every profile the app offers (tasks without the guard, or with it off)."""
+    name, _ = _guard(experiment, values)
+    return [name] if name else list(SMARTPAD_PROFILES)
+
+
+def task_settings_problem(experiment: str, values: Dict[str, object]) -> Optional[str]:
+    """settings_problem, plus the task's own requirement: what the dashboard checks while editing, before
+    sending the settings to the app and at Start, so the SmartPad is never offered a profile the trial
+    guard will refuse. The guard still checks the cabinet's own report before every go cue."""
+    problem = settings_problem(values)
+    if problem:
+        return problem
+    name, problem = _guard(experiment, values)
+    if problem:
+        return problem
+    if name and str(values["smartpad.stiffness_profile"]) != name:
+        return (f"smartpad.stiffness_profile must be {name} for this task: before every go cue it checks "
+                f"that the cabinet runs {name} ({GUARD_PARAM} {float(values[GUARD_PARAM]):g})")
+    return None
+
+
+def edit_problem(experiment: str, name: str, before: Dict[str, object], after: Dict[str, object]) -> Optional[str]:
+    """task_settings_problem for an edit of `name` (values `before` -> `after`), or None if the edit may be
+    made. A problem blocks it if the edit causes it, or if it is about `name` itself (the edit leaves its
+    own setting wrong). One that was already there and is about another setting does not: editing the
+    damping is allowed while the profile is wrong, and the problem, naming the setting to change, is still
+    refused before sending and at Start. Every task_settings_problem starts with the setting it is about."""
+    problem = task_settings_problem(experiment, after)
+    if problem is None or problem.startswith(name + " ") or problem.startswith(name + ":"):
+        return problem
+    return None if problem == task_settings_problem(experiment, before) else problem
 
 
 # The app's other choices, in its order (send_periods_, client_names_, damping_vals_, ns_stiffness_vals_).

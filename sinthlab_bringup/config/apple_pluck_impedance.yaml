@@ -8,7 +8,7 @@
     smartpad:  # the SmartPad app's settings for this task
       send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
       remote_ip: 172.31.1.148  # where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100
-      stiffness_profile: "Uniform 100"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
+      stiffness_profile: "Uniform 400"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
       damping: 0.7  # Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0
       nullspace_stiffness: 30.0  # elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5
 
@@ -66,8 +66,10 @@
     #
     # >>> THE BASE is the profile picked on the SmartPad: the app reports it to ROS, and the run uses the
     #     reported stiffness (Uniform 100 -> 100 N/m, Uniform 400 -> 400 N/m). The felt-stiffness slider
-    #     then runs from 50 N/m up to it, in steps of 10, once the run has started. For a stiffer range,
-    #     or a firmer elbow wall and floor, pick "Uniform 400". The further below the base you go, the
+    #     then runs from 50 N/m up to it, in steps of 10, once the run has started. Apple Pluck runs on
+    #     "Uniform 400": a firmer elbow wall and floor, and a snatch the hand cannot simply hold back (on
+    #     Uniform 100 the spring pulls only 1 N per cm, so the snatch was slow and a pull toward the body
+    #     held the apple). The further below the base you go, the
     #     more a quick pull feels like the base (see below): choose a base near the stiffest you will
     #     actually use. base_stiffness_n_per_m below is used only until the SmartPad report arrives.
     #     A felt stiffness equal to the base switches the softening off: the arm feels the bare profile.
@@ -75,8 +77,8 @@
     # slightly behind the arm), and at a fixed damping ratio a stiffer base is more damped -- pick a
     # lower damping ratio on the SmartPad if pulls feel viscous.
     resistance:  # felt stiffness of the pull
-      base_stiffness_n_per_m: 100.0  # fallback base until the SmartPad app reports its profile [N/m] (per-run)
-      stiffness_n_per_m: 100.0  # felt stiffness of the pull [N/m] (live, from the next trial): 50 up to the base
+      base_stiffness_n_per_m: 400.0  # fallback base until the SmartPad app reports its profile [N/m] (per-run): Uniform 400, as smartpad.stiffness_profile
+      stiffness_n_per_m: 100.0  # felt stiffness of the pull [N/m] (live, from the next trial): 50 up to the base; 100 on the 400 base feels like the old Uniform 100
       # THE ELBOW WALL. A pull toward the monkey straightens the elbow (A4 -> 0); a straight elbow can
       # fold back the wrong way and stay there. The equilibrium never follows the arm closer to straight
       # than this, so from there the full base spring resists. That is a real wall only on a stiff base:
@@ -84,15 +86,22 @@
       # Uniform 100 only 1 N per cm. From the start, 35 deg is reached ~28 cm out (~14 cm if the pull
       # also goes 30 deg up) and the elbow is straight ~35 cm out (~19 cm).
       elbow_min_deg: 35.0  # the equilibrium never follows the elbow (A4) closer to straight than this [deg]
-      # After the snap the apple is "plucked": the pull-back fades to nothing and the equilibrium follows
-      # the arm. After force_release_shutdown_delay_sec the arm parks once it has come to rest with the
-      # elbow bent -- or after this long anyway, with a warning.
-      park_wait_timeout_sec: 5.0  # longest wait for the released arm to come to rest before parking [s]
+      # The snatch parks only with the elbow bent (normally so at once): a park move from a straight
+      # elbow can fold it the wrong way. If it is not, it waits this long at most, then parks with a warning.
+      park_wait_timeout_sec: 5.0  # longest wait for a bent elbow before the snatch parks [s]
+
+    # ---- AFTER THE SNAP: THE SNATCH (every trial; the hold is live, from the next trial) ----
+    # The pull resistance holds as it was for snatch_after_sec, then the arm leaves for park at once, at
+    # move_to_park.early_touch_speed_scale, taking the apple from the hand. The park move starts from the
+    # spring's equilibrium, which is at or behind the hand, so the arm heads straight back toward park.
+    # The same setting as Cued Reaches, with the same 0.5 s default hold.
+    force_release:  # after the snap: the snatch, in every trial
+      snatch_after_sec: 0.5  # how long the arm holds after the snap cue before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s]
 
     # Apple-pluck drives a joint position controller (LBRJointPositionCommandController) via the
     # MoveToPositionJointSpace action; the cabinet (LbrImpedanceControlServer) provides compliance.
     # ==== PARADIGM -- fixed for the run ====
-    #   pluck         the pull from a fixed start: go cue -> pull -> threshold -> hold -> park.
+    #   pluck         the pull from a fixed start: go cue -> pull -> threshold -> snatch to park.
     #   perturb       the same, but after the go cue the apple is displaced by a polar (r, theta) offset
     #                 (perturb_start, below), and the pull is measured from where it settles.
     #   perturb_bump  the same perturbation, but triggered when the hand GRASPS the apple (grasp, below),
@@ -104,7 +113,7 @@
     # Every trial is recorded as experiment "apple_pluck", with this paradigm in its sidecar.
     paradigm: "pluck"  # pluck | perturb | perturb_bump | random_start
 
-    apple_pluck_impedance_control_displacement:  # pull monitor: baseline -> threshold (snap) -> hold -> park
+    apple_pluck_impedance_control_displacement:  # pull monitor: baseline -> threshold (snap); then the snatch parks
       update_rate: 200  # Action loop rate [Hz]
       base_frame: lbr_link_0  # TF frame positions are measured in
       ee_frame: lbr_link_ee  # TF frame of the end effector being tracked
@@ -113,7 +122,6 @@
       # base axis carries the pull. (x | y | z would measure just that base-frame axis.)
       cartesian_axis: norm  # how the pull is measured: norm = 3-D distance; x | y | z = that base axis only
       cartesian_displacement_threshold_m: 0.1  # pull from the baseline that counts as success (snap) [m]
-      force_release_shutdown_delay_sec: 0.8  # after the snap, the apple stays plucked (no pull-back) at least this long before parking [s]
       debug_log_enabled: false  # Enable periodic debug logging for this action
       debug_log_rate_hz: 2.0  # Debug log frequency [Hz]
     move_to_start:  # joint-space move to the trial start pose
@@ -164,12 +172,12 @@
       move_to_pos_a_max: 4.0  # joint acceleration limit [rad/s^2]
       move_to_pos_j_max: 20.0  # joint jerk limit [rad/s^3]
       speed_scale: 1.0  # Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long.
-      early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
+      early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch or a snatch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
       first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park from where the SmartPad app left the arm (per-run); a first move across the straight elbow is refused, not slowed
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       wait_for_physical_arrival: true  # Wait for the measured arm position to reach the target
       cartesian_move_tolerance: 0.03  # Maximum distance from the park target at arrival [m]
-      physical_arrival_timeout_sec: 10.0  # Wait this long for the measured arm position to reach the target before issuing a warning [s]
+      physical_arrival_timeout_sec: 1.5  # stop waiting for the measured arm to reach park after this long, with a warning [s]; the hold at park (hold_sec) follows either way
       debug_log_enabled: false  # Enable periodic debug logging for this action
       debug_log_rate_hz: 2.0  # Debug log frequency [Hz]
     # ==== PERTURB PARADIGMS ONLY: the displacement of the apple (live) ====
@@ -196,7 +204,7 @@
       #   Position-only IK lets the apple's axis tilt: up to ~31 / 26 / 19 deg at the caps. The caps live in
       #   sinthlab_bringup/helpers/live_params.py (PERTURB_R_MAX); the dashboard and the orchestrator
       #   both enforce them, and the action warns if a solution still lands within 5 deg of a limit.
-      polar_r_m: 0.10  # perturbation distance from the start [m] (~10 N on a held apple at Uniform 100)
+      polar_r_m: 0.10  # perturbation distance from the start [m] (~40 N on a held apple at Uniform 400, ~10 N at Uniform 100)
       polar_theta_deg: 0.0  # perturbation direction within polar_plane [deg] (frontal: 0 = +Y, 90 = up)
       polar_plane: frontal  # plane theta turns in: frontal (Y-Z) | horizontal (X-Y) | sagittal (X-Z)
       joint_move_tolerance: 0.01  # Maximum joint error at the target [rad]
@@ -298,16 +306,16 @@
         W: [-0.05, 0.0]  # 5 cm to the monkey's left (-Y)
         NW: [-0.0354, 0.0354]  # 5 cm up and to the monkey's left
 
-    audio_cue_play:  # trial-start (go) tone
-      frequency_hz: 1500  # trial-start (go) tone: pitch [Hz]
-      duration_ms: 1500  # trial-start (go) tone: length [ms]
-    audio_cue_snap:  # threshold-reached tone
-      frequency_hz: 2000  # threshold-reached tone: pitch [Hz]
-      duration_ms: 500  # threshold-reached tone: length [ms]
+    audio_cue_play:  # the go tone: the same in every task (helpers/standard_cues.py, checked by CI)
+      frequency_hz: 1500  # go tone: pitch [Hz]
+      duration_ms: 800  # go tone: length [ms]
+    audio_cue_reward:  # the reward tone, with every reward given: the same in every task
+      frequency_hz: 800  # reward tone: pitch [Hz]
+      duration_ms: 800  # reward tone: length [ms]
 
     # ---- LIVE parameters: the dashboard (experiment_ctrl_gui) or `ros2 param set` may change these
     # while the experiment runs; they apply from the NEXT trial. So may the cue blocks
-    # (audio_cue_*, visual_cue) and a few experiment knobs -- the full list is
+    # (audio_cue.enabled, visual_cue) and a few experiment knobs -- the full list is
     # sinthlab_bringup/helpers/live_params.py. Everything else is fixed for the run.
     quiet_window_sec: 0.5  # the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum
     response_timeout_sec: 30.0  # no pluck within this long after armed (perturb bump: no grasp within this long after the go cue) -> the trial ends (event response_timeout), no reward, park [s]

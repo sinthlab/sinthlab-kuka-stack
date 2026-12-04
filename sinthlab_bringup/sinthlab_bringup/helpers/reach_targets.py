@@ -106,3 +106,33 @@ def open_span(target: str, ends: Sequence[str], rail_ends_m: Tuple[float, float]
     lo, hi = rail_ends_m
     centre = min(max(0.0, lo), hi)
     return (lo, centre) if target == ends[0] else (centre, hi)
+
+
+# An end counts as reached within centre_out.end_tol_m of it. A tolerance as long as the rail would score
+# the start itself (a 1 cm reach with the 2 cm default pays a hand that never moved), so the hand must
+# always travel at least this far from the centre before an end can count [m]. The same margin applies to
+# the generated maze's goal and dead ends (helpers/maze_gen.py).
+MIN_TRAVEL_M = 0.005
+
+
+def tolerance_problem(ends_m: Sequence[Tuple[str, float]], tol: float, name: str = "centre_out.end_tol_m"
+                      ) -> Optional[str]:
+    """None if every end, (name, distance from the centre [m]), lies at least MIN_TRAVEL_M beyond its
+    tolerance zone, else the reason. Each end is checked on its own, so asymmetric reaches are covered."""
+    tol = float(tol)
+    for end, dist in ends_m:
+        dist = abs(float(dist))
+        if dist - tol < MIN_TRAVEL_M - 1e-9:
+            most = dist - MIN_TRAVEL_M
+            fix = (f"use at most {most * 100:.1f} cm" if most > 0 else f"lengthen the {end} reach")
+            return (f"{name} ({tol * 100:g} cm) is too long for the {end} end, {dist * 100:g} cm from the "
+                    f"centre: an end must start at least {MIN_TRAVEL_M * 1000:g} mm from the centre, or a hand "
+                    f"that has not moved would count as reaching it. {fix[0].upper() + fix[1:]}.")
+    return None
+
+
+def end_thresholds(lo: float, hi: float, tol: float) -> Tuple[float, float]:
+    """Where the (rail_min, rail_max) ends start to count [m from the centre]: tol short of each end, but never
+    within MIN_TRAVEL_M of the centre, so a tolerance that slipped past validation still cannot score a hand
+    at the start."""
+    return min(lo + tol, -MIN_TRAVEL_M), max(hi - tol, MIN_TRAVEL_M)

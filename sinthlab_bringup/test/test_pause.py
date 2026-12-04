@@ -50,8 +50,9 @@ class Orchestrator:
 def control():
     c = ExperimentControl.__new__(ExperimentControl)     # no ROS: the trial gate only
     c._log, c._stopped, c._held, c._paused, c._resume_fn = Log(), False, False, False, None
-    c._stop_hooks, c._reloaders, c._pending, c._reward_timers, c._reward_wait = [], [], {}, [], None
-    c._sequence_rewards, c._reward_ready_at, c._trial = False, 0.0, 3
+    c._stop_hooks, c._reloaders, c._pending, c._reward_wait = [], [], {}, None
+    c._init_rewards()
+    c._sequence_rewards, c._trial = False, 3
     c.phases = []
     c._set_phase = lambda phase, arg=None: c.phases.append(phase)
     c._publish = lambda: None

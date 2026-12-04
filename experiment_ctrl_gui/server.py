@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import traceback
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,7 +31,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import experiments as ex  # noqa: E402
-from params import ExperimentParams, read_fixed_config  # noqa: E402
+from params import RETIRED_SETTINGS, ExperimentParams, read_fixed_config  # noqa: E402
 from ros_bridge import DemoBridge, make_bridge  # noqa: E402
 import board as cue_board  # noqa: E402
 import run_summary  # noqa: E402
@@ -47,6 +48,8 @@ from live_view import LiveView  # noqa: E402
 import ttl  # noqa: E402
 import smartpad_sender  # noqa: E402
 from sinthlab_bringup.helpers import stiffness_profiles  # noqa: E402
+from sinthlab_bringup.helpers import run_identity  # noqa: E402
+import valve  # noqa: E402
 from postprocess import PostProcessor  # noqa: E402
 from runner import LaunchRunner  # noqa: E402
 from session_history import SessionHistory  # noqa: E402
@@ -58,9 +61,36 @@ STOP_PARK_TIMEOUT_SEC = 60.0   # Stop: end the launch anyway if the arm has not 
 CSRF_HEADER = "X-Experiment-Ctrl"   # a cross-site page cannot send a custom header without CORS
 
 
+class RunLaunch:
+    """One dashboard Start, from its first check to the end of its launch: its id (passed as start_id:=,
+    and written by the recorder into the run folder: helpers/run_identity.py), the valve claim it holds all
+    along (valve.py), its launch process, and its run folder once the recorder has made it."""
+
+    def __init__(self, start_id: str, key: str, subject: str, claim: valve.Claim) -> None:
+        self.start_id, self.key, self.subject, self.claim = start_id, key, subject, claim
+        self.proc = None                          # the launch, once started
+        self.started_at: Optional[float] = None
+        self.profile: Optional[dict] = None       # the monkey's profile the run started with
+        self.folder: Optional[Path] = None        # bound once found, so later copies cannot replace it
+        self.ambiguous: List[Path] = []
+        self.closed = False                       # the launch has ended: what was found is final
+
+    def find_folder(self) -> Optional[Path]:
+        """This run's folder: the one whose run_launch.json has this Start's id. None until the recorder has
+        made it, for a launch that never got that far, and if two folders claim the id."""
+        if self.folder is not None:
+            return self.folder if self.folder.is_dir() else None
+        if self.started_at is None or self.closed:
+            return None
+        found = run_identity.find(ex.DATA, self.start_id, self.key, self.subject, since=self.started_at)
+        if len(found) == 1:
+            self.folder = found[0]
+        self.ambiguous = found if len(found) > 1 else []
+        return self.folder
+
+
 class App:
     def __init__(self, demo: bool, robot_name: str) -> None:
-        self._sessions_done: Optional[str] = None   # the last run folder added to sessions.csv
         if demo:            # demo runs write their sessions.csv rows here, never beside real data
             import tempfile
             ex.DATA = Path(tempfile.mkdtemp(prefix="kuka_demo_data_"))
@@ -82,7 +112,12 @@ class App:
         self.subject = ""
         self.profile: Optional[dict] = None
         self._run_subject: Optional[str] = None
-        self._run_profile: Optional[dict] = None    # the profile the current run started with
+        # The Start under way or running (its id, valve claim, run folder), and the last one that ended.
+        self._run_launch: Optional[RunLaunch] = None
+        self._last_run_launch: Optional[RunLaunch] = None
+        self._launch_lock = threading.Lock()
+        # One user of the juice valve at a time: a run, from Start's first check, or a calibration job.
+        self.valve = valve.ValveOwner()
         self.settings_lock = threading.RLock()
         self._clients: List[queue.Queue] = []
         self._clients_lock = threading.Lock()
@@ -95,7 +130,7 @@ class App:
         if not self.bridge.available:
             self.runner.emit(f"ROS not available: {self.bridge.reason}", "warn")
         self.post = PostProcessor(self.broadcast, self.runner.emit, self._busy)
-        self.calib = calibration.Calibrator(demo, self._busy, self.runner.emit)
+        self.calib = calibration.Calibrator(demo, self._busy, self.runner.emit, valve_owner=self.valve)
         self.live_view = LiveView(self.bridge)
         # The SmartPad app's settings (smartpad_sender.py): the task selected on the page, or the run's.
         self.selected: Optional[str] = None
@@ -134,25 +169,55 @@ class App:
             self.broadcast("state", self.state())
 
     def smartpad_target(self, quiet: bool = False) -> Optional[Tuple[str, str, Dict[str, object]]]:
-        """What the dashboard sends the SmartPad app (smartpad_sender.py): the settings the run started
-        with while it runs, else the selected task's, with today's edits. None if there is nothing to send
-        (no task selected yet, or its smartpad.* values are not among the app's; said once in the log,
-        unless `quiet`)."""
-        if self.runner.running() and self._run_smartpad:
+        """What the dashboard sends the SmartPad app (smartpad_sender.py), from whatever owns the rig:
+
+          our launch (running or stopping, and its   the settings it started with, checked at Start
+            nodes' heartbeats until they go stale)
+          a run started outside the dashboard        nothing: its settings were never checked here (its
+                                                     YAML and edits are the terminal's), and the selected
+                                                     task's would offer the app the wrong task
+          nothing running                            the selected task's, with today's edits
+
+        None if there is nothing to send (no task selected yet, a run outside the dashboard, or the selected
+        task's smartpad.* values fail stiffness_profiles.task_settings_problem); the reason is said once in
+        the log, unless `quiet`."""
+        if (self.runner.running() or self.runner.state != "idle") and self._run_smartpad:
             return self._run_smartpad
-        key = self.selected
-        if key not in self.params:
+        key, message = self.selected, None
+        status = self.status()
+        if status and not status["stale"]:
+            if self._own_heartbeat(status):
+                run = self._run_smartpad
+                return run if run and run[0] == status.get("experiment") else None
+            exp = ex.BY_KEY.get(status.get("experiment"))
+            message = (f"SmartPad settings not sent: {exp.label if exp else status.get('experiment') or 'an experiment'} "
+                       f"is running outside the dashboard, and its settings are not known here. If the app "
+                       f"asks, choose them on the SmartPad.")
+        elif key not in self.params:
+            return None
+        else:
+            problem = stiffness_profiles.task_settings_problem(key, self.params[key].current())
+            if problem:
+                message = (f"SmartPad settings for {ex.BY_KEY[key].label} not sent: {problem}. "
+                           f"The app will ask its questions instead.")
+        if not quiet and message != self._smartpad_problem:
+            self._smartpad_problem = message
+            if message:
+                self.runner.emit(message, "warn")
+        if message:
             return None
         values = self.params[key].current()
-        problem = stiffness_profiles.settings_problem(values)
-        if not quiet and problem != self._smartpad_problem:
-            self._smartpad_problem = problem
-            if problem:
-                self.runner.emit(f"SmartPad settings for {ex.BY_KEY[key].label} not sent: {problem}. "
-                                 f"The app will ask its questions instead.", "warn")
-        if problem:
-            return None
         return key, ex.BY_KEY[key].label, {k: values[k] for k in stiffness_profiles.SETTINGS}
+
+    def _own_heartbeat(self, status: dict) -> bool:
+        """True if `status` comes from our own launch, which has ended: same task, received before its nodes
+        were gone (LaunchRunner.ours_until; they can outlive ros2 launch by a few seconds, and their last
+        heartbeat stays fresh for STATUS_STALE_SEC after). Such a heartbeat is not a run outside the
+        dashboard: the banner, Start, Stop and the SmartPad sender all ask this."""
+        until = self.runner.ours_until()
+        return (until is not None and self.runner.state == "idle"
+                and status.get("experiment") == self.runner.experiment
+                and float(status.get("_rx", 0.0)) <= until)
 
     def select(self, key: str) -> dict:
         """The task selected on the page: its SmartPad settings are sent while nothing runs."""
@@ -226,7 +291,8 @@ class App:
     def state(self) -> dict:
         r = self.runner
         status = self.status()
-        external = (r.state == "idle" and status is not None and not status["stale"])
+        external = (r.state == "idle" and status is not None and not status["stale"]
+                    and not self._own_heartbeat(status))
         return {
             "runner": {"state": r.state, "experiment": r.experiment, "started_at": r.started_at,
                        "exit_code": r.exit_code, "command": r.command, "params_file": r.params_file,
@@ -270,16 +336,36 @@ class App:
         if clear_edits:
             for p in self.params.values():
                 p.session_edits.clear()
-        if subject != self.subject:
+        loaded = subject != self.subject
+        if loaded:
             for p in self.params.values():
                 try:
                     p.live_edits = p.load_live_edits(subject)
                 except (OSError, ValueError) as exc:
                     p.live_edits = {}
                     self.runner.emit(f"Could not load {subject}'s live edits for {p.exp.label}: {exc}", "warn")
+                if getattr(p, "discarded_edits", None):
+                    self.runner.emit(f"Discarded {subject}'s saved {', '.join(p.discarded_edits)} for {p.exp.label}: "
+                                     "the go and reward cues are the same in every task (standard_cues.py)", "warn")
+                retired = getattr(p, "retired_edits", [])
+                for name in retired:
+                    self.runner.emit(f"Dropped {subject}'s saved {name} for {p.exp.label}: "
+                                     f"{RETIRED_SETTINGS[name]}", "warn")
+                if retired or getattr(p, "discarded_edits", None):
+                    try:
+                        p.save_live_edits(subject)      # once: the warning does not come back on the next select
+                    except OSError as exc:
+                        self.runner.emit(f"Could not save {subject}'s live edits for {p.exp.label}: {exc}", "warn")
         self.subject = subject
         self.profile = profile
         self._apply_profile()
+        for p in self.params.values() if loaded else ():
+            # Saved before a check existed (an N-Choice p_min above its p_max), or a setting no longer live:
+            # Start refuses them, so say so now.
+            problem = p.saved_edits_problem(p.current()) if p.live_edits else None
+            if problem:
+                self.runner.emit(f"{subject}'s saved live edits for {p.exp.label} cannot be used: {problem}. "
+                                 f"Change them under All settings, or reset them, before Start.", "warn")
         tag = f"profile v{self.profile['version']}" if self.profile else (
             "no profile: the task YAMLs" if subject != profiles.SUBJECT_TEST else "test: the task YAMLs")
         self.runner.emit(f"Monkey: {subject} ({tag})", "gui")
@@ -386,13 +472,24 @@ class App:
         return st.get("experiment") or "an experiment" if st and not st["stale"] else None
 
     def data_folder(self) -> Optional[str]:
-        r = self.runner
-        if not r.experiment or not r.started_at:
-            return None
-        exp = ex.BY_KEY[r.experiment]
-        folders = [p for p in ex.outcome_tables.run_folders(ex.DATA, exp.key, self._run_subject)
-                   if p.stat().st_mtime >= r.started_at]
-        return str(max(folders, key=lambda p: p.stat().st_mtime)) if folders else None
+        """The run folder of the dashboard's run (running, or the last one), found by its Start id: never
+        another recording of the same monkey and task, however recently it was copied or changed."""
+        launch = self._run_launch if self._run_launch and self._run_launch.started_at else self._last_run_launch
+        folder = launch.find_folder() if launch else None
+        return str(folder) if folder else None
+
+    def _last_run(self, key: str) -> Optional[str]:
+        """Between runs: the last run of this task for the monkey selected (any monkey if none is). The
+        dashboard's own last run if it is one, else the run of that task and monkey that STARTED last (its
+        folder name), so a copied older recording, or another monkey's, never stands in for it."""
+        subject = self.subject or None
+        last = self._last_run_launch
+        if last and last.key == key and (subject is None or last.subject == subject):
+            folder = last.find_folder()
+            if folder:
+                return str(folder)
+        folder = run_identity.latest(ex.outcome_tables.run_folders(ex.DATA, key, subject))
+        return str(folder) if folder else None
 
     def _on_status(self, status: dict) -> None:
         try:
@@ -414,16 +511,97 @@ class App:
                     if isinstance(self.bridge, DemoBridge):
                         self.bridge.launch_ended()
                     self.stopping = False
-                    # The run is over: add its row to sessions.csv (from the recorder's trials.csv).
-                    folder = self.data_folder()
-                    if folder and folder != self._sessions_done:
-                        self._sessions_done = folder
-                        if self._run_profile:
-                            _profile_copy(self, folder, self._run_profile)
-                        threading.Thread(target=_session_row, args=(self, folder), daemon=True).start()
-                    self._run_profile = None
+                    launch = self._ended_launch()
+                    if launch:
+                        self._finish_launch(launch)
                     self._apply_profile()    # a profile saved during the run reaches this task now
         self.broadcast("state", self.state())
+
+    # ------------------------------------------------------------------ a Start's launch and its valve claim
+
+    def _reserve(self, key: str, subject: str) -> RunLaunch:
+        """Claim the valve for a Start, before any of its checks, and give it its id. Refused while a
+        calibration job dispenses, a Diagnostics pulse goes out, or another Start is under way or ending."""
+        label = ex.BY_KEY[key].label
+        try:
+            claim = self.valve.claim("run", label)
+        except valve.ValveBusy as exc:
+            h = exc.holder
+            if h.kind == "calibration":
+                raise RuntimeError(f"Reward calibration is using the valve ({h.label}): wait for it, or "
+                                   f"stop it on the Reward calibration page") from None
+            if h.kind == "run":
+                raise RuntimeError(f"{h.label} is starting or still ending: wait for it") from None
+            raise RuntimeError(f"{h.label} is using the valve: try again in a moment") from None
+        launch = RunLaunch(run_identity.new_start_id(), key, subject, claim)
+        with self._launch_lock:
+            self._run_launch = launch
+        return launch
+
+    def _drop_launch(self, launch: RunLaunch) -> bool:
+        """A Start that did not launch (a check refused it, an error, a cancel): forget it, free the valve.
+        Once its launch process exists, nothing is dropped (False): the launch keeps the valve and its record
+        until the runner reports it ended (_on_runner_state), which writes its profile copy and sessions.csv
+        row as usual."""
+        with self._launch_lock:
+            if launch.proc is not None:
+                return False
+            if self._run_launch is launch:
+                self._run_launch = None
+        launch.claim.release()
+        return True
+
+    def _run_process(self, launch: RunLaunch, key: str, cmd: list, params_file: Optional[str]) -> None:
+        """runner.start, binding the launch to its process even if start raises after the process began
+        (e.g. a state broadcast that failed), so the error cannot free the valve of a running launch."""
+        before = self.runner.proc
+        try:
+            self.runner.start(key, cmd, params_file)
+        finally:
+            proc = self.runner.proc
+            if proc is not None and proc is not before:
+                with self._launch_lock:
+                    launch.proc = proc
+
+    def _after_launch_error(self, exc: BaseException) -> None:
+        """An error after the launch began (a log line, a broadcast): logged, the run goes on."""
+        try:
+            self.runner.emit(f"Started, but the dashboard hit an error after the launch began "
+                             f"({type(exc).__name__}: {exc}). The run goes on; Stop ends it as usual.", "warn")
+        except Exception:
+            traceback.print_exc()
+
+    def _ended_launch(self) -> Optional[RunLaunch]:
+        """The dashboard's launch, once its process has ended (taken once). None while a Start is still
+        being checked, or its launch runs."""
+        with self._launch_lock:
+            launch = self._run_launch
+            if launch is None or launch.proc is None:
+                return None
+            if self.runner.proc is launch.proc and launch.proc.poll() is None:
+                return None
+            self._run_launch, self._last_run_launch = None, launch
+            return launch
+
+    def _finish_launch(self, launch: RunLaunch) -> None:
+        """The run is over: the profile it started with beside its recording, its sessions.csv row, and the
+        valve back. Only into the folder with this Start's id; a launch that made none writes nothing."""
+        try:
+            folder = launch.find_folder()
+            launch.closed = True
+            if folder:
+                if launch.profile:
+                    _profile_copy(self, str(folder), launch.profile)
+                threading.Thread(target=_session_row, args=(self, str(folder)), daemon=True).start()
+            elif launch.ambiguous:
+                self.runner.emit(f"Several folders carry this run's Start id {launch.start_id} "
+                                 f"({', '.join(p.name for p in launch.ambiguous)}): no profile copy written and "
+                                 f"nothing added to sessions.csv. Rebuild with analysis/outcome_tables.py.", "warn")
+            else:
+                self.runner.emit(f"This run left no recording folder (Start id {launch.start_id}): nothing to add "
+                                 f"to sessions.csv.", "gui")
+        finally:
+            launch.claim.release()
 
     # ------------------------------------------------------------------ actions
 
@@ -445,11 +623,24 @@ class App:
                 raise RuntimeError(f"Monkey set to {subject}. Check the settings, then press Start again.")
         if self.runner.state != "idle" or self.runner.running():
             raise RuntimeError(f"{self.runner.experiment} is already running; stop it first")
-        if self.calib.running():
-            raise RuntimeError(f"Reward calibration is using the valve ({self.calib.running()}): wait for it, or "
-                               f"stop it on the Reward calibration page")
+        # The valve is ours from here (a calibration job cannot start during the checks below), and is given
+        # back if any of them refuses, or when the launch ends.
+        launch = self._reserve(key, subject)
+        try:
+            self._start_checked(launch, exp, key, subject)
+        except BaseException as exc:
+            if not self._drop_launch(launch):
+                self._after_launch_error(exc)    # it runs: report the error, keep the claim, do not fail Start
+            else:
+                raise
+        if launch.proc is not None and launch.proc.poll() is not None and self.runner.state == "idle":
+            self._on_runner_state()          # it ended at once, before the launch was bound to it
+        return {"ok": True}
+
+    def _start_checked(self, launch: RunLaunch, exp: "ex.Experiment", key: str, subject: str) -> None:
+        """Start's checks and the launch, with the valve claimed (start)."""
         s = self.status()
-        if s and not s["stale"]:
+        if s and not s["stale"] and not self._own_heartbeat(s):
             raise RuntimeError(f"{s.get('experiment')} is already running outside the dashboard "
                                f"({s.get('node')}). Stop it in its terminal first.")
         if not self.demo:
@@ -459,7 +650,8 @@ class App:
                 raise RuntimeError(f"Not starting: {stale}")
             # Leftovers of an earlier run (e.g. an old ros2_control_node holding the FRI connection) make
             # a new launch hang at its controller spawners: end them first. A live experiment started
-            # outside the dashboard was refused above, so anything matching now is a leftover.
+            # outside the dashboard was refused above, so anything matching now is a leftover (our last
+            # run's nodes included, if they are still ending).
             self.runner.clean_leftovers()
             left = self.runner.leftovers()
             if left:
@@ -472,6 +664,9 @@ class App:
         problem = p.saved_edits_problem(current)
         if problem:
             raise ValueError(f"Not starting: {problem}. Review or reset the saved live edits.")
+        problem = ex.live_params.choice_geometry_problem(current)   # e.g. a reach's end tolerance vs its rail
+        if problem:
+            raise ValueError(f"Not starting: {problem.rstrip('.')}.")
         problem = kinematics.floor_problem(current)
         if problem:                              # refuse here, with the reason, before anything launches
             raise ValueError(f"Not starting: {problem}. Change the floor or the pose on the Per-run tab.")
@@ -481,7 +676,7 @@ class App:
         problem = maze_gen.params_problem(current, subject)  # the generated maze: its layout must fit the area
         if problem:
             raise ValueError(f"Not starting: {problem}.")
-        problem = stiffness_profiles.settings_problem(current)   # what the SmartPad app is sent
+        problem = stiffness_profiles.task_settings_problem(key, current)   # what the SmartPad app is sent
         if problem:
             raise ValueError(f"Not starting: {problem}. Change it on the Per-run tab.")
         overrides = p.launch_overrides()          # edited YAML (+ CLIK posture) or nothing
@@ -492,13 +687,15 @@ class App:
             cmd = ["ros2", "launch", "sinthlab_bringup", exp.launch_file]
             cmd += [f"{k}:={v}" for k, v in overrides.items()]
             cmd += [f"subject:={subject}"]          # recorded with every trial (TrialRecorder)
+            cmd += [f"start_id:={launch.start_id}"]   # written into the run folder: how this run's folder is found
         self.stopping = False
         self._run_subject = subject
         self.selected = key
         self._run_smartpad = (key, exp.label, {k: current[k] for k in stiffness_profiles.SETTINGS})
-        self.runner.start(key, cmd, params_file)
+        launch.profile = dict(self.profile) if p.profile_tag() else None
+        launch.started_at = time.time()
+        self._run_process(launch, key, cmd, params_file)
         self.runner.emit(f"Subject: {subject}" + (f" (profile {p.profile_tag()})" if p.profile_tag() else ""), "gui")
-        self._run_profile = dict(self.profile) if p.profile_tag() else None
         if p.edits:
             self.runner.emit(f"Per-run edits: {json.dumps(p.edits)} -> {params_file}", "gui")
         if "clik_nullspace_cfg" in overrides:
@@ -506,7 +703,6 @@ class App:
                              f"{overrides['clik_nullspace_cfg']}", "gui")
         if isinstance(self.bridge, DemoBridge):
             self.bridge.launch_started(exp, current, subject)
-        return {"ok": True}
 
     def pause(self, resume: bool = False) -> dict:
         """Pause: end the trial now, park, and hold until Resume -- the launch, FRI and the SmartPad app keep
@@ -525,7 +721,7 @@ class App:
     def stop(self) -> dict:
         exp = self.running_experiment()
         if not self.runner.running():
-            if exp:
+            if exp and not self._own_heartbeat(self.status() or {}):
                 raise RuntimeError("This experiment was started outside the dashboard; stop it with "
                                    "Ctrl-C in its terminal.")
             raise RuntimeError("nothing is running")
@@ -579,10 +775,7 @@ class App:
             rows = self.bridge.run_rows() if getattr(self.bridge, "_exp", None) is exp else []
             return {"experiment": exp.key, "run": getattr(self.bridge, "_run", None), "rows": rows, "running": running,
                     "summary": None if running else _run_summary(exp, rows)}
-        folder = self.data_folder() if running else None
-        if folder is None and not running:
-            runs = sorted(ex.outcome_tables.run_folders(ex.DATA, exp.key), key=lambda p: p.stat().st_mtime)
-            folder = str(runs[-1]) if runs else None
+        folder = self.data_folder() if running else self._last_run(exp.key)
         rows = ex.outcome_tables.read_trials(folder) if folder else []
         return {"experiment": exp.key, "run": Path(folder).name if folder else None, "rows": rows, "running": running,
                 "summary": None if running else _run_summary(exp, rows)}
@@ -628,8 +821,7 @@ class App:
         elif running:
             folder = self.data_folder()      # None until the run's first file: then it waits, not the last run's map
         if folder is None and not running:
-            runs = sorted(ex.outcome_tables.run_folders(ex.DATA, exp.key), key=lambda p: p.stat().st_mtime)
-            folder = str(runs[-1]) if runs else None
+            folder = self._last_run(exp.key)
         params = dict(self.params[exp.key].current())
         metas = ex.outcome_tables.sidecars(folder) if folder else []
         if metas and metas[-1].get("params"):      # the run's own settings (box, sectors), where recorded
@@ -652,7 +844,16 @@ class App:
         if busy and cmd != "STATUS":
             raise RuntimeError(f"{busy} is running: a test pulse would be recorded by the NSP as a trial "
                                f"edge. Stop it first.")
-        ok, text, ms = self.fake_cabinet.call(cmd) if self.demo else ttl.call(addr, cmd)
+        if not cmd.startswith("PULSE"):
+            ok, text, ms = self.fake_cabinet.call(cmd) if self.demo else ttl.call(addr, cmd)
+            return {"ok": ok, "text": text, "ms": round(ms, 1)}
+        # A pulse can open the juice valve (its output): not while a Start is checked or a calibration dispenses.
+        try:
+            claim = self.valve.claim("diagnostics", f"A Diagnostics pulse ({cmd})")
+        except valve.ValveBusy as exc:
+            raise RuntimeError(f"{exc.holder.label} is using the valve: no test pulse now.") from None
+        with claim:
+            ok, text, ms = self.fake_cabinet.call(cmd) if self.demo else ttl.call(addr, cmd)
         return {"ok": ok, "text": text, "ms": round(ms, 1)}
 
 
@@ -846,7 +1047,13 @@ def make_handler(app: App):
                 value = coerce(body["value"], p.defaults[name])
                 values = {name: value}
                 st = app.status() or {}
-                context = {**(st.get("live") or {}), **(st.get("pending") or {}), **values}
+                # The values in force with this change: the node's live ones and those accepted for the next
+                # trial (pairs such as N-Choice's p_min and p_max are checked against the other's pending
+                # value). Under them, the dashboard's own LIVE values, for a node not yet reporting; never its
+                # per-run ones, which may differ from what the node was launched with (a terminal launch, a
+                # YAML edited since): the node's gate checks those pairs.
+                context = {k: v for k, v in p.current().items() if ex.live_params.is_live(exp.key, k)}
+                context.update({**(st.get("live") or {}), **(st.get("pending") or {}), **values})
                 try:        # the resistance base is what the SmartPad app reports, not the YAML
                     context["resistance.base_stiffness_n_per_m"] = float(st["smartpad"]["settings"]["stiffness"][0])
                 except (KeyError, IndexError, TypeError, ValueError):
@@ -861,7 +1068,8 @@ def make_handler(app: App):
                     if problem:
                         raise ValueError(problem)
                 # Cued Reaches, free: the reach, its perturbations and the box, together (the node checks the same).
-                # The generated maze: the layout must still fit the area.
+                # The generated maze: the layout must still fit the area. A reach's end tolerance is left to the
+                # node's gate: it needs the running rail's ends, not the next run's in p.current().
                 merged = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {}), **values}
                 problem = free_reach.params_problem(merged) or maze_gen.params_problem(merged, app.maze_subject())
                 if problem:
@@ -968,13 +1176,13 @@ SUBJECT = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$")
 
 
 def check_subject(subject: str) -> str:
-    """The subject ID for a Start: required; letters, digits, _ and -, up to 32 characters (it becomes a
-    launch argument and a file-name part)."""
+    """The subject ID for a Start: required; a letter or digit, then letters, digits, _ and -, up to 32
+    characters (it becomes a launch argument and a file-name part)."""
     subject = (subject or "").strip()
     if not subject:
         raise ValueError("Enter a subject ID to start (use 'test' for a run without an animal)")
     if not SUBJECT.match(subject):
-        raise ValueError(f"Subject ID {subject!r}: use letters, digits, _ and - only (up to 32)")
+        raise ValueError(f"Subject ID {subject!r}: start with a letter or digit, then letters, digits, _ and - only (up to 32)")
     return subject
 
 
@@ -1030,14 +1238,19 @@ def _validate(app: App, folder: str) -> None:
         app.runner.emit(f"[validate] {line}", "gui" if proc.returncode == 0 else "warn")
 
 
-def main() -> int:
+def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
+    """The command line. kuka.sh passes its target's --port first; a later --port wins."""
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--host", default="127.0.0.1",
                     help="address to serve on (default 127.0.0.1: this computer only)")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--robot-name", default="lbr", help="ROS namespace of the arm (default lbr)")
     ap.add_argument("--demo", action="store_true", help="simulate the robot; nothing is launched")
-    a = ap.parse_args()
+    return ap.parse_args(argv)
+
+
+def main() -> int:
+    a = parse_args()
 
     app = App(demo=a.demo, robot_name=a.robot_name)
     httpd = ThreadingHTTPServer((a.host, a.port), make_handler(app))

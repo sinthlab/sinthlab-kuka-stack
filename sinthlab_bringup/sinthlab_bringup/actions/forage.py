@@ -10,7 +10,10 @@ and the same on every trial. Each trial starts at the start pose, near the arena
     a zone   his hand stays in a zone he has not emptied this trial for forage.dwell_sec -> `zone` (its
              index; the reward pulse, the reward tone, and the reward cue -- the whole ring white -- for
              REWARD_FLASH_SEC). Entering an emptied zone -> `zone_revisit`; entering any zone `zone_enter`.
-    all found -> `forage_done`; the reward cue stays until the hand lets go, as at any trial's end
+             The tone and the white ring follow the reward itself: with reward_pulse.enabled false (or after
+             Stop) the zone is still marked and counted, with no reward cue.
+    all found -> `forage_done`; the reward cue stays until the hand lets go, as at any trial's end (only
+             if the last zone paid: last_paid())
     time limit (forage.time_limit_sec) -> `response_timeout`, the zones found so far having paid
     probe trial -> no cue and no rewards; it ends after forage.probe_sec -> `probe_end`
 
@@ -36,16 +39,17 @@ from rclpy.node import Node as rclpyNode
 
 from sinthlab_bringup.helpers import forage as fg
 from sinthlab_bringup.helpers.node_utils import get_launch_param, get_required_param
+from sinthlab_bringup.helpers.standard_cues import REWARD_FLASH_SEC   # a zone's reward cue, then back to the warm cue
 
 RATE_HZ = 100.0
-REWARD_FLASH_SEC = 1.0          # a zone's reward cue (the whole ring white), then back to the warm cue
 ALL = [0, 1, 2, 3]
 LIVE = ("forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.mode", "warm.start_factor", "warm.shrink_trials",
         "warm.fade_trials", "probe.probability", "probe.after_trial")
 
 
 class ForageMonitor:
-    def __init__(self, node: rclpyNode, admittance, ring, mark: Callable[[str, object], None]) -> None:
+    def __init__(self, node: rclpyNode, admittance, ring, mark: Callable[[str, object], Optional[dict]]) -> None:
+        """`mark` is TrialRecorder.mark: it returns the reward a `zone` scheduled, or None."""
         if admittance.shape() not in fg.SPACES or admittance.box() is None:
             raise ValueError("Foraging needs free_move.rail_axis frontal or none, inside the box (the arena)")
         self._node, self._adm, self._ring, self._mark = node, admittance, ring, mark
@@ -111,6 +115,7 @@ class ForageMonitor:
         self._warm, self._warm_since, self._warm_total = False, None, 0.0
         self._flash_until = 0.0
         self._t_zone = {}
+        self._paid = []
 
     def stop(self) -> None:
         self._on_zone = self._on_done = None
@@ -119,9 +124,14 @@ class ForageMonitor:
     def result(self) -> dict:
         t = self._tracker
         warm = self._warm_total + ((time.monotonic() - self._warm_since) if self._warm and self._warm_since else 0.0)
-        return {"found": list(t.found), "n_found": len(t.found), "n_zones": len(t.plan.zones),
+        return {"found": list(t.found), "n_found": len(t.found), "paid": list(self._paid), "n_zones": len(t.plan.zones),
                 "t_zone_s": [self._t_zone.get(i) for i in t.found], "revisits": t.revisits,
                 "path_m": round(self._path, 4), "warm_on_s": round(warm, 3)}
+
+    def last_paid(self) -> bool:
+        """Whether the last zone found this trial sent the reward (the final zone's reward cue at the trial's end)."""
+        t = getattr(self, "_tracker", None)
+        return bool(t is not None and t.found and t.found[-1] in self._paid)
 
     # ------------------------------------------------------------------ the loop
     def _set_warm(self, on: bool, now: float) -> None:
@@ -152,12 +162,15 @@ class ForageMonitor:
         for ev, i in self._tracker.step(p, now):
             if ev == "zone":
                 self._t_zone[i] = round(now - self._t0, 3)
+                paid = self._mark("zone", i) is not None         # the reward pulse (a reward event), if it pays
+                if not paid:                                     # no reward: no reward cue; the warm cue goes on
+                    continue
+                self._paid.append(i)
                 if self._warm and self._warm_since is not None:   # the reward cue takes the ring
                     self._warm_total += now - self._warm_since
                 self._warm, self._warm_since = False, None
-                self._mark("zone", i)                            # the reward pulse (a reward event)
                 if self._on_zone is not None:
-                    self._on_zone(i)
+                    self._on_zone(i)                             # the reward tone
                 if not self._tracker.done():
                     self._ring.reward()
                     self._flash_until = now + REWARD_FLASH_SEC
