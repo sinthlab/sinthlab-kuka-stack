@@ -291,7 +291,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the current session ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
+| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
 | `free_move.damping_ns_per_m` | `50.0` | 3 – 200 | Damping [N s/m]. Lower values make the arm easier to move. Below about 40 N s/m, it can oscillate. |
 | `free_move.deadband_n` | `2.5` | 0 – 15 | Forces below this threshold are ignored [N]. Use 0 to disable the threshold. |
@@ -338,7 +338,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `floor.height_m` | `0.88` | 0 – 1.3 | Floor height above ground [m] |
 | `floor.reference` | `"apple_bottom"` | `apple_bottom` · `base_edge` | Point kept above the floor (apple_bottom or base_edge, the lowest edge of the Ø188 base) |
 | `floor.trip_margin_m` | `0.03` | 0 – 0.2 | Distance below the floor that triggers a trial abort and park [m] |
-| `experiment` | `"free_move"` |  | free_move \| move_vertical \| move_horizontal: the same node, set by this YAML |
+| `experiment` | `"free_move"` |  | Free Move: the experiment this YAML runs, on the free-move node |
 | `state_topic` | `"lbr_state"` |  | LBRState topic, relative to the robot namespace |
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
@@ -381,7 +381,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.update_rate` | `100` |  | Action loop rate [Hz] |
 | `free_move_safety.base_frame` | `"lbr_link_0"` |  | TF frame positions are measured in |
 | `free_move_safety.ee_frame` | `"lbr_link_ee"` |  | TF frame of the end effector being tracked |
-| `free_move_safety.max_displacement_m` | `0.32` |  | abort if the EE is dragged this far from the start: 8 cm past the box's farthest corner, against the spring (~80 N at 1000 N/m) [m] |
+| `free_move_safety.max_displacement_m` | `0.32` |  | abort if the EE is dragged this far from the start: 10 cm past the standard box's farthest corner, against the spring (~100 N at 1000 N/m) [m] |
 | `free_move_safety.max_speed_mps` | `1.5` |  | abort if the EE moves faster than this [m/s]: about twice the fastest hand push recorded (0.79 m/s, 5 samples in a row), so a monkey pushing harder still passes |
 | `free_move_safety.speed_trip_samples` | `5` |  | consecutive over-speed samples needed to trip (filters single-sample noise) |
 | `free_move_safety.state_timeout_sec` | `0.5` |  | Stop if no robot state arrives within this time [s]. Normally lbr_state arrives every 10 ms. Use 0 to disable. |

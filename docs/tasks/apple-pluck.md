@@ -230,7 +230,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 |---|---|---|---|---|---|
 | Pull threshold [m] | `apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m` | `0.1` | 0.005 – 0.5 | Live | pull from the baseline that counts as success (snap) [m] |
 | Felt stiffness [N/m] | `resistance.stiffness_n_per_m` | `100.0` | 50 – 400 | Live | felt stiffness of the pull [N/m] (live, from the next trial): 50 up to the base; 100 on the 400 base feels like the old Uniform 100 |
-| Time to respond [s] | `response_timeout_sec` | `30.0` | 2 – 600 | Live | no pluck within this long after armed (perturb bump: no grasp within this long after the go cue) -> the trial ends (event response_timeout), no reward, park [s] |
+| Time to respond [s] | `response_timeout_sec` | `30.0` | 2 – 600 | Live | no pluck within this long after armed (perturb bump: no grasp within this long after the go cue; after the grasp the clock runs again from armed) -> the trial ends (event response_timeout), no reward, park [s] |
 | Quiet window [s] | `quiet_window_sec` | `0.5` | 0 – 60 | Live | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the snap cue before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | Perturbation distance [m] | `perturb_start.polar_r_m` | `0.1` | 0 – 0.175 | Live | perturbation distance from the start [m] (~40 N on a held apple at Uniform 400, ~10 N at Uniform 100) *Only in: Pluck perturb, Pluck perturb bump.* |
@@ -283,7 +283,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | `grasp.delay_min_sec` | `0.0` | 0 – 10 | the shortest delay after the grasp in random mode [s] *Only in: Pluck perturb bump.* |
 | `grasp.delay_max_sec` | `0.3` | 0 – 10 | the longest delay after the grasp in random mode [s] *Only in: Pluck perturb bump.* |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
-| `response_timeout_sec` | `30.0` | 2 – 600 | no pluck within this long after armed (perturb bump: no grasp within this long after the go cue) -> the trial ends (event response_timeout), no reward, park [s] |
+| `response_timeout_sec` | `30.0` | 2 – 600 | no pluck within this long after armed (perturb bump: no grasp within this long after the go cue; after the grasp the clock runs again from armed) -> the trial ends (event response_timeout), no reward, park [s] |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at experiment start and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
