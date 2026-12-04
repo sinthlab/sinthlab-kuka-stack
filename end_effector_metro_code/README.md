@@ -556,7 +556,7 @@ quarter-arc of 15 pixels. On the arm, at the experiments' start poses (A7 at 2°
 
 The ring turns with A7, so at another A7 the directions turn with it. The dashboard's Diagnostics →
 Visual cue → **Quarter 0**–**3** lights one segment alone to check it. The pre-training experiments'
-use of the quarters is in the [main README](../README.md#centre-out-reach).
+use of the quarters is on the [Cued Reaches page](../docs/tasks/cued-reaches.md#the-rails-and-the-ring).
 
 ---
 
