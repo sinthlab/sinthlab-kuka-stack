@@ -117,7 +117,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
-- 2026-12-04 (#PRNUM, Zach): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. The paid session end plays its tone at the outcome, with the pulse, instead of once the arm leaves.
+- 2026-12-04 (#40, Zach): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. The paid session end plays its tone at the outcome, with the pulse, instead of once the arm leaves.
 - 2026-12-04 (#25, Zach): no session waits for release; a timed session's end holds 0.5 s, then the snatch (`snatch_wait`, `snatch`).
 - 2026-12-04 (#37, Zach): the standard cues. The paid session end plays the 800 Hz, 0.8 s reward tone as the arm leaves (it was the 800 Hz, 0.6 s end tone); the go tone is 1500 Hz, 0.8 s; the early-touch tone 220 Hz, 0.8 s.
 - 2026-12-04 (#30): the calibration and the quiet window need valid, fresh readings ([Free Move](free-move.md#the-pre-task-calibration)).
