@@ -3,7 +3,7 @@
     # ---- THE SMARTPAD APP (per-run) ----
     # LbrImpedanceControlServer's settings for this task. The dashboard sends them to the app (UDP 30003) for
     # the task running, else the one selected, and the app shows them in one dialog to confirm instead of
-    # five questions. Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
+    # six questions (these and the park). Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
     # "SmartPad settings from the dashboard".
     smartpad:  # the SmartPad app's settings for this task
       send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
@@ -114,9 +114,9 @@
     # This is the elbow-POSITIVE posture (A4 > 0), like this experiment's start. The apple / plane family
     # parks at the same place with the elbow the other way. Start and park must bend the elbow the same way, or
     # every park <-> start move passes a straight, singular elbow (refused by the dashboard and at start-up).
-    # The SmartPad app always leaves the arm at the other family's park (elbow NEGATIVE), so the run's
-    # first move passes the straight elbow once, out of reach at park height.
-    # It runs slowly for that (first_move_speed_scale).
+    # The SmartPad app moves the arm to this park (the dashboard tells it which) before ROS takes over, so
+    # the run's first move is short. If the measured elbow bends the other way (an older app, which always
+    # hands over at the elbow-NEGATIVE park, or an app started for another task), the run refuses its first move.
     move_to_park:  # joint-space move to the park pose: before the first trial and after every trial
       update_rate: 200  # Action loop rate [Hz]
       target_joint_position: [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]  # park pose A1..A7 [deg] (per-run)
@@ -128,7 +128,7 @@
       move_to_pos_j_max: 20.0  # joint jerk limit [rad/s^3]
       speed_scale: 1.0  # Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long.
       early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
-      first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park from the other family's park. That move crosses a straight elbow posture.
+      first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park from where the SmartPad app left the arm (per-run); a first move across the straight elbow is refused, not slowed
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       debug_log_enabled: false  # Enable periodic debug logging for this action
       debug_log_rate_hz: 2.0  # Debug log frequency [Hz]
@@ -213,29 +213,20 @@
       settle_sec: 1.0  # the first part of the hold, while the arm settles, is not used [s]
       steady_n: 1.5  # every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N]
       wait_for_resume: true  # true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once
-    force_release:  # waits for the hand to let go before parking
-      update_rate: 100  # Action loop rate [Hz]
-      release_force_threshold_newton: 3.0  # released when the external force stays below this [N]
-      release_duration_sec: 1.0  # ... continuously for this long [s]
-      snatch: false  # true = after the outcome cue the arm parks at once, taking the apple from the hand (the quick retreat); false = it holds until the hand lets go
-      snatch_after_sec: 0.5  # with snatch: how long the arm holds after the outcome (the reward cue and tone) before it leaves [s]
-      debug_log_enabled: false  # Enable periodic debug logging for this action
-      debug_log_rate_hz: 2.0  # Debug log frequency [Hz]
+    force_release:  # after the outcome: the snatch, in every trial
+      snatch_after_sec: 0.5  # how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s]
 
     # ---- cues (live) ----
     quiet_window_sec: 0.5  # the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum
     response_timeout_sec: 30.0  # the arm not moved more than quiet_gate.move_m within this long after the go cue -> the session ends (event response_timeout), park [s]
     audio_cue:  # Enable audio cues
       enabled: true  # Enable audio cues
-    audio_cue_play:  # go cue: free movement starts
+    audio_cue_play:  # the go tone: the same in every task (helpers/standard_cues.py, checked by CI)
       frequency_hz: 1500  # go tone: pitch [Hz]
       duration_ms: 800  # go tone: length [ms]
-    audio_cue_end:  # the session is over
-      frequency_hz: 800  # end tone: pitch [Hz]
-      duration_ms: 600  # end tone: length [ms]
-    audio_cue_reward:  # a long movement earned the reward (long_move.reward each_move)
-      frequency_hz: 1800  # reward tone: pitch [Hz]
-      duration_ms: 300  # reward tone: length [ms]
+    audio_cue_reward:  # the reward tone, with every reward given: the same in every task
+      frequency_hz: 800  # reward tone: pitch [Hz]
+      duration_ms: 800  # reward tone: length [ms]
     nsp_sync:  # TTL sync pulses to the Blackrock NSP, through the cabinet's Beckhoff outputs
       enabled: true  # send a pulse at experiment start and at every trial start and trial end
       cabinet_ip: "172.31.1.147"  # the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002)

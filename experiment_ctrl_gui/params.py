@@ -23,6 +23,15 @@ import experiments as ex
 import profiles
 
 RUNS_DIR = Path(__file__).resolve().parent / "runs"
+# Settings that no longer exist, which a monkey's saved live edits may still hold: dropped on load (in a task
+# that no longer has the setting), with a warning, and the file saved without them (server.select_subject),
+# not left to block Start. Name -> why it went.
+RETIRED_SETTINGS = {
+    "force_release.snatch": "the snatch is the standard in every task (no release option)",
+    # Apple Pluck's hold after the snap; Restricted Plane still has it, so it is not dropped there.
+    "apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec":
+        "Apple Pluck has no hold after the snap any more: the snatch parks the arm",
+}
 
 
 class _RosDumper(yaml.SafeDumper):
@@ -187,6 +196,14 @@ def coerce(value, like):
     return str(value)
 
 
+# Parameters the Per-run tab shows but does not edit, with why. `experiment` names the task to the
+# free-move orchestrator, which picks the task's behaviour and its SmartPad requirement from it; the
+# dashboard's checks and records assume it is the task's own (each YAML sets it).
+READ_ONLY: Dict[str, str] = {
+    "experiment": "it names the task the orchestrator runs; choose another task instead",
+}
+
+
 class ExperimentParams:
     """One experiment's YAML: its defaults, the per-run edits made in the dashboard, and the
     classification of every parameter."""
@@ -208,14 +225,22 @@ class ExperimentParams:
         return ex.DATA / "live-edits" / subject / f"{self.exp.key}.json"
 
     def load_live_edits(self, subject: str) -> Dict[str, object]:
+        self.retired_edits: List[str] = []      # saved settings that no longer exist (RETIRED_SETTINGS), dropped
+        self.discarded_edits: List[str] = []    # saved values of standard cues, dropped (see below)
         try:
             stored = json.loads(self.live_edits_path(subject).read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
         if not isinstance(stored, dict):
             raise ValueError("expected a mapping of parameter names to values")
+        self.retired_edits = sorted(name for name in stored if name in RETIRED_SETTINGS and name not in self.defaults)
+        # A saved value of a standard cue (the go or reward colour, from before the cues were fixed) is dropped,
+        # as is any setting no longer live: the cues are the same in every task (standard_cues).
+        self.discarded_edits = sorted(name for name in stored if ex.standard_cues.is_standard(name)
+                                      and stored[name] != ex.standard_cues.standard_value(name))
         return {name: value for name, value in stored.items()
-                if name in self.defaults and ex.tier(self.exp, name) == "live"}
+                if name in self.defaults and ex.tier(self.exp, name) == "live"
+                and not ex.standard_cues.is_standard(name)}
 
     def save_live_edits(self, subject: str) -> None:
         path = self.live_edits_path(subject)
@@ -285,22 +310,36 @@ class ExperimentParams:
                 "profile_field": sources.get(name),
                 "profile_note": notes.get(name, ""),
                 "edited": name in edits,
+                "read_only": READ_ONLY.get(name),
                 "saved_live": name in self.live_edits and name not in self.session_edits,
                 "help": self.desc.get(name, ""),
                 "notes": self._notes_for(name),
                 "caution": ex.caution(name),
                 "linked": (["kuka_clik_controller.nullspace_desired_configuration"]
                            if name == ex.START_POSE and self.exp.clik_nullspace else []),
-                "choices": ex.choices(self.exp, name, self.defaults),
+                "choices": self._choices(name, cur),
                 "limits": list(lim) if lim else None,
                 "step": ex.live_params.step_for(name),     # set -> the dashboard draws a slider
                 "immediate": ex.live_params.is_immediate(name),  # live and applied at once (next move), not next trial
                 # Paradigm experiments (apple pluck, the rails' centre-out target): the paradigm is chosen with the card's nested tabs,
                 # and parameters of one paradigm only are shown only under it.
-                "hidden": (bool(self.exp.paradigms) and name == self.exp.paradigm_param) or name in self.exp.hidden,
+                # The go, reward and wrong-choice cues are the same in every task (standard_cues): not settings.
+                "hidden": ((bool(self.exp.paradigms) and name == self.exp.paradigm_param) or name in self.exp.hidden
+                           or ex.standard_cues.is_standard(name)),
                 "paradigm_only": ex.live_params.paradigm_of(name) if self.exp.paradigms else None,
             })
         return rows
+
+    def _choices(self, name: str, values: Dict[str, object]) -> Optional[List[str]]:
+        """The values `name` may take. The SmartPad stiffness profile is narrowed to what this task's
+        trial guard accepts (stiffness_profiles.allowed_profiles), so the page never offers one it refuses.
+        A current profile it refuses (from the YAML or a saved edit) stays listed, first, so the dropdown
+        shows it and choosing the allowed one is a change the page sends."""
+        if name == "smartpad.stiffness_profile":
+            allowed = ex.sp.allowed_profiles(self.exp.key, values)
+            current = str(values.get(name))
+            return allowed if current in allowed else [current] + allowed
+        return ex.choices(self.exp, name, self.defaults)
 
     def _notes_for(self, name: str) -> str:
         """The key's own notes; failing that, a sibling's notes that discuss it by name. One comment
@@ -328,6 +367,8 @@ class ExperimentParams:
         """Edit one parameter for the next Start."""
         if name not in self.defaults:
             raise KeyError(f"unknown parameter {name}")
+        if name in READ_ONLY:
+            raise ValueError(f"{name} cannot be edited here: {READ_ONLY[name]}")
         default = self.defaults[name]
         value = coerce(raw, default)
         context = {**self.current(), name: value}
@@ -336,6 +377,11 @@ class ExperimentParams:
             ch = ex.choices(self.exp, name, self.defaults)
             if ch is not None and str(value) not in ch:
                 problem = f"{name} must be one of {ch}"
+        if problem is None and (name in ex.sp.SETTINGS or name == ex.sp.GUARD_PARAM):
+            # The SmartPad settings together, as this task's trial guard will check them (the same check
+            # runs before they are sent to the app and at Start). A problem that was there before this
+            # edit and is about another setting does not block it; Start still refuses it.
+            problem = ex.sp.edit_problem(self.exp.key, name, self.current(), context)
         if problem is None and isinstance(default, list) and len(value) != len(default) and (
                 ".corridor_" in name or ".checkpoint_" in name):
             # Rails and checkpoints are parallel arrays: one entry per rail / checkpoint across
@@ -477,6 +523,13 @@ def read_fixed_config(exp: ex.Experiment, p: "ExperimentParams") -> List[dict]:
                   **({"clik_nullspace_cfg": "generated in runs/ at Start (follows the edited start pose)"}
                      if p.clik_posture_edited() else {})}.items()],
     }]
+    # The go, reward and wrong-choice cues (tones, go and reward colours): the same in every task, so shown here
+    # and not editable.
+    cues = [{"name": n, "value": v, "help": p.desc.get(n, "")}
+            for n, v in p.defaults.items() if ex.standard_cues.is_standard(n)]
+    if cues:
+        sections.insert(1, {"title": "Cues: the same in every task",
+                            "source": "sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py", "rows": cues})
     hw_path = ex.CONFIG / "iiwa7_hardware_controllers.yaml"
     hw = yaml.safe_load(hw_path.read_text())
     for block, body in hw.items():

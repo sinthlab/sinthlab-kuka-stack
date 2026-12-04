@@ -49,10 +49,11 @@ class MazeMonitor:
         self._end_tol = float(get_required_param(self._node, "maze.end_tol_m"))
 
     def check_live(self, name: str, value, context: dict) -> Optional[str]:
-        """ExperimentControl validator: a change to the layout must still make a maze."""
-        if name not in maze_gen.LAYOUT:
+        """ExperimentControl validator: a change to the layout, or to the tolerance, must still make a maze whose goal
+        and dead ends count only once the arm has moved (helpers/maze_gen.settings_problem)."""
+        if name not in maze_gen.LAYOUT and name != "maze.end_tol_m":
             return None
-        over = {k: v for k, v in context.items() if k in maze_gen.LAYOUT}
+        over = {k: v for k, v in context.items() if k in maze_gen.LAYOUT or k == "maze.end_tol_m"}
         over[name] = value
         return self._adm.maze_problem(over)
 
@@ -68,6 +69,7 @@ class MazeMonitor:
         self._on_goal = on_goal
         self._t0 = time.monotonic()
         self._path = 0                     # 0 = the route, k = dead end k
+        self._entry = 0.0                  # how far along the current path [m] the arm came on to it
         self._at_end = False               # at the end of the dead end it is on (marked once per visit)
         self._entered, self._reached = [], []
         self._prev: Optional[np.ndarray] = None
@@ -87,6 +89,12 @@ class MazeMonitor:
                 "dead_ends_reached": list(self._reached), "path_m": round(self._travel, 4),
                 "route_len_m": round(self._maze.route_len_m, 4), "farthest_route_m": round(self._farthest, 4)}
 
+    def _reached_at(self, length: float, entry: float) -> float:
+        """How far along a path [m] its end counts as reached: end_tol_m short of it, never within MIN_TRAVEL_M of
+        `entry`, where along it the arm came on (a dead end with a radius can be entered by its arc at 0 or by the
+        T's bar part way along; the settings are checked for both, this guards a race past the check)."""
+        return max(length - self._end_tol, min(entry + maze_gen.MIN_TRAVEL_M, length))
+
     def _tick(self) -> None:
         if self._on_goal is None:
             return
@@ -100,19 +108,20 @@ class MazeMonitor:
         path, s = pos
         if path != self._path:
             left, self._path, self._at_end = self._path, path, False
+            self._entry = s                             # where along the new path it came on
             if path > 0:
                 self._entered.append(path)
                 self._mark("maze_branch", path)
             else:
                 self._mark("maze_route", left)          # back on the route, out of dead end `left`
         if path > 0:
-            if not self._at_end and s >= self._maze.branch_len_m[path - 1] - self._end_tol:
+            if not self._at_end and s >= self._reached_at(self._maze.branch_len_m[path - 1], self._entry):
                 self._at_end = True                   # once per visit
                 self._reached.append(path)
                 self._mark("dead_end", path)
             return
         self._farthest = max(self._farthest, s)
-        if s >= self._maze.route_len_m - self._end_tol:
+        if s >= self._reached_at(self._maze.route_len_m, 0.0):
             self._t_goal = round(time.monotonic() - self._t0, 3)
             on_goal, self._on_goal = self._on_goal, None
             self._node.get_logger().info(f"Maze: goal reached in {self._t_goal:g} s "

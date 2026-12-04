@@ -120,3 +120,43 @@ def test_keep_lit_releases_on_the_tone_and_leaves_the_light_on(monkeypatch):
     gate._poll()
     ready.assert_called_once()                            # the tone alone releases movement
     assert [event[0] for event in events] == ["cue_preview", "cue_visual_ack", "cue_go", "cue_audio_start"]
+
+
+def _fake_beeper(monkeypatch, ac):
+    """Windows audio stood in for: every tone starts and finishes at once; returns the tones sent."""
+    sent = []
+
+    class Proc:
+        def __init__(self, *a, **k):
+            self.stdin = SimpleNamespace(write=lambda b: sent.append(b.decode().strip()), flush=lambda: None)
+            replies = iter([b"START\n", b"OK\n"] * 100)
+            self.stdout = SimpleNamespace(readline=lambda: next(replies))
+
+        def poll(self):
+            return None
+
+    monkeypatch.setattr(ac.subprocess, "Popen", Proc)
+    monkeypatch.setattr(ac.select, "select", lambda r, w, x, t: (r, [], []))
+    return sent
+
+
+def test_two_reward_tones_close_together_both_play_but_a_late_go_tone_is_dropped(monkeypatch):
+    """Two rewards 0.1 s apart (two Foraging zones, a maze fork then the goal): the second waits ~0.25 s for
+    the first 800 ms reward tone to finish. The reward player plays it anyway; the go player drops a tone that late."""
+    import time
+    from sinthlab_bringup.actions import audio_cue as ac
+    sent = _fake_beeper(monkeypatch, ac)
+    monkeypatch.setattr(ac.AudioCue, "_players", {})
+    log = Mock()
+    for channel in ("audio_cue_reward", "audio_cue_play"):
+        ac.AudioCue.warmup(channel)
+        now = time.monotonic()
+        player = ac.AudioCue._players[channel]
+        player.jobs.put((now, 800, 800, None, None, log))           # the first reward
+        player.jobs.put((now - 0.25, 801, 800, None, None, log))    # the second, 0.1 s later, 0.25 s in the queue
+    deadline = time.monotonic() + 2.0
+    while len(sent) < 3 and time.monotonic() < deadline:
+        time.sleep(0.01)
+    time.sleep(0.05)
+    assert sorted(sent) == ["800 800", "800 800", "801 800"]       # both rewards; the late go tone dropped
+    log.warn.assert_called_once_with("Audio cue skipped because playback was delayed.")

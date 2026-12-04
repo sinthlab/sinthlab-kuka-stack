@@ -1,23 +1,29 @@
-"""The SmartPad app's settings, sent by the dashboard: no clicking through five dialogs on the SmartPad.
+"""The SmartPad app's settings, sent by the dashboard: no clicking through six dialogs on the SmartPad.
 
 Once a second, the dashboard sends one line over UDP to the cabinet (CABINET_IP, PORT) with the settings
-of the task running, else the task selected on the page:
+of the run it launched, else the task selected on the page (server.App.smartpad_target). While a run
+started outside the dashboard (a terminal launch) reports, it sends nothing: that run's settings are not
+known here, and the selected task's would name the wrong task.
 
     SINTHLAB_SETTINGS v1;key=maze;task=Maze - Fixed rails;period=10;ip=172.31.1.148;
-        profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0
+        profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0;park=elbow_pos
 
 (one line). They come from the task's YAML, `smartpad.*` (helpers/stiffness_profiles.py lists the choices),
-with today's per-run edits. LbrImpedanceControlServer listens for a few seconds as it starts; with a line it
+with today's per-run edits, and are sent only if stiffness_profiles.task_settings_problem accepts them: a
+free-move task gets only the profile its trial guard demands. `park` is the sign of A4 in the task's
+move_to_park.target_joint_position (elbow_neg or elbow_pos): the app moves to its own pose for that park, in
+position control, and ROS takes over there. LbrImpedanceControlServer listens for a few seconds as it starts; with a line it
 shows the settings in ONE dialog (Use / Choose manually / Cancel); without one it offers Try again / Choose
-manually (its five questions, as before) / Cancel. Starting the app stays a SmartPad action. Sending all the time means the order does not matter:
+manually (its six questions) / Cancel. Starting the app stays a SmartPad action. Sending all the time means the order does not matter:
 start the app first or the dashboard first.
 
 The app then stays alive across runs (started once per session; it ends after 30 min with no run). It sends
 its report (helpers/smartpad_link.py) on STATUS_PORT to whoever sends it this line: AppStatus keeps the
 latest, from the cabinet only. Every dashboard Start puts "start=<id>" on the line (a new id per Start, kept
-for the run). A Start on a task whose settings the app does not hold does not launch ROS yet (start_gate):
-the app shows ONE dialog, Use / Keep current / End app. After Use the app reports the new settings and the
-dashboard launches; after Keep current it does not. Browsing tasks never asks anything. With no report
+for the run). A Start on a task whose settings the app does not hold, park included, does not launch ROS
+yet (start_gate): the app shows ONE dialog, Use / Keep current / End app. After Use the app takes them (a task
+of the other park family: it first moves the arm to that park), reports them, and the dashboard launches;
+after Keep current it does not. Between runs the app holds the last run's park. Browsing tasks never asks anything. With no report
 (an older app, or none heard) the dashboard launches at once, and the app itself refuses a connection
 whose start=<id> names other settings than its own, then asks.
 
@@ -34,6 +40,9 @@ import socket
 import threading
 import time
 from typing import Callable, Dict, List, Optional, Tuple
+
+import experiments  # noqa: F401  (puts sinthlab_bringup on sys.path)
+from sinthlab_bringup.helpers.stiffness_profiles import PARK_KEY, park_of
 
 # The cabinet (KUKA Sunrise controller, KLI port X66) and the app's listening port: SETTINGS_IN_PORT in
 # sunrise_controller_code/LbrImpedanceControlServer.java. Sunrise opens UDP 30000-30010 to applications.
@@ -54,8 +63,8 @@ def _field(text: str) -> str:
 
 
 def line(key: str, label: str, values: Dict[str, object], start: Optional[str] = None) -> str:
-    """The settings line for one task; `values` holds its smartpad.* parameters. `start` (a Start waiting
-    for the app to take these settings) adds "start=<id>"; the app answers each id once."""
+    """The settings line for one task; `values` holds its smartpad.* parameters and its park pose (PARK_KEY).
+    `start` (every dashboard Start, kept for the run) adds "start=<id>"; the app answers each id once."""
     fields = [
         MAGIC,
         f"key={_field(key)}",
@@ -65,6 +74,7 @@ def line(key: str, label: str, values: Dict[str, object], start: Optional[str] =
         f"profile={_field(str(values['smartpad.stiffness_profile']))}",
         f"damping={float(values['smartpad.damping']):g}",
         f"elbow={float(values['smartpad.nullspace_stiffness']):.1f}",
+        f"park={park_of(values[PARK_KEY])}",
     ]
     if start:
         fields.append(f"start={_field(start)}")
@@ -72,8 +82,8 @@ def line(key: str, label: str, values: Dict[str, object], start: Optional[str] =
 
 
 def settings_difference(report: dict, values: Dict[str, object]) -> List[str]:
-    """What the app holds (its report) that differs from the task's smartpad.* `values`, as readable
-    items; empty if it holds exactly these."""
+    """What the app holds (its report) that differs from the task's smartpad.* `values` and park, as
+    readable items; empty if it holds exactly these."""
     def num(v) -> float:
         try:
             return float(v)
@@ -92,6 +102,9 @@ def settings_difference(report: dict, values: Dict[str, object]) -> List[str]:
             out.append(f"{name} {have} (needs {num(want):g})")
     if str(report.get("remote_ip")) != str(values["smartpad.remote_ip"]):
         out.append(f"remote IP {report.get('remote_ip')} (needs {values['smartpad.remote_ip']})")
+    park = park_of(values[PARK_KEY])        # the other park family: Use moves the arm there first
+    if str(report.get("park", "elbow_neg")) != park:    # no "park": an app from before the per-task park
+        out.append(f"park {report.get('park', 'elbow_neg')} (needs {park})")
     return out
 
 
