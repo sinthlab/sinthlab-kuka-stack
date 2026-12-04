@@ -157,6 +157,9 @@ def test_settings_difference():
     (_report(), 0.5, False, "launch", "holds these"),
     (_report(stiffness_profile="Uniform 100"), 0.5, False, "wait", "Tap Use"),
     (_report(park="elbow_neg"), 0.5, False, "wait", "park elbow_neg"),     # a task of the other park family
+    (_report(park="elbow_neg", listening=False), 0.5, False, "declined", "does not hear"),   # no dialog would come
+    (_report(stiffness_profile="Uniform 100", listening=False), 0.5, True, "declined", "does not hear"),
+    (_report(listening=False), 0.5, False, "launch", "holds these"),        # it holds them: no dialog needed
     (_report(state="parking"), 0.5, False, "wait", "park"),
     (_report(state="running"), 0.5, False, "wait", "last run"),
     (_report(state="asking"), 0.5, True, "wait", "dialog"),
@@ -176,6 +179,21 @@ def test_app_status_keeps_the_latest_report():
     st.receive(_report(runs=3))
     report, age = st.latest()
     assert report["runs"] == 3 and 0 <= age < 1
+
+
+def test_app_status_pauses_after_a_receive_error(monkeypatch):
+    """Review: an OSError looped straight back into recvfrom, so a lasting error spun a core."""
+    log, sleeps = Mock(), []
+    st = smartpad_sender.AppStatus.__new__(smartpad_sender.AppStatus)
+    st._log, st.port = log, 30004
+
+    class Done(Exception):
+        pass
+    st._sock = Mock(recvfrom=Mock(side_effect=[OSError("down"), OSError("down"), Done()]))
+    monkeypatch.setattr(smartpad_sender.time, "sleep", sleeps.append)
+    with pytest.raises(Done):
+        st._listen()
+    assert sleeps == [1.0, 1.0] and log.call_count == 1 and "receiving on UDP 30004 failed" in log.call_args[0][0]
 
 
 def test_app_status_listens_to_the_cabinet_only():
@@ -667,6 +685,22 @@ def test_a_pending_start_holds_the_valve_and_its_start_id_until_dropped(app):
     assert a.launched == []
 
 
+def test_a_start_the_app_cannot_hear_is_not_left_waiting(app):
+    """Review: an app that cannot hear the dashboard's line never shows the dialog, so a Start for other settings
+    would wait forever with the valve claimed. It is declined at once, and a pending one once the app says so."""
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(park="elbow_neg", listening=False))
+    with pytest.raises(RuntimeError, match="does not hear the dashboard"):
+        post("/api/start", experiment="maze_gen", subject="M1")
+    assert a.launched == [] and a._run_launch is None and a._pending is None
+    a.app_status.receive(_report(park="elbow_neg"))
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    a.app_status.receive(_report(park="elbow_neg", listening=False))      # the listener went down meanwhile
+    assert _wait_for(lambda: a._pending is None and a._run_launch is None)
+    assert a.launched == []
+
+
 def test_a_start_on_the_other_park_family_waits_for_use(app):
     """#39 x #26: the park is one of the settings the app holds. A maze task while the app holds the Apple Pluck
     park waits for Use, which moves the arm across first; then it launches."""
@@ -689,4 +723,6 @@ def test_the_app_holds_the_runs_park_and_asks_before_moving_to_another():
     use = JAVA[JAVA.index("boolean parkChanged"):JAVA.index('answer_ = new String[] { start, "use" };')]
     assert use.index("closeFri();") < use.index("moveToStartupPose(park_token_);")
     assert "String park = nextTaskPark();" in JAVA and "setPark(park);" in JAVA
+    assert "moveToStartupPose(park_token_)" not in JAVA[JAVA.index("String at = parkAt();"):JAVA.index("String park = nextTaskPark();")]
+    assert '\\"listening\\": %s' in JAVA and "hearsDashboard()" in JAVA
     assert JAVA.count("Arrays.equals(norm(c), choices_)") == 2        # the park counts in both comparisons

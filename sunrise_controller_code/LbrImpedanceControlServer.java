@@ -61,13 +61,14 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  *      straight elbow (A4 = 0).
  *   3. Hold the pose in Cartesian impedance with the FRI overlay; ROS moves the equilibrium.
  *   4. When the run ends (ROS goes away: the dashboard's Stop parks the arm first, then ends the launch)
- *      with the arm at a park, settle onto the task's park (one PTP, no prompt) and wait for the next run.
+ *      with the arm at a park, settle onto that park (one short PTP, no prompt) and wait for the next run.
  *      Started ONCE PER SESSION on the SmartPad; each dashboard Start just reconnects. In T1/T2 the
  *      between-run PTP needs the enabling switch, like any move.
  *
- * KEPT ALIVE ACROSS RUNS (see KEEP_ALIVE below). Between runs the arm holds the last run's park (the app's
- * park setting) in position control, out of reach; one short PTP right after the run settles it onto the
- * park pose. If a run ends with the arm away from both parks (a fault, a safety stop, Stop pressed twice, a
+ * KEPT ALIVE ACROSS RUNS (see KEEP_ALIVE below). Between runs the arm holds the park the run ended at, in
+ * position control, out of reach; one short PTP right after the run settles it onto that park pose. It never
+ * crosses to the other park without a person: if the run ended at the park other than the app's, that park
+ * becomes the app's, and a Start for the other park asks first. If a run ends with the arm away from both parks (a fault, a safety stop, Stop pressed twice, a
  * ROS crash), nothing moves until someone answers a SmartPad dialog: Move to park (via mechanical zero, to
  * the park of the task selected on the dashboard) / End app. With no run for IDLE_LIMIT_MS (30 min) the app ends by itself.
  * While it waits, the app keeps ONE FRI session open and awaits ROS on it AWAIT_STEP_S at a time; between
@@ -107,8 +108,9 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * IP chosen) once a second, as one JSON line (with "source": "dashboard" or "smartpad", and the
  * dashboard's "task" if it sent them, and "park": the park it moved to and holds, where ROS takes over) over
  * UDP to SETTINGS_PORT for ROS and to STATUS_PORT for the dashboard, until it ends. It also says what the app
- * is doing ("state": parking / waiting / asking / running / ending), how many runs it has served ("runs";
- * the run in progress is that number) and its answer to the dashboard's last start request ("answered",
+ * is doing ("state": parking / waiting / asking / running / ending; "waiting" only while an FRI session is open
+ * and no dialog or move is under way), whether it hears the dashboard's line ("listening"), how many runs it
+ * has served ("runs"; the run in progress is that number) and its answer to the dashboard's last start request ("answered",
  * "answer"). ROS records them once per run (smartpad_params.json in the run's folder; "startup": "park"
  * marks an app with the park start-up, an older app sends no "startup"; an app before the per-task park
  * sends no "park") and checks them against the experiment (sinthlab_bringup/helpers/smartpad_link.py). The
@@ -187,8 +189,10 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     private int awaits_ = 0;
     private volatile String latest_line_ = null;          // the dashboard's latest settings line (listener)
     private volatile long latest_line_ms_ = 0;
-    private volatile boolean listening_ = false;
-    private DatagramSocket listen_socket_ = null;
+    private volatile boolean listening_ = false;          // the listener thread runs (until dispose())
+    private volatile DatagramSocket listen_socket_ = null; // null while SETTINGS_IN_PORT cannot be opened
+    private volatile long idle_since_ = 0;                // the last run's end, dialog answer or move (IDLE_LIMIT_MS)
+    private String run_start_ = "";                       // the line's start=<id> when ROS connected for the run
     // The task's park (targetPark()): the dashboard's park=..., or the park question. Also in the report. The
     // arm holds it between runs (KEEP_ALIVE).
     private String park_token_ = "elbow_neg";
@@ -571,6 +575,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             getLogger().info("Already at a park pose: moving to the " + parkToken + " park in position control.");
             ptpDeg(park);
             getLogger().info("At the " + parkToken + " park.");
+            idle_since_ = System.currentTimeMillis();
             return;
         }
         getLogger().info("Moving to mechanical zero in position control...");
@@ -578,6 +583,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         getLogger().info("Moving to the " + parkToken + " park in position control...");
         ptpDeg(park);
         getLogger().info("At the " + parkToken + " park.");
+        idle_since_ = System.currentTimeMillis();
     }
 
     /** True if every joint of `q` is within PARK_TOL_DEG of `deg`. */
@@ -606,11 +612,21 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             + "\"stiffness\": [%.1f, %.1f, %.1f, %.1f, %.1f, %.1f], \"damping\": %.2f, "
             + "\"nullspace_stiffness\": %.1f, \"nullspace_damping\": %.2f, \"send_period_ms\": %d, "
             + "\"remote_ip\": \"%s\", \"tool\": \"%s\", \"startup\": \"park\", \"park\": \"%s\", "
-            + "\"source\": \"%s\", \"task\": \"%s\", \"keep_alive\": true, \"state\": \"%s\", \"runs\": %d, "
-            + "\"answered\": \"%s\", \"answer\": \"%s\"}",
+            + "\"source\": \"%s\", \"task\": \"%s\", \"keep_alive\": true, \"listening\": %s, "
+            + "\"state\": \"%s\", \"runs\": %d, \"answered\": \"%s\", \"answer\": \"%s\"}",
             profile_name_, K[0], K[1], K[2], K[3], K[4], K[5], D[0], ns_stiffness, ns_damping_used_,
             send_period_, client_name_, EE_TOOL_TEMPLATE, park_token_, settings_source_, jsonText(settings_task_),
-            state_, runs_, jsonText(answer[0]), answer[1]);
+            hearsDashboard(), state_, runs_, jsonText(answer[0]), answer[1]);
+    }
+
+    /**
+     * True while the app hears the dashboard: the listener holds SETTINGS_IN_PORT and a line came within
+     * LINE_FRESH_MS. Reported as "listening": without it the app cannot see a Start's request, so the dashboard
+     * does not wait for a dialog that would never come (smartpad_sender.start_gate).
+     */
+    private boolean hearsDashboard() {
+        return listen_socket_ != null && latest_line_ != null
+               && System.currentTimeMillis() - latest_line_ms_ <= LINE_FRESH_MS;
     }
 
     private static String jsonText(String s) {
@@ -663,24 +679,28 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
 
     /**
      * Keep the dashboard's latest settings line (UDP SETTINGS_IN_PORT) for the waits between runs. Started
-     * after configure(), which reads the port itself. Optional: without it, the app keeps its settings.
+     * after configure(), which reads the port itself. If the port cannot be opened, or receiving fails, the
+     * listener says so once and tries again every second until the app ends; meanwhile the report says
+     * "listening": false and the app keeps its settings.
      */
     private void startSettingsListener() {
-        try {
-            listen_socket_ = new DatagramSocket(SETTINGS_IN_PORT);
-            listen_socket_.setSoTimeout(1000);
-        } catch (Exception e) {
-            getLogger().warn("Cannot listen for the dashboard's settings between runs (" + e
-                             + "); the app keeps its settings until it ends.");
-            return;
-        }
         listening_ = true;
         Thread t = new Thread(new Runnable() {
             @Override
             public void run() {
                 byte[] buf = new byte[2048];
+                boolean failing = false;
                 while (listening_) {
                     try {
+                        if (listen_socket_ == null) {
+                            DatagramSocket socket = new DatagramSocket(SETTINGS_IN_PORT);
+                            socket.setSoTimeout(1000);
+                            listen_socket_ = socket;
+                            if (failing) {
+                                failing = false;
+                                getLogger().info("Listening for the dashboard's settings again (UDP " + SETTINGS_IN_PORT + ").");
+                            }
+                        }
                         DatagramPacket packet = new DatagramPacket(buf, buf.length);
                         listen_socket_.receive(packet);
                         String text = new String(packet.getData(), 0, packet.getLength(), "US-ASCII").trim();
@@ -692,16 +712,35 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                     } catch (SocketTimeoutException e) {
                         // nothing this second
                     } catch (Exception e) {
-                        if (listening_) {
-                            getLogger().warn("Settings listener stopped: " + e);
+                        closeListenSocket();
+                        if (!listening_) {
+                            return;
                         }
-                        return;
+                        if (!failing) {
+                            failing = true;
+                            getLogger().warn("Cannot hear the dashboard's settings on UDP " + SETTINGS_IN_PORT + " (" + e
+                                             + "); trying again every second. Until then the app keeps its settings "
+                                             + "and the dashboard does not start a task with other settings.");
+                        }
+                        try {
+                            Thread.sleep(1000);
+                        } catch (InterruptedException ie) {
+                            return;
+                        }
                     }
                 }
             }
         }, "settings-listener");
         t.setDaemon(true);
         t.start();
+    }
+
+    private void closeListenSocket() {
+        DatagramSocket socket = listen_socket_;
+        listen_socket_ = null;
+        if (socket != null) {
+            socket.close();
+        }
     }
 
     /**
@@ -777,11 +816,11 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
      * with settings the dashboard's line agrees with; false if the app should end (no run for
      * IDLE_LIMIT_MS, or End app).
      */
-    private boolean awaitRos(long idleSince) {
+    private boolean awaitRos() {
         getLogger().info("Waiting for ROS (Start on the dashboard), connecting to " + client_name_
                          + ". The app ends after " + (IDLE_LIMIT_MS / 60000) + " min with no run.");
         while (true) {
-            if (System.currentTimeMillis() - idleSince > IDLE_LIMIT_MS) {
+            if (System.currentTimeMillis() - idle_since_ > IDLE_LIMIT_MS) {
                 getLogger().info("No run for " + (IDLE_LIMIT_MS / 60000) + " min: ending the app. "
                                  + "Start it again on the SmartPad for the next run.");
                 return false;
@@ -792,6 +831,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             if (fri_session_ == null) {
                 openFri();
             }
+            state_ = "waiting";             // only now: a session is open and no dialog or move is under way
             try {
                 awaits_++;
                 fri_session_.await(AWAIT_STEP_S, TimeUnit.SECONDS);
@@ -817,6 +857,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                 closeFri();                 // ROS came for other settings: ask first (answerStartRequest)
                 continue;
             }
+            String line = latest_line_;
+            run_start_ = line != null && System.currentTimeMillis() - latest_line_ms_ <= LINE_FRESH_MS ? startOf(line) : "";
             getLogger().info("FRI connection established.");
             return true;
         }
@@ -892,9 +934,11 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             + "Now: " + profile_name_ + ", " + parkName(park_token_)
             + (settings_task_.length() > 0 ? " (" + settings_task_ + ")" : "") + "."
             + (norm(c)[5] != choices_[5] ? "\n\n" + USE + " moves the arm to that park first (one move, high over the base)." : "");
+        // "asking" until the answer is carried out; "waiting" again only once awaitRos has a session open, so
+        // the dashboard never launches ROS during the move to another park (start_gate).
         state_ = "asking";
         int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION, text, USE, KEEP_CURRENT, END_APP);
-        state_ = "waiting";
+        idle_since_ = System.currentTimeMillis();
         if (i == 2) {
             getLogger().info("Ended from the dashboard's start request.");
             return false;
@@ -903,6 +947,9 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             getLogger().info("Using the dashboard's settings for " + task + ".");
             boolean sessionChanged = c[0] != choices_[0] || c[1] != choices_[1];
             boolean parkChanged = norm(c)[5] != choices_[5];
+            if (parkChanged) {
+                state_ = "parking";         // before the report shows the new park: no launch until the arm is there
+            }
             settings_source_ = "dashboard";
             settings_task_ = task;
             applySelections(c);
@@ -910,9 +957,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                 closeFri();                 // send period and remote IP belong to the session; no client during a PTP
             }
             if (parkChanged) {
-                state_ = "parking";         // the task's own park before FRI opens again (HANDOVER)
-                moveToStartupPose(park_token_);
-                state_ = "waiting";
+                moveToStartupPose(park_token_);     // the task's own park before FRI opens again (HANDOVER)
             }
             answer_ = new String[] { start, "use" };
         } else {
@@ -943,20 +988,26 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         return park_options_[choiceIndex("park", park_tokens_, token)];
     }
 
-    /** Set the app's park (its sixth setting; the report says it) without changing the other settings. */
+    /**
+     * Set the app's park (its sixth setting; the report says it) without changing the other settings. They no
+     * longer are one task's, so the report names no task.
+     */
     private void setPark(String token) {
         park_token_ = token;
         choices_[5] = choiceIndex("park", park_tokens_, token);
+        settings_task_ = "";
         getLogger().info("Park set to: " + park_token_);
     }
 
     /**
-     * The park of the task selected on the dashboard (its fresh, valid line), else the app's own: where "Move to
-     * park" goes after a run that ended away from park.
+     * The park of the next task on the dashboard (its fresh, valid line), else the app's own: where "Move to
+     * park" goes after a run that ended away from park. The ended run's own line (its start=<id>, sent while the
+     * dashboard stops it) does not count.
      */
     private String nextTaskPark() {
         String line = latest_line_;
-        if (line != null && System.currentTimeMillis() - latest_line_ms_ <= LINE_FRESH_MS) {
+        if (line != null && System.currentTimeMillis() - latest_line_ms_ <= LINE_FRESH_MS
+                && !(run_start_.length() > 0 && run_start_.equals(startOf(line)))) {
             try {
                 int[] c = norm(settingsChoices(settingsFields(line)));
                 return park_tokens_[c[5]];
@@ -967,10 +1018,15 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         return park_token_;
     }
 
-    /** True if the arm is within PARK_TOL_DEG of either park pose. */
-    private boolean atPark() {
+    /** The park token whose pose the arm is within PARK_TOL_DEG of, or null if neither. */
+    private String parkAt() {
         JointPosition now = lbr_.getCurrentJointPosition();
-        return near(now, PARK_ELBOW_NEG_DEG) || near(now, PARK_ELBOW_POS_DEG);
+        for (int i = 0; i < PARK_POSES_DEG.length; i++) {
+            if (near(now, PARK_POSES_DEG[i])) {
+                return park_tokens_[i];
+            }
+        }
+        return null;
     }
 
     @Override
@@ -995,12 +1051,10 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             return;                 // Cancel chosen in a set-up question
         }
         // To the task's park in position control BEFORE ROS connects -- see the class doc.
-        long idleSince = System.currentTimeMillis();
         state_ = "parking";
         moveToStartupPose(park_token_);
         while (true) {
-            state_ = "waiting";
-            if (!awaitRos(idleSince)) {
+            if (!awaitRos()) {
                 state_ = "ending";          // not "waiting" while the report runs on until dispose()
                 return;
             }
@@ -1018,32 +1072,51 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             } finally {
                 closeFri();
             }
-            idleSince = System.currentTimeMillis();
-            if (atPark()) {
-                // Hold the run's park (KEEP_ALIVE): one short PTP settles the arm onto the park pose, so the next
-                // run again takes over right after a PTP (HANDOVER), with no prompt.
+            idle_since_ = System.currentTimeMillis();
+            String at = parkAt();
+            if (at != null) {
+                // Hold the park the run ended at (KEEP_ALIVE), never cross to the other one without a person: if
+                // that is not the app's park (a run from a terminal, a YAML with the other park), the app takes
+                // it as its park, and a Start for the other park asks first (Use). Only one short PTP onto the
+                // same park runs here, with no prompt, so the next run again takes over right after a PTP.
+                if (!at.equals(park_token_)) {
+                    getLogger().info("Run " + runs_ + " ended at the " + at + " park, not the app's " + park_token_
+                                     + ": holding it. A Start for the other park asks on the SmartPad first.");
+                    setPark(at);
+                }
                 state_ = "parking";
-                moveToStartupPose(park_token_);
+                ptpDeg(targetPark(at));
+                idle_since_ = System.currentTimeMillis();
                 continue;
             }
             // Away from both parks: a fault, a safety stop, Stop pressed twice, a crash. The monkey may be in
-            // reach, so nothing moves without someone at the SmartPad. The park is the next task's.
-            String park = nextTaskPark();
+            // reach, so nothing moves without someone at the SmartPad. The park is the next task's, read again
+            // after the tap: if it changed while the dialog was open, ask again with the new one.
             state_ = "asking";
-            int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION,
-                "Run " + runs_ + " ended with the arm away from park.\n\n"
-                + MOVE_TO_PARK + " goes to mechanical zero, then the " + parkName(park) + " park, in position "
-                + "control. Clear the space around the arm first.",
-                MOVE_TO_PARK, END_APP);
-            if (i != 0) {
-                state_ = "ending";
-                getLogger().info("Ended after run " + runs_ + " (arm away from park).");
-                return;
+            String park = nextTaskPark();
+            while (true) {
+                int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION,
+                    "Run " + runs_ + " ended with the arm away from park.\n\n"
+                    + MOVE_TO_PARK + " goes to mechanical zero, then the " + parkName(park) + " park, in position "
+                    + "control. Clear the space around the arm first.",
+                    MOVE_TO_PARK, END_APP);
+                if (i != 0) {
+                    state_ = "ending";
+                    getLogger().info("Ended after run " + runs_ + " (arm away from park).");
+                    return;
+                }
+                String now = nextTaskPark();
+                if (now.equals(park)) {
+                    break;
+                }
+                getLogger().info("The dashboard's task changed to the " + now + " park while the dialog was open: asking again.");
+                park = now;
             }
-            setPark(park);
+            if (!park.equals(park_token_)) {
+                setPark(park);
+            }
             state_ = "parking";
             moveToStartupPose(park_token_);
-            idleSince = System.currentTimeMillis();
         }
     }
 
@@ -1051,9 +1124,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     public void dispose() {
         reporting_ = false;
         listening_ = false;
-        if (listen_socket_ != null) {
-            listen_socket_.close();
-        }
+        closeListenSocket();
         if (ttl_ != null) {
             ttl_.close();           // every output low
         }

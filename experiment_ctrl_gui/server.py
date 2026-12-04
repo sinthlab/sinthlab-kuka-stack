@@ -677,6 +677,8 @@ class App:
             if self.app_status is not None:
                 report, age = self.app_status.latest()
                 verdict, msg = smartpad_sender.start_gate(report, age, plan["values"], launch.start_id)
+                if verdict == "declined":           # e.g. an app that cannot hear the dashboard: no dialog would come
+                    raise RuntimeError(msg)
                 if verdict != "launch":
                     pending = {"key": key, "label": exp.label, "subject": subject, "values": plan["values"],
                                "launch": launch, "message": msg}

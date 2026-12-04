@@ -118,7 +118,9 @@ def start_gate(report: Optional[dict], age: float, values: Dict[str, object], to
     before. The line still carries start=<id>, so an app that stays alive but cannot be heard refuses the
     connection if it holds other settings, and asks. Once pending, a report that stops means the app ended:
     declined. The app answered this Start with Keep current (or found the settings invalid): declined. It
-    holds other settings: wait for Use on the SmartPad. It is parking, asking or still serving a run: wait.
+    holds other settings but does not hear the dashboard's line ("listening": false), so no dialog would come:
+    declined. It holds other settings: wait for Use on the SmartPad. It is parking, asking or still serving a
+    run: wait.
     """
     if report is None or age > REPORT_FRESH_SEC:
         if waiting:
@@ -132,6 +134,10 @@ def start_gate(report: Optional[dict], age: float, values: Dict[str, object], to
         if report.get("answer") == "invalid":
             return "declined", "The SmartPad app refused these settings (see its log): the run was not started."
     diff = settings_difference(report, values)
+    if diff and report.get("listening") is False:
+        return "declined", (f"The SmartPad app does not hear the dashboard (UDP {PORT}), so it cannot take this task's "
+                            f"settings ({'; '.join(diff)}): the run was not started. Check the network, or end the "
+                            f"app and start it again on the SmartPad with this task selected.")
     if diff:
         return "wait", "Tap Use on the SmartPad: the app holds other settings (" + "; ".join(diff) + ")."
     state = report.get("state")
@@ -166,11 +172,18 @@ class AppStatus:
         threading.Thread(target=self._listen, name="smartpad-status", daemon=True).start()
 
     def _listen(self) -> None:
+        failing = False
         while True:
             try:
                 data, (host, _port) = self._sock.recvfrom(4096)
-            except OSError:
+            except OSError as exc:              # said once; a second's pause so a lasting error cannot spin
+                if not failing:
+                    failing = True
+                    self._log(f"SmartPad app status: receiving on UDP {self.port} failed ({exc}); trying again "
+                              f"every second.", "warn")
+                time.sleep(1.0)
                 continue
+            failing = False
             self.accept(host, data)
 
     def accept(self, host: str, data: bytes) -> bool:
