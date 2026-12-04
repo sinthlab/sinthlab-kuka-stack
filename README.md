@@ -235,13 +235,13 @@ from the page; stop it with Ctrl-C in its own terminal.
 
 | Experiment | Extra live parameters |
 |---|---|
-| Apple Pluck | `response_timeout_sec`; **the resistance** `resistance.stiffness_n_per_m` (slider + text box in steps of 10, from 50 N/m up to the SmartPad's profile; see [Resistance](#resistance--the-felt-stiffness-of-the-pull)), `…displacement.cartesian_displacement_threshold_m`, `…displacement.force_release_shutdown_delay_sec`, **the start pose** (`move_to_start.target_joint_position`; its elbow must bend the same way as the park pose's) |
+| Apple Pluck | `response_timeout_sec`; **the resistance** `resistance.stiffness_n_per_m` (slider + text box in steps of 10, from 50 N/m up to the SmartPad's profile; see [Resistance](#resistance--the-felt-stiffness-of-the-pull)), `…displacement.cartesian_displacement_threshold_m`, **after the snap** `force_release.snatch_after_sec` (the hold before the snatch, 0.5 s by default; see [the snatch](#resistance--the-felt-stiffness-of-the-pull)), **the start pose** (`move_to_start.target_joint_position`; its elbow must bend the same way as the park pose's) |
 | Apple Pluck — **perturb and perturb bump paradigms** (shown under *Pluck perturb* / *Pluck perturb bump*) | the perturbation: `perturb_start.polar_r_m` (capped per plane; **0 = an unperturbed trial**), `perturb_start.polar_theta_deg`, `perturb_start.polar_plane`; **when** (perturb only, after the go cue): `perturb_start.start_delay_mode` (`fixed` / `random`), `start_delay_sec` (fixed), `start_delay_min_sec` / `start_delay_max_sec` (random); `perturb_start.baseline_settle_sec` (perturb only); and its speed `perturb_start.speed_scale` (perturb only; applies at once) |
 | Apple Pluck — **perturb bump paradigm only** (shown under *Pluck perturb bump*) | the grasp: `grasp.threshold_n`, `grasp.hold_sec`; **when**, after the grasp: `grasp.delay_mode` (`fixed` / `random`), `grasp.delay_sec` (fixed, default **0** — at once), `grasp.delay_min_sec` / `grasp.delay_max_sec` (random); **how fast** the bump moves: `grasp.bump_speed_scale` (slider, 0.25–3, default 3; applies at once) |
 | Apple Pluck — **random start paradigm only** (shown under *Pluck random start*) | none live. The start positions `random_start.positions.*` (`[a, b]` m from the start pose) and `random_start.plane` are **per-run**. The start pose above is their origin: changing it moves them all |
 | Restricted Plane | `response_timeout_sec`, `…displacement.cartesian_displacement_threshold_m`, `…displacement.force_release_shutdown_delay_sec` |
 | Maze | `response_timeout_sec`, `virtual_fixtures.rail_lead_sec` (how easy moving along a rail feels: + lighter, − heavier, −0.15 to +0.05 s) |
-| Free Move | `session_sec` (0 = until Stop), `response_timeout_sec`; the ring `ring_cue.quarters`, `ring_cue.colours.*`; the feel `free_move.damping_ns_per_m` (3–200, lower = lighter), `free_move.deadband_n` (0–15, default 2.5), `free_move.max_speed_mps` (≤ 0.5), `free_move.accel_limit_mps2`, `free_move.force_filter_tau_sec`, `free_move.tare_sec`, `free_move.trail_m` (0–0.03), `free_move.low_force_n` (0–30), `free_move.low_force_damping_ns_per_m` (40–300) |
+| Free Move | `session_sec` (0 = until Stop), `response_timeout_sec`, `force_release.snatch_after_sec` (the hold before the snatch, 0.5 s; every free-move task has it); the ring `ring_cue.quarters`, `ring_cue.colours.*`; the feel `free_move.damping_ns_per_m` (3–200, lower = lighter), `free_move.deadband_n` (0–15, default 2.5), `free_move.max_speed_mps` (≤ 0.5), `free_move.accel_limit_mps2`, `free_move.force_filter_tau_sec`, `free_move.tare_sec`, `free_move.trail_m` (0–0.03), `free_move.low_force_n` (0–30), `free_move.low_force_damping_ns_per_m` (40–300) |
 | Move Vertical / Move Horizontal | the same as Free Move (`session_sec`, the ring, the feel `free_move.*`), and the [centre-out reach](#centre-out-reach) `centre_out.*`; the rail itself (`free_move.rail_axis`, `rail_min_m`, `rail_max_m`) is per-run |
 
 These are deliberately **not** live:
@@ -750,10 +750,9 @@ Every experiment ends a trial in which the animal does not respond in time, with
 
 1. the trial **ends without reward** — event `response_timeout`, then `trial_end` (the NSP pulse);
 2. the arm **parks**, and the next trial follows as usual. In the maze the timeout cue plays and the
-   arm waits for release first. Centre-out, Color Rule, N-Choice and Cued Reaches also wait for release,
-   in silence, with or without `force_release.snatch`.
-   Their choice window starts at `armed`. Partial movement does not extend it. After timeout the fixture
-   holds until fresh low-force samples span the release duration, then the arm parks.
+   arm waits for release first. Centre-out, Color Rule and N-Choice hold for `force_release.snatch_after_sec`
+   (0.5 s), in silence, then snatch the apple back to park. Their choice window starts at `armed`. Partial
+   movement does not extend it.
 
 | Experiment | Counts from | A response is |
 |---|---|---|
@@ -848,7 +847,7 @@ pose in `config/apple_pluck_impedance.yaml`.
    |--------|--------|
    | FRI send period [ms] | `10` |
    | Remote IP address | `172.31.1.148` (your ROS / WSL2 laptop IP) |
-   | Cartesian stiffness (K diagonal) | `Uniform 100` — the base the resistance slider softens; see [Resistance](#resistance--the-felt-stiffness-of-the-pull) |
+   | Cartesian stiffness (K diagonal) | `Uniform 400`, the base the resistance slider softens; see [Resistance](#resistance--the-felt-stiffness-of-the-pull) |
    | Damping ratio (D0) | `0.7 (Standard)` |
    | Null-space (elbow) stiffness | `30 (Standard)` |
 
@@ -879,8 +878,8 @@ Like every live setting it applies **from the next trial**, and each trial's sid
 resistance it ran with (`resistance`: base, felt stiffness, fraction followed).
 
 **How.** ROS cannot change the cabinet's stiffness — the SmartPad fixes it when the app starts, and FRI
-streams only the spring's equilibrium. So the SmartPad runs the **base** (by default `Uniform 100`:
-100 N/m, rotation 300), and ROS can **soften** it: from the moment the monitor arms until the
+streams only the spring's equilibrium. So the SmartPad runs the **base** (`Uniform 400`:
+400 N/m, rotation 300), and ROS can **soften** it: from the moment the monitor arms until the
 threshold, the equilibrium follows a fraction *f* of the pull, so the spring is stretched by only
 (1 − *f*) of it:
 
@@ -889,13 +888,9 @@ threshold, the equilibrium follows a fraction *f* of the pull, so the spring is 
 It works in joint space on the same joint controller, measured from the settled pose at `armed`,
 so the resting sag is unchanged ([`resistance_softener.py`](sinthlab_bringup/sinthlab_bringup/actions/resistance_softener.py)).
 
-**At the threshold the apple is plucked.** Over 0.3 s the pull-back fades to nothing: the equilibrium
-follows the arm completely (keeping the resting sag, so the arm still carries its own weight), and the
-hand feels no force. Once the arm has been still for 0.3 s the equilibrium holds there, so it cannot
-creep; if the hand moves it again, it follows again. After
-`force_release_shutdown_delay_sec` (0.8 s) the arm parks as soon as it is at rest with the elbow bent,
-or after `resistance.park_wait_timeout_sec` (5 s) anyway, with a warning (event `release_wait`
-marks the start of that wait).
+**At the threshold the apple is snatched back**, in every trial. The snap cue sounds, the resistance holds as during the pull for `force_release.snatch_after_sec` (0.5 s by default; the 0.8 s reward tone plays on as the arm leaves), and then the arm leaves for park at once, at the quick retreat's speed (`move_to_park.early_touch_speed_scale`), taking the apple from the hand (events `snatch_wait`, `snatch`, `recover_start`). The park move starts from the spring's equilibrium, which during the pull is at or behind the hand, so the arm heads straight back toward park. It waits only if the elbow has been pulled toward straight (a threshold set far out), until it bends again or `resistance.park_wait_timeout_sec` (5 s). How hard the arm takes the apple is the SmartPad base's: on Uniform 400 the spring pulls 4 N per cm of lag (on Uniform 100 only 1 N per cm, so the snatch was slow and a pull toward the body held the apple back). This is the same setting as in Cued Reaches, with the same 0.5 s default hold.
+
+**There is no release any more** (until 2026-12-04, `force_release.snatch: false`): it let the equilibrium follow the arm completely after the snap, so the arm coasted on in the pull direction (one trial ran the apple into the wall) or floated for seconds before it parked. A saved live edit that still holds `force_release.snatch` is dropped when the monkey is selected, with a warning.
 
 **The elbow wall.** A pull toward the monkey straightens the elbow (A4 → 0), and a straight elbow can
 fold back the wrong way and stay there (see *Room for the pull* above). So the equilibrium never
@@ -903,16 +898,16 @@ follows the arm closer to straight than `resistance.elbow_min_deg` (35°) — du
 the snap — nor closer than 14° to any joint's limit (A2/A4/A6 stop at ±105°: inside the cabinet's
 ±112° axis-range monitors on A2/A4, and at A6's ±105° one), and never below [the floor](#the-floor--a-height-the-end-effector-never-goes-below).
 From there the full base spring resists. **That is a real wall only on a stiff base**: on Uniform 400
-it holds 4 N per cm; on Uniform 100 only 1 N per cm, which a determined pull goes through. So for
-apple pluck, prefer **Uniform 400 with `resistance.stiffness_n_per_m` 100**: the pull feels as on
+it holds 4 N per cm; on Uniform 100 only 1 N per cm, which a determined pull goes through. So
+apple pluck runs **Uniform 400 with `resistance.stiffness_n_per_m` 100**: the pull feels as on
 Uniform 100, and the walls are 4× firmer. If the elbow does end up folded the wrong way, the trial
 records `elbow_flipped` and the log says so; the run carries on, and restarting the SmartPad app
 re-homes the arm.
 
 - **It can only soften:** at most the base, and never below **50 N/m** during the pull — that much
-  spring always remains until the snap releases it.
+  spring always remains until the snatch parks the arm.
 - **The base follows the SmartPad.** Setting the slider to the base switches softening off: the arm
-  feels the bare profile — which is the default (100 on Uniform 100).
+  feels the bare profile. The default is 100 N/m on Uniform 400 (*f* = 0.75).
 - **Quick pulls feel somewhat stiffer** than the setting: the equilibrium follows from ROS at
   100 Hz, slightly behind the arm. Slow, steady pulls get the setting. The further below the base you
   go, the stronger this is (at 50 on a 1000 base, ROS follows 95 % of the pull): **choose a base near
@@ -999,7 +994,7 @@ perturb run**, set `polar_r_m` to 0.
 
 | Knob | Effect |
 |---|---|
-| `polar_r_m` | How far the apple is displaced [m]. Default `0.10` (on a held apple at Uniform 100, ~10 N). **Capped per plane:** frontal 0.125, horizontal 0.175, sagittal 0.10 m, so every direction stays ≥ 36° from every joint limit, and a further 15 cm pull toward the monkey still has room. The arm's conditioning drops toward the caps (smallest singular value ~0.08 at r 0.10, ~0.064 at the frontal cap): a smaller r is crisper. Larger r also tilts the flange more. |
+| `polar_r_m` | How far the apple is displaced [m]. Default `0.10` (on a held apple ~40 N at Uniform 400, ~10 N at Uniform 100). **Capped per plane:** frontal 0.125, horizontal 0.175, sagittal 0.10 m, so every direction stays ≥ 36° from every joint limit, and a further 15 cm pull toward the monkey still has room. The arm's conditioning drops toward the caps (smallest singular value ~0.08 at r 0.10, ~0.064 at the frontal cap): a smaller r is crisper. Larger r also tilts the flange more. |
 | `polar_plane` | `frontal` (default) — the plane **facing the monkey**, so the apple never moves toward or away from it. `horizontal` / `sagittal` — θ = 0 points **at** the monkey. |
 | `polar_theta_deg` | Direction in that plane. For `frontal`: `0` = +Y (sideways), `90` = up, `180` = −Y, `270` = down. |
 | `speed_scale` | **How fast** (live slider, applies at once): 0.5 = twice as slow, 2 = twice as fast. See [Move speed](#move-speed). |
@@ -1023,7 +1018,7 @@ The physical apple follows the anchor through the impedance spring, so it lags a
    |--------|--------|
    | FRI send period [ms] | `10` |
    | Remote IP address | `172.31.1.148` (your ROS / WSL2 laptop IP) |
-   | Cartesian stiffness (K diagonal) | `Uniform 100` — the base the resistance slider softens; see [Resistance](#resistance--the-felt-stiffness-of-the-pull) |
+   | Cartesian stiffness (K diagonal) | `Uniform 400`, the base the resistance slider softens; see [Resistance](#resistance--the-felt-stiffness-of-the-pull) |
    | Damping ratio (D0) | `0.7 (Standard)` |
    | Null-space (elbow) stiffness | `30 (Standard)` |
 
@@ -1082,8 +1077,8 @@ it stretches (K × displacement), so the bump reads as a slow lean. At r = 0.10 
 | 3 *(default)* | **65 ms** | **105 ms** | 310 ms |
 
 3 is the cap: perturb's base limits × 3 / 9 / 27 give a 18 rad/s², j 135 rad/s³, within the fastest
-perturbation validated (a 20, j 150). The force the hand feels is the spring's: ~10 N for 10 cm on
-Uniform 100. Grasp detection adds `hold_sec` (30 ms) plus the time the grasp force takes to rise to
+perturbation validated (a 20, j 150). The force the hand feels is the spring's: ~40 N for 10 cm on
+Uniform 400 (~10 N on Uniform 100). Grasp detection adds `hold_sec` (30 ms) plus the time the grasp force takes to rise to
 `threshold_n`.
 
 **When.** By default the bump follows the grasp **at once** (`grasp.delay_sec: 0`). `grasp.delay_mode`
@@ -1552,7 +1547,7 @@ the start). Nothing moves toward or away from him. The number and length are per
 (up is the limit from the maze start), so rails can go up as well as down; the dashboard's floor check
 covers the lowest rail's end. SmartPad: "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30.
 
-**One choice per trial.** A dim green light previews the trial for about 300 ms. The light goes out as the go tone starts. The task arms after the LED board confirms the light is off and the audio worker signals playback. If an enabled cue is unconfirmed after 250 ms, the arm stays at the start and the dashboard asks the operator to stop the run. Reaching a rail end (within `n_choice.end_tol_m`) ends the choice and delivers the reward immediately on a rewarded trial. Both rewarded and unrewarded choices play the same confirmation tone when the choice registers. The arm holds until release, then returns to park. The recorded outcomes are `choice` and `choice_unrewarded` respectively. After the choice, the probabilities update as follows.
+**One choice per trial.** A dim green light previews the trial for about 300 ms. The light goes out as the go tone starts. The task arms after the LED board confirms the light is off and the audio worker signals playback. If an enabled cue is unconfirmed after 250 ms, the arm stays at the start and the dashboard asks the operator to stop the run. Reaching a rail end (within `n_choice.end_tol_m`) ends the choice and delivers the reward immediately on a rewarded trial. Both rewarded and unrewarded choices play the same confirmation tone when the choice registers. The arm holds for `force_release.snatch_after_sec` (0.5 s), then snatches the apple back to park. The recorded outcomes are `choice` and `choice_unrewarded` respectively. After the choice, the probabilities update as follows.
 
 - the direction chosen **depletes**: p → p − `deplete` × (p − `p_min`);
 - every other direction **recovers**: p → p + `recover` × (`p_max` − p).
@@ -1680,7 +1675,7 @@ near the arena's centre). There is no context cue: the trial is quiet window, go
 - **A zone pays** once per trial after his hand has stayed in it `forage.dwell_sec` (0 = on entry; raise over
   training): event `zone` (its index), the reward pulse, the reward tone and the reward cue (the whole ring white,
   1 s). Several zones' pulses never overlap. Entering an emptied zone is `zone_revisit`.
-- **The trial ends** when every zone has paid (`forage_done`; the reward cue stays until release) or at
+- **The trial ends** when every zone has paid (`forage_done`; the reward cue stays until the snatch) or at
   `forage.time_limit_sec` (`response_timeout`; the zones found by then have paid).
 - **The warm-zone cue** (`warm`, live): the ring lights amber (`ring_cue.colours.warm`) while his hand is within the warm
   radius of a zone he has not emptied this trial (`warm_on` / `warm_off`). `schedule`: over the first `shrink_trials`
@@ -1769,9 +1764,9 @@ pose**, so changing the start (the start-height field, `move_to_start.target_joi
 The arm goes wherever it is pushed, within a box around the start, and stays wherever it is let go.
 There is no goal; the
 reward is the session running its full `session_sec`. It runs as one free-movement **session**: for `session_sec` (live), then the end tone, the
-wait for the hand to let go, park, and the next session; or, with `session_sec` 0 (the default),
-until **■ Stop** on the dashboard, which ends it at once -- no end tone, no wait for the hand to let
-go -- parks the arm and ends the launch.
+snatch back to park (after `force_release.snatch_after_sec`, 0.5 s), and the next session; or, with `session_sec` 0 (the default),
+until **■ Stop** on the dashboard, which ends it at once -- no end tone, no hold before
+the snatch -- parks the arm and ends the launch.
 
 ROS owns the cabinet spring's **equilibrium** and moves it at a speed proportional to the hand's force
 (`speed = force / free_move.damping_ns_per_m`). The cabinet spring then pulls the arm after it
@@ -1825,7 +1820,7 @@ does the IK; ROS only moves the target point.
   (`jacobian_damping`, Per-run, default **0.1**) and the round threshold above. It does not use lbr's
   estimated wrench topic: that applies its 2 N dead band **per axis**, so a diagonal push — split
   across axes that switch on and off independently — snaps between them and feels bumpy. (That topic
-  is unchanged for everything else, e.g. the release check.)
+  is unchanged for everything else, e.g. the maze's release check.)
 
   The joint torques also carry the arm's own **model errors** (gravity, dynamics, the tool's load
   data), and the elbow amplifies them most:
@@ -2028,16 +2023,14 @@ two **goals** are the rail's ends ([`centre_out.py`](sinthlab_bringup/sinthlab_b
 2. **Reaching an end** (within `end_tol_m` of it):
    - a **goal end**: the confirmation tone and the reward pulse, and the **reward cue** (the whole ring
      **white**, `ring_cue.colours.reward`, the same in every task). The arm holds where it is for
-     `force_release.snatch_after_sec` (0.5 s) and then **parks at once**, taking the apple from his hand
-     at the quick retreat's speed (`force_release.snatch: true`, the default in every Cued Reaches
-     variant: he does not have to let go). With `snatch: false` it holds until the hand lets go (the
-     release wait, the ring dark at release), as in the other free-move tasks.
+     `force_release.snatch_after_sec` (0.5 s; the 0.8 s reward tone plays on as the arm leaves) and then **parks at once**, taking the apple from his hand
+     at the quick retreat's speed (the snatch, in every free-move task: he does not have to let go).
    - the **other end**, Cued, can correct: nothing; the trial goes on.
    - the **other end**, Cued, one choice: the same confirmation tone without a reward, the ring dark, and
-     the arm **parks at once**: no release wait, the quick retreat used after an early touch
+     the arm **parks at once**: no hold, the quick retreat used after an early touch
      (`move_to_park.early_touch_speed_scale`), then `centre_out.wrong_timeout_sec` (0 s) at park.
 3. The next trial starts from park, as always.
-4. **No reach** within `response_timeout_sec` (30 s) ends the trial too, without reward. Moving the arm is not enough here: the response is the reach. `session_sec` does not apply. With no choice made, the arm holds and **waits for release** before it parks, even with `force_release.snatch` on: the snatch is for an outcome, and the hand may still be on the apple.
+4. **No reach** within `response_timeout_sec` (30 s) ends the trial too, without reward. Moving the arm is not enough here: the response is the reach. `session_sec` does not apply. With no choice made, the arm is snatched back the same way (held `force_release.snatch_after_sec`, then parks at once), so a trial never waits for the hand to let go.
 
 **The go cue's light** (`ring_cue.off_at`, live, every free-move task but Foraging): `go` puts it out with
 the go tone, so the go is light-off plus the tone; `move` (the Cued Reaches default) leaves it lit through
@@ -2146,7 +2139,7 @@ and the recorder, and the operator drives the orchestrator from the dashboard or
 flowchart TB
     OPS["Operator<br/>dashboard or terminal"]
     ORCH["<b>Layer 3</b> · Orchestrator node (one per experiment)<br/>+ ExperimentControl: status · stop · live params"]
-    ACT["<b>Layer 3</b> · Actions<br/>moves · perturbation · resistance + release · admittance · fixture / maze · monitors · cues"]
+    ACT["<b>Layer 3</b> · Actions<br/>moves · perturbation · resistance · admittance · fixture / maze · monitors · cues"]
     REC["<b>Layer 3</b> · TrialRecorder<br/>CSV + JSON sidecar per trial"]
     KIN["<b>Layer 2</b> · Kinematics<br/>optas FK · tf2 poses"]
     JPC["<b>Layer 1</b> · LBRJointPositionCommandController<br/>joint positions → FRI<br/>apple / perturb, every start / park move"]
@@ -2230,14 +2223,14 @@ flowchart LR
   | `MoveToPositionJointSpace` | drive to an absolute joint target (FRI position cmd). Used for every start move |
   | `ParkMove` | the move to the park pose, out of reach: the run's first move (slow) and the end of every trial. Refuses a park pose whose elbow bends the other way from the start |
   | `PerturbInitialPosition` | polar (r, θ) perturbation from the start pose (joint‑space DLS‑IK) |
-  | `ResistanceSoftener` | from `armed` to the snap, let the equilibrium follow part of the pull, so the felt stiffness is below the SmartPad's; at the snap, follow the arm completely (the apple is plucked) until it rests; never toward a straight elbow, within 14° of a joint limit, or below the floor (apple / perturb) |
+  | `ResistanceSoftener` | from `armed` to the snap, let the equilibrium follow part of the pull, so the felt stiffness is below the SmartPad's, and hold so until the snatch; never toward a straight elbow, within 14° of a joint limit, or below the floor (apple / perturb) |
   | `SwitchControllerAction` | switch between the joint controller and `kuka_clik_controller` (restricted-plane / maze) |
   | `MoveRestrictedOnAPlaneAction` / `MoveInMazeAction` | stream the fixture‑constrained equilibrium to `kuka_clik_controller` |
-  | `CartesianImpedanceDisplacementMonitor` | baseline → displacement threshold → snap → hold for the dwell → complete |
+  | `CartesianImpedanceDisplacementMonitor` | baseline → displacement threshold → snap → hold for the dwell (restricted plane; apple pluck has none) → complete |
   | `CheckpointMonitor` | maze checkpoints (reward once each, any order) and the goal |
   | `AdmittanceMoveAction` | Free Move: moves the equilibrium at force ÷ damping, leashed to the arm; within a box around the start, or on one rail (Move Vertical / Horizontal) |
   | `SafetyStopMonitor` | runaway backstop: too far or too fast → abort to park (restricted-plane / maze / pre-training). Free Move's distance trip is 0.32 m, past its box. In every experiment it also trips when the robot state (`lbr_state`) stops arriving for `state_timeout_sec` (0.5 s) |
-  | `ForceReleaseWaiter` | wait until the operator lets go (external force ≈ 0) before the maze or a pre-training task parks |
+  | `ForceReleaseWaiter` | wait until the operator lets go (external force ≈ 0) before the maze parks (the free-move tasks snatch instead) |
   | `AudioCue` / `VisualCue` / `WaitAction` | tone cue / NeoPixel ring cue / one‑shot delay |
   | `RingStateCue` | the free-move tasks: holds a ring state (cue quarters, the reward cue's whole white ring, dark) via the board's `/segments` |
   | `TrialRecorder` (helper) | one CSV + JSON sidecar per trial ([§7](#7-data-collected)) |
@@ -2500,9 +2493,8 @@ stateDiagram-v2
     QuietWindow --> GoCue : quiet_window_sec (1 s) [quiet_end]
     GoCue --> Monitor : audio + visual cue [cue_go]
     Monitor --> Snap : baseline locked, pull softened to the resistance [armed]<br/>pull ≥ threshold (0.1 m, norm) [snap, trial_end]
-    Snap --> Plucked : snap cue [cue_snap], the pull-back fades to nothing [freeze]
-    Plucked --> Settle : force_release_shutdown_delay_sec (0.8 s) [release_wait]
-    Settle --> Park : the arm at rest, elbow bent (or 5 s) [recover_start]
+    Snap --> Snatch : snap cue [cue_snap], the resistance holds [snatch_wait]
+    Snatch --> Park : snatch_after_sec (0.5 s), quick retreat from the equilibrium [snatch, recover_start]
     Monitor --> Park : the apple below the floor [safety_trip, trial_end]
     Monitor --> Park : no pluck within response_timeout_sec (30 s) of armed [response_timeout, trial_end]
     Park --> NextTrial : at park, out of reach
@@ -2546,8 +2538,7 @@ stateDiagram-v2
     PerturbDelay --> Perturb : start_delay_sec (1.5 s) [perturb_delay_start]
     Perturb --> Monitor : polar (r, θ) move done [perturb_applied]
     Monitor --> Snap : settle baseline_settle_sec (1 s), pull softened to the resistance [armed]<br/>pull ≥ threshold [snap, trial_end]
-    Snap --> Plucked : snap cue, pull-back released [freeze]
-    Plucked --> Park : dwell, then the arm at rest with the elbow bent [release_wait, recover_start]
+    Snap --> Park : snap cue, snatch_after_sec (0.5 s), quick retreat [snatch_wait, snatch, recover_start]
     Monitor --> Park : no pluck within response_timeout_sec (30 s) of armed [response_timeout, trial_end]
     Park --> NextTrial : at park, out of reach
     NextTrial --> MoveToStart : next trial (after Stop: holds, the launch ends)
@@ -2567,8 +2558,7 @@ stateDiagram-v2
     Delay --> Perturb : grasp.delay_* (default 0, at once) [perturb_delay_start]
     Perturb --> Monitor : polar (r, θ) move done [perturb_applied]
     Monitor --> Snap : baseline = perturbed spring position, at once [armed]<br/>pull ≥ threshold [snap, trial_end]
-    Snap --> Plucked : snap cue, pull-back released [freeze]
-    Plucked --> Park : dwell, then the arm at rest with the elbow bent [release_wait, recover_start]
+    Snap --> Park : snap cue, snatch_after_sec (0.5 s), quick retreat [snatch_wait, snatch, recover_start]
     Monitor --> Park : no pluck within response_timeout_sec (30 s) of armed [response_timeout, trial_end]
     Park --> NextTrial : at park, out of reach
     NextTrial --> MoveToStart : next trial (after Stop: holds, the launch ends)
@@ -2601,12 +2591,12 @@ stateDiagram-v2
     SwitchToCLIK --> QuietWindow : hold, measure the resting force (tare) [fixture_active]
     QuietWindow --> Free : quiet window ends, ring lights for 300 ms [cue_preview]<br/>ring off and tone [cue_go], then admittance and speed monitor on [armed]
     QuietWindow --> Free : rail tasks: the goal lit with the go cue [target]
-    Free --> ReleaseWait : session_sec runs out (Free Move), the arm holds [session_end, trial_end]
-    Free --> ReleaseWait : rail tasks: either end plays the confirmation tone<br/>a goal end also gives reward [reach, trial_end]<br/>other end [reach_wrong, trial_end]
-    Free --> SwitchToJoint : Stop -- no end tone, no release wait [stop_requested, trial_end]
-    ReleaseWait --> SwitchToJoint : hand lets go [released]
+    Free --> Hold : session_sec runs out (Free Move), the arm holds [session_end, trial_end, snatch_wait]
+    Free --> Hold : rail tasks: either end plays the confirmation tone<br/>a goal end also gives reward [reach, trial_end]<br/>other end [reach_wrong, trial_end], then [snatch_wait]
+    Free --> SwitchToJoint : Stop -- no end tone, no hold [stop_requested, trial_end]
+    Hold --> SwitchToJoint : snatch_after_sec (0.5 s), the snatch at the quick retreat's speed [snatch]
     Free --> SwitchToJoint : SAFETY trip (too fast) [safety_trip, trial_end]
-    Free --> ReleaseWait : choice deadline with no reach [response_timeout, trial_end]
+    Free --> Hold : choice deadline with no reach [response_timeout, trial_end, snatch_wait]
     Free --> SwitchToJoint : free session without movement of quiet_gate.move_m within response_timeout_sec (30 s) of the go cue [response_timeout, trial_end]
     SwitchToJoint --> Park
     Park --> NextTrial : at park, out of reach
@@ -2834,7 +2824,7 @@ the move to park. `validate_recording.py` accepts such a trial as complete.
 Every experiment may record **`response_timeout`** — no response within
 `response_timeout_sec` ([The response time-out](#the-response-time-out--no-response-no-reward)). The
 trial ends there without reward: `response_timeout`, `trial_end`, the move to park, with no `snap`,
-`cue_snap` or `freeze` (in the maze, the release wait first). `validate_recording.py` accepts such a trial as complete.
+`cue_snap` or `snatch` (in the maze, the release wait first). `validate_recording.py` accepts such a trial as complete.
 
 #### Apple pluck
 
@@ -2856,9 +2846,10 @@ trial ends there without reward: `response_timeout`, `trial_end`, the move to pa
 | `on_monitor_snap()` | `snap` | **displacement, m** | the pull crosses the threshold |
 | `on_monitor_snap()` | `trial_end` | trial index | right after `snap`; also right after `response_timeout`, `safety_trip`, `early_touch` or `stop_requested` when one of those ends the trial |
 | `on_monitor_snap()` | `cue_snap` | — | the snap cues have been fired |
-| `on_monitor_snap()` | `freeze` | — | the pull-back is released: the equilibrium follows the arm (`resistance.release()`). The token keeps its old name so older recordings and `validate_recording.py` still match |
-| `on_monitor_complete()` | `release_wait` | — | the dwell is over; waiting for the arm to rest with the elbow bent |
-| `on_monitor_complete()` | `recover_start` | — | the hold has elapsed; the move back to start begins |
+| `on_monitor_snap()` | `snatch_wait` | hold, s | the hold (`force_release.snatch_after_sec`) before the arm leaves |
+| `on_snatch()` | `snatch` | none | the hold is over: the quick retreat to park begins, whether or not the hand holds on; then `recover_start` |
+| `_park_if_ready()` | `recover_start` | — | after `snatch`, once the elbow is bent (normally at once): the move to park begins |
+| (before 2026-12-04) | `freeze`, `release_wait` | none | the release, when the snatch could be switched off: the pull-back released, then the wait for the arm to rest. Older recordings have them; `validate_recording.py` still accepts them |
 | `_check_elbow()` | `elbow_flipped` | A4, deg | at `at_start` or before the park: the elbow bends the wrong way (the run carries on) |
 | `on_response_timeout()` | `response_timeout` | — | no pluck within `response_timeout_sec` of `armed`; followed by `trial_end`, `recover_start` and the park |
 | `on_safety_trip()` | `safety_trip` | — | the apple went more than `floor.trip_margin_m` below [the floor](#the-floor--a-height-the-end-effector-never-goes-below); followed by `trial_end`, `recover_start` and the park |
@@ -2951,12 +2942,12 @@ past the threshold, base frame, N).
 | `on_switched_to_fixture()` | `fixture_active` | — |
 | `on_quiet_window_complete()` | `cue_go` | — |
 | `on_go_complete()` | `armed` | — |
-| `on_session_over()` | `session_end` | — (`session_sec` ran out; waits for release) |
+| `on_session_over()` | `session_end` | — (`session_sec` ran out; then the snatch) |
 | `on_response_timeout()` | `response_timeout` | — (not moved `quiet_gate.move_m` within `response_timeout_sec` of the go cue; parks at once) |
 | `on_safety_trip(reason)` | `safety_trip` | reason code |
 | the outcome above | `trial_end` | trial index |
-| `force_release.start()` | `release_wait` | — |
-| force release complete | `released` | — |
+| the outcome above, after `trial_end` | `snatch_wait` | the hold, s (`force_release.snatch_after_sec`) |
+| `on_snatch()` | `snatch` | — (the quick retreat to park; until 2026-12-04 most tasks waited for the hand instead: `release_wait`, `released`) |
 
 ---
 

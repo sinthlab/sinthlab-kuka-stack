@@ -132,7 +132,7 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
     cls = _free_move_node_class(monkeypatch)
     node = Mock()
     node._trial_ending = node._stopping = node._ended = False
-    node._snatch, node._snatch_sec = True, 0.5
+    node._snatch_sec = 0.5
     node.trial_count = 4
     node.centre_out = Mock(enabled=True)
     node.centre_out.mode.return_value = "either"
@@ -143,7 +143,6 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
     cls.on_reach(node, "right", True)
     node.ring.reward.assert_called_once()                 # the reward cue shows during the hold
     node.end_cue.start.assert_called_once()
-    node.force_release.start.assert_not_called()
     node.snatch_wait.set_duration.assert_called_once_with(0.5)
     node.snatch_wait.start.assert_called_once()
     node.switch_to_joint.start.assert_not_called()        # not before the hold is up
@@ -160,7 +159,7 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
 
 
 @pytest.mark.parametrize("task", ["n_choice", "colour_rule", "move_horizontal"])
-def test_choice_deadline_holds_until_release(task, monkeypatch):
+def test_choice_deadline_holds_then_snatches(task, monkeypatch):
     """Exercise the orchestrator callbacks, substituting the hardware actions at their boundaries."""
     import importlib.util
     from unittest.mock import MagicMock, call
@@ -176,7 +175,7 @@ def test_choice_deadline_holds_until_release(task, monkeypatch):
     cls = module.FreeMoveOrchestratorNode
     node = Mock()
     node._trial_ending = node._stopping = node._ended = False
-    node._snatch = False                     # force_release.snatch off: the release wait
+    node._snatch_sec = 0.5                   # the snatch: the hold, then park (no release wait any more)
     node.trial_count = 2
     node.centre_out = None if task == "n_choice" else Mock(enabled=True)
     node.n_choice = Mock() if task == "n_choice" else None
@@ -188,11 +187,12 @@ def test_choice_deadline_holds_until_release(task, monkeypatch):
     cls.on_response_timeout(node)
     cls.on_response_timeout(node)  # duplicate notification
     assert node.recorder.mark.call_args_list == [
-        call("response_timeout", None), call("trial_end", 2), call("release_wait")]
-    node.force_release.start.assert_called_once()
+        call("response_timeout", None), call("trial_end", 2), call("snatch_wait", 0.5)]
+    node.snatch_wait.start.assert_called_once()
     node.switch_to_joint.start.assert_not_called()
     node.end_cue.start.assert_not_called()
-    cls.on_force_released(node)
+    assert not hasattr(cls, "on_force_released")
+    cls.on_snatch(node)
     node.switch_to_joint.start.assert_called_once()
     cls.on_switched_to_joint(node)
     node.move_park.start.assert_called_once()
@@ -252,47 +252,43 @@ def _marks(node):
 
 
 @pytest.mark.parametrize("config", CUED_CONFIGS)
-def test_a_missed_choice_waits_for_release_with_the_shipped_snatch(config, monkeypatch):
-    """Cued Reaches ships force_release.snatch on (0.5 s). A choice window that runs out must not snatch: the
-    arm holds until the hand lets go, then parks at the ordinary speed."""
+def test_a_missed_choice_is_snatched_too(config, monkeypatch):
+    """No trial waits for the hand to let go (2026-12-04): a choice window that runs out holds for
+    force_release.snatch_after_sec (0.5 s), silent, then the arm leaves at the quick retreat's speed."""
     task = "free_reach" if config == "pretrain_move_free.yaml" else "centre_out"
     node = _trial_node(monkeypatch, config, task)
-    assert node._snatch and node._snatch_sec == 0.5        # the shipped setting this guards against
+    assert node._snatch_sec == 0.5                        # the shipped hold
     node.on_response_timeout()
     node.on_response_timeout()                            # a duplicate (late) timer callback: nothing more
-    assert _marks(node) == ["response_timeout", "trial_end", "release_wait"]
-    node.force_release.start.assert_called_once()
-    node.snatch_wait.start.assert_not_called()
-    node.switch_to_joint.start.assert_not_called()        # held: the hand may be on the apple
-    node.move_park.retreat.assert_not_called()
+    assert _marks(node) == ["response_timeout", "trial_end", "snatch_wait"]
+    node.snatch_wait.set_duration.assert_called_once_with(0.5)
+    node.snatch_wait.start.assert_called_once()
+    node.switch_to_joint.start.assert_not_called()        # held for the snatch's hold first
     node.move_park.penalize.assert_not_called()
     node.end_cue.start.assert_not_called()                # a time-out is silent
     node.ring.show.assert_called_with("off")
     node.on_reach("left", True)                           # a reach reported after the time-out: ignored
     assert node.recorder.mark.call_count == 3
-    node.on_force_released()                              # he lets go
+    node.on_snatch()                                      # the hold is over: leave, apple or not
+    node.move_park.retreat.assert_called_once()
     node.switch_to_joint.start.assert_called_once()
     node.on_switched_to_joint()
-    node.move_park.start.assert_called_once()
-    node.move_park.retreat.assert_not_called()            # the ordinary park, not the quick retreat
     node.on_park_complete()
     node.recorder.stop_and_save.assert_called_once()
     node.control.begin_trial.assert_called_once()
 
 
 @pytest.mark.parametrize("token", ["stop_requested", "paused"])
-def test_stop_or_pause_during_a_missed_choice_release_wait(token, monkeypatch):
+def test_stop_or_pause_during_a_missed_choice_snatch_hold(token, monkeypatch):
     node = _trial_node(monkeypatch)
     node.control.stop_token.return_value = token
     node.on_response_timeout()
-    node.force_release.start.assert_called_once()
+    node.snatch_wait.start.assert_called_once()
     node._stop_now()
-    node.force_release.stop.assert_called_once()
     node.snatch_wait.stop.assert_called_once()
-    node.switch_to_joint.start.assert_called_once()       # straight to park, no wait for release
-    assert _marks(node) == ["response_timeout", "trial_end", "release_wait", token]
-    node.on_force_released()                              # a release reported late: Stop already parks
-    node.on_snatch()
+    node.switch_to_joint.start.assert_called_once()       # straight to park
+    assert _marks(node) == ["response_timeout", "trial_end", "snatch_wait", token]
+    node.on_snatch()                                      # the hold's timer firing late: Stop already parks
     node.on_response_timeout()
     node.switch_to_joint.start.assert_called_once()
     node.move_park.retreat.assert_not_called()
@@ -325,13 +321,12 @@ def test_wrong_single_choice_still_parks_at_once(monkeypatch):
     node.snatch_wait.start.assert_not_called()
 
 
-def test_foraging_probe_end_waits_for_release_even_with_snatch(monkeypatch):
+def test_foraging_probe_end_is_snatched_too(monkeypatch):
     node = _trial_node(monkeypatch, "pretrain_move_horizontal.yaml", task="forage")
     node.on_forage_done("probe_end")
-    node.force_release.start.assert_called_once()
-    node.snatch_wait.start.assert_not_called()
+    node.snatch_wait.start.assert_called_once()
     node.on_forage_done("forage_done")                    # nothing after the outcome
-    node.force_release.start.assert_called_once()
+    node.snatch_wait.start.assert_called_once()
 
 
 def test_free_session_without_movement_still_parks_at_once(monkeypatch):
@@ -350,16 +345,17 @@ def test_free_session_without_movement_still_parks_at_once(monkeypatch):
     assert _marks(node2) == []
 
 
-@pytest.mark.parametrize("ending, snatched", [("response_timeout", False), ("probe_end", False), ("reach", True)])
-def test_the_simulator_snatches_only_after_an_outcome(ending, snatched, monkeypatch):
-    """Demo mode follows the orchestrator: with force_release.snatch on, a missed choice is not snatched."""
+@pytest.mark.parametrize("ending, snatched", [("response_timeout", True), ("probe_end", True), ("reach", True),
+                                              ("early_touch", False)])
+def test_the_simulator_snatches_as_the_orchestrator_does(ending, snatched, monkeypatch):
+    """Demo mode follows the orchestrator: a missed choice is snatched too; an early touch parks at once."""
     sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
     import ros_bridge as rb
     bridge = rb.DemoBridge(lambda status: None)            # no run thread: one trial, driven by hand
     bridge._run_id, bridge._trial, bridge._meta, bridge._run, bridge._subject = 1, 1, None, "run", "demo"
     bridge._stopped = bridge._paused = bridge._stop_now = bridge._in_trial = False
     bridge._exp, bridge._params = SimpleNamespace(key="pretrain_move_horizontal", node="free_move_orchestrator"), {}
-    bridge._effective = {"force_release.snatch": True, "force_release.snatch_after_sec": 0.5}
+    bridge._effective = {"force_release.snatch_after_sec": 0.5}
     bridge.trial_rows, bridge._metas = [], []
     monkeypatch.setattr(rb.ex.outcome_tables, "trial_row", lambda meta, run: {})
     monkeypatch.setattr(bridge, "_sleep", lambda run_id, sec: True)

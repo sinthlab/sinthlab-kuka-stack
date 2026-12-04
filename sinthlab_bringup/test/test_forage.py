@@ -271,7 +271,8 @@ def test_the_last_zones_reward_cue_follows_its_reward(monkeypatch):
     cls = guards._free_move_node_class(monkeypatch)
     for paid in (True, False):
         node = Mock()
-        node._trial_ending = node._stopping = node._ended = node._snatch = False
+        node._trial_ending = node._stopping = node._ended = False
+        node._snatch_sec = 0.5
         node.trial_count = 3
         node.centre_out = node.n_choice = node.long_move = node.free_reach = node.maze = node.haptic = None
         node.control.pays.side_effect = lambda token: token == "zone"
@@ -384,7 +385,8 @@ def orchestrated(monkeypatch, **over):
     node.has_parameter, node.get_parameter = fnode.has_parameter, fnode.get_parameter
     node.forage = mon
     node.centre_out = node.long_move = node.n_choice = node.free_reach = node.maze = node.haptic = None
-    node._stopping = node._trial_ending = node._snatch = False
+    node._stopping = node._trial_ending = False
+    node._snatch_sec = 0.5
     node._cal_rec, node._off_at, node._session_sec = None, "go", 0
     node.control.pays.return_value = False
     node._trial_over = Mock()

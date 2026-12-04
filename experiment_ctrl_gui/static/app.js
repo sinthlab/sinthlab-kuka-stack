@@ -44,8 +44,8 @@ const STEP_LABEL = {
 const PHASE_TEXT = {
   starting: "Starting", trial_start: "At park, before moving to start", at_start: "Quiet window", quiet_end: "Go cue",
   cue_preview: "Showing cue preview", cue_visual_ack: "Cue lit. Waiting for the go tone",
-  cue_visual_off: "Go cue", cue_audio_start: "Go cue", cue_go: "Go cue", armed: "Waiting for pull", snap: "Pull threshold reached", freeze: "Plucked. Pull-back disabled",
-  cue_snap: "Pull threshold reached", release_wait: "Waiting for the arm to settle", recover_start: "Moving to park", trial_end: "Trial ended",
+  cue_visual_off: "Go cue", cue_audio_start: "Go cue", cue_go: "Go cue", armed: "Waiting for pull", snap: "Pull threshold reached",
+  cue_snap: "Pull threshold reached", release_wait: "Waiting for release", recover_start: "Moving to park", trial_end: "Trial ended",
   parking: "Moving slowly to park",
   perturb_delay_start: "Waiting to apply perturbation", perturb_applied: "Perturbation applied. Settling",
   fixture_active: "Fixture active. Quiet window", maze_armed: "Navigating maze", checkpoint: "Navigating maze",
@@ -64,11 +64,11 @@ const PHASE_TEXT = {
   quiet_state_wait: "No valid robot state. Quiet window waiting (check FRI); Stop or Pause ends the trial",
   quiet_state_ok: "Robot state back. Quiet window",
   threshold: "Pull threshold reached. Returning",
-  session_end: "Session ended. Waiting for release",
+  session_end: "Session ended",
   grasp_wait: "Waiting for grasp", grasp: "Grasp detected. Waiting to apply perturbation",
   grasp_timeout: "No grasp detected. Resetting",
   stop_requested: "Stop requested. Ending trial and moving to park",
-  // force_release.snatch: the hold after the outcome cue, then the arm leaves whether or not he lets go.
+  // The snatch: the hold after the outcome cue, then the arm leaves whether or not he lets go.
   snatch_wait: "Outcome cue. The arm leaves in a moment", snatch: "Moving to park (snatch)",
   // ring_cue.off_at move: the go cue's light stays on until he starts moving.
   cue_off: "Moving. Go cue off",
@@ -77,40 +77,36 @@ const PHASE_TEXT = {
 };
 // Where a phase means something different per experiment.
 const PHASE_TEXT_BY_EXP = {
-  free_move: { armed: "Free movement within the workspace", session_end: "Session ended. Waiting for release",
-               release_wait: "Waiting for release",
+  free_move: { armed: "Free movement within the workspace", session_end: "Session ended",
                // Long moves (long_move.reward each_move): each movement is reported as it starts and ends.
                move_start: "moving", move_end: "Free movement within the workspace",
                long_move: "Long movement rewarded" },
-  move_vertical: { session_end: "Session ended. Waiting for release",
-                   release_wait: "Waiting for release", target: "Go cue lit", armed: "Waiting for a reach", reach: "End reached and rewarded", reach_wrong: "Wrong end. No reward. Parking", wrong_end: "Wrong end. Waiting for the cued end", },
-  move_rails: { session_end: "Session ended. Waiting for release",
-                release_wait: "Waiting for release", target: "Go cue lit", armed: "Waiting for a reach", reach: "End reached and rewarded", reach_wrong: "Wrong end. No reward. Parking", wrong_end: "Wrong end. Waiting for the cued end", },
-  move_horizontal: { session_end: "Session ended. Waiting for release",
-                     release_wait: "Waiting for release", target: "Go cue lit", armed: "Waiting for a reach", reach: "End reached and rewarded", reach_wrong: "Wrong end. No reward. Parking", wrong_end: "Wrong end. Waiting for the cued end", },
-  n_choice: { release_wait: "Waiting for release", armed: "Waiting for a choice",
-              choice: "Choice rewarded. Waiting for release", choice_unrewarded: "Choice unrewarded. Waiting for release" },
-  colour_rule: { release_wait: "Waiting for release", target: "Color cue lit", armed: "Waiting for a choice",
-                 reach: "Correct choice rewarded. Waiting for release", reach_wrong: "Incorrect choice. No reward. Waiting for release" },
+  move_vertical: { session_end: "Session ended",
+                   target: "Go cue lit", armed: "Waiting for a reach", reach: "End reached and rewarded", reach_wrong: "Wrong end. No reward. Parking", wrong_end: "Wrong end. Waiting for the cued end", },
+  move_rails: { session_end: "Session ended",
+                target: "Go cue lit", armed: "Waiting for a reach", reach: "End reached and rewarded", reach_wrong: "Wrong end. No reward. Parking", wrong_end: "Wrong end. Waiting for the cued end", },
+  move_horizontal: { session_end: "Session ended",
+                     target: "Go cue lit", armed: "Waiting for a reach", reach: "End reached and rewarded", reach_wrong: "Wrong end. No reward. Parking", wrong_end: "Wrong end. Waiting for the cued end", },
+  n_choice: { armed: "Waiting for a choice",
+              choice: "Choice rewarded", choice_unrewarded: "Choice unrewarded" },
+  colour_rule: { target: "Color cue lit", armed: "Waiting for a choice",
+                 reach: "Correct choice rewarded", reach_wrong: "Incorrect choice. No reward" },
   forage: { armed: "Searching", warm_on: "Searching (warm-zone cue on)", warm_off: "Searching", zone_enter: "Searching",
             zone_revisit: "Searching (an emptied zone)", zone: "Zone found and rewarded. Searching", probe: "Probe trial",
-            forage_done: "Every zone found. Waiting for release", probe_end: "Probe over. Waiting for release",
-            response_timeout: "Time up. Waiting for release", release_wait: "Waiting for release" },
+            forage_done: "Every zone found", probe_end: "Probe over",
+            response_timeout: "Time up" },
   move_free: { target: "Cue lit", armed: "Waiting for a reach", grip: "Reaching", jump: "Apple jumped",
                jump_end: "Waiting for a reach", jump_skipped: null, bump: "Bump", bump_end: "Reaching",
-               reach: "Reach rewarded", reach_wrong: "Reach outside the target. No reward",
-               release_wait: "Waiting for release" },
-  reach_map: { armed: "Mapping reach in the frontal plane", session_end: "Session ended. Waiting for release",
-               release_wait: "Waiting for release", move_start: "moving", move_end: "Mapping reach in the frontal plane",
+               reach: "Reach rewarded", reach_wrong: "Reach outside the target. No reward" },
+  reach_map: { armed: "Mapping reach in the frontal plane", session_end: "Session ended",
+               move_start: "moving", move_end: "Mapping reach in the frontal plane",
                long_move: "Long movement rewarded", new_best: "New longest reach in this direction rewarded" },
-  restricted_move_horizontal: { armed: "Free movement along the rail", session_end: "Session ended. Waiting for release",
-                                release_wait: "Waiting for release" },
-  restricted_move_vertical: { armed: "Free movement along the rail", session_end: "Session ended. Waiting for release",
-                              release_wait: "Waiting for release" },
+  restricted_move_horizontal: { armed: "Free movement along the rail", session_end: "Session ended" },
+  restricted_move_vertical: { armed: "Free movement along the rail", session_end: "Session ended" },
   maze: { release_wait: "Waiting for release", response_timeout: "Timed out. Waiting for release" },
   maze_gen: { armed: "In the maze", maze_branch: "In a dead end", dead_end: "At the end of a dead end",
-              maze_route: "In the maze", goal: "Goal reached and rewarded. Waiting for release",
-              response_timeout: "Time up. Waiting for release", release_wait: "Waiting for release" },
+              maze_route: "In the maze", goal: "Goal reached and rewarded",
+              response_timeout: "Time up" },
   restricted_plane: { release_wait: "Waiting for release" },
 };
 // The reward: on every task's front page (Task view), first, since it is the setting changed most over
@@ -487,7 +483,7 @@ function renderStatus() {
   let cur = s ? s.phase : null;
   if (cur === "timeout" || cur === "safety_trip" || (cur === "response_timeout" && key === "maze")) cur = "goal";
   if (cur === "reach_wrong") cur = "reach";
-  if (cur === "snatch_wait") cur = "release_wait";      // force_release.snatch: the hold, then the arm leaves
+  if (cur === "snatch_wait") cur = "release_wait";      // the snatch: the hold, then the arm leaves
   if (cur === "snatch") cur = "released";
   if (cur === "cue_off" || cur === "maze_route") cur = "armed";
   if (cur === "dead_end") cur = "maze_branch";
