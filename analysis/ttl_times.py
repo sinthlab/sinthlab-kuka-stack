@@ -81,7 +81,8 @@ def robot_pulses(folder):
         for ev in side.get("events", []):
             if ev["event"] in out:
                 out[ev["event"]].append(ev["t_wall"])
-        out["reward"] += [r["t_wall"] for r in side.get("rewards") or []]
+        # a reward Stop cancelled before its first pulse (issued 0; a sequenced one still queued) sent nothing
+        out["reward"] += [r["t_wall"] for r in side.get("rewards") or [] if r.get("issued", 1) > 0]
     start = os.path.join(folder, "experiment_start.json")
     if os.path.isfile(start):
         rec = json.load(open(start))

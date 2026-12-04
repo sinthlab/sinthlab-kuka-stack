@@ -89,7 +89,7 @@ One command updates a workspace, rebuilds it and starts its dashboard: [`experim
 | `kuka test <branch>` | `~/lbr-test-full` | that branch (a PR's, say): fetched, switched to, pulled | http://localhost:8081 | `~/lbr-test-full/test-recordings` |
 | `kuka test` | `~/lbr-test-full` | the branch it already has (the last one tried), pulled again | http://localhost:8081 | as above |
 
-Each run loads ROS (colcon needs it to build), checks the checkout has no uncommitted edits, pulls with `--ff-only`, builds every ROS package in this repo (`sinthlab_bringup`, `sinthlab_description` and the vendored controllers, the compiled CLIK among them) and starts `run_gui.sh`. It stops at the first step that fails, so the dashboard never starts on a half-updated workspace. Options: `--no-pull` (rebuild and start what is checked out; takes no branch), `--build-all` (every package in the workspace, the lbr stack included), and anything after `--` goes to the dashboard (`kuka test -- --port 8082`). `KUKA_MAIN_WS` / `KUKA_TEST_WS` move a workspace. To add a target, add one line to the `case` in `kuka.sh`.
+Each run loads ROS (colcon needs it to build), checks the checkout has no uncommitted edits, pulls with `--ff-only`, builds every ROS package in this repo (`sinthlab_bringup`, `sinthlab_description` and the vendored controllers, the compiled CLIK among them) and starts `run_gui.sh`. It stops at the first step that fails, so the dashboard never starts on a half-updated workspace. Options: `--no-pull` (rebuild and start what is checked out; takes no branch; `kuka main --no-pull` still stops unless the checkout is `main` exactly as last fetched from GitHub, with no uncommitted edits or local commits), `--build-all` (every package in the workspace, the lbr stack included), and anything after `--` goes to the dashboard, which keeps the target's port unless the options set one (`kuka test -- --demo` serves on 8081, `kuka test -- --port 8082` on 8082). `KUKA_MAIN_WS` / `KUKA_TEST_WS` move a workspace. To add a target, add one line to the `case` in `kuka.sh`.
 
 Run one dashboard at a time: both launch the connection to the arm.
 
@@ -578,21 +578,15 @@ unmaster that axis, move it back, and master it again (manual §7.3):
    vcs import src --input https://raw.githubusercontent.com/sinthlab/sinthlab-kuka-stack/main/sinthlab_lbr_stack.repos
    rosdep install --from-paths src -i -r -y
    ```
-3. **(Hardware only, one-time)** Raise the FRI external-torque limit. `lbr_fri_ros2` checks the
-   *external joint torque at activation of compliant control modes*. On a
-   floor-mounted iiwa7 this trips (~2.4 Nm on A2 vs. the 2 Nm default) at the extended apple-pluck
-   start posture **even with no payload** — it's a gravity-model / mastering margin amplified by A2's
-   moment, not a real load. Edit the upstream config
-   `src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml` and raise the limit
-   (keep the check enabled):
+3. <a id="fri-torque-limit"></a>**(Hardware only)** Keep the FRI external-torque limit at **2 Nm** and check it. `lbr_fri_ros2`'s StateGuard checks the *external joint torque at activation of compliant control modes*: every time ROS switches the arm into impedance, each joint must read under the limit. The limit is in the upstream config `src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml`; the pinned version (`jazzy-v2.4.3`, in `sinthlab_lbr_stack.repos`) ships it at 2.0, and this repo does not override it. Leave it there, with the check enabled:
    ```yaml
    state_guard:
      external_torque_safety_check: true
-     external_torque_limit: 4.0   # upstream default is 2.0
+     external_torque_limit: 2.0   # upstream default; the start-up handover was tested at this value
    ```
-   Skip this for mock/sim. The proper long-term fix is calibrating the mounted tool's load data (see
-   §2 “Tool Load Data”) so the residual stays under the default — raising the limit is the stopgap
-   while the flange is load-free.
+   Each workspace has its own copy (`~/lbr-stack` for `kuka main`, `~/lbr-test-full` for `kuka test`). Check both with `grep -n external_torque_limit ~/lbr-stack/src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml` (and the same under `~/lbr-test-full`); after an edit, rebuild that workspace. The StateGuard's own error message also prints the limit in force (`limit: 2 Nm`).
+
+   Why 2 Nm: the SmartPad app hands the arm to ROS at the Apple Pluck park because of this check. On the rig (2026-12-02) the StateGuard, in the workspace that test ran from, reported a 2 Nm limit; ROS taking over at the maze-family park read 2.2 Nm on A2 and was refused, and taking over at the Apple Pluck park passed ([Start-up posture](#start-up-posture)). That is the only handover evidence, and neither workspace's file has been re-read since: run the check above before relying on it. With a higher limit the maze-family handover would have passed too, so an installation set to 4 Nm neither reproduces that test nor validates it. An earlier version of this guide raised the limit to 4 Nm as a stopgap while the flange was load-free (~2.4 Nm on A2 at the extended apple-pluck start with no payload, a gravity-model and mastering margin). With a mounted tool, calibrate its load data instead (§2 "Tool Load Data") so the residual stays under 2 Nm. If a load-free flange ever needs a raised limit, note it in the run log, set it back to 2.0 before experiments, and repeat the handover check. Skip this for mock/sim.
 4. Install the required Python packages (only needed once per WSL session install):
    ```bash
    pip install pyoptas ruckig --break-system-packages
@@ -655,7 +649,9 @@ ros2 launch sinthlab_bringup iiwa7_moveit_apple.launch.py mode:=gazebo rviz:=tru
 > park pose, in position control and without asking: already parked, it goes straight to the Apple Pluck park (high over the base); otherwise it goes
 > to mechanical zero and then to the Apple Pluck park pose `[0, −55, 0, −95, 0, 10, 0]`. Each experiment's
 > first move then begins from there. **Keep the space above the arm clear**: at zero the arm stands fully
-> upright. Why: [Start-up posture](#start-up-posture).
+> upright. The leg to zero from a pose other than a park has not been checked for clearance (it starts
+> wherever the arm was left, for example at a trial start), so start the app away from a park pose only
+> with the chair empty. Why: [Start-up posture](#start-up-posture).
 >
 > ⚠️ **Older copies of the app** (before December 2026) instead always bow forward to a "ready" pose
 > `[0, 10, 0, −80, 0, 90, 0]`, sweeping the apple ~0.69 m toward the monkey at ~0.8 m high; this broke
@@ -745,6 +741,8 @@ The defaults come from the recordings: an untouched arm still settles by up to 1
 (7 mm on 400) and its force reading wanders by up to 3 N, while an early pull moved it 74 mm with
 31 N. A very light touch can pass unnoticed; lower the two thresholds with care, or untouched trials
 will be broken off as the arm settles.
+
+**The guard needs readings.** Guarded, the window ends only after `quiet_window_sec` of continuous readings that are fresh (robot state received within 0.1 s), new (another cabinet time stamp than the last reading, so a cached state published again does not count) and valid (finite joint positions and torques). A gap over 0.15 s restarts the window's clock, still against the resting reference (a gap inside the first 0.2 s fixes it from the readings before the gap), so a touch during a dropout is caught when the readings return. After 1 s without a reading, or after three restarts without a steady run of readings (readings too sparse to cover the window), the window keeps waiting, the log says why, and the dashboard shows "No valid robot state" (event `quiet_state_wait`; then `quiet_state_ok` once readings have been steady for 1 s, or the whole window if shorter). This holds in every task with a guarded quiet window: Free Move, Apple Pluck, the maze and Restricted Plane. Stop and Pause end it as any quiet window. With `quiet_gate.enabled` false it remains a plain timed wait, with no readings needed.
 
 ### The response time-out — no response, no reward
 Every experiment ends a trial in which the animal does not respond in time, with one setting,
@@ -1683,8 +1681,7 @@ near the arena's centre). There is no context cue: the trial is quiet window, go
   radius of a zone he has not emptied this trial (`warm_on` / `warm_off`). `schedule`: over the first `shrink_trials`
   the warm radius shrinks from `start_factor` × the zone radius to the zone radius, then over `fade_trials` the cue's
   brightness falls to off. `always`: on every trial at full radius (the training version). `off`.
-- **Probe trials** (`probe`, live): from `after_trial` on, with probability `probability` (0 = none, the default), a
-  probe has no cue and no rewards and lasts `forage.probe_sec` (`probe_end`).
+- **Probe trials** (`probe`, live): from `after_trial` on, with probability `probability` (0 = none, the default), a probe has no cue and no rewards and lasts `forage.probe_sec` (`probe_end`), whatever the search limit. Run summaries and `sessions.csv` leave probes out of success rates.
 
 **Recorded:** the sidecar's `forage` (seed, space, arena, zones, warm radius and brightness, probe, dwell) and
 `forage_result` (zones in the order found, the time each paid from the go, revisits, path length, time with the cue
@@ -1699,7 +1696,7 @@ reward and the green go.
 On the **Maze** card under Experiments, tab **Generated** (Navin's maze is the **Fixed rails** tab), on the free-move node ([`maze_gen.yaml`](sinthlab_bringup/config/maze_gen.yaml), [`helpers/maze_gen.py`](sinthlab_bringup/sinthlab_bringup/helpers/maze_gen.py), [`actions/maze_monitor.py`](sinthlab_bringup/sinthlab_bringup/actions/maze_monitor.py)). Design: the robot task notes, daily maze. Felt only: the go cue starts the trial and nothing shows the layout. One reward, at the goal.
 
 - **The layout** comes from a few numbers (the `maze` block, all live, from the next trial): `turns` (how many times the route to the goal turns, its complexity), `forks` (dead ends, the choices, each at a T junction), `corner_radius_m` (every corner, the T's included, is an arc of this radius; 0 = sharp corners, as the fixed-rails maze has), `junction_room` (the head of each T open to move about in, below), `cell_m` (the grid the rails run on), `branch_cells` (the longest dead end) and `seed`. **`maze.seed: 0` = today's maze**, from the date and the monkey, as Foraging's environment: the same all day, new the next day. Any other number always gives the same maze; the card shows the number of the maze in force, so a day's maze can be repeated later by typing it in.
-- **The route** is a staircase on the grid: straight legs alternately sideways and down, never up (climbing fights the arm's gravity residual), so it cannot cross itself. **Every fork is a T**: where the route comes down and turns sideways, a dead end goes sideways the other way, so the leg he comes down ends in a wall and he must push left or right. A push straight into the head of the T is held there. `turns` turns allow at most (`turns` + 1) / 2 forks. (A first version let dead ends peel off a straight leg tangentially; on the rig those forks could not be felt.) A setting that cannot make a maze in the area is refused with the reason (at Start and on a live change).
+- **The route** is a staircase on the grid: straight legs alternately sideways and down, never up (climbing fights the arm's gravity residual), so it cannot cross itself. **Every fork is a T**: where the route comes down and turns sideways, a dead end goes sideways the other way, so the leg he comes down ends in a wall and he must push left or right. A push straight into the head of the T is held there. `turns` turns allow at most (`turns` + 1) / 2 forks. (A first version let dead ends peel off a straight leg tangentially; on the rig those forks could not be felt.) A setting that cannot make a maze in the area is refused with the reason (at Start and on a live change). Reaching a dead end's end must take at least 5 mm more than entering it, measured from where it is entered (with a corner radius, along the T's bar, past its arc): dead ends are drawn long enough for `maze.end_tol_m`, and a tolerance too long for `branch_cells` dead ends, or one that leaves less than 5 mm between the start and the goal, is refused.
 - **The head of a rounded T** has a straight bar joining the two exits through the grid point, as a T does, so coming back out of a dead end he carries straight on into the route (or the other way) without going back up round the curve. **The room** (`junction_room`, true by default): the area the T's two arcs and the bar enclose is open, so inside it the apple goes wherever it is pushed and neither choice feels constrained; it leaves by whichever rail it is pushed across. It is exactly the area between rails already there, so it adds no way through the maze the rails do not have, and its size follows the corner radius (none at radius 0). While the arm is in the room the `maze_branch` / `maze_route` marks stay with the path it came from. The card shades each room.
 - **The area** (`left_m`, `right_m`, `depth_m`, per-run) is checked at start-up with Free Move's box posture check, and its lowest row against the floor, so any maze drawn inside it is safe without solving it again. It starts at the maze start (EE about (0.38, 0.01, 1.03) m); 10.5 cm down keeps the apple bottom about 3 cm above the 0.88 m floor.
 - **Holding the arm to it** (`free_move.rail_axis: maze`): the admittance's equilibrium is projected onto the edge of the maze the arm is on, near where it was, never onto the whole maze, so a push cannot jump the arm through a wall onto a neighbouring corridor. Along a rail only the force along it counts, so leaning on a wall does nothing; within 2 cm of a junction or a sharp corner the whole push in the plane counts, and at a junction the arm carries on into the branch the push points into. Dead ends, the start and the goal are walls.
@@ -1797,19 +1794,7 @@ does the IK; ROS only moves the target point.
     trials of a run use their own. Each trial's sidecar records it (`tare`: measured, used, the usual one,
     which was kept). 0 = off. It is the fallback: with the pre-task calibration (below, the default) the
     quiet window is not used for the tare at all.
-  - **The pre-task calibration** (`tare_calibration.*`, per-run, on in every free-move task). A monkey early
-    in training grabs early, so the quiet window is a poor time to measure the tare. Instead, at **Start**,
-    before the monkey is brought in, the arm goes to the **start pose** and holds there untouched for
-    `hold_sec` (4 s); the mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the
-    whole run. It has to be the start pose, not park: the reading's error comes from the arm's own model
-    and depends on its posture (park bends the elbow ~95°, the start ~49°). The reading must be steady
-    (every 0.25 s within `steady_n`, 1.5 N, of the mean) and under `free_move.tare_max_n`; otherwise the
-    run pauses at park ("Calibration failed") and **Resume** redoes it. Once done, with `wait_for_resume`
-    the run pauses at park ("Calibrated. Bring the monkey in, then press Resume"), so Start can be pressed
-    before he arrives. Each trial still records its quiet-window reading and how far it was from the
-    calibration (`tare.off_n`, `hand_likely`): a record of early grabs, never used for the tare. Pause or
-    Stop during the calibration park the arm; Resume redoes it. A run lasts one calibration: to redo it
-    (e.g. a long session in which the arm has warmed up), Stop and Start again without the monkey.
+  - **The pre-task calibration** (`tare_calibration.*`, per-run, on in every free-move task). A monkey early in training grabs early, so the quiet window is a poor time to measure the tare. Instead, at **Start**, before the monkey is brought in, the arm goes to the **start pose** and holds there untouched for `hold_sec` (4 s); the mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the whole run. It has to be the start pose, not park: the reading's error comes from the arm's own model and depends on its posture (park bends the elbow ~95°, the start ~49°). The reading must be steady (every 0.25 s within `steady_n`, 1.5 N, of the mean) and under `free_move.tare_max_n`. It must also be there: valid readings (a missing torque estimate is not a zero), each a distinct cabinet sample, covering the whole stretch from `settle_sec` to the end of the hold with no gap over 0.15 s (timed by the cabinet's time stamps, so a delay in handling the readings is not a gap). Otherwise the run pauses at park ("Calibration failed", with the reason in the log) and **Resume** redoes it. Once done, with `wait_for_resume` the run pauses at park ("Calibrated. Bring the monkey in, then press Resume"), so Start can be pressed before he arrives. Each trial still records its quiet-window reading and how far it was from the calibration (`tare.off_n`, `hand_likely`): a record of early grabs, never used for the tare. Pause or Stop during the calibration park the arm; Resume redoes it. A run lasts one calibration: to redo it (e.g. a long session in which the arm has warmed up), Stop and Start again without the monkey.
   - `max_speed_mps`: speed cap, 0.35 m/s by default.
   - `accel_limit_mps2`: **smoothness** — how fast the speed may change (default 4 m/s²; 0 = off).
     The force reading is noisy and flickers across the threshold; without this the speed follows
@@ -2045,8 +2030,7 @@ two **goals** are the rail's ends ([`centre_out.py`](sinthlab_bringup/sinthlab_b
      the arm **parks at once**: no hold, the quick retreat used after an early touch
      (`move_to_park.early_touch_speed_scale`), then `centre_out.wrong_timeout_sec` (0 s) at park.
 3. The next trial starts from park, as always.
-4. **No reach** within `response_timeout_sec` (30 s) ends the trial too, without reward. Moving the arm
-   is not enough here: the response is the reach. `session_sec` does not apply.
+4. **No reach** within `response_timeout_sec` (30 s) ends the trial too, without reward. Moving the arm is not enough here: the response is the reach. `session_sec` does not apply. With no choice made, the arm is snatched back the same way (held `force_release.snatch_after_sec`, then parks at once), so a trial never waits for the hand to let go.
 
 **The go cue's light** (`ring_cue.off_at`, live, every free-move task but Foraging): `go` puts it out with
 the go tone, so the go is light-off plus the tone; `move` (the Cued Reaches default) leaves it lit through
@@ -2063,7 +2047,7 @@ only when the arm is really there. All of it is live, in the `centre_out` block:
 | `centre_out.target` | `either` | `either`: both ends are goals and the whole ring lights · `restricted`: one end per trial, drawn at random, only its quarter lights, the other half of the rail closed · `retry`: drawn the same way, the whole rail open, the other end does nothing and he may go on to the cued end · `cued`: drawn the same way, the whole rail open, only the cued end is rewarded and the other end ends the trial |
 | `centre_out.max_repeats` | `3` | the cued modes: at most this many trials in a row to the same end (0 = no cap); switching mode restarts the count |
 | `centre_out.wrong_timeout_sec` | `0` | `cued` (one choice): the wait at park after a wrong choice, on top of `move_to_park.hold_sec` [s] |
-| `centre_out.end_tol_m` | `0.02` | this close to an end counts as reaching it (0.005–0.03 m) |
+| `centre_out.end_tol_m` | `0.02` | this close to an end counts as reaching it (0.005–0.03 m). Each end of the rail (all four on Rails, switchable) must lie at least 5 mm beyond it, so a short reach needs a shorter tolerance: a 1 cm reach takes at most 0.5 cm. Refused otherwise at Start and on an edit |
 | `centre_out.quarter_down` / `quarter_up` | `2` / `0` | Move Vertical: the ring quarter lit for the down end (`rail_min_m`) and for the up end (`rail_max_m`) |
 | `centre_out.quarter_left` / `quarter_right` | `3` / `1` | Move Horizontal: the ring quarter lit for the left end (`rail_min_m`) and for the right end (`rail_max_m`) |
 
@@ -2269,18 +2253,20 @@ flowchart LR
   anywhere else  ->  mechanical zero [0, 0, 0, 0, 0, 0, 0]  ->  Apple Pluck park [0, −55, 0, −95, 0, 10, 0]
   ```
 
-  and only then opens FRI and switches Cartesian impedance on. ROS's first move (`move_to_park`) then
-  begins from the Apple Pluck park every time. ROS checks the external torque on every joint (2 Nm) as it
-  switches the arm into impedance. On the rig (2026-12-02) a maze start failed that check when ROS took over
-  at the maze-family park (A2 2.2 Nm), and passed at the Apple Pluck park, so the app always hands over there:
-  after a maze-family run it crosses back to the Apple Pluck park (the apple within 0.20 m in front of the
-  base and at least 1.10 m up), and the task's first move crosses again, slowly (`first_move_speed_scale`).
+  and only then opens FRI and switches Cartesian impedance on. ROS's first move (`move_to_park`) then begins from the Apple Pluck park every time. ROS checks the external torque on every joint (2 Nm, the upstream default; see the [install step](#fri-torque-limit) for checking it) as it switches the arm into impedance. On the rig (2026-12-02), with that 2 Nm limit, a maze start failed the check when ROS took over at the maze-family park (A2 2.2 Nm), and passed at the Apple Pluck park, so the app always hands over there: after a maze-family run it crosses back to the Apple Pluck park, and the task's first move crosses again, slowly (`first_move_speed_scale`). That evidence holds for a 2 Nm limit only.
 
-  *Out of reach all the way.* From zero to park the apple stays within 0.19 m in front of the base and at
-  least 0.92 m up, above and behind the trial start (~0.5–0.6 m out, ~1.05 m up). Until December 2026 the
-  app always went zero → a "ready" pose `[0, 10, 0, −80, 0, 90, 0]` that bowed forward and down: the
-  apple swept out to ~0.69 m at ~0.82 m high, past the trial start and into the monkey chair, and ROS's
-  first move from there to the maze-family park swept the same space. That broke the end effector.
+  *Modeled clearance, on two legs only.* On a straight joint-space line between the poses (the path a synchronized PTP follows), in the pinned iiwa7 model, the apple centre (0.2155 m along the tool axis from the flange, `APPLE_M` in [`diagnostics/check_park.py`](sinthlab_bringup/diagnostics/check_park.py), in the base frame) stays:
+
+  | Leg | Furthest forward | Lowest |
+  | --- | --- | --- |
+  | mechanical zero → Apple Pluck park | 0.19 m | 1.09 m |
+  | maze-family park → Apple Pluck park | 0.20 m | 1.09 m |
+
+  That is above and behind the trial start (~0.5–0.6 m out, ~1.0 m up). These are geometry of the apple's centre, not measured clearance: they leave out the apple's size, the effector and the arm's other links, the chair and the animal, and the controller's actual trajectory. Physical clearance has not been measured on either leg.
+
+  *Not covered: the leg to mechanical zero.* From anywhere other than a park, the app first goes to zero, and that leg starts wherever the arm was left. From a shipped task start the apple begins at the trial start, 0.51 to 0.60 m forward (Move Vertical's start, shared by several tasks: 0.594 m out, 0.99 m up), and passes back to zero; from an interrupted move, a jog or a custom park it is not modeled at all. Until that leg has been checked on the rig, start the app away from a park pose only with the chair empty.
+
+  Until December 2026 the app always went zero → a "ready" pose `[0, 10, 0, −80, 0, 90, 0]` that bowed forward and down: the apple swept out to ~0.69 m at ~0.82 m high, past the trial start and into the monkey chair, and ROS's first move from there to the maze-family park swept the same space. That broke the end effector.
 
   *Why.* The arm could otherwise be left in any posture — a previous experiment's start, a jog, a
   half-finished move — and the joint path from there to the next experiment's start is different every
@@ -2385,9 +2371,9 @@ flowchart LR
   SINTHLAB_SETTINGS v1;key=maze_gen;task=Maze - Generated;period=10;ip=172.31.1.148;profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0
   ```
 
-  - **Which task.** While a run is going, the settings it started with; otherwise the task selected on the page, with today's edits. *Before you start* says which task is being sent. Because the dashboard sends all the time, it does not matter whether the app or the dashboard starts first.
+  - **Which task.** While a run the dashboard launched is going (or stopping, and until the reports of its nodes, which can outlive the launch by a few seconds, go stale), the settings it started with; otherwise the task selected on the page, with today's edits. While a run started from a terminal is reporting, nothing is sent: its settings are not known to the dashboard, and the selected task's would name the wrong task. If the app asks then, choose that run's settings by hand. *Before you start* says which task is being sent, or why nothing is. Because the dashboard sends all the time, it does not matter whether the app or the dashboard starts first.
   - **On the SmartPad.** As it starts, the app listens on 30003 for up to 3 s. With a valid line it shows the task name and the five values in one dialog: **Use**, **Choose manually** (the five questions, as before) or **Cancel**. With no line it says so and offers **Try again** (open the dashboard, select the task, then tap it), **Choose manually** or **Cancel**. With a value that is not one of its own choices it logs why and asks the five questions. Starting the app stays a SmartPad action.
-  - **Checks.** Start refuses a task whose `smartpad.*` values are not among the app's. Free-move tasks still check the reported profile before every go cue, so a different profile chosen by hand is caught as before.
+  - **Checks.** The Per-run tab, the sender and Start all refuse `smartpad.*` values that are not among the app's. A free-move task (one whose YAML has `free_move.smartpad_stiffness_n_per_m` above 0) is also held to the one profile its trial guard demands (`required_profile`: Uniform 1000 for Free Move, the Z-lock profile for the others), and that parameter must equal the profile's X stiffness; the Per-run tab offers only that profile (plus the current one while it is wrong, so it can be changed). An edit is refused only for a problem it causes or for its own setting, so the damping can still be changed while the profile is wrong; Start names what to fix. Tasks without the guard (Apple Pluck, Restricted Plane, the fixed-rail maze) take any of the app's profiles. Free-move tasks still check the cabinet's own report before every go cue, so a different profile chosen by hand on the SmartPad is caught as before.
   - **Not sent** in demo mode, and only one dashboard should run at a time (two would both send). The port is `SETTINGS_IN_PORT` in the Java app and `PORT` in `smartpad_sender.py`; keep them equal. Sunrise opens UDP 30000 to 30010 to applications (30001: settings report, 30002: TTL commands, 30003: these settings).
 
   A trial is then literally a chain of actions — e.g. apple‑pluck:
@@ -3087,14 +3073,18 @@ a simulated cabinet. Recalibrate after changing the valve, tubing, spout, fluid 
 amount on top of its width, and the line may not recover between drops, so a burst is not N single
 pulses. The fit is then microlitres per reward against each pulse's width, and `ms` says which
 `count`, `gap_ms` and `pulse_ms` to set. Keep each burst setting in its own sweep file. `trials.csv`
-counts every opening (`reward_pulses`) and the total valve time.
+counts every opening commanded (`reward_pulses`), the total valve time, and each reward as pulses
+commanded/scheduled (`reward_bursts`: Stop cancels a burst's pulses not yet sent, so a cut burst reads `1/3`;
+Pause lets an earned burst finish). Commanded is not proof the valve opened: the NSP's SYNC line is.
 
 **The calibration the dashboard uses.** Commit each calibration's files (the sweep CSVs, plans and the
 `fit --model interp` profiles, one per burst setting) to `analysis/reward_calibrations/<date>_<setup>/`, with
 a README saying what was measured. The dashboard (`experiment_ctrl_gui/reward_volume.py`) reads the newest
 folder: every task's Reward section shows mL per reward (⚠ outside the calibrated widths, or for a burst
 whose gap differs from its calibration), can set the valve time from a volume, and the Run monitor shows the
-juice given and the rate per hour. Current: `2026-11-23_gravity_reservoir`, provisional (the gravity-fed
+juice given and the rate per hour. A reward with no calibration for its pulse count makes the juice
+`unknown`; a run that mixes calibrated and uncalibrated rewards shows the calibrated subtotal (`≥`), and the
+copied summary says how many rewards it covers. A burst whose gap differs from its calibration's is marked `≈`. Current: `2026-11-23_gravity_reservoir`, provisional (the gravity-fed
 reservoir's flow falls as it empties, ±10 %): about 0.78–1.69 mL for one pulse of 100–400 ms, and every
 opening costs ~0.45 mL before its width counts. Redo it once the pressure system is in.
 
@@ -3134,8 +3124,9 @@ folder gets plain tables of what happened, written as each trial ends:
 **Common columns:** run, session id, **subject**, experiment, paradigm, trial, times (trial start, go
 cue, outcome, trial end; Unix s on the ROS computer), outcome (`reach`, `reach_wrong`, `snap`, `goal`,
 `response_timeout`, `early_touch`, `safety_trip`, `stop_requested`, …), success (1 / 0 / blank for an
-aborted trial), go-to-outcome latency, reward pulses and total valve-open time (as commanded; the sidecar
-now keeps each pulse under `rewards`), partial, and the code version (git SHA, dirty).
+aborted trial), go-to-outcome latency, rewards, reward pulses and total valve-open time (as commanded; the
+sidecar keeps each reward under `rewards`, with its scheduled `count` and, if Stop cut it short, `issued`),
+each reward's pulses commanded/scheduled, the burst gap, partial, and the code version (git SHA, dirty).
 
 **The sidecar stays the record; the tables are views of it.** They are computed from the sidecars by
 [`helpers/outcome_tables.py`](sinthlab_bringup/sinthlab_bringup/helpers/outcome_tables.py), so they can
@@ -3149,9 +3140,20 @@ python3 analysis/outcome_tables.py <run folder>    # one run
 The recorder appends to `trials.csv` as each trial ends; the dashboard adds the run's `sessions.csv`
 row when the run ends.
 
+A rebuild never loses a row: it builds the new tables in a staging folder and moves them into place only
+when each trial already in `trials.csv` or a unit table has a readable sidecar (same session and experiment)
+and nothing changed while it worked. Otherwise it prints why and leaves that run's tables as they were (a
+copy still under way: run it again when the copy finishes). A sidecar that cannot be read and whose trial is
+in no table, such as the last trial of a run stopped mid-write, is left out and noted; macOS `._*` files are
+ignored. Older `expt_*` folders with sidecars count as runs here, in Session History and in the
+Post-processing picker. Writers of `sessions.csv` take turns through `sessions.csv.lock`.
+
 **The subject.** The dashboard asks for a subject ID at every Start (`test` for a run without an
 animal) and passes it as the launch argument `subject:=<id>`; from a terminal, add `subject:=<id>` to
-the `ros2 launch` line.
+the `ros2 launch` line. The launch hands it to the orchestrator as a string, exactly as typed: `001` and `1`
+are different subjects, and `0`, `False` or `null` are IDs like any other. The dashboard also passes
+`start_id:=<id>`, which the recorder writes into the run folder (`run_launch.json`) so the dashboard finds
+this run's folder and no other; from a terminal it is left out.
 
 **The data folder** is `~/lbr-stack/src/sinthlab-kuka-stack/analysis`, or `$SINTHLAB_DATA_DIR` if set,
 for the recorder and the dashboard alike, so a dashboard started from a test checkout (`~/lbr-test`)
@@ -3434,7 +3436,7 @@ analysis/
       ...
 ```
 
-The subject comes from the dashboard or the `subject:=` launch argument. A launch without a subject uses `unknown`. Task names use hyphens between words, such as `color-rule` and `n-choice`. Launches with the same name in the same second get a suffix such as `-02`. Each folder holds one CSV and one JSON sidecar per trial.
+The subject comes from the dashboard or the `subject:=` launch argument. A launch without a subject uses `unknown`. Task names use hyphens between words, such as `color-rule` and `n-choice`. Launches with the same name in the same second get a suffix such as `-02`. Each folder holds one CSV and one JSON sidecar per trial, and `run_launch.json`: the subject, task and start time, and the dashboard's Start id (`null` for a launch from a terminal).
 
 **All of it is gitignored** (run folders and any loose `analysis/*.csv` / `*.meta.json`). Recorded data is never version-controlled.
 

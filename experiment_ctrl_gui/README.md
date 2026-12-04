@@ -74,10 +74,11 @@ flowchart LR
 | `board.py` | the Diagnostics page's Visual cue tab: sends each board command over the board's Wi-Fi or, as `GET /<cmd>`, over the serial link through the StarTech adapter; `FakeBoard` for `--demo` |
 | `ttl.py` | the Diagnostics page's TTL sync tab: relays `STATUS` / `ALLOFF` / `PULSE` to the cabinet's UDP 30002; `FakeCabinet` for `--demo` |
 | `live_view.py` | the Live view: builds the running experiment's bounds from the parameters it runs with, anchors them once per trial, and turns the measured joints into the end effector by forward kinematics (`kinematics.py`) |
-| `calibration.py` | the Reward calibration page: prime, pre-session check and sweeps (dispense one batch, take the net mass, fit), one job at a time in a background thread, through `analysis/reward_calibration.py`'s own functions and files; refuses to dispense while an experiment runs |
+| `calibration.py` | the Reward calibration page: prime, pre-session check and sweeps (dispense one batch, take the net mass, fit), one job at a time in a background thread, through `analysis/reward_calibration.py`'s own functions and files; refuses to dispense while an experiment runs or starts |
+| `valve.py` | one user of the juice valve at a time: a run (from Start's first check to the end of its launch), a calibration job (until the last drop has drained) or a Diagnostics pulse; the second is refused with the first one's name |
 | `reward_volume.py` | mL per reward from the newest calibration set with a fitted profile (a set with only a sweep in progress is passed over) |
 | `postprocess.py` | exports a session to NWB (`analysis/nwb_export.py`) and uploads it to the server. Runs one job at a time and reports progress through the event stream. |
-| `static/` | the pages: `index.html` + `app.js`, `diagnostics.html` + `diag.js` + `ttl.js`, `postprocess.html` + `post.js`, `calibration.html` + `calib.js`, `live.html` + `live_view.js`, and `style.css`. No external libraries or fonts |
+| `static/` | the pages: `index.html` + `app.js` (+ `juice.js`, the juice estimate), `diagnostics.html` + `diag.js` + `ttl.js`, `postprocess.html` + `post.js`, `calibration.html` + `calib.js`, `live.html` + `live_view.js`, and `style.css`. No external libraries or fonts |
 | `demo_launch.py` | stands in for `ros2 launch` in demo mode |
 | `check_param_docs.py` | fails if any key in `sinthlab_bringup/config/*.yaml` has no one-line description |
 | `run_gui.sh` | sources ROS 2 and the workspace, then runs `server.py` |
@@ -252,6 +253,8 @@ between pulses; the batch is marked aborted and comes round again. Files are the
 the page can be resumed with `analysis/reward_calibration.py sweep` and the other way round. Demo mode uses a
 simulated cabinet and a temporary copy of the calibrations.
 
+**The valve has one user at a time** ([valve.py](valve.py)). Start claims it before its checks (cleaning up an earlier run's processes, the install check, the saved edits) and keeps it until the launch ends; a calibration job claims it before its first pulse and gives it back once the last drop has drained, or when it fails or is stopped. So a calibration job cannot start while a Start is being checked, and Start is refused while a job dispenses. Weighing does not hold the valve. A Diagnostics `PULSE` holds it for that one command.
+
 ## Live view
 
 The **Arm** section of the trial card shows motion and trial bounds during a run. Select **Open live view** to open `/live.html` in a larger view. Both views use the robot base frame. The front view is from the subject’s side, with Y to the right and Z up. The top view has Y to the right and X pointing down toward the subject.
@@ -329,7 +332,7 @@ POSTs need the header `X-Experiment-Ctrl: 1`; errors return 409 with `{"ok": fal
 | GET | `/api/profile/diff?exp=<exp>` | Save to profile: the profile fields where that task's values in effect differ |
 | POST | `/api/subject` `{subject}` | choose the monkey; its profile applies to every free-move task (refused while a run for another subject is going) |
 | POST | `/api/profile/save` `{values, task_only, exp, note, from_task, reach_map_run}` | write the chosen monkey's profile (a new version); `task_only` = rewards for `exp` only (null = back to the profile's); `from_task` = start from `exp`'s values; `reach_map_run` = keep a record of that Reach Map run with the reach |
-| POST | `/api/start` `{experiment}` | launch; refused if anything is running, here or in a terminal |
+| POST | `/api/start` `{experiment}` | launch; refused if anything is running, here or in a terminal, or a calibration job is dispensing |
 | POST | `/api/stop` | the orchestrator ends the trial and parks, then Ctrl-C (again = skip parking) |
 | POST | `/api/live` `{name, value}` | `set_parameters_atomically` on the running orchestrator. Accepted edits in dashboard-started runs are saved for the same monkey and task. |
 | POST | `/api/validate` | `analysis/validate_recording.py --folder <this run's folder>`, output to the log |
@@ -360,7 +363,8 @@ POSTs need the header `X-Experiment-Ctrl: 1`; errors return 409 with `{"ok": fal
 - **Stop:** the orchestrator's stop service; once the status reports `held` (parked), SIGINT to the
   process group, exactly like Ctrl-C. After 20 s it sends SIGTERM, and after 5 s more SIGKILL.
 - **Shutting down the server** stops a launch it started, the same way.
-- **The data folder** is the newest recording folder for the run’s task and subject, modified since the launch started.
+- **The data folder** is the run folder of this Start. Every Start gets an id, passed as `start_id:=<id>`; the recorder writes it into the folder it creates (`run_launch.json`), and the dashboard takes the one folder with that id. The profile copy (`subject_profile.yaml`) and the `sessions.csv` row go there and nowhere else: a recording copied or touched after the launch, another run of the same monkey and task, or another launch in the same second is never taken for it, and a launch that ended before its recorder made a folder writes nothing.
+- **Between runs**, the Run view shows this task's last run for the monkey selected (any monkey if none is): the dashboard's own last run, or else the run of that task and monkey that started last, by the date and time in its folder name, not by when it was last modified.
 
 ---
 

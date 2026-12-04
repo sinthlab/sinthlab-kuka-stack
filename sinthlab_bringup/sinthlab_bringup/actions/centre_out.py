@@ -57,7 +57,7 @@ from rclpy.node import Node as rclpyNode
 
 from sinthlab_bringup.helpers.node_utils import get_required_param, get_launch_param
 from sinthlab_bringup.helpers.reach_targets import (CUED_MODES, RESTRICTED, RETRY, RULE, TargetPicker, check_mode,
-                                                    open_span as rail_open_span, outcome)
+                                                    end_thresholds, open_span as rail_open_span, outcome)
 from sinthlab_bringup.helpers.rule_schedule import ReversalSchedule
 
 # The (rail_min_m, rail_max_m) ends' names, by the rail's base axis (an x rail: "min" / "max").
@@ -72,7 +72,7 @@ class CentreOutMonitor:
         self._p = param_prefix + "."
         self._on_end: Optional[Callable[[str, bool], None]] = None
         self._on_wrong: Optional[Callable[[str], None]] = None
-        self._at_wrong = False              # can correct: the arm is at the wrong end now (one event per visit)
+        self._at_wrong: Optional[str] = None  # can correct: the wrong end the arm is at now (one event per visit)
         self._target: Optional[str] = None
         # No rail (free_move.rail_axis frontal, the colour rule's "No rail"): the arm is free in the plane
         # facing the monkey, and a choice is reaching centre_out.free_reach_m to the left or right.
@@ -233,11 +233,11 @@ class CentreOutMonitor:
         correct: each arrival at the wrong end calls on_wrong(end) instead, and the watch goes on."""
         if self._target is None:
             self.pick_target()
-        self._on_end, self._on_wrong, self._at_wrong = on_end, on_wrong, False
+        self._on_end, self._on_wrong, self._at_wrong = on_end, on_wrong, None
 
     def stop(self) -> None:
         self._on_end = self._on_wrong = None
-        self._at_wrong = False
+        self._at_wrong = None
         self._target = None
         self._colour = None
 
@@ -262,17 +262,20 @@ class CentreOutMonitor:
             return
         lo, hi = self._ends_m()
         tol = 0.0 if self._free else self._end_tol      # no rail: reaching the distance is the choice
-        end = (self._ends[0] if x <= lo + tol else
-               self._ends[1] if x >= hi - tol else None)
+        lo_at, hi_at = end_thresholds(lo, hi, tol)       # never at the centre (helpers/reach_targets.py)
+        end = (self._ends[0] if x <= lo_at else
+               self._ends[1] if x >= hi_at else None)
         if end is None:
-            # Back off the wrong end by twice the tolerance before a new arrival there counts again.
-            if self._at_wrong and lo + 2 * tol < x < hi - 2 * tol:
-                self._at_wrong = False
+            # Back off the wrong end by another tolerance (or past the centre, on a short rail) before a new
+            # arrival there counts again.
+            if (self._at_wrong == self._ends[0] and x > min(lo_at + tol, 0.0)) or \
+                    (self._at_wrong == self._ends[1] and x < max(hi_at - tol, 0.0)):
+                self._at_wrong = None
             return
         result = outcome(self._picker.mode, self._target, end)
         if result == "retry":
             if not self._at_wrong:
-                self._at_wrong = True
+                self._at_wrong = end
                 self._node.get_logger().info(f"Centre-out: reached the {end} end, the target is {self._target}: "
                                              "nothing happens, he can go on to it.")
                 if self._on_wrong is not None:

@@ -21,6 +21,7 @@ from fnmatch import fnmatch
 from typing import Dict, List, Optional, Tuple
 
 from sinthlab_bringup.helpers import stiffness_profiles as _sp
+from sinthlab_bringup.helpers import reach_targets as _reach, switch_rails as _switch
 
 # Cue and sync switches every experiment has.
 _COMMON = [
@@ -465,17 +466,50 @@ CHOICES: Dict[str, List[str]] = {
 # sagittal). One step further out (frontal 0.15, sagittal 0.125), that 15 cm pull runs out of reach.
 PERTURB_R_MAX: Dict[str, float] = {"frontal": 0.125, "horizontal": 0.175, "sagittal": 0.10}
 _R, _PLANE = "perturb_start.polar_r_m", "perturb_start.polar_plane"
-# Delay ranges (min, max): perturb's after the go cue, perturb_bump's after the grasp.
-_DELAY_RANGES = (("perturb_start.start_delay_min_sec", "perturb_start.start_delay_max_sec"),
-                 ("grasp.delay_min_sec", "grasp.delay_max_sec"))
+# Ranges (min, max) whose ends may not cross: perturb's delay after the go cue, perturb_bump's after the
+# grasp, and N-Choice's reward probabilities (actions/n_choice.py; bandit_schedule raises on p_min > p_max).
+_RANGES = (("perturb_start.start_delay_min_sec", "perturb_start.start_delay_max_sec"),
+           ("grasp.delay_min_sec", "grasp.delay_max_sec"),
+           ("n_choice.p_min", "n_choice.p_max"))
 _SYNC_OUTPUTS = ("nsp_sync.trial_start_output", "nsp_sync.trial_end_output", "nsp_sync.experiment_start_output",
                  "reward_pulse.output")
 CHOICE_GEOMETRY = ("free_move.rail_axis", "free_move.ray_length_m", "n_choice.end_tol_m",
                    "centre_out.free_reach_m", "free_move.box.preset") + tuple(
-    f"free_move.box.{axis}_{end}_m" for axis in "xyz" for end in ("min", "max"))
+    f"free_move.box.{axis}_{end}_m" for axis in "xyz" for end in ("min", "max")) + (
+    # The centre-out reach's tolerance against every end it can be scored at (centre_out_tolerance_problem).
+    "centre_out.end_tol_m", "centre_out.enabled", "free_move.rail_min_m", "free_move.rail_max_m") + _switch.PARAMS[1:]
+
+
+def centre_out_tolerance_problem(params) -> Optional[str]:
+    """None if centre_out.end_tol_m leaves the hand MIN_TRAVEL_M to travel toward every end of the rail it can be
+    scored on, else the reason (helpers/reach_targets.tolerance_problem). A fixed rail has two ends; Rails
+    (switchable) has four, all checked, since rails.axis changes live. No rail (frontal) uses no tolerance."""
+    tol = params.get("centre_out.end_tol_m")
+    enabled = params.get("centre_out.enabled", True)
+    if tol is None or enabled is False or str(enabled).strip().lower() in ("false", "0", "no", "off"):
+        return None
+    axis = str(params.get("free_move.rail_axis", "")).strip().lower()
+    try:
+        if axis == _switch.SWITCH:
+            ends = [(f"{rail} rail's {end}", params[name])
+                    for rail, base in _switch.AXES.items()
+                    for end, name in zip(_switch.ENDS[base], _switch.LENGTHS[base])]
+        elif axis in ("x", "y", "z"):
+            names = {"y": ("left", "right"), "z": ("down", "up")}.get(axis, ("min", "max"))
+            ends = list(zip(names, (params["free_move.rail_min_m"], params["free_move.rail_max_m"])))
+        else:
+            return None
+        return _reach.tolerance_problem(ends, float(tol))
+    except KeyError:
+        return None                 # a partial set of values: the full set is checked at Start and on the node
+    except (TypeError, ValueError):
+        return "centre_out.end_tol_m and the rail's ends must be numbers"
 
 
 def choice_geometry_problem(params):
+    problem = centre_out_tolerance_problem(params)
+    if problem:
+        return problem
     axis = params.get("free_move.rail_axis")
     if axis == "rays" and "n_choice.end_tol_m" in params:
         if not 0 < params["n_choice.end_tol_m"] < params.get("free_move.ray_length_m", 0):
@@ -491,7 +525,7 @@ def choice_geometry_problem(params):
     return None
 
 
-PAIRED = CHOICE_GEOMETRY + (_R, _PLANE, _START, _PARK, _K, _K_BASE) + sum(_DELAY_RANGES, ()) + _SYNC_OUTPUTS   # checked together: see check_value(context=...)
+PAIRED = CHOICE_GEOMETRY + (_R, _PLANE, _START, _PARK, _K, _K_BASE) + sum(_RANGES, ()) + _SYNC_OUTPUTS   # checked together: see check_value(context=...)
 
 
 def check_perturbation(r, plane) -> Optional[str]:
@@ -645,7 +679,7 @@ def _check_pair(name, value, context) -> Optional[str]:
         k = value if name == _K else ctx.get(_K)
         base = value if name == _K_BASE else ctx.get(_K_BASE)
         return check_stiffness(k, base)
-    for dmin, dmax in _DELAY_RANGES:
+    for dmin, dmax in _RANGES:
         if name in (dmin, dmax):
             ctx = context or {}
             lo = value if name == dmin else ctx.get(dmin)

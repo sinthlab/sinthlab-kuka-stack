@@ -196,6 +196,14 @@ def coerce(value, like):
     return str(value)
 
 
+# Parameters the Per-run tab shows but does not edit, with why. `experiment` names the task to the
+# free-move orchestrator, which picks the task's behaviour and its SmartPad requirement from it; the
+# dashboard's checks and records assume it is the task's own (each YAML sets it).
+READ_ONLY: Dict[str, str] = {
+    "experiment": "it names the task the orchestrator runs; choose another task instead",
+}
+
+
 class ExperimentParams:
     """One experiment's YAML: its defaults, the per-run edits made in the dashboard, and the
     classification of every parameter."""
@@ -296,13 +304,14 @@ class ExperimentParams:
                 "profile_field": sources.get(name),
                 "profile_note": notes.get(name, ""),
                 "edited": name in edits,
+                "read_only": READ_ONLY.get(name),
                 "saved_live": name in self.live_edits and name not in self.session_edits,
                 "help": self.desc.get(name, ""),
                 "notes": self._notes_for(name),
                 "caution": ex.caution(name),
                 "linked": (["kuka_clik_controller.nullspace_desired_configuration"]
                            if name == ex.START_POSE and self.exp.clik_nullspace else []),
-                "choices": ex.choices(self.exp, name, self.defaults),
+                "choices": self._choices(name, cur),
                 "limits": list(lim) if lim else None,
                 "step": ex.live_params.step_for(name),     # set -> the dashboard draws a slider
                 "immediate": ex.live_params.is_immediate(name),  # live and applied at once (next move), not next trial
@@ -312,6 +321,17 @@ class ExperimentParams:
                 "paradigm_only": ex.live_params.paradigm_of(name) if self.exp.paradigms else None,
             })
         return rows
+
+    def _choices(self, name: str, values: Dict[str, object]) -> Optional[List[str]]:
+        """The values `name` may take. The SmartPad stiffness profile is narrowed to what this task's
+        trial guard accepts (stiffness_profiles.allowed_profiles), so the page never offers one it refuses.
+        A current profile it refuses (from the YAML or a saved edit) stays listed, first, so the dropdown
+        shows it and choosing the allowed one is a change the page sends."""
+        if name == "smartpad.stiffness_profile":
+            allowed = ex.sp.allowed_profiles(self.exp.key, values)
+            current = str(values.get(name))
+            return allowed if current in allowed else [current] + allowed
+        return ex.choices(self.exp, name, self.defaults)
 
     def _notes_for(self, name: str) -> str:
         """The key's own notes; failing that, a sibling's notes that discuss it by name. One comment
@@ -339,6 +359,8 @@ class ExperimentParams:
         """Edit one parameter for the next Start."""
         if name not in self.defaults:
             raise KeyError(f"unknown parameter {name}")
+        if name in READ_ONLY:
+            raise ValueError(f"{name} cannot be edited here: {READ_ONLY[name]}")
         default = self.defaults[name]
         value = coerce(raw, default)
         context = {**self.current(), name: value}
@@ -347,6 +369,11 @@ class ExperimentParams:
             ch = ex.choices(self.exp, name, self.defaults)
             if ch is not None and str(value) not in ch:
                 problem = f"{name} must be one of {ch}"
+        if problem is None and (name in ex.sp.SETTINGS or name == ex.sp.GUARD_PARAM):
+            # The SmartPad settings together, as this task's trial guard will check them (the same check
+            # runs before they are sent to the app and at Start). A problem that was there before this
+            # edit and is about another setting does not block it; Start still refuses it.
+            problem = ex.sp.edit_problem(self.exp.key, name, self.current(), context)
         if problem is None and isinstance(default, list) and len(value) != len(default) and (
                 ".corridor_" in name or ".checkpoint_" in name):
             # Rails and checkpoints are parallel arrays: one entry per rail / checkpoint across

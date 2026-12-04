@@ -201,7 +201,7 @@ class UnavailableBridge:
 # A response time-out snatches only in a choice task, the only kind whose time-out the demo plays; an early
 # touch, a safety trip, Stop, Pause and a wrong reach under cued, one choice park at once.
 _SNATCH_OUTCOMES = {"reach", "reach_wrong", "choice", "choice_unrewarded", "goal", "forage_done", "session_end",
-                    "snap", "response_timeout"}
+                    "snap", "response_timeout", "probe_end"}
 _ENDINGS = _SNATCH_OUTCOMES | {"early_touch", "safety_trip", "timeout", "stop_requested", "paused"}
 
 
