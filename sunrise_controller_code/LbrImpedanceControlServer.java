@@ -81,8 +81,9 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * SETTINGS_PORT, until it ends. ROS records them once per run (smartpad_params.json in the run's folder;
  * "startup": "park" marks an app with the park start-up, an older app sends no "startup"; an app before
  * the per-task park sends no "park") and checks them against the experiment
- * (sinthlab_bringup/helpers/smartpad_link.py): a run whose app reports the other park does not make its
- * first move. Repeated only so the report gets through. Best effort: if the network drops the packets,
+ * (sinthlab_bringup/helpers/smartpad_link.py). The report is not trusted for safety: ROS checks the MEASURED
+ * elbow (A4) against the task's park and refuses a first move that would cross the straight elbow.
+ * Repeated only so the report gets through. Best effort: if the network drops the packets,
  * the app runs exactly as before and ROS reports that it has heard nothing.
  *
  * NEURAL SYNC: TTL pulses on the EL2124 outputs 1-4 (TtlPulser), for the Blackrock NSP. Call
@@ -302,8 +303,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     }
 
     /**
-     * The settings, from the dashboard if it sent a valid line (one dialog), else from the five questions
-     * (class doc). Returns false if Cancel was chosen.
+     * The settings, from the dashboard if it sent a valid line (one dialog), else from the six questions (the
+     * five settings and the park; class doc). Returns false if Cancel was chosen.
      */
     private boolean configure() {
         String line = receiveSettingsLine();

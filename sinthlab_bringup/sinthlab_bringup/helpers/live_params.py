@@ -599,6 +599,10 @@ def check_same_elbow(start, park) -> Optional[str]:
     if start is None or park is None:
         return None
     a4s, a4p = float(start[3]), float(park[3])
+    for name, a4 in (("start", a4s), ("park", a4p)):
+        if a4 == 0.0:
+            return (f"the {name} pose's elbow is straight (A4 = 0): it bends neither way, and a straight elbow is "
+                    f"singular. Use A4 on the same side as the {'park' if name == 'start' else 'start'} pose's.")
     if (a4s > 0) != (a4p > 0):
         return (f"the park pose's elbow (A4 = {a4p:g} deg) bends the other way from the start pose's "
                 f"(A4 = {a4s:g} deg): every park <-> start move would pass a straight, singular elbow. "

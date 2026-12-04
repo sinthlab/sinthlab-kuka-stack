@@ -3,7 +3,7 @@
     # ---- THE SMARTPAD APP (per-run) ----
     # LbrImpedanceControlServer's settings for this task. The dashboard sends them to the app (UDP 30003) for
     # the task running, else the one selected, and the app shows them in one dialog to confirm instead of
-    # five questions. Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
+    # six questions (these and the park). Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
     # "SmartPad settings from the dashboard".
     smartpad:  # the SmartPad app's settings for this task
       send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
@@ -165,7 +165,7 @@
       move_to_pos_j_max: 20.0  # joint jerk limit [rad/s^3]
       speed_scale: 1.0  # Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long.
       early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
-      first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park (per-run): normally a short move from the same park; kept slow in case an older SmartPad app left the arm at the other park, a move across a straight elbow
+      first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park from where the SmartPad app left the arm (per-run); a first move across the straight elbow is refused, not slowed
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       wait_for_physical_arrival: true  # Wait for the measured arm position to reach the target
       cartesian_move_tolerance: 0.03  # Maximum distance from the park target at arrival [m]

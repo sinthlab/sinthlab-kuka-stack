@@ -186,11 +186,20 @@ class ExperimentControl:
             self._log.error(f"Holding at park: {why}. Press Stop to end the run.")
             self._publish()
 
+    def halted(self) -> bool:
+        """Stopped or paused (ParkMove.start_first: no first move then)."""
+        return self._stopped or self._paused
+
+    def stopped(self) -> bool:
+        return self._stopped
+
     def refuse_first_move(self, why: str) -> None:
-        """The run's first move was refused (ParkMove.start_first): the SmartPad app holds the other park.
+        """The run's first move was refused (ParkMove.start_first): the arm's elbow bends the other way.
         No trial starts; the arm stays where the app left it, at that park, out of reach, and the run counts
         as held so the dashboard's Stop ends the launch at once. Phase `park_mismatch`, with the reason."""
+        self._log.error(f"Holding where the SmartPad app left the arm: {why}.")
         self._stopped = self._held = True
+        self._paused = False
         self._set_phase("park_mismatch", why)
 
     def pause_at_park(self, note: str, message: str) -> None:

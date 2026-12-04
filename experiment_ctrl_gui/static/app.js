@@ -47,7 +47,7 @@ const PHASE_TEXT = {
   cue_visual_off: "Go cue", cue_audio_start: "Go cue", cue_go: "Go cue", armed: "Waiting for pull", snap: "Pull threshold reached", freeze: "Plucked. Pull-back disabled",
   cue_snap: "Pull threshold reached", release_wait: "Waiting for the arm to settle", recover_start: "Moving to park", trial_end: "Trial ended",
   parking: "Moving slowly to park",
-  park_mismatch: "Not moving: the SmartPad app is at the other park. Press Stop, restart the app with this task selected",
+  park_mismatch: "First move refused",
   perturb_delay_start: "Waiting to apply perturbation", perturb_applied: "Perturbation applied. Settling",
   fixture_active: "Fixture active. Quiet window", maze_armed: "Navigating maze", checkpoint: "Navigating maze",
   goal: "Goal reached. Waiting for release", timeout: "Timed out. Waiting for release",
@@ -429,6 +429,7 @@ function renderControls() {
   else { pp.className = "pill"; pp.textContent = "Robot: no state"; }
   const pl = $("#pill-run");
   if (stopping) { pl.className = "pill warn"; pl.textContent = "Stopping…"; }
+  else if (s && s.phase === "park_mismatch") { pl.className = "pill warn"; pl.textContent = `Refused · ${expLabel(s.experiment)}`; }
   else if (s && s.held && s.paused && s.pause_note === "calibrated") { pl.className = "pill pause"; pl.textContent = `Calibrated, waiting · ${expLabel(s.experiment)}`; }
   else if (s && s.held && s.paused) { pl.className = "pill pause"; pl.textContent = `Paused · ${expLabel(s.experiment)}`; }
   else if (s && s.held) { pl.className = "pill pause"; pl.textContent = `Parked · ${expLabel(s.experiment)}`; }

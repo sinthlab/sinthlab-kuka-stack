@@ -1,4 +1,4 @@
-"""The SmartPad app's settings, sent by the dashboard: no clicking through five dialogs on the SmartPad.
+"""The SmartPad app's settings, sent by the dashboard: no clicking through six dialogs on the SmartPad.
 
 Once a second, the dashboard sends one line over UDP to the cabinet (CABINET_IP, PORT) with the settings
 of the task running, else the task selected on the page:

@@ -170,8 +170,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
         self.get_logger().info(
             f"=== AUTOMATED MULTI-TRIAL APPLE PLUCK EXPERIMENT INITIALIZED (paradigm: {self.paradigm}) ===")
         # The run's first move: to park, out of reach, from wherever the arm is; then the trial loop.
-        self.control.on_event("parking")
-        self.move_park.start_first(lambda: self.control.begin_trial(self._next_trial), self.control.refuse_first_move)
+        self.move_park.start_first(lambda: self.control.begin_trial(self._next_trial), self.control)
 
     def _apply_settle(self):
         # perturb: the arm must settle where the perturbation left it before the pull baseline locks.

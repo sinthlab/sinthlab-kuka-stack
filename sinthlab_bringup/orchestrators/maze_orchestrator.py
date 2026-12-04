@@ -138,8 +138,7 @@ class MazeOrchestratorNode(rclpyNode):
             move.report_moves_to(self.recorder.note_move)
         self.get_logger().info("=== MULTI-TRIAL MAZE EXPERIMENT INITIALIZED ===")
         # The run's first move: to park, out of reach, from wherever the arm is; then the trial loop.
-        self.control.on_event("parking")
-        self.move_park.start_first(lambda: self.control.begin_trial(self._next_trial), self.control.refuse_first_move)
+        self.move_park.start_first(lambda: self.control.begin_trial(self._next_trial), self.control)
 
     def start_trial(self):
         self.move_to_start.start()
