@@ -1,0 +1,38 @@
+"""Tests for ttl_times.py's robot side (the sidecars), without neo or a recording.
+
+    python3 -m pytest analysis/test_ttl_times.py
+"""
+import json
+import sys
+import types
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+
+def _stand_in(package, *modules, **names):
+    """Stand-ins for what the robot side does not use (CI installs neither neo nor matplotlib)."""
+    try:
+        for m in modules:
+            __import__(m)
+    except ImportError:
+        sys.modules[package] = types.ModuleType(package)
+        for m in modules:
+            sys.modules[m] = types.SimpleNamespace(**names)
+
+
+_stand_in("neo", "neo.rawio", BlackrockRawIO=None)            # the NSP reader
+_stand_in("matplotlib", "matplotlib.dates", "matplotlib.pyplot")   # the plot
+import ttl_times  # noqa: E402
+
+
+def test_a_reward_stop_cancelled_before_its_first_pulse_is_not_a_reward_time(tmp_path):
+    side = {"events": [{"event": "trial_start", "t_wall": 1.0}, {"event": "trial_end", "t_wall": 9.0}],
+            "rewards": [{"t_wall": 2.0, "count": 3},                                   # whole burst
+                        {"t_wall": 3.0, "count": 3, "issued": 1, "cancelled": 2},      # cut after one
+                        {"t_wall": 4.0, "count": 2, "issued": 0, "cancelled": 2},      # queued, never sent
+                        {"t_wall": 5.0, "ms": 500}]}                                   # before bursts existed
+    (tmp_path / "robot_trajectory_1.meta.json").write_text(json.dumps(side))
+    got = ttl_times.robot_pulses(str(tmp_path))
+    assert list(got["reward"]) == [2.0, 3.0, 5.0]
+    assert list(got["trial_start"]) == [1.0] and list(got["trial_end"]) == [9.0]

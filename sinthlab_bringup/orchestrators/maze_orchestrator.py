@@ -91,6 +91,7 @@ class MazeOrchestratorNode(rclpyNode):
             extra_fn=self.maze_fixtures.record_extra,
             on_event=self.control.on_event,
         )
+        self.control.on_rewards_cancelled(self.recorder.note_rewards_cancelled)   # Stop's cut bursts, per trial
 
         # --- cue delivery, as observed rather than assumed -------------------------------------
         # AudioCue.on_complete fires when Popen RETURNS (~49 ms on WSL2), which is ~290 ms before

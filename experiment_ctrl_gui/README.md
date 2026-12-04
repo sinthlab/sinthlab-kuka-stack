@@ -77,7 +77,7 @@ flowchart LR
 | `calibration.py` | the Reward calibration page: prime, pre-session check and sweeps (dispense one batch, take the net mass, fit), one job at a time in a background thread, through `analysis/reward_calibration.py`'s own functions and files; refuses to dispense while an experiment runs |
 | `reward_volume.py` | mL per reward from the newest calibration set with a fitted profile (a set with only a sweep in progress is passed over) |
 | `postprocess.py` | exports a session to NWB (`analysis/nwb_export.py`) and uploads it to the server. Runs one job at a time and reports progress through the event stream. |
-| `static/` | the pages: `index.html` + `app.js`, `diagnostics.html` + `diag.js` + `ttl.js`, `postprocess.html` + `post.js`, `calibration.html` + `calib.js`, `live.html` + `live_view.js`, and `style.css`. No external libraries or fonts |
+| `static/` | the pages: `index.html` + `app.js` (+ `juice.js`, the juice estimate), `diagnostics.html` + `diag.js` + `ttl.js`, `postprocess.html` + `post.js`, `calibration.html` + `calib.js`, `live.html` + `live_view.js`, and `style.css`. No external libraries or fonts |
 | `demo_launch.py` | stands in for `ros2 launch` in demo mode |
 | `check_param_docs.py` | fails if any key in `sinthlab_bringup/config/*.yaml` has no one-line description |
 | `run_gui.sh` | sources ROS 2 and the workspace, then runs `server.py` |

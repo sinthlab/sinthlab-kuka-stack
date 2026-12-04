@@ -132,6 +132,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self, experiment=self.experiment,
             extra_header=self.admittance.record_extra_header(), extra_fn=self.admittance.record_extra,
             on_event=self.control.on_event)
+        self.control.on_rewards_cancelled(self.recorder.note_rewards_cancelled)   # Stop's cut bursts, per trial
         self.go = GoCue(self, self.recorder, self.quiet_window, self.go_cue, self.on_go_complete)
         # The centre-out reach on the rail (Move Vertical / Horizontal only: Free Move has no centre_out block).
         self.haptic = None                 # Move Vertical / Horizontal: buzz harder nearing the goal end
@@ -364,7 +365,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self._end_trial("goal")
 
     def on_forage_zone(self, index: int):
-        """Foraging: a zone paid (the pulse went with its `zone` mark): the reward tone."""
+        """Foraging: a zone paid (the reward went with its `zone` mark; unpaid zones do not call this): the reward tone."""
         self.reward_cue.start()
 
     def on_forage_done(self, why: str):
@@ -548,7 +549,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.admittance.stop()          # holds where it is
         # The reward cue, the same in every task: the whole ring white with a reward that is given, until the
         # hand lets go. No reward (a wrong reach, an unpaid choice, a time-out): the ring goes dark.
-        if self.control.pays(reason) or reason == "forage_done":     # forage_done: the last zone's reward
+        if self.control.pays(reason) or (reason == "forage_done" and self.forage.last_paid()):   # the last zone's
             self.ring.reward()
         else:
             self.ring.show("off")
