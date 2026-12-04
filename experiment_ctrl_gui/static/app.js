@@ -976,12 +976,12 @@ function renderMonkey() {
   const sel = $("#monkey"), pr = S.prof; if (!pr) return;
   const cur = curSubject();
   const names = new Set(pr.names);
-  const opts = [`<option value="">Choose the monkey…</option>`];
+  const opts = cur ? [] : [`<option value="">Choose the monkey…</option>`];   // only until one is chosen
   if (pr.names.length) opts.push(`<optgroup label="Profiles">${pr.names.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</optgroup>`);
   const others = pr.recent.filter((n) => !names.has(n) && n !== "test");
   if (others.length) opts.push(`<optgroup label="No profile yet">${others.map((n) => `<option value="${esc(n)}">${esc(n)}</option>`).join("")}</optgroup>`);
   opts.push(`<option value="test">test (no animal)</option>`, `<option value="__new">New monkey…</option>`);
-  if (cur && !names.has(cur) && !others.includes(cur) && cur !== "test") opts.splice(1, 0, `<option value="${esc(cur)}">${esc(cur)}</option>`);
+  if (cur && !names.has(cur) && !others.includes(cur) && cur !== "test") opts.unshift(`<option value="${esc(cur)}">${esc(cur)}</option>`);
   sel.innerHTML = opts.join(""); sel.value = cur;
   sel.disabled = !!(S.app && S.app.runner.state !== "idle");
   sel.title = sel.disabled ? "Fixed while an experiment runs" : "";
@@ -1015,6 +1015,7 @@ function askAboutEdits(subject) {
   });
 }
 async function selectSubject(subject) {
+  if (!subject) { renderMonkey(); return false; }                   // the placeholder: a run needs a monkey
   if (subject === "__new") {
     const id = (prompt("Enter an ID for the new monkey. Use letters, numbers, underscores, or hyphens.") || "").trim();
     if (!id) { renderMonkey(); return; }
@@ -1032,7 +1033,7 @@ async function selectSubject(subject) {
     if (r) { store.set("subject", subject); SV.histSubject = null; } else renderMonkey();
     return !!r;
   }
-  const r = await act(() => api("/api/subject", { subject }), subject ? `Monkey: ${subject}` : "");
+  const r = await act(() => api("/api/subject", { subject }), `Monkey: ${subject}`);
   if (r) store.set("subject", subject); else renderMonkey();
 }
 async function createProfileFromTask() {
@@ -1697,6 +1698,7 @@ async function openStartDialog() {
   const dlg = $("#start-dlg"), inp = $("#start-subject");
   $("#start-dlg-exp").textContent = expLabel(S.selected);
   inp.value = curSubject() || store.get("subject", "");
+  checkStartSubject();
   const e = exp(S.selected);
   $("#start-dlg-profile").innerHTML = !curSubject() ? "The subject ID is saved with each trial. Use <code>test</code> for a run without an animal."
     : hasProfile() && e && e.node === "free_move_orchestrator" ? `The run will use ${esc(curSubject())}'s profile v${S.app.profile.version} and any pending edits. If you enter a different ID, review that monkey’s settings before starting.`
@@ -1708,6 +1710,13 @@ async function openStartDialog() {
   dlg.showModal();
   inp.focus(); inp.select();
 }
+// Our wording instead of the browser's, on the trimmed ID that Start sends (server.py check_subject).
+function checkStartSubject() {
+  const v = $("#start-subject").value.trim();
+  $("#start-subject").setCustomValidity(!v ? "Type the monkey's ID, or test for a run without an animal"
+    : /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/.test(v) ? "" : "Start with a letter or digit, then letters, digits, _ and - only (up to 32)");
+}
+$("#start-subject").oninput = checkStartSubject;
 $("#start-cancel").onclick = () => $("#start-dlg").close();
 $("#start-form").onsubmit = async (ev) => {
   ev.preventDefault();
