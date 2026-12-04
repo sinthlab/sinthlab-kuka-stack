@@ -47,6 +47,8 @@ import calibration  # noqa: E402
 from live_view import LiveView  # noqa: E402
 import ttl  # noqa: E402
 import smartpad_sender  # noqa: E402
+import tare  # noqa: E402
+from sinthlab_bringup.helpers import tare_store  # noqa: E402
 from sinthlab_bringup.helpers import stiffness_profiles  # noqa: E402
 from sinthlab_bringup.helpers import run_identity  # noqa: E402
 import valve  # noqa: E402
@@ -59,6 +61,7 @@ STATUS_STALE_SEC = 3.0         # the orchestrator heartbeats every 1 s
 LIVE_VIEW_HZ = 15.0            # the live view's position updates
 STOP_PARK_TIMEOUT_SEC = 60.0   # Stop: end the launch anyway if the arm has not parked by then
 CSRF_HEADER = "X-Experiment-Ctrl"   # a cross-site page cannot send a custom header without CORS
+CALIBRATION_SUBJECT = "calibration"   # Calibrate's launch: no monkey (tare.py)
 
 
 class RunLaunch:
@@ -74,6 +77,7 @@ class RunLaunch:
         self.folder: Optional[Path] = None        # bound once found, so later copies cannot replace it
         self.ambiguous: List[Path] = []
         self.closed = False                       # the launch has ended: what was found is final
+        self.calibration = False                  # Calibrate: tare_calibration_only:=true (tare.py)
 
     def find_folder(self) -> Optional[Path]:
         """This run's folder: the one whose run_launch.json has this Start's id. None until the recorder has
@@ -503,6 +507,11 @@ class App:
         if self.stopping and status.get("held") and self.runner.running():
             self.stopping = False
             self.runner.stop("the arm is parked and holding")
+        # Calibrate: once the calibration is saved (or refused) and the arm holds at park, the launch ends.
+        launch = self._run_launch
+        if (launch is not None and launch.calibration and status.get("held") and self.runner.running()
+                and status.get("phase") in ("tare_saved", "tare_not_saved")):
+            self.runner.stop("the calibration is over and the arm is parked")
 
     def _on_runner_state(self) -> None:
         if self.runner.state == "idle":
@@ -587,6 +596,15 @@ class App:
         """The run is over: the profile it started with beside its recording, its sessions.csv row, and the
         valve back. Only into the folder with this Start's id; a launch that made none writes nothing."""
         try:
+            if launch.calibration:
+                launch.closed = True
+                rec = tare_store.by_start_id(tare_store.load_all(ex.DATA), launch.start_id)
+                self.runner.emit(f"Tare calibration saved ({rec['id']}): tare {rec['tare_n']} N, resting sag "
+                                 f"{rec['rest_offset_mm']} mm. Runs at this start pose under {rec['stiffness_profile']} "
+                                 f"use it for {self._max_age_text(launch.key)}." if rec else
+                                 "The calibration run ended without saving a calibration (see the log above).",
+                                 "gui" if rec else "warn")
+                return
             folder = launch.find_folder()
             launch.closed = True
             if folder:
@@ -614,10 +632,26 @@ class App:
             return ex.BY_KEY[s["experiment"]]
         return None
 
-    def start(self, key: str, subject: str = "") -> dict:
+    def tare_status(self, key: str) -> dict:
+        """Before you start: the selected task's saved tare calibration (tare.py)."""
+        others = {k: p.current() for k, p in self.params.items()}
+        return tare.status(key, others[key], tare_store.load_all(ex.DATA), others)
+
+    def _max_age_text(self, key: str) -> str:
+        return f"{tare._max_age(self.params[key].current()):g} h"
+
+    def calibrate(self, key: str) -> dict:
+        """Calibrate: the selected task's launch measures the tare with the chair empty, saves it and ends
+        (tare_calibration_only:=true). A Start in every other way: the same checks, the valve claim, the
+        SmartPad settings. Not for a monkey: recorded under the subject `calibration`, beside the calibrations."""
+        if not tare.applies(self.params[key].current()):
+            raise ValueError(f"{ex.BY_KEY[key].label} has no tare calibration")
+        return self.start(key, calibrate=True)
+
+    def start(self, key: str, subject: str = "", calibrate: bool = False) -> dict:
         exp = ex.BY_KEY[key]
-        subject = check_subject(subject or self.subject)
-        if subject != self.subject:
+        subject = CALIBRATION_SUBJECT if calibrate else check_subject(subject or self.subject)
+        if not calibrate and subject != self.subject:
             self.select_subject(subject)
             if profiles.applies_to(exp) or self.params[key].live_edits:
                 raise RuntimeError(f"Monkey set to {subject}. Check the settings, then press Start again.")
@@ -626,6 +660,7 @@ class App:
         # The valve is ours from here (a calibration job cannot start during the checks below), and is given
         # back if any of them refuses, or when the launch ends.
         launch = self._reserve(key, subject)
+        launch.calibration = calibrate
         try:
             self._start_checked(launch, exp, key, subject)
         except BaseException as exc:
@@ -679,6 +714,10 @@ class App:
         problem = stiffness_profiles.task_settings_problem(key, current)   # what the SmartPad app is sent
         if problem:
             raise ValueError(f"Not starting: {problem}. Change it on the Per-run tab.")
+        if not launch.calibration:               # the saved tare calibration this task needs (tare.py)
+            problem = tare.start_problem(current, tare_store.load_all(ex.DATA))
+            if problem:
+                raise ValueError(f"Not starting {exp.label}: {problem}.")
         overrides = p.launch_overrides()          # edited YAML (+ CLIK posture) or nothing
         params_file = overrides.get("params_file")
         if self.demo:
@@ -688,21 +727,28 @@ class App:
             cmd += [f"{k}:={v}" for k, v in overrides.items()]
             cmd += [f"subject:={subject}"]          # recorded with every trial (TrialRecorder)
             cmd += [f"start_id:={launch.start_id}"]   # written into the run folder: how this run's folder is found
+            if launch.calibration:
+                cmd += ["tare_calibration_only:=true"]
         self.stopping = False
-        self._run_subject = subject
+        self._run_subject = None if launch.calibration else subject
         self.selected = key
         self._run_smartpad = (key, exp.label, {k: current[k] for k in stiffness_profiles.SETTINGS})
-        launch.profile = dict(self.profile) if p.profile_tag() else None
+        launch.profile = dict(self.profile) if p.profile_tag() and not launch.calibration else None
         launch.started_at = time.time()
         self._run_process(launch, key, cmd, params_file)
-        self.runner.emit(f"Subject: {subject}" + (f" (profile {p.profile_tag()})" if p.profile_tag() else ""), "gui")
+        if launch.calibration:
+            self.runner.emit(f"Calibrate: {exp.label}'s start pose, chair empty. The arm goes to the start pose, holds "
+                             f"untouched, parks; the calibration is saved and the launch ends.", "gui")
+        else:
+            self.runner.emit(f"Subject: {subject}" + (f" (profile {p.profile_tag()})" if p.profile_tag() else ""), "gui")
         if p.edits:
             self.runner.emit(f"Per-run edits: {json.dumps(p.edits)} -> {params_file}", "gui")
         if "clik_nullspace_cfg" in overrides:
             self.runner.emit(f"CLIK posture follows the edited start pose -> "
                              f"{overrides['clik_nullspace_cfg']}", "gui")
         if isinstance(self.bridge, DemoBridge):
-            self.bridge.launch_started(exp, current, subject)
+            self.bridge.launch_started(exp, current, subject, calibrate_only=launch.calibration,
+                                       start_id=launch.start_id)
 
     def pause(self, resume: bool = False) -> dict:
         """Pause: end the trial now, park, and hold until Resume -- the launch, FRI and the SmartPad app keep
@@ -958,6 +1004,12 @@ def make_handler(app: App):
                 return self._json(app.history((q.get("exp") or [""])[0], (q.get("subject") or [""])[0]))
             if path == "/api/post/state":
                 return self._json(app.post.state())
+            if path == "/api/tare":               # Before you start: the selected task's saved tare calibration
+                q = parse_qs(urlparse(self.path).query)
+                key = (q.get("exp") or [""])[0]
+                if key not in app.params:
+                    return self._json({"error": "unknown experiment"}, HTTPStatus.NOT_FOUND)
+                return self._json(app.tare_status(key))
             return self._static(path)
 
         def _static(self, path: str):
@@ -1003,7 +1055,7 @@ def make_handler(app: App):
             try:
                 body = self._body()
                 # A live response must be saved before another request can switch monkey or launch.
-                if path in ("/api/start", "/api/subject", "/api/profile/save", "/api/live") or path.startswith(
+                if path in ("/api/start", "/api/tare/calibrate", "/api/subject", "/api/profile/save", "/api/live") or path.startswith(
                         ("/api/params/", "/api/start_height/")):
                     with app.settings_lock:
                         result = self._post(path, body)
@@ -1017,6 +1069,8 @@ def make_handler(app: App):
         def _post(self, path: str, body: dict) -> dict:
             if path == "/api/start":
                 return app.start(body["experiment"], str(body.get("subject", "")))
+            if path == "/api/tare/calibrate":   # the standalone tare calibration, chair empty (tare.py)
+                return app.calibrate(str(body.get("experiment", "")))
             if path == "/api/diag/board":
                 return app.board(str(body.get("addr", "")), str(body.get("cmd", "")), dict(body.get("params") or {}),
                                  str(body.get("path", "wifi")), str(body.get("port", "")))

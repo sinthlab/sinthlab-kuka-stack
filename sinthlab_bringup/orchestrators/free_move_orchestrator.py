@@ -24,7 +24,9 @@ from sinthlab_bringup.actions.haptic_guidance import HapticGuidance
 from sinthlab_bringup.actions.wait_action import WaitAction
 from sinthlab_bringup.actions.quiet_gate import QuietGate, record_state_wait
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
-from sinthlab_bringup.helpers.node_utils import get_required_param, build_node
+from sinthlab_bringup.helpers.node_utils import get_required_param, get_launch_param, build_node
+from sinthlab_bringup.helpers import outcome_tables, tare_store
+from sinthlab_bringup.helpers.stiffness_profiles import park_of
 from sinthlab_bringup.helpers.experiment_control import ExperimentControl, REWARD_EVENTS
 from sinthlab_bringup.helpers.standard_cues import REWARD_FLASH_SEC, outcome_tone
 
@@ -60,10 +62,15 @@ class FreeMoveOrchestratorNode(rclpyNode):
     with the reward tone, and the session's end pays nothing.
 
     [first: move_park, slowly, from wherever the arm is]
-    [then, with tare_calibration.enabled: THE PRE-TASK CALIBRATION, before the monkey is there: move_to_start ->
-     CLIK -> hold untouched tare_calibration.hold_sec (the reading after settle_sec, if steady, is the tare
-     for the whole run; helpers/tare_check.py) -> JOINT -> park; then, with wait_for_resume, the run pauses
-     at park ("calibrated") until Resume. A reading that was not steady pauses it too, and Resume redoes it.]
+    [then, with tare_calibration.enabled: the tare for the whole run. tare_calibration.source saved (the
+     default) or saved_or_here: the newest standalone calibration for this start pose and stiffness profile,
+     at most max_age_h old (helpers/tare_store.py; the dashboard's Calibrate, with the chair empty); saved
+     with none refuses the run before the first move. Otherwise (here, or saved_or_here with none) THE
+     PRE-TASK CALIBRATION, before the monkey is there: move_to_start -> CLIK -> hold untouched
+     tare_calibration.hold_sec (the reading after settle_sec, if steady, is the tare for the whole run;
+     helpers/tare_check.py) -> JOINT -> park; then, with wait_for_resume, the run pauses at park
+     ("calibrated") until Resume. A reading that was not steady pauses it too, and Resume redoes it. The
+     launch argument tare_calibration_only:=true runs that calibration alone, saves it and ends.]
     move_to_start (JOINT) -> switch to CLIK -> hold + measure the resting force (tare) during the
     quiet window -> go cue (ring GREEN) -> admittance + runaway (speed) monitor
     -> session ended or a reach / choice: with a reward, the reward cue (the 800 Hz tone and the whole ring
@@ -85,6 +92,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
         AudioCue.warmup()
         VisualCue.warmup(self)
         self.experiment = str(get_required_param(self, "experiment"))   # see the class doc
+        # The dashboard's Calibrate: measure the tare, save it (helpers/tare_store.py), park, end; no trials.
+        self._cal_only = str(get_launch_param(self, "tare_calibration_only", False)).strip().lower() == "true"
 
         geometry = {k: get_required_param(self, k) for k in CHOICE_GEOMETRY if self.has_parameter(k)}
         problem = choice_geometry_problem(geometry)
@@ -133,7 +142,9 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.recorder = TrialRecorder(
             self, experiment=self.experiment,
             extra_header=self.admittance.record_extra_header(), extra_fn=self.admittance.record_extra,
-            on_event=self.control.on_event)
+            # A calibration-only launch keeps its folder with the calibrations, and sends no NSP pulse.
+            save_dir=str(tare_store.folder(outcome_tables.data_dir())) if self._cal_only else None,
+            on_event=None if self._cal_only else self.control.on_event)
         self.control.on_rewards_cancelled(self.recorder.note_rewards_cancelled)   # Stop's cut bursts, per trial
         self.go = GoCue(self, self.recorder, self.quiet_window, self.go_cue, self.on_go_complete)
         # The centre-out reach on the rail (Move Vertical / Horizontal only: Free Move has no centre_out block).
@@ -201,13 +212,48 @@ class FreeMoveOrchestratorNode(rclpyNode):
             move.report_moves_to(self.recorder.note_move)
         self.get_logger().info(f"=== PRE-TRAINING: {self.experiment.replace('_', ' ').upper()} INITIALIZED ===")
         # The run's first move: to park, out of reach, from wherever the arm is; then the trial loop.
-        first = self._start_calibration if self._calibration_on() else self._next_trial
+        first = self._first_step()
         self.move_park.start_first(lambda: self.control.begin_trial(first), self.control)
 
     # ------------------------------------------------------------------ the pre-task calibration
     def _calibration_on(self) -> bool:
         return self.has_parameter("tare_calibration.enabled") and bool(
             get_required_param(self, "tare_calibration.enabled"))
+
+    def _first_step(self):
+        """After the first move: the calibration (in this run, or alone), or the first trial with a saved
+        calibration (helpers/tare_store.py), or the first trial with the quiet-window tare (enabled false).
+        tare_calibration.source saved with no usable calibration holds the run before the first move."""
+        if self._cal_only:
+            self.get_logger().info("Calibration only: measuring the tare at the start pose with the chair empty, "
+                                   "then saving it and parking. No trials.")
+            return self._start_calibration
+        if not self._calibration_on():
+            self.recorder.add_to_experiment_start(tare_calibration={"source": "off"})
+            return self._next_trial
+        source = tare_store.source_of(get_required_param(self, "tare_calibration.source"))
+        if source == "here":
+            return self._start_calibration
+        rec, why = tare_store.choose(
+            tare_store.load_all(outcome_tables.data_dir()),
+            list(get_required_param(self, "move_to_start.target_joint_position")),
+            str(get_required_param(self, "smartpad.stiffness_profile")),
+            float(get_required_param(self, "tare_calibration.max_age_h")),
+            tool=(self.control.smartpad().snapshot().get("settings") or {}).get("tool"))
+        if rec is not None:
+            self.admittance.use_calibration(rec["tare_n"], rec["rest_offset_mm"])
+            self._cal_rec = {"ok": True, **tare_store.used(rec)}
+            self.recorder.add_to_experiment_start(tare_calibration=self._cal_rec)
+            self.get_logger().info(
+                f"Tare: the saved calibration {rec['id']} ({tare_store.age_text(self._cal_rec['age_min'] * 60)} old, "
+                f"measured by {rec.get('experiment')}): tare {rec['tare_n']} N, resting sag {rec['rest_offset_mm']} mm.")
+            return self._next_trial
+        if source == "saved_or_here":
+            self.get_logger().warn(f"Tare: {why}; calibrating in this run instead. Keep clear of the apple.")
+            return self._start_calibration
+        self.control.hold(f"{why}. Calibrate first: Stop, then press Calibrate under Before you start with the "
+                          f"chair empty (or set tare_calibration.source to saved_or_here)")
+        return self._next_trial
 
     def _start_calibration(self):
         """At park, before the first trial (or on Resume after one that failed): to the start pose, to hold
@@ -254,10 +300,45 @@ class FreeMoveOrchestratorNode(rclpyNode):
                                        "to try again.")
             self.control.begin_trial(self._start_calibration)
             return
+        if self._cal_only:
+            self._save_standalone(r)
+            return
+        self.recorder.add_to_experiment_start(tare_calibration={"source": "this_run", **r})
         if bool(get_required_param(self, "tare_calibration.wait_for_resume")):
             self.control.pause_at_park("calibrated", "Calibrated. Holding at park: bring the monkey in, then press "
                                        "Resume to start the first trial.")
         self.control.begin_trial(self._next_trial)
+
+    def _save_standalone(self, r: dict):
+        """Calibration only, back at park: save the calibration (helpers/tare_store.py) and end the run. Not
+        saved if the cabinet does not report the task's stiffness profile: the resting sag depends on it."""
+        profile = str(get_required_param(self, "smartpad.stiffness_profile"))
+        link = self.control.smartpad()
+        problem = link.stiffness_problem(SMARTPAD_PROFILES[profile]) if profile in SMARTPAD_PROFILES else (
+            f"unknown stiffness profile {profile}")
+        if problem:
+            self.control.end_run("tare_not_saved", problem,
+                                 f"Calibration NOT saved: {problem} (this task needs {profile}). Restart the SmartPad "
+                                 "app with this task selected on the dashboard, then Calibrate again.")
+            return
+        start = list(get_required_param(self, "move_to_start.target_joint_position"))
+        rec = tare_store.make_record(
+            r, experiment=self.experiment, start_pose_deg=start, stiffness_profile=profile,
+            park=park_of(get_required_param(self, "move_to_park.target_joint_position")),
+            smartpad=link.snapshot().get("settings"),
+            settings={k: float(get_required_param(self, f"tare_calibration.{k}"))
+                      for k in ("hold_sec", "settle_sec", "steady_n")} | {
+                "tare_max_n": float(get_required_param(self, "free_move.tare_max_n"))},
+            start_id=str(get_launch_param(self, "start_id", "")) or None)
+        try:
+            path = tare_store.save(rec, self.recorder.run_dir)
+        except OSError as exc:
+            self.control.end_run("tare_not_saved", str(exc), f"Calibration NOT saved: {exc}.")
+            return
+        self.control.end_run("tare_saved", path.parent.name,
+                             f"Calibration saved: tare {rec['tare_n']} N (steady within {rec['spread_n']:g} N), resting "
+                             f"sag {rec['rest_offset_mm']} mm, under {profile} -> {path}. Every run at this start pose "
+                             "and profile uses it from now on.")
 
     def _read_trial_end(self):
         """The live settings of the go cue's light and of the hold before the snatch."""
