@@ -64,7 +64,7 @@ class NChoiceMonitor:
         n.get_logger().info(
             f"N-choice: {len(self.names)} directions ({', '.join(self.names)}), {self._length * 100:.0f} cm rails; "
             f"probabilities {b.p_min:g}-{b.p_max:g}, the chosen one depletes {b.deplete:g}, the others recover "
-            f"{b.recover:g} per trial.")
+            f"{b.recover:g} per choice.")
 
     def check_live(self, name: str, value, context: dict) -> Optional[str]:
         """ExperimentControl validator: p_min may not exceed p_max. The other bound comes from `context`,

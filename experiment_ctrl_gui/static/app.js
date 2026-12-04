@@ -19,25 +19,26 @@ const STEPS = {
 };
 // Pre-training. Free Move: each trial is one session, ended by session_sec or Stop. Move Vertical /
 // Horizontal are Free Move on a rail, one centre-out reach per trial (target, then reach / reach_wrong).
+// Every free-move task ends with the snatch (snatch_wait, then snatch); only the fixed-rail Maze waits for release.
 STEPS.restricted_move_horizontal = STEPS.restricted_move_vertical = STEPS.free_move = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "session_end",
-                   "trial_end", "release_wait", "released"];
+                   "trial_end", "snatch_wait", "snatch"];
 STEPS.reach_map = STEPS.free_move;
 STEPS.n_choice = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "choice",
-                  "trial_end", "release_wait", "released"];
+                  "trial_end", "snatch_wait", "snatch"];
 STEPS.forage = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "zone", "forage_done",
-                "trial_end", "release_wait", "released"];
+                "trial_end", "snatch_wait", "snatch"];
 STEPS.maze_gen = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "maze_branch", "goal",
-                  "trial_end", "release_wait", "released"];
+                  "trial_end", "snatch_wait", "snatch"];
 STEPS.move_free = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "grip", "reach",
-                   "trial_end", "release_wait", "released"];
+                   "trial_end", "snatch_wait", "snatch"];
 STEPS.move_vertical = STEPS.move_horizontal = STEPS.move_rails = STEPS.colour_rule =
   ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "reach",
-   "trial_end", "release_wait", "released"];
+   "trial_end", "snatch_wait", "snatch"];
 const STEP_LABEL = {
   trial_start: "start", at_start: "at start", quiet_end: "quiet", cue_go: "go cue", armed: "armed",
   snap: "threshold", recover_start: "park", trial_end: "end", perturb_delay_start: "delay",
   perturb_applied: "perturbed", fixture_active: "fixture", maze_armed: "maze active", checkpoint: "checkpoint",
-  goal: "goal / timeout", release_wait: "hold", released: "to park", threshold: "threshold",
+  goal: "goal / timeout", release_wait: "hold", released: "to park", snatch_wait: "hold", snatch: "to park", threshold: "threshold",
   session_end: "session ended", grasp_wait: "wait for grasp", grasp: "grasped", reach: "reach", choice: "choice",
   grip: "grip", zone: "zone", forage_done: "all found", maze_branch: "dead end",
 };
@@ -486,8 +487,6 @@ function renderStatus() {
   let cur = s ? s.phase : null;
   if (cur === "timeout" || cur === "safety_trip" || (cur === "response_timeout" && key === "maze")) cur = "goal";
   if (cur === "reach_wrong") cur = "reach";
-  if (cur === "snatch_wait") cur = "release_wait";      // the snatch: the hold, then the arm leaves
-  if (cur === "snatch") cur = "released";
   if (cur === "cue_off" || cur === "maze_route") cur = "armed";
   if (cur === "dead_end") cur = "maze_branch";
   if (cur === "choice_unrewarded") cur = "choice";

@@ -98,7 +98,7 @@
     # PROBE TRIALS (live): no cue and no rewards; forage.probe_sec long (`probe_end`): where he searches from memory.
     probe:  # probe trials
       probability: 0.0  # chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning)
-      after_trial: 10  # probes only from this trial on (after the cue has faded)
+      after_trial: 10  # probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11
 
     move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
       update_rate: 200  # Action loop rate [Hz]
@@ -136,7 +136,7 @@
       move_to_pos_a_max: 4.0  # joint acceleration limit [rad/s^2]
       move_to_pos_j_max: 20.0  # joint jerk limit [rad/s^3]
       speed_scale: 1.0  # Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long.
-      early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
+      early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
       first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park from where the SmartPad app left the arm (per-run); a first move across the straight elbow is refused, not slowed
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       debug_log_enabled: false  # Enable periodic debug logging for this action
@@ -243,7 +243,7 @@
       cabinet_ip: "172.31.1.147"  # Cabinet address for pulse commands (UDP port 30002)
       trial_start_output: 1  # EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start
       trial_end_output: 2  # EL2124 output (1-4) pulsed at trial end
-      experiment_start_output: 3  # EL2124 output (1-4) pulsed once, the moment Start is pressed on the dashboard
+      experiment_start_output: 3  # EL2124 output (1-4) pulsed once per run, before trial 1
       pulse_width_ms: 500  # Time each pulse stays high [ms], from 10 to 5000
 
     reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
@@ -261,10 +261,10 @@
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
     # The go cue: the whole ring green, a brief flash; it
     # goes dark at the go. During the search the warm-zone cue lights the whole ring amber near an unfound zone; each zone's
-    # reward lights it white for 1 s, and the last one until the hand lets go (the reward cue, the same in every task).
+    # reward lights it white for 1 s, and the last one until the arm leaves for park (the reward cue, the same in every task).
     ring_cue:  # which quarters light, and in what colour
       quarters: [0, 1, 2, 3]  # the whole ring, for the go cue
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # the cue -- green
         warm: [255, 96, 0, 0]  # the warm-zone cue -- amber, dimmed by the trial's brightness; no other cue uses it
-        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the hand lets go (1 s for a reward mid-session)
+        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

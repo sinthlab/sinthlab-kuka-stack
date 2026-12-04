@@ -143,9 +143,9 @@ EXPERIMENTS: List[Experiment] = [
     ),
 ]
 
-# Pre-training: shorter tasks that get a subject used to the arm before the real experiments. All
-# three start 11 cm below and 5 cm in front of the maze start (tool along +X; the maze's lowest row is
-# at their start height) and run on the CLIK like the maze.
+# Pre-training: shorter tasks that get a subject used to the arm before the real experiments. They run
+# on the CLIK like the maze, tool along +X. Free Move and Restricted Move Horizontal start at the maze
+# start itself; Reach Map and Restricted Move Vertical start 5 cm below it, where the vertical tasks do.
 _MAZE_LAUNCH = {"ctrl": "lbr_joint_position_command_controller",
                 "extra_inactive_ctrl": "kuka_clik_controller",
                 "clik_nullspace_cfg": "config/clik_nullspace_pretrain.yaml"}
@@ -416,7 +416,7 @@ LABELS: Dict[str, str] = {
     "n_choice.p_max": "Highest reward probability",
     "n_choice.p_min": "Lowest reward probability",
     "n_choice.deplete": "Depletion per choice",
-    "n_choice.recover": "Recovery per trial",
+    "n_choice.recover": "Recovery per choice",
     "n_choice.start": "Initial reward probabilities",
     "n_choice.end_tol_m": "End tolerance [m]",
     "free_move.ray_length_m": "Rail length [m]",

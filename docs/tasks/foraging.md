@@ -235,11 +235,11 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `warm.shrink_trials` | `5` | 0 – 50 | trials over which the warm radius shrinks to the zone radius |
 | `warm.fade_trials` | `5` | 0 – 50 | then trials over which the cue's brightness falls to off |
 | `probe.probability` | `0.0` | 0 – 1 | chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning) |
-| `probe.after_trial` | `10` | 1 – 500 | probes only from this trial on (after the cue has faded) |
+| `probe.after_trial` | `10` | 1 – 500 | probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11 |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
+| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
 | `free_move.damping_ns_per_m` | `50.0` | 3 – 200 | Damping [N s/m]. Lower values make the arm easier to move. Below about 40 N s/m, it can oscillate. |
 | `free_move.deadband_n` | `2.5` | 0 – 15 | Forces below this threshold are ignored [N]. Use 0 to disable the threshold. |
@@ -346,7 +346,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
 | `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
-| `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once, the moment Start is pressed on the dashboard |
+| `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
 
@@ -361,7 +361,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 - `arena`: the arena's shape
 - `seed`: the environment's seed (the same all session)
 - `n_zones`: zones in the environment
-- `n_found`: zones found (paid) this trial
+- `n_found`: zones found this trial, paid or not (with rewards off none pays)
 - `all_found`: 1 = every zone found, 0 = not, blank = a probe or no search
 - `found_order`: the zones in the order found (their index)
 - `t_first_s`: the first zone's reward, from the go cue [s]

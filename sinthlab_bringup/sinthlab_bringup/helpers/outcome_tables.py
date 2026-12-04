@@ -1089,7 +1089,7 @@ class ForageTables(TaskTables):
         "arena": "the arena's shape",
         "seed": "the environment's seed (the same all session)",
         "n_zones": "zones in the environment",
-        "n_found": "zones found (paid) this trial",
+        "n_found": "zones found this trial, paid or not (with rewards off none pays)",
         "all_found": "1 = every zone found, 0 = not, blank = a probe or no search",
         "found_order": "the zones in the order found (their index)",
         "t_first_s": "the first zone's reward, from the go cue [s]",

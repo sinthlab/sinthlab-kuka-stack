@@ -62,8 +62,9 @@
     # times, round(probability x block_trials) of them perturbed, cycling through the angles (and the bump's
     # depth rules); never more than perturb.max_in_row perturbed trials together. A change starts a new block.
     #
-    # HOW: the free-move admittance in its box (actions/admittance_move.py; a jump or bump drives its
-    # equilibrium, displace()) and actions/free_reach.py, with the trial logic in helpers/free_reach.py.
+    # HOW: the free-move admittance in its box (actions/admittance_move.py; a jump drives its equilibrium,
+    # displace(), and a bump adds a force pulse to the hand's, push()) and actions/free_reach.py, with the
+    # trial logic in helpers/free_reach.py.
     #
     # >>> SmartPad: "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30 -- as Move Vertical. The stiff
     #     cabinet spring is what makes a jump or bump move the hand: K x offset, ~15 N for 1.5 cm sideways.
@@ -87,12 +88,13 @@
       distance_m: 0.05  # a reach ends when the apple has gone this far, in the plane facing him, from where it started [m]
       cone_deg: 15.0  # cued: the reach is correct if it ends within this angle of the cued direction [deg]
       block_trials: 6  # trials per direction in each shuffled block
-      cue_delay_min_sec: 0.3  # the cue shows at least this long before the go (light off + tone) [s]; 0.3 = the standard flash
+      cue_delay_min_sec: 0.3  # the cue shows at least this long before the go tone [s]; 0.3 = the standard flash (ring_cue.off_at sets when its light goes out)
       cue_delay_max_sec: 0.3  # ... and at most this long, drawn per trial: an instructed delay [s]
 
     # THE PERTURBATIONS (cued only). Angles are from the cued direction, as the monkey sees the plane: 90 = a
     # quarter turn counter-clockwise (right -> up), 270 = clockwise; [90, 270] = perpendicular, both sides.
-    # Each is a minimum-jerk move of the apple: 1.5 cm in 0.1 s peaks at 0.28 m/s.
+    # A jump is a minimum-jerk move of the apple: 1.5 cm in 0.1 s peaks at 0.28 m/s. A bump is a force pulse
+    # added to the hand's own force, so he can push back at once (bump_force_n).
     perturb:  # jumps and bumps
       kind: "none"  # none | jump (before the grip) | bump (once he has started, across the cue and in depth)
       probability: 0.33  # fraction of trials perturbed (balanced in each block); 0 = cued reaches only
@@ -158,7 +160,7 @@
       move_to_pos_a_max: 4.0  # joint acceleration limit [rad/s^2]
       move_to_pos_j_max: 20.0  # joint jerk limit [rad/s^3]
       speed_scale: 1.0  # Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long.
-      early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
+      early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
       first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park from where the SmartPad app left the arm (per-run); a first move across the straight elbow is refused, not slowed
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       debug_log_enabled: false  # Enable periodic debug logging for this action
@@ -267,7 +269,7 @@
       cabinet_ip: "172.31.1.147"  # Cabinet address for pulse commands (UDP port 30002)
       trial_start_output: 1  # EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start
       trial_end_output: 2  # EL2124 output (1-4) pulsed at trial end
-      experiment_start_output: 3  # EL2124 output (1-4) pulsed once, the moment Start is pressed on the dashboard
+      experiment_start_output: 3  # EL2124 output (1-4) pulsed once per run, before trial 1
       pulse_width_ms: 500  # Time each pulse stays high [ms], from 10 to 5000
 
     reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
@@ -283,11 +285,13 @@
       trigger: "serial"  # serial (the RS-422 link) or wifi (the board's access point)
       serial_port: "/dev/ttyUSB0"  # the StarTech adapter's port in WSL (serial trigger only)
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
-    # The cue: the cued direction's quarter (the whole ring with no cue), green, for the instructed delay; it
-    # goes dark at the go. A rewarded reach lights the whole ring white (the reward cue, the same in every task) until the hand lets go.
+    # The cue: the cued direction's quarter (the whole ring with no cue), green, for the instructed delay. With
+    # off_at move (as set here) the go is the tone alone and the cue stays lit until the arm has moved 1 cm;
+    # with off_at go it goes dark at the go tone. A rewarded reach lights the whole ring white (the reward cue,
+    # the same in every task) until the arm leaves for park, force_release.snatch_after_sec after the outcome.
     ring_cue:  # which quarters light, and in what colour
       off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       quarters: [0, 1, 2, 3]  # unused here: the trial's cue sets the quarters (0 up, 1 right, 2 down, 3 left)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # the cue -- green
-        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the hand lets go (1 s for a reward mid-session)
+        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)
