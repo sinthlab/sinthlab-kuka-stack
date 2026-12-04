@@ -110,7 +110,7 @@ Do these without a monkey, from `kuka test`:
 ## Running a session
 
 - **Before Start**, start the SmartPad app with Foraging selected on the dashboard: the app puts the arm at this task's park (elbow positive) before ROS takes over. If the app was started for Apple Pluck or Restricted Plane (elbow negative), or the arm's elbow is near straight, the run refuses its first move and does not move the arm: the phase shows **First move refused**. Press **Stop**, restart the app with this task selected, then **Start** again.
-- **Before Start**, with the chair empty: **Calibrate** under *Before you start* measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 4 h, so tasks can then be switched with the monkey in. **Start** refuses without one.
+- **Before Start**, with the chair empty: **Calibrate** under *Before you start* measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Run pane** shows **Mode** (Plane or 3-D), **Zones found · last trial**, **Time to all · last 5** and the **Warm-zone cue**'s brightness on the last trial, with the shared tiles. The Arm view draws the arena and today's zones. The shared tiles leave probes out; hovering over **Trials** shows how many.
 - **Pause**, not **Stop**, for a break: the environment and the warm cue's schedule survive a Pause, and the rewards of zones already found finish while the arm parks. **Stop** cancels every reward pulse not yet sent, queued zone rewards included. After a **Stop**, a new **Start** the same day has the same environment, but the schedule starts again at trial 1.
 
@@ -343,7 +343,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
 | `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
-| `tare_calibration.max_age_h` | `4.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured [h] |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |

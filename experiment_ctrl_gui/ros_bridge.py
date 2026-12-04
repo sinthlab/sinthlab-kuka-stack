@@ -361,7 +361,7 @@ class DemoBridge:
         if self._params.get("tare_calibration.enabled") and self._params.get("tare_calibration.source") != "here":
             saved, why = tare_store.choose(tare_store.load_all(ex.DATA), self._params.get(ex.START_POSE),
                                            str(self._params.get("smartpad.stiffness_profile")),
-                                           float(self._params.get("tare_calibration.max_age_h", 4.0)))
+                                           float(self._params.get("tare_calibration.max_age_h", 12.0)))
             if saved is not None:
                 self._log(f"Tare: the saved calibration {saved['id']} ({tare_store.age_text(time.time() - saved['created'])} "
                           f"old, measured by {saved.get('experiment')}): tare {saved['tare_n']} N.")

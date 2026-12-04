@@ -168,7 +168,7 @@ Do these without a monkey, from `kuka test`, hand on the E-stop. First do Free M
 ## Running a session
 
 - **Before Start**, select the task on the dashboard, then start the SmartPad app, so it hands over at this task's park (elbow positive; root README, [Start-up posture](../../README.md#start-up-posture)). If the app was started for a task of the other park family (Apple Pluck, Restricted Plane), the run refuses its first move: the dashboard says **First move refused** and the arm does not move. Press **Stop**, restart the app with this task selected, then **Start** again.
-- **Before Start**, with the chair empty: **Calibrate** under *Before you start* measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 4 h, so tasks can then be switched with the monkey in. **Start** refuses without one.
+- **Before Start**, with the chair empty: **Calibrate** under *Before you start* measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Run pane** shows **Mode** (the tab), the side bias (**Left reaches · last 20** or **Up reaches · last 20**), **Rail** (Rails, switchable) and, in the cued tabs, **First choice correct · last 20**. In Free: **Standard · last 20**, **Perturbed · last 20** and **Grip time**. **Misses** counts time-outs and early touches.
 - **Pause**, not **Stop**, for a break: it keeps the calibration and costs no restart. A Stop and a new Start repeat the calibration, so do that without the monkey (also to redo the tare in a long session). **Stop** cancels any reward pulses still to come; **Pause** lets an earned burst finish.
 - **"No valid robot state"** on the dashboard means the quiet window is waiting for fresh force readings (`quiet_state_wait`); check FRI. **Stop** or **Pause** ends the trial.
@@ -393,7 +393,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
 | `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
-| `tare_calibration.max_age_h` | `4.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured [h] |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
@@ -600,7 +600,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
 | `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
-| `tare_calibration.max_age_h` | `4.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured [h] |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
@@ -810,7 +810,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
 | `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
-| `tare_calibration.max_age_h` | `4.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured [h] |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
@@ -1046,7 +1046,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
 | `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
-| `tare_calibration.max_age_h` | `4.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured [h] |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |

@@ -17,7 +17,7 @@ from typing import Dict, List, Optional
 import experiments as ex
 from sinthlab_bringup.helpers import tare_store
 
-DEFAULT_MAX_AGE_H = 4.0
+DEFAULT_MAX_AGE_H = 12.0
 PLAIN = ("move_horizontal", "move_vertical")   # Calibrate all measures a group with these when it can: the plainest launch
 FRESH_MIN = 30.0    # Calibrate all skips a start pose measured this recently [min]: a second press resumes
 

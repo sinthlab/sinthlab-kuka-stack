@@ -117,7 +117,7 @@ def test_three_calibrations_cover_every_free_move_task_and_all_park_elbow_positi
     keys = {(tuple(v["move_to_start.target_joint_position"]), v["smartpad.stiffness_profile"]) for v in vals.values()}
     assert keys == {(tuple(HORIZ), ZLOCK), (tuple(VERT), ZLOCK), (tuple(HORIZ), "Uniform 1000")}
     assert {park_of(v["move_to_park.target_joint_position"]) for v in vals.values()} == {"elbow_pos"}
-    assert all(v["tare_calibration.source"] == "saved" and v["tare_calibration.max_age_h"] == 4.0 for v in vals.values())
+    assert all(v["tare_calibration.source"] == "saved" and v["tare_calibration.max_age_h"] == 12.0 for v in vals.values())
     # Navin's tasks have their own tare and none of this
     assert not ({"apple_pluck", "restricted_plane", "maze"} & set(vals))
 
@@ -146,8 +146,11 @@ def test_the_dashboard_shows_age_and_the_tasks_that_share_it(tmp_path):
     st = tare.status("move_horizontal", vals["move_horizontal"], ts.load_all(tmp_path), vals, now=NOW)
     assert st["valid"] and st["record"]["age"] == "15 min" and st["record"]["by"] == "Cued Reaches · Horizontal"
     assert set(st["shared_with"]) == {"Restricted Move · Horizontal", "Color Rule", "Maze · Generated"}
-    stale = tare.status("move_horizontal", vals["move_horizontal"], ts.load_all(tmp_path), vals, now=NOW + 5 * 3600)
-    assert not stale["valid"] and stale["record"]["age"] == "5.2 h" and "old" in stale["why"]
+    stale = tare.status("move_horizontal", vals["move_horizontal"], ts.load_all(tmp_path), vals, now=NOW + 13 * 3600)
+    assert not stale["valid"] and stale["record"]["age"] == "13.2 h" and "max_age_h 12 h" in stale["why"]
+    # a calibration from room set-up lasts the work day
+    assert tare.status("move_horizontal", vals["move_horizontal"], ts.load_all(tmp_path), vals,
+                       now=NOW + 11 * 3600)["valid"]
     none = tare.status("move_vertical", vals["move_vertical"], ts.load_all(tmp_path), vals, now=NOW)
     assert not none["valid"] and none["record"] is None and "Reach Map" in none["shared_with"]
     assert tare.status("apple_pluck", vals["apple_pluck"], [], vals) == {"applies": False}

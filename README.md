@@ -1544,7 +1544,7 @@ the tare), then freezes where the arm stopped.
 
 **The tare.** The force at rest, about 5 N from the gravity residual and the tool-load model, is subtracted from
 every reading. By default it is measured with the chair empty by the dashboard's **Calibrate** and reused by every
-run at that start pose for 4 h (the [tare calibration](docs/tasks/free-move.md#the-pre-task-calibration)): the reading's error comes from the arm's
+run at that start pose for 12 h (the [tare calibration](docs/tasks/free-move.md#the-pre-task-calibration)): the reading's error comes from the arm's
 model and depends on its posture, so it must be the start pose, not park (park bends the elbow about 95 deg, the
 start about 49 deg). Without it, each trial's quiet window measures the tare, checked against the median of the
 run's last 9 (`free_move.tare_tol_n`, [`tare_check.py`](sinthlab_bringup/sinthlab_bringup/helpers/tare_check.py)):
