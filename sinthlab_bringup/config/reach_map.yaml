@@ -3,7 +3,7 @@
     # ---- THE SMARTPAD APP (per-run) ----
     # LbrImpedanceControlServer's settings for this task. The dashboard sends them to the app (UDP 30003) for
     # the task running, else the one selected, and the app shows them in one dialog to confirm instead of
-    # five questions. Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
+    # six questions (these and the park). Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
     # "SmartPad settings from the dashboard".
     smartpad:  # the SmartPad app's settings for this task
       send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
@@ -131,9 +131,9 @@
     # This is the elbow-POSITIVE posture (A4 > 0), like this experiment's start. The apple / plane family
     # parks at the same place with the elbow the other way. Start and park must bend the elbow the same way, or
     # every park <-> start move passes a straight, singular elbow (refused by the dashboard and at start-up).
-    # The SmartPad app always leaves the arm at the other family's park (elbow NEGATIVE), so the run's
-    # first move passes the straight elbow once, out of reach at park height.
-    # It runs slowly for that (first_move_speed_scale).
+    # The SmartPad app moves the arm to this park (the dashboard tells it which) before ROS takes over, so
+    # the run's first move is short. If the measured elbow bends the other way (an older app, which always
+    # hands over at the elbow-NEGATIVE park, or an app started for another task), the run refuses its first move.
     move_to_park:  # joint-space move to the park pose: before the first trial and after every trial
       update_rate: 200  # Action loop rate [Hz]
       target_joint_position: [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]  # park pose A1..A7 [deg] (per-run)
@@ -145,7 +145,7 @@
       move_to_pos_j_max: 20.0  # joint jerk limit [rad/s^3]
       speed_scale: 1.0  # Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long.
       early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
-      first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park from the other family's park. That move crosses a straight elbow posture.
+      first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park from where the SmartPad app left the arm (per-run); a first move across the straight elbow is refused, not slowed
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       debug_log_enabled: false  # Enable periodic debug logging for this action
       debug_log_rate_hz: 2.0  # Debug log frequency [Hz]

@@ -201,9 +201,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
             move.report_moves_to(self.recorder.note_move)
         self.get_logger().info(f"=== PRE-TRAINING: {self.experiment.replace('_', ' ').upper()} INITIALIZED ===")
         # The run's first move: to park, out of reach, from wherever the arm is; then the trial loop.
-        self.control.on_event("parking")
         first = self._start_calibration if self._calibration_on() else self._next_trial
-        self.move_park.start_first(lambda: self.control.begin_trial(first))
+        self.move_park.start_first(lambda: self.control.begin_trial(first), self.control)
 
     # ------------------------------------------------------------------ the pre-task calibration
     def _calibration_on(self) -> bool:

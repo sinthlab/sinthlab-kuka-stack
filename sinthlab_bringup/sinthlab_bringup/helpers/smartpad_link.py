@@ -7,7 +7,13 @@ a second until it ends:
 
     {"app": "LbrImpedanceControlServer", "stiffness_profile": "Uniform 100",
      "stiffness": [100, 100, 100, 300, 300, 300], "damping": 0.7, "nullspace_stiffness": 30,
-     "nullspace_damping": 0.7, "send_period_ms": 10, "tool": "SinthLabIiwa7EE"}
+     "nullspace_damping": 0.7, "send_period_ms": 10, "tool": "SinthLabIiwa7EE", "startup": "park",
+     "park": "elbow_neg", "source": "dashboard", "task": "Apple Pluck"}
+
+`park` is the park the app moved the arm to, in position control, before ROS took over (elbow_neg or
+elbow_pos, helpers/stiffness_profiles.py PARKS); an app from before the per-task park sends none. It is
+recorded and shown, not trusted: the run's first move is checked against the MEASURED elbow
+(first_move_check), and the report only goes into that check's log line (describe_report).
 
 SmartPadLink listens in a background thread and keeps the latest report -- what the app last said it
 runs with. The selections cannot change during a run, so the report never goes out of date; it is
@@ -28,10 +34,48 @@ import os
 import time
 import socket
 import threading
-from typing import Optional
+from typing import Optional, Tuple
 
 # Must equal SETTINGS_PORT in sunrise_controller_code/LbrImpedanceControlServer.java.
 SETTINGS_PORT = 30001
+RESTART_HINT = "Press Stop, restart the SmartPad app with this task selected on the dashboard, then Start again"
+# |A4| below this [deg] counts as a straight elbow: no first move from there under impedance. Start poses are
+# refused below 12 deg on max(|A2|, |A4|, |A6|); the parks have |A4| = 95.
+STRAIGHT_ELBOW_DEG = 10.0
+
+
+def describe_report(snapshot: dict, age_sec: Optional[float]) -> str:
+    """One phrase on what the SmartPad app reports, for the first move's log line (never the authority)."""
+    if not snapshot.get("received"):
+        return f"no SmartPad report ({snapshot.get('reason', 'none yet')})"
+    settings = snapshot.get("settings") or {}
+    park = settings.get("park")
+    age = f", {age_sec:.1f} s ago" if age_sec is not None else ""
+    said = f"park {park}" if park else "no park (an app from before the per-task park)"
+    return f"the SmartPad report from {snapshot.get('from', '?')}{age} says {said}"
+
+
+def first_move_check(a4_deg: Optional[float], expected: str, report: str = "") -> Tuple[str, str]:
+    """The run's first move against the MEASURED arm: is its elbow (A4, degrees) on the side of this task's
+    park `expected` (elbow_neg / elbow_pos)? The report (describe_report) only goes into the reason. Returns
+    (verdict, why):
+
+      "wait"   no joint state yet (a4_deg None or NaN): ask again shortly;
+      "go"     A4 bends the way the task's park does: the first move stays on one side of the elbow;
+      "refuse" A4 bends the other way, or is within STRAIGHT_ELBOW_DEG of straight: the first move would
+               cross or start at a straight elbow under Cartesian impedance, so it is not made.
+    """
+    if a4_deg is None or a4_deg != a4_deg:
+        return "wait", ""
+    tail = f" ({report})" if report else ""
+    if abs(a4_deg) < STRAIGHT_ELBOW_DEG:
+        return "refuse", (f"the arm's elbow is nearly straight (A4 = {a4_deg:.0f} deg), not at a park{tail}. "
+                          f"{RESTART_HINT}")
+    side = "elbow_pos" if a4_deg > 0 else "elbow_neg"
+    if side != expected:
+        return "refuse", (f"the arm's elbow bends the other way (A4 = {a4_deg:.0f} deg, {side}) from this task's "
+                          f"park ({expected}): its first move would cross a straight elbow{tail}. {RESTART_HINT}")
+    return "go", f"the arm is on this task's side of the elbow (A4 = {a4_deg:.0f} deg, {expected}){tail}"
 
 
 class SmartPadLink:
@@ -103,6 +147,11 @@ class SmartPadLink:
             if self._settings is None:
                 return {"received": False, "reason": self._error or "no report from the SmartPad app yet"}
             return {"received": True, "from": self._sender, "settings": dict(self._settings)}
+
+    def report_age(self) -> Optional[float]:
+        """Seconds since the latest report, or None if none has arrived."""
+        with self._lock:
+            return None if self._settings is None else time.monotonic() - self._last_report
 
     def stiffness_problem(self, expected):
         """The cabinet reports every second. Require a recent, complete diagonal."""
