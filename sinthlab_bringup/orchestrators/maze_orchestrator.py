@@ -61,8 +61,8 @@ class MazeOrchestratorNode(rclpyNode):
         self.quiet_window = QuietGate(
             self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch,
             on_state_wait=record_state_wait(self))
-        # Audio and visual cues fire together at each site. The visual cue sends TIMING only --
-        # what the ring shows is configured on the board itself. It is a no-op when
+        # Audio and visual cues fire together at each site. The go cue is the solid ring in its colour; the
+        # reward cue (show_reward) the whole ring white for REWARD_FLASH_SEC, as in every task. A no-op when
         # `visual_cue.enabled` is false, so the experiment runs unchanged before the ring is wired.
         self.go_cue = AudioCue(
             self, param_prefix="audio_cue_play", on_complete=None,
@@ -111,9 +111,9 @@ class MazeOrchestratorNode(rclpyNode):
         # Haptic guidance: the apple buzzes harder as it nears a reward point not yet passed (a fork,
         # then the goal) -- actions/haptic_guidance.py.
         self.haptic = HapticGuidance(self, self.checkpoint_monitor.distance_to_next_reward)
+        # The reward tone at each paid checkpoint and at the goal, the same in every task (helpers/standard_cues.py).
+        # A time-out plays no tone (the ring goes dark), as in every task.
         self.reward_cue = AudioCue(self, param_prefix="audio_cue_reward", on_complete=lambda: None)
-        self.goal_cue = AudioCue(self, param_prefix="audio_cue_goal", on_complete=lambda: None)
-        self.timeout_cue = AudioCue(self, param_prefix="audio_cue_timeout", on_complete=lambda: None)
         self.reward_cue_visual = VisualCue(self, label="reward", on_complete=lambda: None)
         self.goal_cue_visual = VisualCue(self, label="goal", on_complete=lambda: None)
         self.timeout_cue_visual = VisualCue(self, label="timeout", on_complete=lambda: None)
@@ -178,8 +178,9 @@ class MazeOrchestratorNode(rclpyNode):
     def on_checkpoint_reward(self, index):
         self.get_logger().info(f"Reward at checkpoint {index}.")
         self.recorder.mark("checkpoint", index)
-        self.reward_cue.start()
-        self.reward_cue_visual.start()
+        if self.control.pays("checkpoint"):    # the reward cue only with the juice (helpers/standard_cues.py)
+            self.reward_cue.start()
+            self.reward_cue_visual.show_reward()   # the white ring, solid, REWARD_FLASH_SEC: as in every task
 
     def on_goal_reached(self):
         self._end_trial("goal")
@@ -220,12 +221,12 @@ class MazeOrchestratorNode(rclpyNode):
             self.switch_to_joint.start()
             return
         if reason == "goal":
-            self.get_logger().info("Maze solved! Playing goal cue; waiting for release before reset.")
-            self.goal_cue.start()
-            self.goal_cue_visual.start()
+            self.get_logger().info("Maze solved! Waiting for release before reset.")
+            if self.control.pays("goal"):      # the reward cue only with the juice (helpers/standard_cues.py)
+                self.reward_cue.start()
+                self.goal_cue_visual.show_reward()
         else:
-            self.get_logger().info("Timeout reached. Playing timeout cue; waiting for release before reset.")
-            self.timeout_cue.start()
+            self.get_logger().info("Timeout reached. Ring dark, no tone; waiting for release before reset.")
             self.timeout_cue_visual.start()
         # Park only once the operator lets go (external force ~ 0).
         self.recorder.mark("release_wait")
@@ -301,7 +302,7 @@ class MazeOrchestratorNode(rclpyNode):
 
     def _reload_live(self):
         """Re-read the live parameters (helpers/live_params.py). Runs between trials only."""
-        for cue in (self.go_cue, self.reward_cue, self.goal_cue, self.timeout_cue,
+        for cue in (self.go_cue, self.reward_cue,
                     self.go_cue_visual, self.reward_cue_visual, self.goal_cue_visual,
                     self.timeout_cue_visual):
             cue.reload()

@@ -226,6 +226,7 @@ class ExperimentParams:
 
     def load_live_edits(self, subject: str) -> Dict[str, object]:
         self.retired_edits: List[str] = []      # saved settings that no longer exist (RETIRED_SETTINGS), dropped
+        self.discarded_edits: List[str] = []    # saved values of standard cues, dropped (see below)
         try:
             stored = json.loads(self.live_edits_path(subject).read_text(encoding="utf-8"))
         except FileNotFoundError:
@@ -233,8 +234,13 @@ class ExperimentParams:
         if not isinstance(stored, dict):
             raise ValueError("expected a mapping of parameter names to values")
         self.retired_edits = sorted(name for name in stored if name in RETIRED_SETTINGS and name not in self.defaults)
+        # A saved value of a standard cue (the go or reward colour, from before the cues were fixed) is dropped,
+        # as is any setting no longer live: the cues are the same in every task (standard_cues).
+        self.discarded_edits = sorted(name for name in stored if ex.standard_cues.is_standard(name)
+                                      and stored[name] != ex.standard_cues.standard_value(name))
         return {name: value for name, value in stored.items()
-                if name in self.defaults and ex.tier(self.exp, name) == "live"}
+                if name in self.defaults and ex.tier(self.exp, name) == "live"
+                and not ex.standard_cues.is_standard(name)}
 
     def save_live_edits(self, subject: str) -> None:
         path = self.live_edits_path(subject)
@@ -317,7 +323,9 @@ class ExperimentParams:
                 "immediate": ex.live_params.is_immediate(name),  # live and applied at once (next move), not next trial
                 # Paradigm experiments (apple pluck, the rails' centre-out target): the paradigm is chosen with the card's nested tabs,
                 # and parameters of one paradigm only are shown only under it.
-                "hidden": (bool(self.exp.paradigms) and name == self.exp.paradigm_param) or name in self.exp.hidden,
+                # The go, reward and wrong-choice cues are the same in every task (standard_cues): not settings.
+                "hidden": ((bool(self.exp.paradigms) and name == self.exp.paradigm_param) or name in self.exp.hidden
+                           or ex.standard_cues.is_standard(name)),
                 "paradigm_only": ex.live_params.paradigm_of(name) if self.exp.paradigms else None,
             })
         return rows
@@ -515,6 +523,13 @@ def read_fixed_config(exp: ex.Experiment, p: "ExperimentParams") -> List[dict]:
                   **({"clik_nullspace_cfg": "generated in runs/ at Start (follows the edited start pose)"}
                      if p.clik_posture_edited() else {})}.items()],
     }]
+    # The go, reward and wrong-choice cues (tones, go and reward colours): the same in every task, so shown here
+    # and not editable.
+    cues = [{"name": n, "value": v, "help": p.desc.get(n, "")}
+            for n, v in p.defaults.items() if ex.standard_cues.is_standard(n)]
+    if cues:
+        sections.insert(1, {"title": "Cues: the same in every task",
+                            "source": "sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py", "rows": cues})
     hw_path = ex.CONFIG / "iiwa7_hardware_controllers.yaml"
     hw = yaml.safe_load(hw_path.read_text())
     for block, body in hw.items():

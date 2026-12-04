@@ -94,7 +94,7 @@ class GoCue:
                 self._flash = []
                 return
             try:
-                sender.show(self._flash_path if on else "/off", "early_touch_on" if on else "early_touch_off")
+                VisualCue.send(sender, self._flash_path if on else "/off", "early_touch_on" if on else "early_touch_off")
             except Exception as exc:
                 self._node.get_logger().warn(f"Early-touch flash not sent: {exc}")
                 self._flash = []

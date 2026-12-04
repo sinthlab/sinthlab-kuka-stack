@@ -240,15 +240,12 @@
     response_timeout_sec: 30.0  # the arm not moved more than quiet_gate.move_m within this long after the go cue -> the session ends (event response_timeout), park [s]
     audio_cue:  # Enable audio cues
       enabled: true  # Enable audio cues
-    audio_cue_play:  # go cue: free movement starts
+    audio_cue_play:  # the go tone: the same in every task (helpers/standard_cues.py, checked by CI)
       frequency_hz: 1500  # go tone: pitch [Hz]
       duration_ms: 800  # go tone: length [ms]
-    audio_cue_end:  # the session is over
-      frequency_hz: 800  # end tone: pitch [Hz]
-      duration_ms: 600  # end tone: length [ms]
-    audio_cue_reward:  # a movement earned the reward (Long moves or New best)
-      frequency_hz: 1800  # reward tone: pitch [Hz]
-      duration_ms: 300  # reward tone: length [ms]
+    audio_cue_reward:  # the reward tone, with every reward given: the same in every task
+      frequency_hz: 800  # reward tone: pitch [Hz]
+      duration_ms: 800  # reward tone: length [ms]
     nsp_sync:  # TTL sync pulses to the Blackrock NSP, through the cabinet's Beckhoff outputs
       enabled: true  # send a pulse at Start (experiment start) and at every trial start and trial end
       cabinet_ip: "172.31.1.147"  # Cabinet address for pulse commands (UDP port 30002)

@@ -265,7 +265,8 @@ def test_without_rewards_a_zone_is_counted_with_no_reward_cue(monkeypatch):
 
 def test_the_last_zones_reward_cue_follows_its_reward(monkeypatch):
     """The trial's end (_end_trial, forage_done): the whole ring white only if the last zone paid. Zone and
-    outcome events and the end tone are the same either way."""
+    outcome events are the same either way, and no tone: the last zone played the reward tone when it paid
+    (helpers/standard_cues.py)."""
     import test_trial_guards as guards
     from unittest.mock import Mock
     cls = guards._free_move_node_class(monkeypatch)
@@ -277,13 +278,15 @@ def test_the_last_zones_reward_cue_follows_its_reward(monkeypatch):
         node.centre_out = node.n_choice = node.long_move = node.free_reach = node.maze = node.haptic = None
         node.control.pays.side_effect = lambda token: token == "zone"
         node.forage.last_paid.return_value = paid
-        for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end"):
+        for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end",
+                     "_play_outcome_tone"):
             setattr(node, name, getattr(cls, name).__get__(node))
         cls._end_trial(node, "forage_done")
         assert node.ring.reward.called is paid
         if not paid:
             node.ring.show.assert_called_with("off")
-        node.end_cue.start.assert_called_once()
+        node.reward_cue.start.assert_not_called()
+        node.wrong_cue.start.assert_not_called()
         assert [c.args for c in node.recorder.mark.call_args_list][:2] == [("forage_done", None), ("trial_end", 3)]
 
 

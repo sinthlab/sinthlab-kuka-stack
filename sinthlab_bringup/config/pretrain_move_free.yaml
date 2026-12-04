@@ -253,12 +253,15 @@
     response_timeout_sec: 30.0  # longest time from the go to the end of the reach [s]; shorten over training, toward 1 s
     audio_cue:  # Enable audio cues
       enabled: true  # Enable audio cues
-    audio_cue_play:  # go cue: free movement starts
+    audio_cue_play:  # the go tone: the same in every task (helpers/standard_cues.py, checked by CI)
       frequency_hz: 1500  # go tone: pitch [Hz]
-      duration_ms: 500  # go tone: length [ms]
-    audio_cue_end:  # confirms a reach (as on the rails)
-      frequency_hz: 800  # end tone: pitch [Hz]
-      duration_ms: 350  # confirmation tone: length [ms]
+      duration_ms: 800  # go tone: length [ms]
+    audio_cue_reward:  # the reward tone, with every reward given: the same in every task
+      frequency_hz: 800  # reward tone: pitch [Hz]
+      duration_ms: 800  # reward tone: length [ms]
+    audio_cue_wrong:  # the wrong-choice tone, a choice that was not paid: the same in every task
+      frequency_hz: 400  # wrong-choice tone: pitch [Hz]
+      duration_ms: 800  # wrong-choice tone: length [ms]
     nsp_sync:  # TTL sync pulses to the Blackrock NSP, through the cabinet's Beckhoff outputs
       enabled: true  # send a pulse at Start (experiment start) and at every trial start and trial end
       cabinet_ip: "172.31.1.147"  # Cabinet address for pulse commands (UDP port 30002)

@@ -34,6 +34,7 @@ from sinthlab_bringup.helpers import stiffness_profiles as sp  # noqa: E402
 from sinthlab_bringup.helpers.stiffness_profiles import SMARTPAD_PROFILES, required_profile  # noqa: E402
 from sinthlab_bringup.helpers import live_params  # noqa: E402
 from sinthlab_bringup.helpers import outcome_tables  # noqa: E402
+from sinthlab_bringup.helpers import standard_cues  # noqa: E402
 
 # Where the recordings are: the recorder's save folder (outcome_tables.data_dir: $SINTHLAB_DATA_DIR, else
 # ~/lbr-stack/src/sinthlab-kuka-stack/analysis), whichever checkout this dashboard runs from. ANALYSIS
