@@ -80,6 +80,12 @@
     </div>
 
 
+    <!-- Before a run: the selected task's saved tare calibration and the Calibrate button (tare.js). -->
+    <div class="card tare-card hidden" id="tare-card">
+      <span><strong>Tare</strong> <span id="tare-text" class="small"></span></span>
+      <button id="btn-calibrate" class="btn small">Calibrate</button>
+    </div>
+
     <!-- Before a run: the SmartPad selections and the launch, folded to one line. -->
     <details class="card checklist-card" id="checklist-card">
       <summary><strong>Before you start</strong> <span class="muted small" id="checklist-sum"></span></summary>
@@ -235,5 +241,6 @@
 <script src="live_view.js"></script>
 <script src="juice.js"></script>
 <script src="app.js"></script>
+<script src="tare.js"></script>
 </body>
 </html>
