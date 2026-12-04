@@ -223,7 +223,6 @@ def test_orchestrator_pauses_for_retry_after_an_invalid_calibration(monkeypatch)
                  "on_move_complete", "on_switched_to_fixture", "on_park_complete", "on_switched_to_joint"):
         setattr(node, name, getattr(cls, name).__get__(node))
     node.admittance = admittance(monkeypatch, clock)
-    node._end_tone_pending = False
 
     def run_calibration(tau_at):
         node._start_calibration()

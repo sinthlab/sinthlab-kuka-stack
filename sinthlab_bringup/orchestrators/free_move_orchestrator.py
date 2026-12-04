@@ -49,7 +49,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
     environment per session: actions/forage.py); maze_gen (a generated maze, felt only, one reward at the goal:
     actions/maze_monitor.py, helpers/maze_gen.py).
 
-    REWARD. Free Move: a session that runs its full session_sec (the reward tone once the arm leaves). Move Vertical / Horizontal with
+    REWARD. Free Move: a session that runs its full session_sec (the reward tone with the pulse, at its end). Move Vertical / Horizontal with
     centre_out.enabled: ONE CENTRE-OUT REACH PER TRIAL (actions/centre_out.py) -- the go cue lights the
     whole ring (either end) or the cued end's quarter; the first end the arm reaches ends the trial: a goal
     end gives the reward (`reach`), the other end none (`reach_wrong`); then the snatch to park, as
@@ -67,7 +67,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
     move_to_start (JOINT) -> switch to CLIK -> hold + measure the resting force (tare) during the
     quiet window -> go cue (ring GREEN) -> admittance + runaway (speed) monitor
     -> session ended or a reach / choice: with a reward, the reward cue (the 800 Hz tone and the whole ring
-       WHITE); a choice not paid, the wrong-choice cue (the low tone, the ring dark); the same in every task
+       WHITE; the tone starts with the reward's pulse: ExperimentControl.set_reward_tone); a choice not
+       paid, the wrong-choice cue (the low tone, the ring dark); the same in every task
        (helpers/standard_cues.py): the arm holds where it is
     -> the snatch: after force_release.snatch_after_sec the arm leaves at once, taking the apple from the
        hand (ring dark as it goes). A missed choice (response_timeout, a Foraging probe's end) too: no
@@ -93,7 +94,6 @@ class FreeMoveOrchestratorNode(rclpyNode):
 
         self.trial_count = 0
         self._trial_ending = False
-        self._end_tone_pending = False
         self._ended = False
 
         self.move_to_start = MoveToPositionJointSpace(
@@ -174,6 +174,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         # The reward and wrong-choice tones, the same in every task (helpers/standard_cues.py). Only a task with
         # choices has the wrong-choice tone.
         self.reward_cue = AudioCue(self, param_prefix="audio_cue_reward", on_complete=lambda: None)
+        self.control.set_reward_tone(self.reward_cue)   # the reward starts it, with its first pulse
         self.wrong_cue = (AudioCue(self, param_prefix="audio_cue_wrong", on_complete=lambda: None)
                           if self.has_parameter("audio_cue_wrong.frequency_hz") else None)
         self.session = WaitAction(          # only used when session_sec > 0
@@ -371,8 +372,9 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self._end_trial("goal")
 
     def on_forage_zone(self, index: int):
-        """Foraging: a zone paid (the reward went with its `zone` mark; unpaid zones do not call this): the reward tone."""
-        self.reward_cue.start()
+        """Foraging: a zone paid (the reward went with its `zone` mark; unpaid zones do not call this). Nothing more
+        to do: the reward tone starts with the zone's pulse (ExperimentControl.set_reward_tone), which a reward
+        still in progress can delay, and the monitor shows the white ring."""
 
     def on_forage_done(self, why: str):
         """Foraging: every zone found (`forage_done`) or a probe's time up (`probe_end`): the trial's outcome."""
@@ -409,12 +411,11 @@ class FreeMoveOrchestratorNode(rclpyNode):
                                        ("long_move", "new_best") if self._long_move_on() else REWARD_EVENTS)
 
     def _on_long_move(self, token: str, arg=None):
-        """Long moves: a movement started / ended / earned the reward (the pulse follows the mark). A reward
-        mid-session flashes the reward cue (the whole ring white) for REWARD_FLASH_SEC."""
+        """Long moves: a movement started / ended / earned the reward (the pulse, and its tone, go with the mark).
+        A reward mid-session flashes the reward cue (the whole ring white) for REWARD_FLASH_SEC."""
         self.recorder.mark(token, arg)
         if token in ("long_move", "new_best"):
             if self.control.pays(token):
-                self.reward_cue.start()
                 self.ring.reward()
                 self.reward_flash.start()
 
@@ -579,12 +580,9 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self._play_outcome_tone(reason)
             self.switch_to_joint.start()
             return
-        # The outcome's tone: the reward tone with a reward, the wrong-choice tone for a choice not paid. A paid
-        # session end plays it once the arm leaves (on_switched_to_joint).
-        if reason == "session_end":
-            self._end_tone_pending = self.control.pays(reason)
-        else:
-            self._play_outcome_tone(reason)
+        # The wrong-choice tone for a choice not paid. The reward tone went with the reward's pulse, in the
+        # outcome's mark above (ExperimentControl.set_reward_tone), a paid session end's included.
+        self._play_outcome_tone(reason)
         # A completed session, a reach or a missed choice: the arm holds where it is for snatch_after_sec, then
         # parks, taking the apple from the hand (the snatch).
         self.get_logger().info(f"The arm holds {self._snatch_sec:g} s, then parks (snatch).")
@@ -593,12 +591,10 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.snatch_wait.start()
 
     def _play_outcome_tone(self, reason: str):
-        """The trial's outcome tone (helpers/standard_cues.py): the reward tone when the reward is given, the
-        wrong-choice tone for a choice not paid (reach_wrong, choice_unrewarded), else none."""
-        tone = outcome_tone(reason, self.control.pays(reason))
-        if tone == "reward":
-            self.reward_cue.start()
-        elif tone == "wrong" and self.wrong_cue is not None:
+        """The wrong-choice tone for a choice not paid (reach_wrong, choice_unrewarded; helpers/standard_cues.py),
+        else none. The reward tone is not played here: the reward starts it with its first pulse, in the outcome's
+        mark (ExperimentControl.set_reward_tone), so the tone and the valve start together."""
+        if outcome_tone(reason, self.control.pays(reason)) == "wrong" and self.wrong_cue is not None:
             self.wrong_cue.start()
 
     def on_snatch(self):
@@ -612,9 +608,6 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.switch_to_joint.start()
 
     def on_switched_to_joint(self):
-        if self._end_tone_pending:
-            self.reward_cue.start()
-        self._end_tone_pending = False
         self.move_park.start()
 
     def on_park_complete(self):
@@ -631,7 +624,6 @@ class FreeMoveOrchestratorNode(rclpyNode):
         move to the start pose begins (move_to_park.hold_sec, plus any early-touch penalty wait)."""
         self._stopping = False
         self._trial_ending = False
-        self._end_tone_pending = False
         self._ended = False
         self.trial_count += 1
         self.recorder.start(trial_index=self.trial_count)
@@ -654,7 +646,6 @@ class FreeMoveOrchestratorNode(rclpyNode):
     def _stop_now(self):
         """Stop (the dashboard's Stop, or ~/stop): end the trial at once and park -- no cue, no snatch
         hold. No further trial starts, so the arm then holds at park and the launch can end."""
-        self._end_tone_pending = False
         if self._stopping:
             return
         if self._calibrating:                      # the pre-task calibration: no trial to end; back to park

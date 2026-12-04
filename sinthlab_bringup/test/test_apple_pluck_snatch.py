@@ -48,7 +48,7 @@ def test_snatch_parks_at_once_from_the_equilibrium(monkeypatch):
     node = _node(cls)
     cls.on_monitor_snap(node)
     node.resistance.release.assert_not_called()          # no release: the arm never follows the hand freely
-    node.audio_cue_snap.start.assert_called_once()
+    node.audio_cue_snap.start.assert_not_called()       # the reward tone went with the pulse (test_reward_tone_with_pulse.py)
     node.snatch_wait.set_duration.assert_called_once_with(0.5)
     node.snatch_wait.start.assert_called_once()
     node.move_park.start.assert_not_called()             # not before the hold is up

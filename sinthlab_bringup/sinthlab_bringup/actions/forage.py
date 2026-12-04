@@ -11,7 +11,8 @@ and the same on every trial. Each trial starts at the start pose, near the arena
              index; the reward pulse, the reward tone, and the reward cue -- the whole ring white -- for
              REWARD_FLASH_SEC). Entering an emptied zone -> `zone_revisit`; entering any zone `zone_enter`.
              The tone and the white ring follow the reward itself: with reward_pulse.enabled false (or after
-             Stop) the zone is still marked and counted, with no reward cue.
+             Stop) the zone is still marked and counted, with no reward cue. The tone starts with the zone's
+             pulse (ExperimentControl.set_reward_tone): when the previous zone's reward delays the pulse, the tone waits too.
     all found -> `forage_done`; the reward cue stays until the hand lets go, as at any trial's end (only
              if the last zone paid: last_paid())
     time limit (forage.time_limit_sec) -> `response_timeout`, the zones found so far having paid
@@ -170,7 +171,7 @@ class ForageMonitor:
                     self._warm_total += now - self._warm_since
                 self._warm, self._warm_since = False, None
                 if self._on_zone is not None:
-                    self._on_zone(i)                             # the reward tone
+                    self._on_zone(i)                             # (the tone already went with the pulse)
                 if not self._tracker.done():
                     self._ring.reward()
                     self._flash_until = now + REWARD_FLASH_SEC

@@ -23,14 +23,14 @@ A trial is one session. A "trial" row in `trials.csv` is one session on the rail
 3. **The go cue:** the rail's two ring quarters light green for 0.3 s (`cue_preview`), then go dark with the go tone (1500 Hz, 0.8 s; `cue_go`), then `armed`. Horizontal lights quarters 1 and 3 (right and left), Vertical 0 and 2 (up and down).
 4. **The session.** Only his force along the rail counts. The arm moves only along it and stops at its ends (a soft wall: pushing further only stretches the spring).
 5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, in silence, and the arm parks at once, with no hold ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)).
-6. **The end.** With `session_sec` above 0, the session ends as `session_end`: the reward pulse fires and the whole ring turns white, and the arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`). Then it leaves for park at the quick-retreat speed, taking the apple from his hand whether or not he has let go (`snatch`); the ring goes dark and the reward tone (800 Hz, 0.8 s) plays as it leaves. With `session_sec` 0 it runs until **Pause** or **Stop**, which end it at once and park, with no cue and no hold. **Stop** also cancels reward pulses not yet sent; **Pause** lets a reward already earned finish.
+6. **The end.** With `session_sec` above 0, the session ends as `session_end`: the reward pulse fires, the reward tone (800 Hz, 0.8 s) starts with it and the whole ring turns white, and the arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`). Then it leaves for park at the quick-retreat speed, taking the apple from his hand whether or not he has let go (`snatch`); the ring goes dark as it leaves, and the tone plays on. With `session_sec` 0 it runs until **Pause** or **Stop**, which end it at once and park, with no cue and no hold. **Stop** also cancels reward pulses not yet sent; **Pause** lets a reward already earned finish.
 7. **The next session** starts at park, from step 2.
 
 ## Outcomes and reward
 
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
-| `session_end` | `session_sec` runs out | Yes | Whole ring white for the 0.5 s hold, dark as the arm leaves; the reward tone (800 Hz) as it leaves. Then the snatch | Success |
+| `session_end` | `session_sec` runs out | Yes | The reward tone (800 Hz) with the pulse; whole ring white for the 0.5 s hold, dark as the arm leaves. Then the snatch | Success |
 | `response_timeout` | Arm not moved more than `quiet_gate.move_m` within `response_timeout_sec` of the go | No | Silent; ring dark; parks at once, no hold | Failure |
 | `early_touch` | Hand on the apple in the quiet window | No | Early-touch tone (220 Hz); yellow flashes; quick park | Failure |
 | `smartpad_mismatch`, `go_cue_failed` | As in [Free Move](free-move.md#outcomes-and-reward), with "Z lock 2500, X/Y 1000, rot 120" | No | | Aborted |
@@ -84,7 +84,7 @@ Do these without a monkey, from `kuka test`, with a hand on the E-stop, on each 
 - [ ] **Vertical, hold.** Let go at a few heights on the rail: the arm stays where it is let go.
 - [ ] **Drift.** The arm does not creep along the rail after a let-go, over several sessions.
 - [ ] **Ring.** The rail's quarters light green at the go as seen from the chair (Diagnostics, **Visual cue**, **Quarter 0** to **3**, with the arm at the start pose).
-- [ ] **Timed session.** With `session_sec` 60, holding the apple at the end: the ring turns white and the pulse fires, the arm holds 0.5 s, then parks at the quick-retreat speed whether or not the hand lets go; the ring goes dark and the reward tone (800 Hz) plays as it leaves, and the next session starts.
+- [ ] **Timed session.** With `session_sec` 60, holding the apple at the end: the ring turns white and the pulse fires with the reward tone (800 Hz), together, before the arm moves; the arm holds 0.5 s, then parks at the quick-retreat speed whether or not the hand lets go; the ring goes dark as it leaves, and the next session starts.
 - [ ] **Pause and Resume** mid-session: the arm parks and holds; **Resume** starts the next session.
 
 ## Running a session
@@ -117,6 +117,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-04 (#PRNUM, Zach): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. The paid session end plays its tone at the outcome, with the pulse, instead of once the arm leaves.
 - 2026-12-04 (#25, Zach): no session waits for release; a timed session's end holds 0.5 s, then the snatch (`snatch_wait`, `snatch`).
 - 2026-12-04 (#37, Zach): the standard cues. The paid session end plays the 800 Hz, 0.8 s reward tone as the arm leaves (it was the 800 Hz, 0.6 s end tone); the go tone is 1500 Hz, 0.8 s; the early-touch tone 220 Hz, 0.8 s.
 - 2026-12-04 (#30): the calibration and the quiet window need valid, fresh readings ([Free Move](free-move.md#the-pre-task-calibration)).
