@@ -100,11 +100,12 @@ EXPERIMENTS: List[Experiment] = [
                    ("perturb_bump", "Pluck perturb bump"), ("random_start", "Pluck random start")],
         launch_file="iiwa7_apple_pluck_impedance_control.launch.py",
         params_yaml="apple_pluck_impedance.yaml", node="apple_pluck_orchestrator",
-        stiffness_profile="Uniform 100",
+        stiffness_profile="Uniform 400",
         ros_controller="lbr_joint_position_command_controller",
         launch_args={"ctrl": "lbr_joint_position_command_controller"},
         task_settings=("apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m",
                        "resistance.stiffness_n_per_m", "response_timeout_sec", "quiet_window_sec",
+                       "force_release.snatch_after_sec",
                        "perturb_start.polar_r_m", "perturb_start.polar_theta_deg", "perturb_start.polar_plane",
                        "perturb_start.start_delay_sec", "grasp.threshold_n", "grasp.delay_sec"),
     ),
@@ -155,7 +156,7 @@ CARDS = {
     "maze": ("Maze", "Push the apple along felt rails to the goal. Generated: a new maze each day, one reward."),
 }
 _CUED_TASK = ("centre_out.max_repeats", "centre_out.end_tol_m", "centre_out.wrong_timeout_sec",
-              "ring_cue.off_at", "force_release.snatch", "force_release.snatch_after_sec")
+              "ring_cue.off_at", "force_release.snatch_after_sec")
 _CENTRE_OUT_VERTICAL = _CENTRE_OUT_HORIZONTAL = _CENTRE_OUT      # the same modes on either rail
 EXPERIMENTS += [
     Experiment(
@@ -267,8 +268,7 @@ EXPERIMENTS += [
                        "perturb.probability", "perturb.jump_m", "perturb.jump_angles_deg",
                        "perturb.jump_delay_min_sec", "perturb.jump_delay_max_sec", "perturb.bump_force_n",
                        "perturb.bump_sec", "perturb.bump_angles_deg", "perturb.bump_at_m", "perturb.bump_depth_force_n",
-                       "perturb.bump_depth_rules", "ring_cue.off_at", "force_release.snatch",
-                       "force_release.snatch_after_sec"),
+                       "perturb.bump_depth_rules", "ring_cue.off_at", "force_release.snatch_after_sec"),
         launch_args={**_MAZE_LAUNCH, "clik_nullspace_cfg": "config/clik_nullspace_pretrain_vertical.yaml"},
         clik_nullspace="clik_nullspace_pretrain_vertical.yaml",
     ),
@@ -469,7 +469,6 @@ LABELS: Dict[str, str] = {
     "quiet_ramp.max_sec": "Staircase: longest [s]",
     "move_to_park.early_touch_speed_scale": "Park speed, quick retreat (early touch, wrong choice, snatch)",
     "ring_cue.off_at": "Go cue light goes out at",
-    "force_release.snatch": "Take the apple back after the outcome (snatch)",
     "force_release.snatch_after_sec": "Snatch after the outcome cue [s]",
     "free_move.tare_tol_n": "Tare check: hand on the apple above [N]",
     "quiet_gate.flashes": "Early-touch flashes",

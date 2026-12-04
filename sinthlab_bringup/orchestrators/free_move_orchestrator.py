@@ -8,7 +8,6 @@ from sinthlab_bringup.actions.park_move import ParkMove
 from sinthlab_bringup.actions.switch_controller import SwitchControllerAction
 from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction
 from sinthlab_bringup.actions.safety_stop_monitor import SafetyStopMonitor
-from sinthlab_bringup.actions.force_release_waiter import ForceReleaseWaiter
 from sinthlab_bringup.helpers.live_params import CHOICE_GEOMETRY, choice_geometry_problem
 from sinthlab_bringup.helpers.stiffness_profiles import GUARD_PARAM, SMARTPAD_PROFILES, guard_requirement
 from sinthlab_bringup.actions.audio_cue import AudioCue
@@ -33,8 +32,6 @@ CLIK_CTRL = "kuka_clik_controller"
 REWARD_FLASH_SEC = 1.0      # a reward mid-session (Long moves, New best): the reward cue shows this long
 MOVE_ONSET_M = 0.01         # ring_cue.off_at move: the go cue's light goes out once the arm has moved this far [m]
 OFF_AT = ("go", "move", "end")
-# A choice task's endings with no choice made: they wait for release even with force_release.snatch on.
-MISSED_CHOICE = ("response_timeout", "probe_end")
 
 
 class FreeMoveOrchestratorNode(rclpyNode):
@@ -55,7 +52,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
     REWARD. Free Move: a session that runs its full session_sec. Move Vertical / Horizontal with
     centre_out.enabled: ONE CENTRE-OUT REACH PER TRIAL (actions/centre_out.py) -- the go cue lights the
     whole ring (either end) or the cued end's quarter; the first end the arm reaches ends the trial: a goal
-    end gives the reward (`reach`), the other end none (`reach_wrong`); then the release wait and park, as
+    end gives the reward (`reach`), the other end none (`reach_wrong`); then the snatch to park, as
     any trial. No reach within response_timeout_sec ends it too; session_sec does not apply. Restricted
     cued (centre_out.target restricted) closes the other half of the rail, so the arm only moves toward
     the cue; cued end leaves it open. Free Move with long_move.reward
@@ -71,9 +68,9 @@ class FreeMoveOrchestratorNode(rclpyNode):
     quiet window -> go cue (ring GREEN) -> admittance + runaway (speed) monitor
     -> session ended or a reach / choice (end tone; with a reward, the reward cue: the whole ring WHITE, the same
        in every task): the arm holds where it is
-    -> release wait (ring dark at release); or, with force_release.snatch, force_release.snatch_after_sec
-       and then the arm leaves at once, taking the apple from the hand (ring dark as it goes). A missed
-       choice (response_timeout, a Foraging probe's end) always waits for release: there is no outcome.
+    -> the snatch: after force_release.snatch_after_sec the arm leaves at once, taking the apple from the
+       hand (ring dark as it goes). A missed choice (response_timeout, a Foraging probe's end) too: no
+       trial waits for the hand to let go
     -> switch to JOINT -> park (out of reach) -> the next session.
 
     THE GO CUE'S LIGHT (ring_cue.off_at): go = it goes out with the go tone (the go is light-off plus the
@@ -181,9 +178,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self, duration_sec=max(float(get_required_param(self, "session_sec")), 1.0),
             on_complete=self.on_session_over, name="session")
         self._session_sec = float(get_required_param(self, "session_sec"))
-        self.force_release = ForceReleaseWaiter(
-            self, param_prefix="force_release", on_complete=self.on_force_released)
-        # The snatch (force_release.snatch): the hold after the outcome, before the arm leaves.
+        # The snatch: the hold after the outcome (force_release.snatch_after_sec), before the arm leaves.
         self.snatch_wait = WaitAction(self, duration_sec=0.5, on_complete=self.on_snatch, name="snatch")
         self._read_trial_end()
         self.switch_to_joint = SwitchControllerAction(
@@ -264,12 +259,11 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.control.begin_trial(self._next_trial)
 
     def _read_trial_end(self):
-        """The live settings of the go cue's light and of the end of a trial (snatch or release wait)."""
+        """The live settings of the go cue's light and of the hold before the snatch."""
         def get(name, default):
             return get_required_param(self, name) if self.has_parameter(name) else default
         off_at = str(get("ring_cue.off_at", "go")).strip().lower()
         self._off_at = off_at if off_at in OFF_AT else "go"
-        self._snatch = bool(get("force_release.snatch", False))
         self._snatch_sec = max(0.0, float(get("force_release.snatch_after_sec", 0.5)))
 
     def _keep_lit(self) -> bool:
@@ -510,7 +504,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self.on_forage_done("probe_end")
             return
         if self._choice_on():
-            self.get_logger().warn(f"NO REACH within {self.response_timeout.duration_sec():g} s: waiting for release before parking.")
+            self.get_logger().warn(f"NO REACH within {self.response_timeout.duration_sec():g} s: the arm holds, then parks.")
             self._end_trial("response_timeout")
             return
         moved = self.admittance.max_excursion_m()
@@ -562,7 +556,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.safety.stop()
         self.admittance.stop()          # holds where it is
         # The reward cue, the same in every task: the whole ring white with a reward that is given, until the
-        # hand lets go. No reward (a wrong reach, an unpaid choice, a time-out): the ring goes dark.
+        # arm leaves. No reward (a wrong reach, an unpaid choice, a time-out): the ring goes dark.
         if self.control.pays(reason) or (reason == "forage_done" and self.forage.last_paid()):   # the last zone's
             self.ring.reward()
         else:
@@ -573,7 +567,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
                 self.get_logger().error("SAFETY ABORT: parking immediately.")
             self.switch_to_joint.start()
             return
-        # A wrong choice under cued, one choice ends the trial at once: no release wait, the quick retreat to
+        # A wrong choice under cued, one choice ends the trial at once: no hold, the quick retreat to
         # park (as after an early touch) and centre_out.wrong_timeout_sec there.
         if reason == "reach_wrong" and self.centre_out is not None and self.centre_out.mode() == "cued":
             timeout = (float(get_required_param(self, "centre_out.wrong_timeout_sec"))
@@ -584,41 +578,24 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self.end_cue.start()
             self.switch_to_joint.start()
             return
-        # A completed session or a reach: the arm holds where it is, then parks -- after snatch_after_sec,
-        # taking the apple from the hand (snatch), or once the hand lets go. A missed choice (the choice
-        # window's time-out, or a Foraging probe's) always waits for release: nothing was chosen, so there is no
-        # outcome cue to hold for, and the hand may still be on the apple.
+        # A completed session or a reach: the arm holds where it is for snatch_after_sec, then parks, taking
+        # the apple from the hand (the snatch).
         if reason in ("choice", "choice_unrewarded", "reach", "reach_wrong", "forage_done", "goal"):
             self.end_cue.start()
         self._end_tone_pending = reason == "session_end"
-        if self._snatch and reason not in MISSED_CHOICE:
-            self.get_logger().info(f"The arm holds {self._snatch_sec:g} s, then parks (snatch).")
-            self.recorder.mark("snatch_wait", self._snatch_sec)
-            self.snatch_wait.set_duration(max(0.02, self._snatch_sec))
-            self.snatch_wait.start()
-            return
-        self.get_logger().info("Session over. The arm holds; waiting for release before reset."
-                               if reason == "session_end" else
-                               "No choice: the arm holds; waiting for release before reset." if reason in MISSED_CHOICE
-                               else "The arm holds; waiting for release before reset.")
-        self.recorder.mark("release_wait")
-        self.force_release.start()
+        self.get_logger().info(f"The arm holds {self._snatch_sec:g} s, then parks (snatch).")
+        self.recorder.mark("snatch_wait", self._snatch_sec)
+        self.snatch_wait.set_duration(max(0.02, self._snatch_sec))
+        self.snatch_wait.start()
 
     def on_snatch(self):
-        """force_release.snatch: the outcome cue has had its time: leave now, at the quick retreat's speed,
+        """The snatch: the outcome cue has had its time: leave now, at the quick retreat's speed,
         whether or not the hand still holds the apple."""
         if self._stopping:
             return
         self.recorder.mark("snatch")
         self.ring.show("off")
         self.move_park.retreat()
-        self.switch_to_joint.start()
-
-    def on_force_released(self):
-        if self._stopping:                 # a release reported after Stop / Pause: _stop_now has the park in hand
-            return
-        self.recorder.mark("released")
-        self.ring.show("off")
         self.switch_to_joint.start()
 
     def on_switched_to_joint(self):
@@ -662,8 +639,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self.recorder.mark("trial_end", self.trial_count)
 
     def _stop_now(self):
-        """Stop (the dashboard's Stop, or ~/stop): end the trial at once and park -- no cue, no release
-        wait. No further trial starts, so the arm then holds at park and the launch can end."""
+        """Stop (the dashboard's Stop, or ~/stop): end the trial at once and park -- no cue, no snatch
+        hold. No further trial starts, so the arm then holds at park and the launch can end."""
         self._end_tone_pending = False
         if self._stopping:
             return
@@ -709,7 +686,6 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.response_timeout.stop()
         self.safety.stop()
         self.admittance.stop()
-        self.force_release.stop()
         self.snatch_wait.stop()
         self.ring.show("off")
         if self.move_to_start.active():           # still on the joint controller
