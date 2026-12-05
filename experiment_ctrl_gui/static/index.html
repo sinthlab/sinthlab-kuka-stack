@@ -12,7 +12,8 @@
 <header class="runbar">
   <div class="rb-brand" title="KUKA Experiment Control · sinthlab · LBR iiwa7 · ROS 2 Jazzy"><span class="logo" aria-hidden="true"></span></div>
   <div class="rb-steps">
-    <!-- 1. The monkey: its profile (feel, reach, pacing, reward) applies to every free-move task. -->
+    <!-- 1. The monkey: its profile (feel, reach, pacing, reward) applies to every free-move task. The Reach Map, which
+         measures his reach once or twice per animal, is run from Profile… (its Reach section). -->
     <div class="rb-step rb-monkey">
       <div class="rb-lab"><span class="step-num" id="num-monkey">1</span>Monkey</div>
       <div class="monkey-row">
@@ -21,17 +22,15 @@
       </div>
       <div class="rb-sub" id="monkey-info"></div>
     </div>
-    <!-- 2. Set-up: between runs, the selected task's saved tare calibration, Calibrate and Calibrate all (tare.js);
-         and the set-up tasks (experiments.SETUP: the Reach Map), which are not in the task menu. -->
+    <!-- 2. Set-up: between runs, the selected task's saved tare calibration with Calibrate and Calibrate all (tare.js). -->
     <div class="rb-step rb-setup">
       <div class="rb-lab"><span class="step-num" id="num-setup">2</span>Set-up</div>
       <div class="setup-row">
         <span class="rb-tare hidden" id="tare-card">
-          <span id="tare-text"></span>
           <button id="btn-calibrate" class="btn small">Calibrate</button>
           <button id="btn-calibrate-all" class="btn small">All</button>
+          <span id="tare-text"></span>
         </span>
-        <span id="setup-tasks" class="setup-tasks"></span>
       </div>
     </div>
     <!-- 3. The task, from the menu grouped by training stage, with its variant and paradigm chips. -->

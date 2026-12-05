@@ -10,7 +10,7 @@ Measure reach in each direction and save the results to the monkey’s profile.
 - **One trial** is one free-movement **session**, by default until **Stop**: he moves the arm left, right, up and down in the frontal plane (no movement toward or away from him), inside a box.
 - **Juice:** on **Long moves**, every movement of at least `long_move.min_m` (6 cm), as it ends. On **New best**, a movement that goes farther in its direction than any before it this run.
 - **Variants:** two tabs, **Long moves** (start here) and **New best**, switchable during a run (from the next session).
-- **Where it sits:** in the top bar's Set-up step (**Reach Map…**), not the task menu: it sets up the monkey's profile rather than training him. Once or twice per animal, after Free Move and before the rail tasks.
+- **Where it sits:** in the monkey's profile, not the task menu: **Profile…**, then **Run the Reach Map…** in its Reach section, which selects it; **Start** runs it. It measures the monkey rather than training him, once or twice per animal (he sits in the same place every day), after Free Move and before the rail tasks.
 - **Arm:** the free-move node at the vertical tasks' start (5 cm below the maze start, the middle of the arm's vertical span), `free_move.rail_axis: frontal`, its own box. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard allows for this task), damping 0.7, elbow 30, park elbow positive.
 - **Unusual:** the Run pane is the map. **Save** writes the reach to the profile of the monkey recorded in the run, and only to his.
 
@@ -126,7 +126,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
-- 2026-12-05 (Zach): the top bar reads as the steps of a session (Monkey, Set-up, Task, Reward), and the Reach Map moves from the task menu to a button in the Set-up step.
+- 2026-12-05 (Zach): the top bar reads as the steps of a session (Monkey, Set-up, Task, Reward), and the Reach Map moves from the task menu into the monkey's profile (**Profile…**): it is run once or twice per animal, not every day.
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04 (#25, Zach): no session waits for release; a timed session's end holds 0.5 s, then the snatch (`snatch_wait`, `snatch`).
 - 2026-12-04 (#37, Zach): the standard cues. Each reward plays the 800 Hz, 0.8 s reward tone (it was 1800 Hz, 0.3 s) with the white ring, only when the reward is given; the unpaid session end has no tone (it played the 800 Hz end tone).
@@ -149,7 +149,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 
 | | |
 |---|---|
-| Dashboard | Top bar › Set-up › Reach Map |
+| Dashboard | Monkey › Profile… › Reach Map |
 | Tabs | **Long moves** · New best (default in bold). They set `long_move.reward`, live: clicking a tab during a run switches from the next session. |
 | Parameter file | [`reach_map.yaml`](../../sinthlab_bringup/config/reach_map.yaml) |
 | Launch file | [`iiwa7_reach_map.launch.py`](../../sinthlab_bringup/launch/iiwa7_reach_map.launch.py) |
