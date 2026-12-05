@@ -37,9 +37,6 @@ import board as cue_board  # noqa: E402
 import run_summary  # noqa: E402
 import kinematics  # noqa: E402
 import install_check  # noqa: E402
-from sinthlab_bringup.helpers import free_reach  # noqa: E402  (on the path via experiments)
-from sinthlab_bringup.helpers import chain_reach  # noqa: E402
-from sinthlab_bringup.helpers import forage  # noqa: E402
 from sinthlab_bringup.helpers import maze_gen  # noqa: E402
 import profiles  # noqa: E402
 import reach_view  # noqa: E402
@@ -49,6 +46,7 @@ from live_view import LiveView  # noqa: E402
 import ttl  # noqa: E402
 import smartpad_sender  # noqa: E402
 import tare  # noqa: E402
+import settings_check  # noqa: E402
 from sinthlab_bringup.helpers import tare_store  # noqa: E402
 from sinthlab_bringup.helpers import stiffness_profiles  # noqa: E402
 from sinthlab_bringup.helpers import run_identity  # noqa: E402
@@ -445,11 +443,10 @@ class App:
     def edit_params(self, p: ExperimentParams, name: str, raw) -> object:
         before = dict(p.session_edits)
         before_live = dict(p.live_edits)
+        values_before = p.current()
         value = p.set_edit(name, raw)
-        current = p.current()
-        problem = ((kinematics.floor_problem(current) if name.startswith(kinematics.FLOOR_RELEVANT) else None)
-                   or free_reach.params_problem(current) or chain_reach.params_problem(current)
-                   or maze_gen.params_problem(current, self.maze_subject()))
+        problem = settings_check.problem(p.exp.key, p.current(), settings_check.EDIT, self.maze_subject(),
+                                         before=values_before)
         if not problem and p.live_edits != before_live:
             problem = self._save_live_edits(p)
         if problem:
@@ -851,22 +848,9 @@ class App:
         problem = p.saved_edits_problem(current)
         if problem:
             raise ValueError(f"Not starting: {problem}. Review or reset the saved live edits.")
-        problem = ex.live_params.choice_geometry_problem(current)   # e.g. a reach's end tolerance vs its rail
+        problem = settings_check.problem(key, current, settings_check.START, subject)   # before anything launches
         if problem:
             raise ValueError(f"Not starting: {problem.rstrip('.')}.")
-        problem = kinematics.floor_problem(current)
-        if problem:                              # refuse here, with the reason, before anything launches
-            raise ValueError(f"Not starting: {problem}. Change the floor or the pose on the Per-run tab.")
-        problem = (forage.params_problem(current, subject) or free_reach.params_problem(current)
-                   or chain_reach.params_problem(current))
-        if problem:
-            raise ValueError(f"Not starting: {problem}.")
-        problem = maze_gen.params_problem(current, subject)  # the generated maze: its layout must fit the area
-        if problem:
-            raise ValueError(f"Not starting: {problem}.")
-        problem = stiffness_profiles.task_settings_problem(key, current)   # what the SmartPad app is sent
-        if problem:
-            raise ValueError(f"Not starting: {problem}. Change it on the Per-run tab.")
         if not launch.calibration:               # the saved tare calibration this task needs (tare.py)
             problem = tare.start_problem(current, tare_store.load_all(ex.DATA))
             if problem:
@@ -1346,17 +1330,12 @@ def make_handler(app: App):
                     problem = ex.live_params.check_value(n, v, context)
                     if problem:
                         raise ValueError(problem)
-                if name.startswith(kinematics.FLOOR_RELEVANT):   # the floor, with this change applied
-                    problem = kinematics.floor_problem({**p.current(), **(st.get("live") or {}),
-                                                        **(st.get("pending") or {}), **values})
-                    if problem:
-                        raise ValueError(problem)
-                # Cued Reaches, free: the reach, its perturbations and the box, together (the node checks the same).
-                # The generated maze: the layout must still fit the area. A reach's end tolerance is left to the
-                # node's gate: it needs the running rail's ends, not the next run's in p.current().
-                merged = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {}), **values}
-                problem = (free_reach.params_problem(merged) or chain_reach.params_problem(merged)
-                           or maze_gen.params_problem(merged, app.maze_subject()))
+                # The settings that go together (settings_check.py: the floor, a task's own checks), with this
+                # change applied to the values in force. A reach's end tolerance is left to the node's gate: it
+                # needs the running rail's ends, not the next run's in p.current().
+                in_force = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {})}
+                problem = settings_check.problem(exp.key, {**in_force, **values}, settings_check.LIVE,
+                                                 app.maze_subject(), before=in_force)
                 if problem:
                     raise ValueError(problem)
                 ok, msg = app.bridge.set_params(exp, values)

@@ -203,6 +203,7 @@ from the page; stop it with Ctrl-C in its own terminal.
   edit changes.
 - **Values are checked** for type, range and allowed choices before they are sent, and again inside
   the orchestrator. A refused change says why.
+- **Settings that go together are checked together** (the floor against the poses and rails, a reach's tolerance against its rail, Foraging's zones against the arena, the maze against its area, and the like): one list in `experiment_ctrl_gui/settings_check.py`, run at **Start**, on an edit for the next run and on a live change. An edit or a live change is refused only for a problem it makes; one already there (from a profile saved since, say) is refused at **Start** with the reason, and does not block other edits.
 
 ### Live parameters
 **Every experiment:**
