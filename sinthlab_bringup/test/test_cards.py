@@ -23,6 +23,14 @@ def params(e):
     return yaml.safe_load((CONFIG / e.params_yaml).read_text())["/**"]["ros__parameters"]
 
 
+def test_each_task_says_whether_it_runs_in_trials_or_sessions():
+    """Experiment.unit, not the dashboard group, decides what a live change waits for, the run view's
+    numbers and the demo: regrouping the task list must not change it."""
+    assert {e.unit for e in experiments.EXPERIMENTS} <= {"trial", "session"}
+    assert {e.key for e in experiments.EXPERIMENTS if e.unit == "session"} == {
+        "free_move", "reach_map", "restricted_move_horizontal", "restricted_move_vertical"}
+
+
 def test_pretraining_cards_and_their_variants():
     cards = {}
     for e in experiments.EXPERIMENTS:
@@ -37,9 +45,9 @@ def test_pretraining_cards_and_their_variants():
     assert [e.key for e in experiments.EXPERIMENTS if e.card == "cued_reach"] == ["move_horizontal", "move_vertical",
                                                                                    "move_rails", "move_free"]
     assert all(e.group == "experiments" for e in experiments.EXPERIMENTS if e.card == "cued_reach")
-    assert set(experiments.CARDS) == {"restricted_move", "cued_reach", "maze"}
-    # The Maze card: the generated maze first (the card opens on it), then Navin's fixed rails.
-    assert [e.key for e in experiments.EXPERIMENTS if e.card == "maze"] == ["maze_gen", "maze"]
+    assert set(experiments.CARDS) == {"restricted_move", "cued_reach"}
+    # The generated maze is the only maze (the fixed rails are archived): its own entry, no card.
+    assert experiments.BY_KEY["maze_gen"].card == "" and experiments.BY_KEY["maze_gen"].label == "Maze"
 
 
 def test_every_experiment_has_its_own_config_and_launch_file():
@@ -78,10 +86,9 @@ def test_cued_reaches_keep_their_modes():
 def test_validator_and_live_view_know_every_free_move_task():
     sys.path.insert(0, str(ROOT / "analysis"))
     import validate_recording as vr
-    src = (ROOT / "experiment_ctrl_gui" / "live_view.py").read_text()
-    for e in experiments.EXPERIMENTS:
-        if e.node == "free_move_orchestrator":
-            assert e.key in vr.EXTRA and f'"{e.key}"' in src, e.key
+    for e in experiments.EXPERIMENTS:       # the live view draws every free_move_orchestrator task (_build)
+        assert e.node == "free_move_orchestrator", e.key
+        assert e.key in vr.EXTRA, e.key
 
 
 def test_live_view_draws_the_new_shapes():

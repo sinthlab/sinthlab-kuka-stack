@@ -23,7 +23,8 @@ import datetime as dt
 from typing import Dict, List, Optional, Sequence
 
 OPERATOR = ("stop_requested", "paused")
-# A response, right or wrong. Matches outcome_tables.SUCCESS, plus a reach to the wrong end.
+# A response, right or wrong. Matches outcome_tables.SUCCESS, plus a reach to the wrong end. ("snap" and
+# "timeout" are the archived tasks' outcomes, archive/legacy_tasks/: old runs still list them.)
 COMPLETE = ("snap", "goal", "reach", "reach_wrong", "choice", "choice_unrewarded", "forage_done", "session_end")
 NO_RESPONSE = ("response_timeout", "timeout")
 ABORTED = ("go_cue_failed", "safety_trip", "smartpad_mismatch")

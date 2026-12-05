@@ -135,8 +135,10 @@ def test_the_run_file_has_the_profile_and_names_it(tmp_path, monkeypatch):
     assert root["free_move"]["deadband_n"] == 4.0 and root["free_move"]["rail_max_m"] == 0.05
 
 
-def test_navins_experiments_ignore_the_profile():
-    p = ExperimentParams(experiments.BY_KEY["apple_pluck"])
+def test_another_nodes_experiments_ignore_the_profile():
+    """Profiles are the free_move_orchestrator's feel; a task on another node would keep its YAML."""
+    import dataclasses
+    p = ExperimentParams(dataclasses.replace(experiments.BY_KEY["free_move"], key="other", node="other_orchestrator"))
     p.profile = prof(**{"reward.pulse_ms": 311})
     assert p.current() == p.defaults and p.profile_tag() == ""
 

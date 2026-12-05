@@ -246,8 +246,7 @@ def test_the_log_gives_the_gap_between_pulse_and_tone():
 
 
 # ---------------------------------------------------------------- one place, in every task
-@pytest.mark.parametrize("name, cue", [("free_move", "reward_cue"), ("apple_pluck", "audio_cue_snap"),
-                                       ("restricted_plane", "audio_cue_snap"), ("maze", "reward_cue")])
+@pytest.mark.parametrize("name, cue", [("free_move", "reward_cue")])      # the one orchestrator left
 def test_every_task_that_pays_hands_its_reward_tone_to_the_reward(name, cue):
     """Each orchestrator gives its reward tone to ExperimentControl once, after both exist, and starts it nowhere
     else: the tone can then only play with a pulse that is actually commanded."""

@@ -90,7 +90,7 @@ If he keeps choosing one end whatever the color, `chosen_end` in `trials.csv` sh
 
 Do these without a monkey, from `kuka test`:
 
-- [ ] **Park and the first move.** With the task selected, *Before you start* lists **Park pose** elbow positive, and the SmartPad app (the version with the per-task park) takes the arm there; after **Start** the first move is short. Started for Apple Pluck instead, the run shows **First move refused** and does not move.
+- [ ] **Park and the first move.** With the task selected, *Before you start* lists **Park pose** elbow positive, and the SmartPad app (the version with the per-task park) takes the arm there; after **Start** the first move is short. Started with the elbow-negative park chosen by hand instead, the run shows **First move refused** and does not move.
 - [ ] **SmartPad profile.** On the Per-run tab the stiffness dropdown lists only "Z lock 2500, X/Y 1000, rot 120".
 - [ ] Red and blue are clearly different from where the monkey sits, with three ring quarters lit (quarter 3 is dark on the current ring, a hardware fault).
 - [ ] **Outcome cues.** A correct end plays the 800 Hz tone with the white ring; a wrong end plays the 400 Hz tone with the ring dark; a time-out plays nothing. Each tone lasts 800 ms.
@@ -102,7 +102,7 @@ Do these without a monkey, from `kuka test`:
 
 ## Running a session
 
-- **Before Start**, the SmartPad app must be running: start it once per session, with this task selected on the dashboard (root README, [The app stays alive across runs](../../README.md#smartpad-app-stays-alive)). If it holds the other park (it last served a task of the other park family), **Start** waits for **Use** on the SmartPad, which moves the arm to this task's park (elbow positive) high over the base; then the run starts by itself. If the dashboard shows **First move refused** anyway (an older app, or one the dashboard cannot hear), nothing moves: press **Stop**, restart the app with this task selected, then **Start** again.
+- **Before Start**, the SmartPad app must be running: start it once per session, with this task selected on the dashboard (root README, [The app stays alive across runs](../../README.md#smartpad-app-stays-alive)). If it holds the other park (the elbow-negative park, chosen by hand on the SmartPad), **Start** waits for **Use** on the SmartPad, which moves the arm to this task's park (elbow positive) high over the base; then the run starts by itself. If the dashboard shows **First move refused** anyway (an older app, or one the dashboard cannot hear), nothing moves: press **Stop**, restart the app with this task selected, then **Start** again.
 - **Before Start**, with the chair empty: **Calibrate** in the top bar (under the monkey) measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Run pane** shows the tab (**Mode**), the **Block**, the **Mapping** in force and the **Criterion window** (% correct over the window, as of the last trial).
 - **Pause**, not **Stop**, for a break: the block and its window survive a Pause. A Stop and a new Start begin again at block 1 with `rule.red_end`. **Stop** also cancels any reward pulses still to come; **Pause** lets an earned burst finish.

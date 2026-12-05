@@ -11,9 +11,7 @@ What every task shares (installing the stack, starting the dashboard, the quiet 
 
 | Task | Variants (experiment key) | Status | Page |
 |---|---|---|---|
-| **Apple Pluck**: Pull the apple past the displacement threshold. The default threshold is 10 cm. | Apple Pluck (`apple_pluck`) | To confirm | [apple-pluck.md](apple-pluck.md) (written) |
-| **Restricted Plane**: Move within a virtual fixture. The default is a sinusoidal rail. | Restricted Plane (`restricted_plane`) | To confirm | [restricted-plane.md](restricted-plane.md) (written) |
-| **Maze**: Push the apple along felt rails to the goal. Generated: a new maze each day, one reward. | Generated (`maze_gen`), Fixed rails (`maze`) | To confirm | [maze.md](maze.md) (written) |
+| **Maze**: Push the apple along felt rails to the goal. A new maze each day, one reward. | Maze (`maze_gen`) | To confirm | [maze.md](maze.md) (written) |
 | **Cued Reaches**: One reach per trial: along a rail, or free in 3-D with jumps and bumps. | Horizontal (`move_horizontal`), Vertical (`move_vertical`), Rails (switchable) (`move_rails`), Free (3-D) (`move_free`) | To confirm | [cued-reaches.md](cued-reaches.md) (written) |
 | **Chained Reaches**: Two cued reaches per trial at a right angle: the second cue lights at the corner. | Chained Reaches (`chained_reach`) | Built | [chained-reaches.md](chained-reaches.md) (written) |
 | **Color Rule**: Ring color cues left or right. The rule reverses without warning at criterion. | Color Rule (`colour_rule`) | Built | [color-rule.md](color-rule.md) (written) |

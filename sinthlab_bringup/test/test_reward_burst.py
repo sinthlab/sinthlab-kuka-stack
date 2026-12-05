@@ -117,7 +117,7 @@ def test_trials_csv_counts_every_pulse():
 
 def test_burst_settings_are_live_with_limits():
     assert live_params.is_live("colour_rule", "reward_pulse.count")
-    assert live_params.is_live("maze", "reward_pulse.gap_ms")
+    assert live_params.is_live("maze_gen", "reward_pulse.gap_ms")
     assert live_params.check_value("reward_pulse.count", 3) is None
     assert live_params.check_value("reward_pulse.count", 0) is not None
     assert live_params.check_value("reward_pulse.gap_ms", 50) is not None

@@ -69,7 +69,7 @@ flowchart LR
 | `runner.py` | runs one `ros2 launch` in its own process group, pumps its output into the log ring buffer (5000 lines) and `logs/`, and stops it: SIGINT → 20 s → SIGTERM → 5 s → SIGKILL |
 | `ros_bridge.py` | `RosBridge`: an rclpy node on a background executor that subscribes to `experiment_status`, `lbr_state` and the CLIK's `target_frame` (the live view's pull point) and calls `set_parameters_atomically` / `stop`. `UnavailableBridge` when ROS is not sourced. `DemoBridge` for `--demo` |
 | `kinematics.py` | solves the start pose from a requested height: 6-D IK straight up or down from the current start, checked against reach, joint limits, the elbow and the floor. Builds the iiwa7 URDF with xacro, so it needs ROS sourced; without it the field says why |
-| `experiments.py` | the experiments (launch file, YAML, orchestrator node, SmartPad profile, controllers, run name, `group`): definitions grouped under **Experiments** and **Pre-training** (`GROUPS`); an experiment's `paradigms` appear as nested tabs on its card and set its `paradigm_param` for the next Start (apple pluck: pluck / perturb / perturb bump / random start, `paradigm`; Move Vertical / Horizontal: either / cued end, `centre_out.target`), and parameters of some paradigms only (`live_params.PARADIGM_ONLY`) are shown only under those; cautions and linked parameters |
+| `experiments.py` | the experiments (launch file, YAML, orchestrator node, SmartPad profile, controllers, run name, `group`): definitions grouped under **Experiments** and **Pre-training** (`GROUPS`); an experiment's `paradigms` appear as nested tabs on its card and set its `paradigm_param` for the next Start (Free Move: Session / Long moves, `long_move.reward`; Move Vertical / Horizontal: either / cued end, `centre_out.target`), and parameters of some paradigms only (`live_params.PARADIGM_ONLY`) are shown only under those; cautions and linked parameters |
 | `params.py` | YAML → flat dotted names; descriptions and notes; type coercion; per-run edits; the edited YAML and CLIK posture files; the Fixed tab's sections |
 | `board.py` | the Diagnostics page's Visual cue tab: sends each board command over the board's Wi-Fi or, as `GET /<cmd>`, over the serial link through the StarTech adapter; `FakeBoard` for `--demo` |
 | `ttl.py` | the Diagnostics page's TTL sync tab: relays `STATUS` / `ALLOFF` / `PULSE` to the cabinet's UDP 30002; `FakeCabinet` for `--demo` |
@@ -109,7 +109,7 @@ makes an orchestrator controllable from outside. Every orchestrator uses the fol
 
 The orchestrators end each trial with `control.begin_trial(self._next_trial)`. That call is where,
 after a Stop, the arm holds at park, and where accepted changes are applied: `_reload_live()` calls `reload()` on the cue,
-monitor and perturbation actions and updates the quiet-window and timeout durations. The next trial’s sidecar records the values in effect. Move speed changes apply from the next move, as described below.
+monitor and task actions and updates the quiet-window and timeout durations. The next trial’s sidecar records the values in effect. Move speed changes apply from the next move, as described below.
 
 ---
 
@@ -124,20 +124,15 @@ monitor and perturbation actions and updates the quiet-window and timeout durati
 `live_params.py` has no ROS import, so the dashboard loads it from the source tree whether or not
 ROS is sourced; the orchestrators import the same module, so the two cannot disagree. It also holds
 the checks, which `check_value()` applies on both sides:
-- `LIMITS` (ranges), `CHOICES` (enums) and `STEPS` (a step makes the dashboard draw a **slider**
-  next to the text box — e.g. the resistance, 10 N/m; the text box still takes any value in range).
-  `limits_for(name, context)` narrows a range that depends on another value — the resistance slider
-  runs from 50 N/m up to the SmartPad base entered, so the dashboard passes the current values when it
-  describes the parameters;
+- `LIMITS` (ranges), `CHOICES` (enums) and `STEPS` (a step makes the dashboard draw a **slider** next to the text box, e.g. the maze's turns, in steps of 1; the text box still takes any value in range). `limits_for(name, context)` looks the range up in `LIMITS`; it accepts the other values in effect (`context`) for a range that would depend on another value, but no range does now;
 - **poses** (`check_pose`): 7 values, within `IIWA7_LIMITS_DEG`, and not a straight arm
   (max(|A2|, |A4|, |A6|) ≥ `STRAIGHT_BELOW_DEG`, 12°: below that the arm is singular);
-- **pairs**, checked against the other values in force (`context`): the perturbation's r against its plane's cap (`PERTURB_R_MAX`), and the start pose against the park pose, whose elbows (A4) must bend the same way (`check_same_elbow`).
+- **pairs**, checked against the other values in force (`context`): the start pose against the park pose, whose elbows (A4) must bend the same way (`check_same_elbow`); a rail's ends and the choice geometry against their tolerances (`CHOICE_GEOMETRY`); N-Choice's `p_min` against `p_max`; the sync and reward outputs, which must all differ; and the haptic ranges.
 
-Live motion parameters: every move's `speed_scale` is live in every experiment, and IMMEDIATE (`live_params.IMMEDIATE`): `ExperimentControl.apply_immediately` hands it straight to the move's `set_speed_scale`, used from that move's next start, and logs it with `TrialRecorder.note_change`. The dashboard marks such rows *next move*. The base limits `move_to_pos_*` are per-run. The start pose is live in apple pluck only (`_POSE`), re-read at the trial boundary.
+Live motion parameters: every move's `speed_scale` is live in every experiment, and IMMEDIATE (`live_params.IMMEDIATE`): `ExperimentControl.apply_immediately` hands it straight to the move's `set_speed_scale`, used from that move's next start, and logs it with `TrialRecorder.note_change`. The dashboard marks such rows *next move*. The base limits `move_to_pos_*` are per-run. The start pose is per-run in every experiment; the park pose is live, first used when the next trial ends.
 
 **Dashboard-only checks and conveniences** (`experiments.py`, `params.py`):
 - `CAUTION`: amber notes on parameters other things depend on. They never lock anything.
-- **Parallel arrays** (`corridor_*`, `checkpoint_*`) must keep their length.
 - **Coercion:** values from the browser are coerced to the YAML default's exact type, because ROS
   refuses a set that changes a parameter's type.
 
@@ -151,7 +146,7 @@ Live motion parameters: every move's `speed_scale` is live in every experiment, 
 
 ## Monkey profiles
 
-Each monkey has a profile shared by Free Move, Reach Map, Restricted Move, Cued Reaches, Color Rule, and N-Choice. Apple Pluck, Restricted Plane, and Maze use their task YAML files and per-run edits.
+Each monkey has a profile shared by every task: Free Move, Reach Map, Restricted Move, Cued Reaches, Color Rule, N-Choice, Foraging, and Maze.
 
 | Layer | Settings | Location |
 |---|---|---|
@@ -179,7 +174,7 @@ The help text comes from the YAML files (`params.yaml_docs()`):
 ```yaml
     # Notes: the rationale, measurements, or tuning guidance. Comment lines directly above the key,
     # with no blank line between, belong to that key (or to that block, above a block).
-    polar_r_m: 0.05  # perturbation distance from the start [m]      <- the description
+    low_force_n: 10.0  # below this force the damping rises toward low_force_damping_ns_per_m [N]      <- the description
 ```
 
 - **Description:** the comment on the key's own line. It is shown under the parameter and at the top
@@ -187,7 +182,7 @@ The help text comes from the YAML files (`params.yaml_docs()`):
 - **Notes:** the comment block above the key. Prose lines are reflowed into paragraphs; indented
   lines (tables, diagrams) keep their columns.
 - **Borrowed notes:** a key with no notes of its own borrows a sibling's notes when they mention it
-  by name. The perturbation's notes sit above `polar_r_m` but explain θ and plane too.
+  by name: one comment block often explains several keys but sits above only the first of them.
 - **Enforcement:** `check_param_docs.py` walks every YAML in `sinthlab_bringup/config/` and exits 1
   listing any undocumented key.
 
@@ -253,14 +248,12 @@ The **Arm** section of the trial card shows motion and trial bounds during a run
 
 - **Bounds.** The server uses the run’s configuration and reported live values. Before the trial is armed, bounds relative to the start are drawn around the nominal end-effector position. Once armed, the display uses the measured position at that moment. The experiment may anchor its bounds at a different point in the trial, leading to differences of a few millimetres.
 - **Arm and pull point.** The view calculates the end-effector position from the measured joints on `lbr_state` and shows its last 8 seconds of motion. CLIK experiments also show `target_frame`, the spring’s target.
-- **Trial progress.** The server tracks the centre-out target and reached endpoint, as well as forks passed in Maze. Opening the view mid-trial shows the progress so far.
+- **Trial progress.** The server tracks the centre-out target and reached endpoint. Opening the view mid-trial shows the progress so far.
 
 | Experiment | Bounds shown |
 |---|---|
 | All experiments | the start; the floor (`floor.height_m`, for the flange at the start's orientation) and its safety trip line; the safety distance (`*_safety.max_displacement_m`) where it is on |
-| Apple Pluck | the pull threshold (`cartesian_displacement_threshold_m`): a sphere, or two planes for one axis. Perturb / perturb bump: the perturbed start. Random start: every start position |
-| Restricted Plane | the active fixture (`virtual_fixture_profile`): the sine rail, a locked plane, a box (`x_min`, `x_max`, `z_min`) or a cylinder; the pull threshold along its axis |
-| Maze | the rails (a corridor with width as a box), the forks (filled once passed this trial), the goal |
+| Maze | the run's maze: the route and the dead ends as rails, each dead end's end, and the goal (`maze.end_tol_m`) |
 | Free Move | the box, as `free_move.box.preset` sets it (a preset, or the custom x/y/z min and max from the start) |
 | Move Vertical / Horizontal | the rail and its end zones (`centre_out.end_tol_m`); the goal end filled green once lit (both for `either`), red once reached |
 

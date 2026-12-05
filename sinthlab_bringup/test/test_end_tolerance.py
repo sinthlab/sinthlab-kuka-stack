@@ -115,7 +115,6 @@ def test_the_node_refuses_a_live_tolerance_its_rail_cannot_take(monkeypatch):
                            TOL: 0.005})
     ctl = burst.control(None)
     ctl._experiment, ctl._node, ctl._smartpad = "move_horizontal", node, Mock()
-    ctl._smartpad.translational_stiffness.return_value = None
     ctl._validators, ctl._pending, ctl._immediate, ctl._change_log = [], {}, {}, None
     ctl._publish = lambda: None
     refused = ctl._gate([SimpleNamespace(name=TOL, value=0.02)])
