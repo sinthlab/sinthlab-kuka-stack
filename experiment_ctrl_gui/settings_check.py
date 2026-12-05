@@ -19,7 +19,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import experiments as ex   # puts sinthlab_bringup on the path
 import kinematics
-from sinthlab_bringup.helpers import chain_reach, forage, free_reach, maze_gen, stiffness_profiles
+from sinthlab_bringup.helpers import stiffness_profiles, tasks
 
 START, EDIT, LIVE = "start", "edit", "live"
 EVERYWHERE = (START, EDIT, LIVE)
@@ -43,10 +43,8 @@ CHECKS: Sequence[Check] = (
                   "checks it)"),
     Check("floor", lambda key, v, subject: kinematics.floor_problem(v), EVERYWHERE,
           fix="Change the floor or the pose on the Per-run tab", only_after=kinematics.FLOOR_RELEVANT),
-    Check("foraging", lambda key, v, subject: forage.params_problem(v, subject), EVERYWHERE),
-    Check("cued reaches free", lambda key, v, subject: free_reach.params_problem(v), EVERYWHERE),
-    Check("chained reaches", lambda key, v, subject: chain_reach.params_problem(v), EVERYWHERE),
-    Check("generated maze", lambda key, v, subject: maze_gen.params_problem(v, subject), EVERYWHERE),
+    # The task's own (TaskSpec.check in helpers/tasks/: Foraging's zones, the maze's layout, the free reaches' box).
+    Check("the task's own", lambda key, v, subject: tasks.check(key, v, subject), EVERYWHERE),
     Check("SmartPad settings", lambda key, v, subject: stiffness_profiles.task_settings_problem(key, v), (START,),
           fix="Change it on the Per-run tab",
           why_not="edits: the SmartPad settings are chosen from the app's own lists, and the dashboard says when "

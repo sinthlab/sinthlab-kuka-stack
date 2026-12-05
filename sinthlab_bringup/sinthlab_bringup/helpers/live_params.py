@@ -12,7 +12,8 @@ Two consumers, no ROS import here so both can load it:
   * experiment_ctrl_gui/ -- the dashboard, which shows these under "Live" and everything else as
     per-run (edit before Start) or fixed.
 
-Patterns are fnmatch globs over the dotted ROS parameter name.
+Patterns are fnmatch globs over the dotted ROS parameter name. This file holds what every task shares; each task's own
+live settings, limits, choices, slider steps and tab-only settings are in its file in helpers/tasks/, merged here.
 """
 from __future__ import annotations
 
@@ -23,6 +24,7 @@ from typing import Dict, List, Optional, Tuple
 from sinthlab_bringup.helpers import standard_cues as _cues
 from sinthlab_bringup.helpers import stiffness_profiles as _sp
 from sinthlab_bringup.helpers import reach_targets as _reach, switch_rails as _switch
+from sinthlab_bringup.helpers import tasks as _tasks
 
 # Cue and sync switches every experiment has.
 _COMMON = [
@@ -63,13 +65,8 @@ _RING = ["ring_cue.quarters", "ring_cue.colours.*",
 # Haptic guidance (actions/haptic_guidance.py): the rails' centre-out reach.
 _HAPTIC = ["haptic.*"]
 
-# Free Move, and Free Move on a rail (Cued Reaches).
-_FREE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
-    # Move Vertical / Horizontal: the centre-out reach (actions/centre_out.py). Free Move has none.
-    "centre_out.*",
-    "rule.*",                      # the colour rule (helpers/rule_schedule.py; colour_rule.yaml only)
-    # Free Move: the long-movement reward (actions/long_move.py). The rails have none.
-    "long_move.*",
+# What every task on the free-move node has live. Each task adds its own (helpers/tasks/<task>.py, TaskSpec.live).
+FREE_MOVE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     "session_sec",
     "response_timeout_sec",        # not moved in time -> the session ends, park
     # After the outcome the arm holds this long, then parks, taking the apple from the hand (the snatch).
@@ -87,41 +84,8 @@ _FREE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     "free_move.low_force_damping_ns_per_m",
 ]
 
-LIVE_PARAMS: Dict[str, List[str]] = {
-    # The free-move tasks. The rail geometry stays per-run.
-    "free_move": _FREE,
-    # Free Move on one rail: the same session and feel; the rail itself (free_move.rail_*) is per-run.
-    "move_vertical": _FREE,
-    "move_horizontal": _FREE,
-    # Cued Reaches, Rails (switchable): the same, and which rail is in force (rails.axis); the rails' ends are
-    # per-run (both are checked at start-up, helpers/switch_rails.py).
-    "move_rails": _FREE + ["rails.axis"],
-    # The colour rule: the same node and feel; Rail / No rail (free_move.rail_axis) is per-run, and the
-    # centre-out mode is fixed to the rule (so not centre_out.*: only the reach distances are live).
-    "colour_rule": [x for x in _FREE if x != "centre_out.*"] + ["centre_out.end_tol_m", "centre_out.free_reach_m"],
-    # N-choice: the same node and feel; the asterisk (free_move.rail_axis, ray_layout, ray_length_m) is per-run.
-    "n_choice": [x for x in _FREE if x not in ("centre_out.*", "rule.*", "long_move.*")] + ["n_choice.*"],
-    # Reach Map: Free Move in the frontal plane; the reward (long_move.reward: each_move / new_best) and the
-    # New-best settings are live; the box is per-run.
-    "reach_map": [x for x in _FREE if x not in ("centre_out.*", "rule.*")] + ["reach_map.*"],
-    # Cued Reaches, free (3-D): the same node and feel; the cue, the reach, the perturbations and the grip
-    # are all live (actions/free_reach.py checks every change against the box); rail_axis and the box are per-run.
-    "move_free": [x for x in _FREE if x not in ("centre_out.*", "rule.*", "long_move.*")]
-                 + ["free_reach.*", "perturb.*", "grip.*"],
-    # Foraging: the same node and feel; the dwell, the warm-zone cue and probes are live. The environment (the
-    # arena, its shape and today's zones) is per-run: it must not change within the session.
-    "forage": [x for x in _FREE if x not in ("centre_out.*", "rule.*", "long_move.*")]
-              + ["forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.*", "probe.*"],
-    # The generated maze: the same node and feel; the layout (helpers/maze_gen.LAYOUT) and the goal tolerance are
-    # live -- a change that cannot make a maze is refused with the reason (actions/maze_monitor.py). The area
-    # (maze.left_m / right_m / depth_m) is per-run: the arm's posture is checked over it at start-up.
-    "maze_gen": [x for x in _FREE if x not in ("centre_out.*", "rule.*", "long_move.*")]
-                + ["maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "maze.branch_cells",
-                   "maze.seed", "maze.end_tol_m", "maze.junction_room"],
-    # Chained Reaches: the same node and feel; the track (felt L, felt T, free), the directions and the legs are all
-    # live (actions/chain_reach.py checks every change against the box); rail_axis and the box are per-run.
-    "chained_reach": [x for x in _FREE if x not in ("centre_out.*", "rule.*", "long_move.*")] + ["chain.*"],
-}
+# Each task's live settings: every free-move task's, and its own (helpers/tasks/).
+LIVE_PARAMS: Dict[str, List[str]] = {t.key: FREE_MOVE + list(t.live) for t in _tasks.TASKS}
 
 # Bounds checked on every live change, (min, max) inclusive. A colour is checked per element.
 LIMITS: Dict[str, Tuple[float, float]] = {
@@ -154,88 +118,6 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     # still high into one long opening, so they must not touch).
     "reward_pulse.count": (1, 10),
     "reward_pulse.gap_ms": (100, 5000),
-    # Centre-out: how close to a rail end counts as reaching it.
-    "centre_out.end_tol_m": (0.005, 0.03),
-    # The colour rule, No rail: how far left or right is a choice.
-    "centre_out.free_reach_m": (0.03, 0.2),
-    # Cued: at most this many trials in a row to the same end (0 = no cap).
-    "centre_out.max_repeats": (0, 20),
-    "centre_out.wrong_timeout_sec": (0.0, 60.0),
-    # The colour rule (helpers/rule_schedule.py).
-    "rule.window": (1, 100),
-    "rule.criterion_pct": (50.0, 100.0),
-    "rule.min_trials": (1, 200),
-    "rule.max_repeats": (0, 20),
-    # N-choice (actions/n_choice.py, helpers/bandit_schedule.py).
-    "n_choice.end_tol_m": (0.005, 0.03),
-    "n_choice.p_max": (0.0, 1.0),
-    "n_choice.p_min": (0.0, 1.0),
-    "n_choice.deplete": (0.0, 1.0),
-    "n_choice.recover": (0.0, 1.0),
-    "free_move.ray_length_m": (0.02, 0.15),
-    # Cued Reaches, free (actions/free_reach.py, helpers/free_reach.py); how they fit the box is checked there.
-    # Foraging (helpers/forage.py); whether the zones fit the arena is checked there.
-    "forage.n_zones": (1, 6),
-    "forage.zone_radius_m": (0.01, 0.06),
-    "forage.min_gap_m": (0.0, 0.1),
-    "forage.wall_margin_m": (0.0, 0.05),
-    "forage.start_clear_m": (0.0, 0.1),
-    "forage.time_limit_sec": (5.0, 600.0),
-    "forage.dwell_sec": (0.0, 5.0),
-    "forage.probe_sec": (5.0, 120.0),
-    # The generated maze (helpers/maze_gen.py); whether the layout fits the area is checked there.
-    "maze.turns": (0, 8),
-    "maze.forks": (0, 6),
-    "maze.corner_radius_m": (0.0, 0.05),
-    "maze.cell_m": (0.02, 0.08),
-    "maze.branch_cells": (1, 4),
-    "maze.seed": (0, 999999999999),
-    "maze.end_tol_m": (0.003, 0.03),
-    "maze.left_m": (0.0, 0.25),
-    "maze.right_m": (0.0, 0.25),
-    "maze.depth_m": (0.02, 0.15),
-    "warm.start_factor": (1.0, 6.0),
-    "warm.shrink_trials": (0, 50),
-    "warm.fade_trials": (0, 50),
-    "probe.probability": (0.0, 1.0),
-    "probe.after_trial": (1, 500),
-    # Chained Reaches (helpers/chain_reach.py); how the legs fit the box is checked there.
-    "chain.leg_m": (0.03, 0.10),
-    "chain.corner_radius_m": (0.0, 0.03),
-    "chain.end_tol_m": (0.003, 0.03),
-    "chain.cone_deg": (1.0, 44.0),
-    "free_reach.distance_m": (0.02, 0.15),
-    "free_reach.cone_deg": (1.0, 44.0),
-    "free_reach.block_trials": (1, 50),
-    "free_reach.cue_delay_min_sec": (0.0, 5.0),
-    "free_reach.cue_delay_max_sec": (0.0, 5.0),
-    "perturb.probability": (0.0, 1.0),
-    "perturb.max_in_row": (0, 10),
-    "perturb.jump_m": (0.0, 0.03),
-    "perturb.bump_force_n": (0.0, 15.0),    # 15 N for 0.5 s at damping 40 moves the apple 19 cm: the box bounds it
-    "perturb.jump_sec": (0.05, 1.0),       # 3 cm in 0.05 s peaks at 1.1 m/s, under the 1.5 m/s safety trip
-    "perturb.bump_sec": (0.05, 1.0),
-    "perturb.jump_delay_min_sec": (0.0, 3.0),
-    "perturb.jump_delay_max_sec": (0.0, 3.0),
-    "perturb.bump_at_m": (0.005, 0.14),
-    "perturb.bump_depth_force_n": (0.0, 15.0),
-    "perturb.bump_depth_still_mps": (0.0, 0.3),
-    "grip.threshold_n": (1.0, 30.0),
-    "grip.hold_sec": (0.0, 0.5),
-    "grip.move_m": (0.002, 0.03),
-    # Long moves (actions/long_move.py).
-    "long_move.min_m": (0.02, 0.40),
-    "long_move.min_straightness": (0.0, 1.0),
-    "long_move.min_gap_sec": (0.0, 30.0),
-    "long_move.start_speed_mps": (0.01, 0.3),
-    "long_move.stop_speed_mps": (0.005, 0.3),
-    "long_move.stop_sec": (0.05, 2.0),
-    "long_move.confirm_m": (0.005, 0.1),
-    # Reach Map (helpers/reach_map.py).
-    "reach_map.sectors": (4, 36),
-    "reach_map.margin_m": (0.0, 0.05),
-    "reach_map.min_m": (0.0, 0.10),
-    "reach_map.percentile": (50.0, 100.0),
     "haptic.min_pct": (0, 100),
     "haptic.max_pct": (0, 100),
     "haptic.ramp_start_m": (0.005, 0.3),
@@ -249,10 +131,6 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "*.speed_scale": (0.25, 2.0),
     # A rail's ends, from the start (the vertical one is limited upward by reach).
     "free_move.rail_min_m": (-0.30, 0.0),
-    "rails.left_m": (0.02, 0.30),
-    "rails.right_m": (0.02, 0.30),
-    "rails.down_m": (0.02, 0.30),
-    "rails.up_m": (0.02, 0.30),
     "free_move.rail_max_m": (0.0, 0.30),
     "ring_cue.colours.*": (0, 255),
     "ring_cue.quarters": (0, 3),
@@ -274,6 +152,7 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "free_move.trail_m": (0.0, 0.03),               # at most the leash
     "free_move.low_force_n": (0.0, 30.0),
     "free_move.low_force_damping_ns_per_m": (40.0, 300.0),
+    **_tasks.LIMITS,              # each task's own (helpers/tasks/)
 }
 
 # Joint poses: 7 angles in degrees, inside the iiwa7 limits (lbr joint_limits.yaml, which is 1 deg
@@ -285,26 +164,8 @@ _START, _PARK = "move_to_start.target_joint_position", "move_to_park.target_join
 
 # Paradigm-only parameters: in an experiment with a paradigm (the rails' `centre_out.target`, Free Move's
 # `long_move.reward`, ...), these act -- and the dashboard shows them -- only in those paradigms. The first
-# matching pattern wins.
-PARADIGM_ONLY: Dict[str, Tuple[str, ...]] = {
-    # Move Vertical / Horizontal, whose paradigm is centre_out.target.
-    "centre_out.max_repeats": ("cued", "retry", "restricted"),
-    "centre_out.wrong_timeout_sec": ("cued",),
-    # The colour rule, whose paradigm is Rail / No rail (free_move.rail_axis).
-    "centre_out.free_reach_m": ("frontal",),
-    "centre_out.end_tol_m": ("y", "x", "z", "either", "cued", "retry", "restricted"),
-    # Free Move, whose paradigm is long_move.reward.
-    "long_move.*": ("each_move", "new_best"),
-    # Cued Reaches, free, whose paradigm is free_reach.cue: the cue and the perturbations only when cued.
-    "perturb.*": ("cued",),
-    "free_reach.directions": ("cued",),
-    "free_reach.cone_deg": ("cued",),
-    "free_reach.block_trials": ("cued",),
-    # Chained Reaches, whose paradigm is chain.mode: the rails' corner and tolerance when felt, the cone when free.
-    "chain.corner_radius_m": ("felt_l", "felt_t_retry", "felt_t"),
-    "chain.end_tol_m": ("felt_l", "felt_t_retry", "felt_t"),
-    "chain.cone_deg": ("free",),
-}
+# matching pattern wins. Each task file declares its own (helpers/tasks/).
+PARADIGM_ONLY: Dict[str, Tuple[str, ...]] = dict(_tasks.PARADIGM_ONLY)
 
 
 def paradigm_of(name: str) -> Optional[Tuple[str, ...]]:
@@ -320,11 +181,7 @@ def paradigm_of(name: str) -> Optional[Tuple[str, ...]]:
 STEPS: Dict[str, float] = {
     "*.speed_scale": 0.05,
     "*_speed_scale": 0.05,
-    "centre_out.max_repeats": 1,
-    "long_move.min_m": 0.01,
-    "maze.turns": 1,
-    "maze.forks": 1,
-    "maze.corner_radius_m": 0.005,
+    **_tasks.STEPS,               # each task's own (helpers/tasks/)
 }
 
 # Live parameters applied the moment they are set, instead of at the next trial boundary. Only for
@@ -345,28 +202,15 @@ CHOICES: Dict[str, List[str]] = {
     "smartpad.stiffness_profile": list(_sp.SMARTPAD_PROFILES),
     "smartpad.damping": [str(v) for v in _sp.DAMPINGS],
     "smartpad.nullspace_stiffness": [str(v) for v in _sp.NULLSPACE_STIFFNESSES],
-    "rails.axis": ["horizontal", "vertical"],                            # helpers/switch_rails.AXES
     "floor.reference": ["apple_bottom", "base_edge"],      # helpers/floor.REFERENCES
     "free_move.rail_axis": ["none", "x", "y", "z", "frontal", "rays", "switch", "maze", "chain"],   # helpers/rail_shapes.SHAPES
     "nsp_sync.*_output": ["1", "2", "3", "4"],                # the EL2124's outputs, front jacks SYNC 1-4
     "reward_pulse.output": ["1", "2", "3", "4"],
     "free_move.box.preset": ["standard", "more_x", "most_x", "centred", "custom"],   # helpers/free_move_box.CHOICES
-    # helpers/reach_targets.modes_for: either | cued | an end's name. The node refuses an end its rail
-    # does not have (left / right on the vertical rail, down / up on the horizontal one).
-    "centre_out.target": ["either", "restricted", "retry", "cued", "rule"],   # helpers/reach_targets.modes_for
-    "rule.red_end": ["left", "right", "down", "up"],          # the node refuses an end its rail lacks
-    "centre_out.quarter_*": ["0", "1", "2", "3"],             # the ring's quarters
-    "long_move.reward": ["session", "each_move", "new_best"],  # actions/long_move.MODES (new_best: the Reach Map only)
-    "free_reach.cue": ["either", "cued"],                     # helpers/free_reach.CUES
-    "chain.mode": ["felt_l", "felt_t_retry", "felt_t", "free"],   # helpers/chain_reach.MODES
-    "free_move.box.shape": ["rectangle", "ellipse"],           # helpers/forage.SHAPES
-    "warm.mode": ["schedule", "always", "off"],                # helpers/forage.WARM_MODES
-    "perturb.kind": ["none", "jump", "bump"],                 # helpers/free_reach.PERTURBS
-    "n_choice.start": ["full", "random"],                    # helpers/bandit_schedule.STARTS
-    "free_move.ray_layout": ["2", "3", "4", "5", "6", "7", "8"],   # helpers/rail_shapes.LAYOUT_COUNTS
     "visual_cue.trigger": ["serial", "wifi"],                 # actions/visual_cue.TRIGGERS
     "ring_cue.off_at": ["go", "move", "end"],                 # free_move_orchestrator: when the go cue's light goes out
     "tare_calibration.source": ["saved", "saved_or_here", "here"],   # helpers/tare_store.SOURCES
+    **_tasks.CHOICES,             # each task's own (helpers/tasks/)
 }
 
 

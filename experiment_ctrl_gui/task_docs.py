@@ -56,8 +56,6 @@ STATUSES = ("Design", "Built", "Rig-checked", "In training", "In use", "Retired"
 STUB = "<!-- stub -->"             # a page started from the template, its written sections not yet filled in
 
 # Page file names, where the card key does not make a good one.
-SLUGS = {"cued_reach": "cued-reaches", "colour_rule": "color-rule", "forage": "foraging", "maze_gen": "maze",
-         "chained_reach": "chained-reaches"}
 
 
 def _block(name: str) -> Tuple[str, str]:
@@ -95,7 +93,7 @@ def unit(e: ex.Experiment) -> str:
 
 
 def slug(card: str) -> str:
-    return SLUGS.get(card, card.replace("_", "-"))
+    return ex.tasks.docs_page(card)      # declared with the task (helpers/tasks/)
 
 
 def page_path(card: str) -> Path:
@@ -166,8 +164,8 @@ def preamble(exps: List[ex.Experiment]) -> str:
                 "and **Resume**")
     else:
         live = "**Live** settings can change during a run and apply from the next trial"
-    return ("Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and "
-            "`outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML's source "
+    return ("Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `live_params.py`, "
+            "`profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML's source "
             "in `sinthlab_bringup/config_source/` and run its `build.py` "
             "([Task settings files](../../README.md#task-settings-files)), then "
             f"run `python3 experiment_ctrl_gui/task_docs.py`. {live}; *Live, next move* settings apply from the "
