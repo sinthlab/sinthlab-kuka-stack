@@ -30,6 +30,7 @@ TASKS = [
         task_settings=("session_sec", "long_move.min_m", "long_move.min_straightness", "long_move.min_gap_sec"),
         live=("long_move.*",),
         stats=LONG_MOVE_STATS,
+        outcomes=("session_end",), steps=("session_end",),
     ),
 ]
 

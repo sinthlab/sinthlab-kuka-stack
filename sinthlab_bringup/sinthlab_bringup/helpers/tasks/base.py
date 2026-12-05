@@ -14,6 +14,17 @@ GROUPS: List[Tuple[str, str]] = [(PROFILE, "Monkey profile"), ("handling", "Hand
                                  ("search", "Search")]
 UNITS = ("trial", "session")
 
+# A trial's steps, as every task marks them (TrialRecorder.mark): its own (TaskSpec.steps) go between armed and
+# trial_end. The dashboard's step strip shows them; validate_recording checks them in a recording.
+STEPS_BEFORE = ("trial_start", "at_start", "fixture_active", "cue_go", "armed")
+STEPS_AFTER = ("trial_end", "snatch_wait", "snatch")
+# How any trial can end, whatever the task: before the go cue (an early touch, the SmartPad's settings not the
+# selected task's), no response in time, or a safety trip. A task adds its own outcomes (TaskSpec.outcomes).
+PRE_CUE_OUTCOMES = ("early_touch", "smartpad_mismatch")
+COMMON_OUTCOMES = PRE_CUE_OUTCOMES + ("response_timeout", "safety_trip")
+# The live view's drawings (experiment_ctrl_gui/live_view.py DRAWINGS): TaskSpec.live_view names one.
+LIVE_VIEWS = ("free", "rail", "rule", "rays", "maze", "arena", "chain", "free_reach")
+
 # ---------------------------------------------------------------- a task's numbers (helpers/run_stats.py)
 # A trials.csv row, as the CSV reader gives it: every value a string ("" when blank).
 Row = Dict[str, str]
@@ -131,6 +142,17 @@ class TaskSpec:
     # right; only where he can be wrong. `stats`: its other numbers, in the order the dashboard shows them.
     correct: Optional[Fraction] = None
     stats: Tuple[Stat, ...] = ()
+    # What a trial marks (validate_recording checks a recording against these; the step strip shows `steps`):
+    #   outcomes   how a trial that got going ends, beyond the common ones (COMMON_OUTCOMES)
+    #   steps      its own steps on the strip, between armed and trial_end
+    #   cues       what it marks before the go cue, in order (the target, the cue colour)
+    #   plan       the sidecar's record of each trial's plan (its key), and the fields it must hold
+    outcomes: Tuple[str, ...] = ()
+    steps: Tuple[str, ...] = ()
+    cues: Tuple[str, ...] = ()
+    plan: str = ""
+    plan_fields: Tuple[str, ...] = ()
+    live_view: str = "free"        # the live view's drawing of its bounds (LIVE_VIEWS)
     card: str = ""                 # the Card it is a variant of, else a card of its own
     variant: str = ""              # its tab on that card
     docs: str = ""                 # its page, docs/tasks/<docs>.md (a variant: the card's)
@@ -138,3 +160,7 @@ class TaskSpec:
     @property
     def params_yaml(self) -> str:
         return f"{self.key}.yaml"
+
+    @property
+    def trial_steps(self) -> Tuple[str, ...]:
+        return STEPS_BEFORE + self.steps + STEPS_AFTER

@@ -20,6 +20,9 @@ SHAPES (each a dict, positions in the base frame [m]):
     zline    z: a height (the floor and its trip line) -- the front view only
     marker   p, r: a point with a radius (start, goal, rail end)
 Each also has role (how it is drawn), label and, where the view lights it, id.
+
+Which shapes a task has: its drawing (DRAWINGS below), named in its file in sinthlab_bringup/helpers/tasks/
+(TaskSpec.live_view); the floor, the start and the safety distance are every task's.
 """
 from __future__ import annotations
 
@@ -29,7 +32,7 @@ from typing import Dict, List, Optional
 
 import numpy as np
 
-import experiments as ex  # noqa: F401  (puts sinthlab_bringup on sys.path)
+import experiments as ex  # also puts sinthlab_bringup on sys.path
 import kinematics
 from sinthlab_bringup.helpers.floor import reference_drop
 from sinthlab_bringup.helpers.free_move_box import box_bounds
@@ -145,126 +148,11 @@ class LiveView:
         if d > 0:
             add({"kind": "sphere", "c": a.tolist(), "r": d, "role": "trip", "label": f"safety distance {d:.2f} m"})
 
-        key = self._key
-        if key in ex.BY_KEY and ex.BY_KEY[key].node == "free_move_orchestrator":    # every task now
-            self._free_move(p, a, add)
-        return {"experiment": key, "shapes": shapes, "anchor": a.tolist(), "start": start.tolist(),
+        spec = ex.tasks.BY_KEY.get(self._key)
+        if spec is not None:
+            draw(spec.live_view, p, a, add)
+        return {"experiment": self._key, "shapes": shapes, "anchor": a.tolist(), "start": start.tolist(),
                 "model": real, "version": self._version + 1}
-
-    def _free_move(self, p, a, add) -> None:
-        axis = str(p.get("free_move.rail_axis", "none"))
-        if axis == "rays":            # N-choice: the asterisk of rails, each end marked by its direction
-            degs = layout_degs(p.get("free_move.ray_layout", "2"))
-            length = float(p.get("free_move.ray_length_m", 0.07))
-            for deg in degs:
-                end = a + rail_dir(deg) * length
-                add({"kind": "seg", "a": a.tolist(), "b": end.tolist(), "role": "rail", "label": f"{direction_name(deg)} rail"})
-                add({"kind": "marker", "p": end.tolist(), "r": float(p.get("n_choice.end_tol_m", 0.015)), "role": "end",
-                     "id": f"end:{direction_name(deg)}", "label": f"{direction_name(deg)} end"})
-            return
-        if axis == "maze":            # the generated maze: its rails, the goal and the dead ends (the run's seed)
-            try:
-                maze = maze_gen.maze_for(p, str(p.get("_subject", "")))
-            except (KeyError, TypeError, ValueError):
-                return
-            on = lambda ab: (a + np.array([0.0, ab[0], ab[1]])).tolist()   # noqa: E731
-            for e in maze.edges:
-                add({"kind": "poly", "pts": [on(q) for q in e.pts], "role": "rail",
-                     "label": "route" if e.path == 0 else f"dead end {e.path}"})
-            for kind, q in zip(maze.node_kind, maze.node_xy):
-                if kind == "goal":
-                    add({"kind": "marker", "p": on(q), "r": float(p.get("maze.end_tol_m", 0.01)), "role": "goal",
-                         "id": "goal", "label": "goal"})
-                elif kind == "dead_end":
-                    add({"kind": "marker", "p": on(q), "r": 0.004, "role": "option", "label": "dead end"})
-            return
-        if "forage.n_zones" in p:     # Foraging: the arena and today's zones (the same seed as the run's)
-            try:
-                lo, hi = box_bounds(p.__getitem__, "free_move.box.")
-            except (KeyError, ValueError):
-                return
-            shape = str(p.get("free_move.box.shape", "rectangle"))
-            if shape == "ellipse":
-                c, r = (lo + hi) / 2, (hi - lo) / 2
-                ring = [(a + c + np.array([0.0, r[1] * math.cos(t), r[2] * math.sin(t)])).tolist()
-                        for t in np.linspace(0.0, 2 * math.pi, 61)]
-                add({"kind": "poly", "pts": ring, "role": "wall", "label": "arena (ellipse)"})
-            else:
-                add({"kind": "box", "min": (a + lo).tolist(), "max": (a + hi).tolist(), "role": "wall", "label": "arena"})
-            try:
-                s = forage.settings_from(p.__getitem__)
-                seed = s.seed or forage.day_seed(str(p.get("_subject", "")))
-                for i, z in enumerate(forage.zones_for(s, seed)):
-                    add({"kind": "marker", "p": (a + z).tolist(), "r": s.zone_radius_m, "role": "end",
-                         "id": f"zone:{i}", "label": f"zone {i + 1}"})
-            except (KeyError, TypeError, ValueError):
-                pass
-            return
-        if "chain.leg_m" in p:        # Chained Reaches: the box, and every corner and goal a trial can use
-            try:
-                lo, hi = box_bounds(p.__getitem__, "free_move.box.")
-                add({"kind": "box", "min": (a + lo).tolist(), "max": (a + hi).tolist(), "role": "wall", "label": "box"})
-                s = chain_reach.settings_from(p.__getitem__)
-            except (KeyError, TypeError, ValueError):
-                return
-            for first in s.first:
-                if first not in chain_reach.DIRECTIONS:
-                    continue
-                corner = a + free_reach.to_base(s.leg_m * free_reach.unit(first))
-                add({"kind": "seg", "a": a.tolist(), "b": corner.tolist(), "role": "guide", "label": f"leg 1 {first}"})
-                for turn in chain_reach.TURNS[first]:
-                    end = corner + free_reach.to_base(s.leg_m * free_reach.unit(turn))
-                    add({"kind": "seg", "a": corner.tolist(), "b": end.tolist(), "role": "guide",
-                         "label": f"{first} then {turn}"})
-                    add({"kind": "marker", "p": end.tolist(), "r": 0.006, "role": "end",
-                         "id": f"end:{first}-{turn}", "label": f"{first}-{turn} goal"})
-            return
-        if "free_reach.distance_m" in p:     # Cued Reaches, free (3-D or frontal): the box, and where a reach ends
-            try:
-                lo, hi = box_bounds(p.__getitem__, "free_move.box.")
-                add({"kind": "box", "min": (a + lo).tolist(), "max": (a + hi).tolist(), "role": "wall", "label": "box"})
-            except (KeyError, ValueError):
-                pass
-            d = float(p["free_reach.distance_m"])
-            ring = [(a + np.array([0.0, d * math.cos(t), d * math.sin(t)])).tolist()
-                    for t in np.linspace(0.0, 2 * math.pi, 49)]
-            add({"kind": "poly", "pts": ring, "role": "rail", "label": f"a reach ends at {d * 100:.0f} cm"})
-            for name in p.get("free_reach.directions") or []:
-                if name in free_reach.DIRECTIONS:
-                    end = a + free_reach.to_base(d * free_reach.unit(name))
-                    add({"kind": "marker", "p": end.tolist(), "r": 0.01, "role": "end", "id": f"end:{name}",
-                         "label": f"{name} target"})
-            return
-        if axis == "frontal":         # the colour rule, No rail: free in the plane, inside the box; a choice
-            try:                      # is reaching free_reach_m left or right
-                lo, hi = box_bounds(p.__getitem__, "free_move.box.")
-                add({"kind": "box", "min": (a + lo).tolist(), "max": (a + hi).tolist(), "role": "wall", "label": "box"})
-            except (KeyError, ValueError):
-                pass
-            d = float(p.get("centre_out.free_reach_m", 0.12))
-            for name, x in (("left", -d), ("right", d)):
-                add({"kind": "marker", "p": (a + np.array([0.0, x, 0.0])).tolist(), "r": 0.01, "role": "end",
-                     "id": f"end:{name}", "label": f"{name}: a choice past here"})
-            return
-        if axis == "none":
-            try:
-                lo, hi = box_bounds(p.__getitem__, "free_move.box.")
-            except (KeyError, ValueError):
-                return
-            add({"kind": "box", "min": (a + lo).tolist(), "max": (a + hi).tolist(), "role": "wall", "label": "box"})
-            return
-        got = switch_rails.effective(p)           # a fixed rail, or the switchable one in force (rails.axis)
-        if got is None:
-            return
-        axis, lo, hi = got
-        u = np.eye(3)[AXES[axis]]
-        add({"kind": "seg", "a": (a + u * lo).tolist(), "b": (a + u * hi).tolist(), "role": "rail", "label": f"{axis} rail"})
-        if p.get("centre_out.enabled"):
-            tol = float(p.get("centre_out.end_tol_m", 0.02))
-            names = END_NAMES.get(axis, ("min", "max"))
-            for name, x in zip(names, (lo, hi)):
-                add({"kind": "marker", "p": (a + u * x).tolist(), "r": tol, "role": "end", "id": f"end:{name}",
-                     "label": f"{name} end"})
 
     # ------------------------------------------------------------------ out
 
@@ -286,3 +174,151 @@ class LiveView:
                 "phase": status.get("phase") if status else None,
                 "phase_arg": status.get("phase_arg") if status else None,
                 "target": self._target, "reached": self._reached}
+
+
+# ---------------------------------------------------------------------- each task's drawing (TaskSpec.live_view)
+# p: the run's parameters (the dashboard's copy, with the live values); a: the anchor; add: takes one shape.
+
+def _box(p, a, add, label="box") -> bool:
+    try:
+        lo, hi = box_bounds(p.__getitem__, "free_move.box.")
+    except (KeyError, ValueError):
+        return False
+    add({"kind": "box", "min": (a + lo).tolist(), "max": (a + hi).tolist(), "role": "wall", "label": label})
+    return True
+
+
+def _rail(p, a, add) -> None:
+    """A fixed rail, or the switchable one in force (rails.axis), with its ends where the centre-out reach scores."""
+    got = switch_rails.effective(p)
+    if got is None:
+        return
+    axis, lo, hi = got
+    u = np.eye(3)[AXES[axis]]
+    add({"kind": "seg", "a": (a + u * lo).tolist(), "b": (a + u * hi).tolist(), "role": "rail", "label": f"{axis} rail"})
+    if p.get("centre_out.enabled"):
+        tol = float(p.get("centre_out.end_tol_m", 0.02))
+        names = END_NAMES.get(axis, ("min", "max"))
+        for name, x in zip(names, (lo, hi)):
+            add({"kind": "marker", "p": (a + u * x).tolist(), "r": tol, "role": "end", "id": f"end:{name}",
+                 "label": f"{name} end"})
+
+
+def _free(p, a, add) -> None:
+    """Free Move and the Reach Map: the box (free in 3-D or in the plane facing him), or a rail if one is set."""
+    if str(p.get("free_move.rail_axis", "none")) in ("none", "frontal"):
+        _box(p, a, add)
+    else:
+        _rail(p, a, add)
+
+
+def _rule(p, a, add) -> None:
+    """The colour rule: its rail, or with No rail the plane's box and where a choice is made (free_reach_m left or
+    right)."""
+    if str(p.get("free_move.rail_axis", "")) != "frontal":
+        _rail(p, a, add)
+        return
+    _box(p, a, add)
+    d = float(p.get("centre_out.free_reach_m", 0.12))
+    for name, x in (("left", -d), ("right", d)):
+        add({"kind": "marker", "p": (a + np.array([0.0, x, 0.0])).tolist(), "r": 0.01, "role": "end",
+             "id": f"end:{name}", "label": f"{name}: a choice past here"})
+
+
+def _rays(p, a, add) -> None:
+    """N-choice: the asterisk of rails, each end marked by its direction."""
+    degs = layout_degs(p.get("free_move.ray_layout", "2"))
+    length = float(p.get("free_move.ray_length_m", 0.07))
+    for deg in degs:
+        end = a + rail_dir(deg) * length
+        add({"kind": "seg", "a": a.tolist(), "b": end.tolist(), "role": "rail", "label": f"{direction_name(deg)} rail"})
+        add({"kind": "marker", "p": end.tolist(), "r": float(p.get("n_choice.end_tol_m", 0.015)), "role": "end",
+             "id": f"end:{direction_name(deg)}", "label": f"{direction_name(deg)} end"})
+
+
+def _maze(p, a, add) -> None:
+    """The generated maze: its rails, the goal and the dead ends (the run's seed)."""
+    try:
+        maze = maze_gen.maze_for(p, str(p.get("_subject", "")))
+    except (KeyError, TypeError, ValueError):
+        return
+    on = lambda ab: (a + np.array([0.0, ab[0], ab[1]])).tolist()   # noqa: E731
+    for e in maze.edges:
+        add({"kind": "poly", "pts": [on(q) for q in e.pts], "role": "rail",
+             "label": "route" if e.path == 0 else f"dead end {e.path}"})
+    for kind, q in zip(maze.node_kind, maze.node_xy):
+        if kind == "goal":
+            add({"kind": "marker", "p": on(q), "r": float(p.get("maze.end_tol_m", 0.01)), "role": "goal",
+                 "id": "goal", "label": "goal"})
+        elif kind == "dead_end":
+            add({"kind": "marker", "p": on(q), "r": 0.004, "role": "option", "label": "dead end"})
+
+
+def _arena(p, a, add) -> None:
+    """Foraging: the arena and today's zones (the same seed as the run's)."""
+    try:
+        lo, hi = box_bounds(p.__getitem__, "free_move.box.")
+    except (KeyError, ValueError):
+        return
+    if str(p.get("free_move.box.shape", "rectangle")) == "ellipse":
+        c, r = (lo + hi) / 2, (hi - lo) / 2
+        ring = [(a + c + np.array([0.0, r[1] * math.cos(t), r[2] * math.sin(t)])).tolist()
+                for t in np.linspace(0.0, 2 * math.pi, 61)]
+        add({"kind": "poly", "pts": ring, "role": "wall", "label": "arena (ellipse)"})
+    else:
+        add({"kind": "box", "min": (a + lo).tolist(), "max": (a + hi).tolist(), "role": "wall", "label": "arena"})
+    try:
+        s = forage.settings_from(p.__getitem__)
+        seed = s.seed or forage.day_seed(str(p.get("_subject", "")))
+        for i, z in enumerate(forage.zones_for(s, seed)):
+            add({"kind": "marker", "p": (a + z).tolist(), "r": s.zone_radius_m, "role": "end",
+                 "id": f"zone:{i}", "label": f"zone {i + 1}"})
+    except (KeyError, TypeError, ValueError):
+        pass
+
+
+def _chain(p, a, add) -> None:
+    """Chained Reaches: the box, and every corner and goal a trial can use."""
+    if not _box(p, a, add):
+        return
+    try:
+        s = chain_reach.settings_from(p.__getitem__)
+    except (KeyError, TypeError, ValueError):
+        return
+    for first in s.first:
+        if first not in chain_reach.DIRECTIONS:
+            continue
+        corner = a + free_reach.to_base(s.leg_m * free_reach.unit(first))
+        add({"kind": "seg", "a": a.tolist(), "b": corner.tolist(), "role": "guide", "label": f"leg 1 {first}"})
+        for turn in chain_reach.TURNS[first]:
+            end = corner + free_reach.to_base(s.leg_m * free_reach.unit(turn))
+            add({"kind": "seg", "a": corner.tolist(), "b": end.tolist(), "role": "guide",
+                 "label": f"{first} then {turn}"})
+            add({"kind": "marker", "p": end.tolist(), "r": 0.006, "role": "end",
+                 "id": f"end:{first}-{turn}", "label": f"{first}-{turn} goal"})
+
+
+def _free_reach(p, a, add) -> None:
+    """Cued Reaches, free (3-D or frontal): the box, and where a reach ends."""
+    _box(p, a, add)
+    try:
+        d = float(p["free_reach.distance_m"])
+    except (KeyError, TypeError, ValueError):
+        return
+    ring = [(a + np.array([0.0, d * math.cos(t), d * math.sin(t)])).tolist() for t in np.linspace(0.0, 2 * math.pi, 49)]
+    add({"kind": "poly", "pts": ring, "role": "rail", "label": f"a reach ends at {d * 100:.0f} cm"})
+    for name in p.get("free_reach.directions") or []:
+        if name in free_reach.DIRECTIONS:
+            end = a + free_reach.to_base(d * free_reach.unit(name))
+            add({"kind": "marker", "p": end.tolist(), "r": 0.01, "role": "end", "id": f"end:{name}",
+                 "label": f"{name} target"})
+
+
+# The drawings a task can name (helpers/tasks/base.LIVE_VIEWS).
+DRAWINGS = {"free": _free, "rail": _rail, "rule": _rule, "rays": _rays, "maze": _maze, "arena": _arena,
+            "chain": _chain, "free_reach": _free_reach}
+
+
+def draw(name: str, p: Dict[str, object], a: np.ndarray, add) -> None:
+    """The bounds of a task's drawing `name` (TaskSpec.live_view), from the run's parameters `p`, anchored at `a`."""
+    DRAWINGS[name](p, a, add)

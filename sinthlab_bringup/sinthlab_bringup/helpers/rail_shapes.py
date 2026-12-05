@@ -20,6 +20,9 @@ from typing import Optional, Sequence, Tuple
 import numpy as np
 
 SHAPES = ("none", "x", "y", "z", "frontal", "rays", "switch", "maze", "chain")   # switch: helpers/switch_rails.py; maze: helpers/maze_gen.py; chain: helpers/chain_reach.py
+# Shapes whose recording also has the path the equilibrium is on and how far along it (maze_path, maze_s): the
+# admittance writes them (record_extra_header), validate_recording expects them.
+TRACKED_SHAPES = ("maze", "chain")
 FRONTAL_NORMAL = np.array([1.0, 0.0, 0.0])     # base X: toward the monkey
 
 # How many choices: the N-Choice card's tabs (free_move.ray_layout, per run), to work up from 2 over sessions.

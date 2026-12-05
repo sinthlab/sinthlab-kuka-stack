@@ -18,6 +18,9 @@ What it checks:
   FRI HEALTH session COMMANDING_ACTIVE, safety NORMAL_OPERATION, drives ACTIVE for the WHOLE trial
   EVENTS     the tokens the experiment should emit are present, once, and in order
   SIDECAR    present, matching experiment, clocks captured at both ends
+
+What each task marks (its outcomes, the cues before the go, the plan its sidecar records) is declared in its file in
+sinthlab_bringup/helpers/tasks/ (TaskSpec), which this reads; the archived tasks' are listed here.
 """
 from __future__ import annotations
 
@@ -29,6 +32,11 @@ import os
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, "..", "sinthlab_bringup"))
+# What each task marks and records: its file in sinthlab_bringup/helpers/tasks/ (TaskSpec).
+from sinthlab_bringup.helpers import tasks  # noqa: E402
+from sinthlab_bringup.helpers.rail_shapes import TRACKED_SHAPES  # noqa: E402
+from sinthlab_bringup.helpers.tasks.base import COMMON_OUTCOMES, PRE_CUE_OUTCOMES, STEPS_BEFORE  # noqa: E402
 
 CORE = (["t", "t_wall", "t_ros", "fri_s", "fri_ns"]
         + ["x", "y", "z", "qx", "qy", "qz", "qw"]
@@ -36,22 +44,42 @@ CORE = (["t", "t_wall", "t_ros", "fri_s", "fri_ns"]
         + [f"ext_A{i}" for i in range(1, 8)]
         + ["tracking", "session", "quality", "safety", "drive", "control", "event", "event_arg"])
 
-# "perturb" = apple pluck in the perturb paradigm (see validate()).
+# The archived tasks (archive/legacy_tasks/), for older recordings. "perturb" = apple pluck in the perturb paradigm
+# (see validate()).
 EXTRA = {"apple_pluck": ["disp_m"], "perturb": ["disp_m"], "perturb_bump": ["disp_m"], "restricted_plane": ["disp_m"],
          "maze": ["rel_a", "rel_b", "corridor", "off_rail", "rail_dist", "rail_nearest"]}
-# The free-move node's tasks: the admittance's equilibrium offset and hand force
-# (AdmittanceMoveAction.record_extra_header).
+LEGACY_ADMITTANCE = ("restricted_move_horizontal", "restricted_move_vertical")
+# The free-move node's tasks (every dashboard task, and two archived ones): the admittance's equilibrium offset and
+# hand force (AdmittanceMoveAction.record_extra_header).
 _ADMITTANCE = ["eq_dx", "eq_dy", "eq_dz", "f_adm_x", "f_adm_y", "f_adm_z"]
-ADMITTANCE_TASKS = ("free_move", "move_vertical", "move_horizontal", "move_rails", "restricted_move_horizontal",
-                    "restricted_move_vertical", "colour_rule", "n_choice", "reach_map", "move_free", "forage")
+ADMITTANCE_TASKS = tuple(t.key for t in tasks.TASKS) + LEGACY_ADMITTANCE
 EXTRA.update({k: _ADMITTANCE for k in ADMITTANCE_TASKS})
-# The generated maze ("maze_gen", on the same node): also the path the equilibrium is on (0 = the route, k = dead
-# end k) and how far along it [m].
-ADMITTANCE_TASKS += ("maze_gen",)
-EXTRA["maze_gen"] = _ADMITTANCE + ["maze_path", "maze_s"]
-# Chained Reaches: the same two columns on a felt trial's track (blank when free).
-ADMITTANCE_TASKS += ("chained_reach",)
-EXTRA["chained_reach"] = _ADMITTANCE + ["maze_path", "maze_s"]
+# On a tracked shape (the generated maze, Chained Reaches' felt tracks: rail_shapes.TRACKED_SHAPES), also the path
+# the equilibrium is on (0 = the route, k = dead end k) and how far along it [m]; blank when free.
+TRACK = ["maze_path", "maze_s"]
+
+
+def expected_columns(exp, meta):
+    """The columns the experiment writes beyond CORE, or None for an unknown experiment. A free-move task writes
+    TRACK when it ran on a tracked shape (free_move.rail_axis, from the sidecar's parameters, else the task's YAML)."""
+    if exp not in EXTRA:
+        return None
+    if exp not in ADMITTANCE_TASKS:
+        return EXTRA[exp]
+    axis = ((meta or {}).get("params") or {}).get("free_move.rail_axis")
+    if axis is None and exp in tasks.BY_KEY:
+        axis = _yaml_rail_axis(exp)
+    return EXTRA[exp] + (TRACK if str(axis) in TRACKED_SHAPES else [])
+
+
+def _yaml_rail_axis(exp):
+    try:
+        import yaml
+        with open(os.path.join(HERE, "..", "sinthlab_bringup", "config", tasks.BY_KEY[exp].params_yaml)) as f:
+            doc = yaml.safe_load(f)
+        return next(iter(doc.values()))["ros__parameters"]["free_move"]["rail_axis"]
+    except Exception:
+        return None
 
 # Tokens that must appear exactly once, in this order. Anything not listed (checkpoint, the three
 # maze endings, restricted plane's snap or safety_trip) is optional or repeatable.
@@ -124,52 +152,34 @@ def col(head, body, name, cast=float):
     return out
 
 
+def _filled(v):
+    return v is not None and v != "" and v != [] and v != {}
+
+
 def check_admittance_events(report, exp, got, meta):
-    """Validate a saved trial that reached park. A pre-cue abort has a shorter sequence."""
-    pre_cue = ("early_touch", "smartpad_mismatch")
-    endings = pre_cue + ("session_end", "response_timeout", "safety_trip", "reach", "reach_wrong",
-                         "choice", "choice_unrewarded", "forage_done", "probe_end", "goal")
+    """Validate a saved trial that reached park, against what its task declares (helpers/tasks/: outcomes, cues,
+    plan). A pre-cue abort has a shorter sequence."""
+    spec = tasks.BY_KEY.get(exp)
+    endings = set(COMMON_OUTCOMES) | {o for t in tasks.TASKS for o in t.outcomes}
     outcomes = [event for event in got if event in endings]
     report.check(len(outcomes) == 1, f"one trial outcome (found {outcomes})")
-    task_outcomes = {"free_move": ("session_end",), "n_choice": ("choice", "choice_unrewarded"),
-                     "colour_rule": ("reach", "reach_wrong"), "move_free": ("reach", "reach_wrong"),
-                     "forage": ("forage_done", "probe_end"), "maze_gen": ("goal",),
-                     "chained_reach": ("reach", "reach_wrong")}
-    allowed = pre_cue + ("response_timeout", "safety_trip") + task_outcomes.get(
-        exp, ("session_end", "reach", "reach_wrong"))
+    # An archived task (no TaskSpec): a session's end or a reach.
+    allowed = COMMON_OUTCOMES + (spec.outcomes if spec else ("session_end", "reach", "reach_wrong"))
     report.check(all(event in allowed for event in outcomes), f"outcome is valid for {exp}")
-    required = ["trial_start", "at_start", "fixture_active"]
-    if not any(event in pre_cue for event in outcomes):
-        choice_cue = (["cue_colour", "target"] if exp == "colour_rule" else
-                      ["target"] if exp in ("move_free", "chained_reach") else [])
-        # The target is marked at the end of the quiet window, before the go cue. Older colour-rule recordings
+    required = list(STEPS_BEFORE[:3])                     # trial_start, at_start, fixture_active
+    if not any(event in PRE_CUE_OUTCOMES for event in outcomes):
+        cues = list(spec.cues) if spec else []
+        # The cues are marked at the end of the quiet window, before the go cue. Older colour-rule recordings
         # marked cue_go before presenting the cue colour.
-        if exp == "colour_rule" and "cue_colour" in got and "cue_go" in got and got.index("cue_colour") > got.index("cue_go"):
-            required.extend(["cue_go"] + choice_cue)
+        if "cue_colour" in cues and "cue_colour" in got and "cue_go" in got and got.index("cue_colour") > got.index("cue_go"):
+            required.extend(["cue_go"] + cues)
         else:
-            required.extend(choice_cue + ["cue_go"])
+            required.extend(cues + ["cue_go"])
         required.append("armed")
-        if exp == "forage":
-            plan = (meta or {}).get("forage")
-            report.check(isinstance(plan, dict) and isinstance(plan.get("zones"), list) and plan["zones"],
-                         "the environment (seed, zones) recorded")
-        if exp == "move_free":
-            plan = (meta or {}).get("free_reach")
-            report.check(isinstance(plan, dict) and plan.get("cue") in ("either", "cued"),
-                         "the trial's plan (cue, direction, perturbation) recorded")
-        if exp == "chained_reach":
-            plan = (meta or {}).get("chain")
-            report.check(isinstance(plan, dict) and plan.get("first") and plan.get("second") and plan.get("mode"),
-                         "the trial's pair and mode recorded")
-        if exp == "maze_gen":
-            layout = (meta or {}).get("maze")
-            report.check(isinstance(layout, dict) and layout.get("route_cells") and "seed" in layout,
-                         "the maze's layout (seed, route, dead ends) recorded")
-        if exp == "n_choice":
-            state = (meta or {}).get("n_choice")
-            probabilities = state.get("p") if isinstance(state, dict) else None
-            report.check(isinstance(probabilities, dict) and bool(probabilities),
-                         "pre-choice reward probabilities recorded")
+        if spec and spec.plan:
+            plan = (meta or {}).get(spec.plan)
+            report.check(isinstance(plan, dict) and all(_filled(plan.get(f)) for f in spec.plan_fields),
+                         f"the trial's plan recorded ({spec.plan}: {', '.join(spec.plan_fields)})")
     required.extend(outcomes)
     required.append("trial_end")
     for event in required:
@@ -208,8 +218,9 @@ def validate(path) -> bool:
 
     # ---- SCHEMA ----
     print("\n [SCHEMA]")
-    if exp in EXTRA:
-        want = CORE + EXTRA[exp]
+    extra = expected_columns(exp, meta)
+    if extra is not None:
+        want = CORE + extra
         r.check(head == want,
                 f"{len(head)} columns match the {exp} schema ({len(want)} expected)")
         if head != want:

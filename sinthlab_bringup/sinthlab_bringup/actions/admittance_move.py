@@ -666,13 +666,13 @@ class AdmittanceMoveAction:
         return self._p_meas - self._anchor[0:3, 3]
 
     def record_extra_header(self):
-        maze = ["maze_path", "maze_s"] if getattr(self, "_shape", None) in ("maze", "chain") else []
+        maze = ["maze_path", "maze_s"] if getattr(self, "_shape", None) in rail_shapes.TRACKED_SHAPES else []
         return ["eq_dx", "eq_dy", "eq_dz", "f_adm_x", "f_adm_y", "f_adm_z"] + maze
 
     def record_extra(self, measured_T):
         """The equilibrium from the start, the force that moved it; the maze: the path the equilibrium is on (0 =
         the route, k = dead end k) and how far along it [m]; Chained Reaches the same on its track (blank when free)."""
-        n_maze = 2 if getattr(self, "_shape", None) in ("maze", "chain") else 0
+        n_maze = 2 if getattr(self, "_shape", None) in rail_shapes.TRACKED_SHAPES else 0
         if self._anchor is None or self._eq is None:
             return [float("nan")] * (6 + n_maze)
         d = self._eq - self._anchor[0:3, 3]

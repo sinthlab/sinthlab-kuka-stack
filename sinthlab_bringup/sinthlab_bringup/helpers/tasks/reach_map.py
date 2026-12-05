@@ -14,6 +14,7 @@ TASKS = [
         # The reward (long_move.reward: each_move / new_best) and the New-best settings are live; the box is per-run.
         live=("long_move.*", "reach_map.*"),
         stats=LONG_MOVE_STATS,
+        outcomes=("session_end",), steps=("session_end",),
     ),
 ]
 

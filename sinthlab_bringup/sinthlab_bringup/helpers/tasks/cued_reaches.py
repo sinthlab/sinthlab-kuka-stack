@@ -53,7 +53,7 @@ def _rail(key, variant, rails, extra_settings=(), extra_live=()):
     return TaskSpec(key=key, label=f"Cued Reaches · {variant}", group="cued_reaching", summary=CARD.summary,
                     card=CARD.key, variant=variant, paradigms=_CENTRE_OUT, paradigm_param="centre_out.target",
                     task_settings=extra_settings + _CUED_TASK, live=("centre_out.*",) + extra_live,
-                    correct=_RAIL_CORRECT,
+                    correct=_RAIL_CORRECT, outcomes=("reach", "reach_wrong"), steps=("reach",), live_view="rail",
                     stats=tuple(_side_bias(rail, {"horizontal": "left", "vertical": "up"}[rail], own) for rail in rails))
 
 
@@ -84,6 +84,8 @@ TASKS = [
         # against the box); rail_axis and the box are per-run.
         live=("free_reach.*", "perturb.*", "grip.*"),
         check=_free_check,
+        outcomes=("reach", "reach_wrong"), steps=("grip", "reach"), cues=("target",),
+        plan="free_reach", plan_fields=("cue",), live_view="free_reach",
         # The Run view shows standard and perturbed apart instead: the comparison the perturbations are for.
         correct=_free_correct("right", "Correct", "Cued trials: a reach in the cued direction, of the cued reaches he "
                               "made", lambda r: True, live=0),

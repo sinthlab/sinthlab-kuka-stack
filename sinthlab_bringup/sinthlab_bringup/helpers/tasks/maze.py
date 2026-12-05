@@ -20,6 +20,8 @@ TASKS = [
         live=("maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "maze.branch_cells", "maze.seed",
               "maze.end_tol_m", "maze.junction_room"),
         check=_check,
+        outcomes=("goal",), steps=("maze_branch", "goal"), plan="maze", plan_fields=("route_cells", "seed"),
+        live_view="maze",
         # A search: a trial that got going (goal 0 or 1; not an early touch or an abort).
         stats=(
             Average("t_goal_first3", "Time to goal · first 3", "Median, from the go cue to the goal", "t_goal_s",
