@@ -219,7 +219,7 @@ from the page; stop it with Ctrl-C in its own terminal.
 | `visual_cue.trigger` | how cues reach the ring: `serial` (the RS-422 link) or `wifi` (the board's access point); the experiment is the same either way |
 | `visual_cue.colours.<site>` | `[r, g, b, w]` per cue site |
 | `nsp_sync.enabled`, `nsp_sync.cabinet_ip`, `nsp_sync.trial_start_output`, `nsp_sync.trial_end_output`, `nsp_sync.pulse_width_ms` | [sync pulses to the Blackrock NSP](#sync-to-the-blackrock-nsp): on/off, the cabinet's address (default `172.31.1.147`), the EL2124 output pulsed at trial start and at trial end (1–4, default 1 and 2, different from each other and from `nsp_sync.experiment_start_output`, default 3, which is per-run), and the pulse width (10–5000 ms, default 500) |
-| `haptic.enabled`, `haptic.min_pct`, `haptic.max_pct`, `haptic.ramp_start_m`, `haptic.ramp_full_m` | Move Vertical / Horizontal: the [haptic guidance](#haptic-guidance-and-the-force-sensor): on/off, the strength where the buzz starts and at its strongest (0–100 %, min ≤ max), and the distances to the goal where it starts and reaches full strength (full closer than start) |
+| `haptic.enabled`, `haptic.min_pct`, `haptic.max_pct`, `haptic.ramp_start_m`, `haptic.ramp_full_m` | Cued Reaches Horizontal, Vertical and Rails: the [haptic guidance](#haptic-guidance-and-the-force-sensor): on/off, the strength where the buzz starts and at its strongest (0–100 %, min ≤ max), and the distances to the goal where it starts and reaches full strength (full closer than start) |
 | `reward_pulse.enabled`, `reward_pulse.output`, `reward_pulse.pulse_ms` | the [reward pulse](#reward-pulse) on a successful trial — on/off (default on), the EL2124 output cabled to the reward box (1–4, default 4, different from the `nsp_sync` outputs), and how long the valve stays open (10–5000 ms, default 500) |
 | `move_to_start.speed_scale`, `move_to_park.speed_scale` | **move speed** (slider, 0.25–2, default 1): time-stretches the move — 0.5 = twice as slow, 2 = twice as fast. **Applies at once** (badge *next move*), from the next move — even within the current trial; a move already under way finishes at its speed. Each change is logged in the trial sidecar's `live_changes`. See [Move speed](#move-speed). |
 
@@ -1298,6 +1298,7 @@ the apple buzzes harder the closer the hand brings it to the goal. From the go u
 |---|---|---|
 | **Move Horizontal** | the goal end of the rail: with `either` the nearer end, with `cued` the cued end only | 0.10 m → 0.02 m: silent within 5 cm of the centre |
 | **Move Vertical** | the same, on its rail | 0.05 m → 0.02 m: silent within 2 cm of the centre |
+| **Rails (switchable)** | the same, on the rail in force (`rails.axis`) | 0.05 m → 0.02 m on both rails (one value; the vertical rail's) |
 
 `haptic.min_pct` (30) is where the buzz starts: a coin ERM needs some drive before it spins at all.
 All of `haptic.*` is live, read at the next trial. The strength goes to the board 20 times a second;
@@ -1305,7 +1306,7 @@ the board drops the motor to 0 on its own if it stops hearing from the experimen
 experiment silences it at the trial's end and at Stop. Free Move and the experiments without a
 `haptic` block do not buzz.
 
-**The force sensor.** With `end_effector.fsr_rate_hz` > 0 (100 by default, in every experiment) the
+**The force sensor.** With `end_effector.fsr_rate_hz` > 0 (100 in the tasks whose YAML has it: Cued Reaches Horizontal, Vertical and Rails, and the Maze; the others record no force sensor yet) the
 board streams the FSR and every trial file gets four more columns (see the
 [data dictionary](#end-effector-force-sensor-all-experiments)). Before the first session, measure how
 much the motor leaks into the reading:
