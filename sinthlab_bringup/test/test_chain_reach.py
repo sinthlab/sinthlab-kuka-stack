@@ -225,7 +225,9 @@ def test_free_goal_is_the_same_point_whatever_leg_one_error():
     """Leg 1 ending 18 deg high leaves the goal where box_problem checked it: inside the shipped box, not 1.5 cm
     above it as it would be if leg 2 were measured from where leg 1 ended."""
     s, plan = cr.ChainSettings(mode="free"), cr.ChainPlan("right", "up")
-    corner = (0.05 * np.cos(np.radians(18)), 0.05 * np.sin(np.radians(18)))      # (0.0476, 0.0155)
+    # 1 mm past the leg's length: exactly 0.05 m lands on either side of it depending on how the platform rounds
+    # math.hypot (it failed in CI on Python 3.12)
+    corner = (0.051 * np.cos(np.radians(18)), 0.051 * np.sin(np.radians(18)))    # (0.0485, 0.0158)
     goal = (0.05, 0.0505)
     lo, hi = cr.frontal(yaml_box()[0]), cr.frontal(yaml_box()[1])
     assert hi[1] - cr.BOX_MARGIN_M >= goal[1]                    # the goal fits the box
