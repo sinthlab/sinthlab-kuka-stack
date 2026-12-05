@@ -56,7 +56,8 @@ STATUSES = ("Design", "Built", "Rig-checked", "In training", "In use", "Retired"
 STUB = "<!-- stub -->"             # a page started from the template, its written sections not yet filled in
 
 # Page file names, where the card key does not make a good one.
-SLUGS = {"cued_reach": "cued-reaches", "colour_rule": "color-rule", "forage": "foraging", "maze_gen": "maze"}
+SLUGS = {"cued_reach": "cued-reaches", "colour_rule": "color-rule", "forage": "foraging", "maze_gen": "maze",
+         "chained_reach": "chained-reaches"}
 
 
 def _block(name: str) -> Tuple[str, str]:

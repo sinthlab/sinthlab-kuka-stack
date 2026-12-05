@@ -83,6 +83,23 @@ def test_n_choice_recording_endings(ending, valid, monkeypatch):
     assert (not report.bad) == valid
 
 
+@pytest.mark.parametrize("exp,meta", [
+    ("move_free", {"free_reach": {"cue": "cued", "direction": "up"}}),
+    ("chained_reach", {"chain": {"first": "right", "second": "up", "mode": "felt_l"}})])
+def test_cued_tasks_mark_the_target_before_the_go(exp, meta, monkeypatch):
+    """The orchestrator marks `target` at the end of the quiet window, before go.start() records cue_go."""
+    monkeypatch.syspath_prepend(str(ROOT / "analysis"))
+    import validate_recording as validator
+    events = ["trial_start", "at_start", "fixture_active", "target", "cue_go", "armed", "reach", "trial_end"]
+    report = validator.Report("sample")
+    validator.check_admittance_events(report, exp, events, meta)
+    assert not report.bad
+    late = ["trial_start", "at_start", "fixture_active", "cue_go", "target", "armed", "reach", "trial_end"]
+    report = validator.Report("sample")
+    validator.check_admittance_events(report, exp, late, meta)
+    assert report.bad
+
+
 def _free_move_node_class(monkeypatch):
     """The Free Move orchestrator's class, its hardware actions substituted."""
     import importlib.util
@@ -179,7 +196,7 @@ def test_choice_deadline_holds_then_snatches(task, monkeypatch):
 # ---------------------------------------------------------------- missed choice with the shipped snatch on
 CUED_CONFIGS = ("move_horizontal.yaml", "move_vertical.yaml", "move_rails.yaml",
                 "move_free.yaml")
-TRIAL_END = ("_choice_on", "_centre_out_on", "_n_choice_on", "_free_reach_on", "_forage_on", "_maze_on",
+TRIAL_END = ("_choice_on", "_centre_out_on", "_n_choice_on", "_free_reach_on", "_forage_on", "_maze_on", "_chain_on",
              "_end_trial", "_trial_over", "_mark_end", "_read_trial_end", "on_response_timeout", "on_reach",
              "on_free_reach", "on_forage_done", "on_snatch", "on_force_released", "on_switched_to_joint",
              "on_park_complete", "_stop_now", "on_session_over", "_play_outcome_tone")
@@ -208,7 +225,7 @@ def _trial_node(monkeypatch, config="move_horizontal.yaml", task="centre_out", m
     node._trial_ending = node._stopping = node._ended = node._calibrating = False
     node.trial_count = 7
     node.centre_out = node.n_choice = node.long_move = node.free_reach = node.forage = node.maze = None
-    node.haptic = None
+    node.chain = node.haptic = None
     if task == "centre_out":
         node.centre_out = Mock(enabled=True)
         node.centre_out.mode.return_value = mode

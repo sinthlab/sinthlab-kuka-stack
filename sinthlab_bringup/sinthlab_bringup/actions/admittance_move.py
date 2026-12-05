@@ -101,7 +101,8 @@ the start. Only the hand's force ALONG the rail counts, the equilibrium only mov
 rail_min_m and rail_max_m from the start, and across it stays on the rail -- so the cabinet spring
 holds the arm on the rail. rail_axis none = free in every direction (Free Move); frontal = free in the
 plane facing the monkey (the colour rule's No rail); rays = an asterisk of rails from the start in that
-plane (the N-choice task) -- helpers/rail_shapes.py. set_open_span() narrows
+plane (the N-choice task); chain = the plane facing the monkey, in the box, and on this trial's felt track if
+it has one (Chained Reaches: set_track(), helpers/chain_reach.py) -- helpers/rail_shapes.py. set_open_span() narrows
 the rail for one trial (the centre-out reach's one-direction trials, actions/centre_out.py): the
 equilibrium is then clamped to that part, so the closed side feels like a rail end.
 
@@ -212,7 +213,7 @@ class AdmittanceMoveAction:
             self._rail = self._switch_rail()
         # The frontal plane (colour rule, "No rail") and the asterisk (N-choice) both lock the arm to the
         # plane facing the monkey (helpers/rail_shapes.py).
-        self._plane_n = rail_shapes.FRONTAL_NORMAL if axis in ("frontal", "rays", "maze") else None
+        self._plane_n = rail_shapes.FRONTAL_NORMAL if axis in ("frontal", "rays", "maze", "chain") else None
         self._ray_degs, self._rays, self._ray_len = [], None, 0.0
         if axis == "rays":
             self._ray_degs = rail_shapes.layout_degs(get_required_param(node, self._p + "ray_layout"))
@@ -261,7 +262,7 @@ class AdmittanceMoveAction:
                                  f"6.8, \"Guards\").")
             node.get_logger().info(f"The {axis} rail {self._rail[1]:+.3f} to {self._rail[2]:+.3f} m from the start: "
                                    "checked safe at the start pose.")
-        elif axis in ("none", "frontal"):
+        elif axis in ("none", "frontal", "chain"):
             self._box = box_bounds(lambda name: get_required_param(node, name), self._p + "box.")
             # The hard bound: the same posture check the dashboard runs, here too, so a box that is not safe
             # at this start never runs -- however the experiment was started (a terminal launch included).
@@ -319,6 +320,7 @@ class AdmittanceMoveAction:
                  f"on an asterisk of {len(self._ray_degs)} rails ({', '.join(f'{a:g}' for a in self._ray_degs)} deg), "
                  f"{self._ray_len:.2f} m long" if axis == "rays" else
                  f"on a maze ({self.maze_summary()})" if axis == "maze" else
+                 f"in the frontal plane, in {box}, on each trial's chained-reach track" if axis == "chain" else
                  f"on a {axis} rail, {self._rail[1]:+.2f} to {self._rail[2]:+.2f} m")
         log.info(f"Admittance free move: {where}, leash {self._leash} m, force from the joint torques "
                  f"(Jacobian damping {self._jac_damping:g})")
@@ -353,6 +355,18 @@ class AdmittanceMoveAction:
         except ValueError as exc:
             return f"maze: {exc}"
         return None
+
+    def set_track(self, maze: Optional[maze_gen.Maze]) -> None:
+        """Chained Reaches (rail_axis chain): hold the arm to this trial's felt track (a helpers/maze_gen.Maze, from
+        helpers/chain_reach.track_for), or None: free in the plane, in the box. Call after start() (which clears
+        it) and before enable_motion(). The track lies inside the box (checked by helpers/chain_reach.box_problem)."""
+        if self._shape != "chain":
+            raise ValueError("set_track() is for free_move.rail_axis chain only")
+        if maze is None:
+            self._maze, self._track = None, None
+        else:
+            self._set_maze(maze)
+        self._maze_hint = None
 
     def maze(self) -> Optional[maze_gen.Maze]:
         """The maze in force (free_move.rail_axis maze), else None."""
@@ -424,6 +438,8 @@ class AdmittanceMoveAction:
         self._low_t = 0.0
         self._settle_until = 0.0
         self._open = None                       # every trial starts with the whole rail open
+        if self._shape == "chain":              # Chained Reaches: free in the plane until the trial's track is set
+            self._maze, self._track = None, None
         if self._track is not None:             # the maze: every trial starts at its start, on the route
             self._track.reset()
         self._maze_hint = None
@@ -611,7 +627,7 @@ class AdmittanceMoveAction:
         return None if self._rail is None else (self._rail[1], self._rail[2])
 
     def shape(self) -> str:
-        """free_move.rail_axis: none | x | y | z | frontal | rays | switch (helpers/rail_shapes.py)."""
+        """free_move.rail_axis: none | x | y | z | frontal | rays | switch | maze | chain (helpers/rail_shapes.py)."""
         return self._shape
 
     def rays(self) -> Tuple[list, float]:
@@ -650,19 +666,19 @@ class AdmittanceMoveAction:
         return self._p_meas - self._anchor[0:3, 3]
 
     def record_extra_header(self):
-        maze = ["maze_path", "maze_s"] if getattr(self, "_shape", None) == "maze" else []
+        maze = ["maze_path", "maze_s"] if getattr(self, "_shape", None) in ("maze", "chain") else []
         return ["eq_dx", "eq_dy", "eq_dz", "f_adm_x", "f_adm_y", "f_adm_z"] + maze
 
     def record_extra(self, measured_T):
         """The equilibrium from the start, the force that moved it; the maze: the path the equilibrium is on (0 =
-        the route, k = dead end k) and how far along it [m]."""
-        n_maze = 2 if getattr(self, "_shape", None) == "maze" else 0
+        the route, k = dead end k) and how far along it [m]; Chained Reaches the same on its track (blank when free)."""
+        n_maze = 2 if getattr(self, "_shape", None) in ("maze", "chain") else 0
         if self._anchor is None or self._eq is None:
             return [float("nan")] * (6 + n_maze)
         d = self._eq - self._anchor[0:3, 3]
         out = [round(float(v), 5) for v in d] + [round(float(v), 3) for v in self._f_used]
         if n_maze:
-            out += [self._track.path(), round(self._track.s(), 4)]
+            out += [self._track.path(), round(self._track.s(), 4)] if self._track is not None else [float("nan")] * 2
         return out
 
     # ------------------------------------------------------------------ loop

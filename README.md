@@ -644,6 +644,7 @@ what the dashboard does for you. Every task is `ros2 launch sinthlab_bringup fre
 | 3 | Color Rule (Rail / No rail) | `colour_rule` (`free_move.rail_axis` `y` / `frontal`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Color Rule](docs/tasks/color-rule.md) |
 | 4 | N-Choice (asterisk of rails) | `n_choice` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [N-Choice](docs/tasks/n-choice.md) |
 | 5 | Foraging (Plane / 3-D) | `forage` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Foraging](docs/tasks/foraging.md) |
+| 6 | Chained Reaches (Felt L, Felt T, Free) | `chained_reach` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Chained Reaches](docs/tasks/chained-reaches.md) |
 | P | Handling: Free Move; Monkey profile: Reach Map | `free_move`, `reach_map` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md) |
 
 **One control paradigm.** Every scenario uses FRI **POSITION** command mode with the **cabinet**

@@ -24,7 +24,7 @@ HAND = np.array([0.0, 4.0, 1.5])          # a hand resting on the apple [N]
 CONFIGS = sorted(p for p in (ROOT / "sinthlab_bringup" / "config").glob("*.yaml")   # the Free Move node's
                  if "free_move:" in p.read_text() and "force_release:" in p.read_text())
 CUED = {"move_horizontal.yaml", "move_vertical.yaml", "move_rails.yaml",
-        "move_free.yaml"}
+        "move_free.yaml", "chained_reach.yaml"}
 
 
 def run(raws, tol=2.0, tare_max=10.0):

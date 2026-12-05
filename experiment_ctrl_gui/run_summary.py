@@ -102,6 +102,9 @@ def _correct_rule(experiment: str):
         return ("Correct", "Cued trials: a reach in the cued direction, of the cued reaches he made",
                 lambda r: r.get("paradigm") == "cued" and r.get("correct") in ("0", "1"),
                 lambda r: r.get("correct") == "1")
+    if experiment == "chained_reach":
+        return ("Goal", "Trials that reached the goal, of those that ended at the goal, a wrong arm or a wrong leg",
+                lambda r: r.get("correct") in ("0", "1"), lambda r: r.get("correct") == "1")
     if experiment == "n_choice":
         return ("Chose best", "A direction with the highest reward probability, of the choices he made",
                 lambda r: r.get("chose_best") in ("0", "1"), lambda r: r.get("chose_best") == "1")
@@ -149,6 +152,12 @@ def _details(experiment: str, rows: List[dict]) -> List[list]:
             out.append(["Correct · perturbed", ok(perturbed), "Cued reaches with a jump or bump"])
         out.append(["Grip time", _secs(_median([_num(r.get("grip_s")) for r in rows])),
                     "Median, from the go cue to the grip"])
+    elif experiment == "chained_reach":
+        past = [r for r in rows if r.get("corner") in ("0", "1")]
+        out.append(["Corner reached", _part(sum(r["corner"] == "1" for r in past), len(past)),
+                    "Trials that got round to the second cue, of those past the go cue"])
+        out.append(["Time to goal", _secs(_median([_num(r.get("end_s")) for r in rows if r.get("correct") == "1"])),
+                    "Median, from the go cue to the goal"])
     elif experiment == "forage":
         searched = [r for r in rows if r.get("all_found") in ("0", "1")]
         found = sum(int(_num(r.get("n_found")) or 0) for r in searched)

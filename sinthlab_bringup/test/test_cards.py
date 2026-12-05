@@ -39,7 +39,7 @@ def test_the_task_menu_is_grouped_by_training_stage():
     # The Reach Map is run from the monkey's profile, once or twice per animal, not from the task menu (Zach, 2026-12-05).
     assert [g for g, _ in experiments.GROUPS] == ["profile", "handling", "cued_reaching", "routes", "choices", "search"]
     assert experiments.PROFILE == "profile"
-    assert groups == {"profile": ["reach_map"], "handling": ["free_move"], "cued_reaching": ["cued_reach"], "routes": ["maze_gen"],
+    assert groups == {"profile": ["reach_map"], "handling": ["free_move"], "cued_reaching": ["cued_reach", "chained_reach"], "routes": ["maze_gen"],
                       "choices": ["colour_rule", "n_choice"], "search": ["forage"]}
     assert [e.key for e in experiments.EXPERIMENTS if e.card == "cued_reach"] == ["move_horizontal", "move_vertical",
                                                                                    "move_rails", "move_free"]

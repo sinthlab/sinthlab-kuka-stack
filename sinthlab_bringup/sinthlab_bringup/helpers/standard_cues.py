@@ -52,7 +52,7 @@ REWARD_FLASH_SEC = 1.0
 WRONG_CHOICES = ("reach_wrong", "choice_unrewarded")
 
 # A task has choices when its YAML has one of these blocks (the free-move node builds the matching monitor).
-CHOICE_BLOCKS = ("centre_out", "n_choice", "free_reach")
+CHOICE_BLOCKS = ("centre_out", "n_choice", "free_reach", "chain")
 
 
 def outcome_tone(outcome: str, paid: bool) -> Optional[str]:

@@ -24,6 +24,7 @@ What every task shares (installing the stack, starting the dashboard, the quiet 
 | Task | Variants (experiment key) | Status | Page |
 |---|---|---|---|
 | **Cued Reaches**: One reach per trial: along a rail, or free in 3-D with jumps and bumps. | Horizontal (`move_horizontal`), Vertical (`move_vertical`), Rails (switchable) (`move_rails`), Free (3-D) (`move_free`) | To confirm | [cued-reaches.md](cued-reaches.md) (written) |
+| **Chained Reaches**: Two cued reaches per trial at a right angle: the second cue lights at the corner. | Chained Reaches (`chained_reach`) | Built | [chained-reaches.md](chained-reaches.md) (written) |
 
 **Routes**
 

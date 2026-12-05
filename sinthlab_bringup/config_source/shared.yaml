@@ -176,7 +176,7 @@
       duration_ms: 800  # reward tone: length [ms]
 # @end
 
-# @section audio_cue_wrong  (used by colour_rule, move_free, move_horizontal, move_rails, move_vertical, n_choice)
+# @section audio_cue_wrong  (used by chained_reach, colour_rule, move_free, move_horizontal, move_rails, move_vertical, n_choice)
     audio_cue_wrong:  # the wrong-choice tone, a choice that was not paid: the same in every task
       frequency_hz: 400  # wrong-choice tone: pitch [Hz]
       duration_ms: 800  # wrong-choice tone: length [ms]
