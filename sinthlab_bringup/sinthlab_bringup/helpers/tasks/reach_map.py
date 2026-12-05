@@ -2,6 +2,7 @@
 view turns the run into his profile's reach (helpers/reach_map.py). Run once or twice per animal (he sits in the same
 place every day), from his profile rather than the task menu. It starts where the vertical tasks do."""
 from sinthlab_bringup.helpers.tasks.base import PROFILE, TaskSpec
+from sinthlab_bringup.helpers.tasks.free_move import LONG_MOVE_STATS
 
 TASKS = [
     TaskSpec(
@@ -12,6 +13,7 @@ TASKS = [
                        "reach_map.percentile"),
         # The reward (long_move.reward: each_move / new_best) and the New-best settings are live; the box is per-run.
         live=("long_move.*", "reach_map.*"),
+        stats=LONG_MOVE_STATS,
     ),
 ]
 

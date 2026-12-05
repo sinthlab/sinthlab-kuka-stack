@@ -29,7 +29,7 @@ sys.path.insert(0, str(HERE))
 import experiments as ex  # noqa: E402
 import params as pm  # noqa: E402
 import profiles  # noqa: E402
-from sinthlab_bringup.helpers import outcome_tables as ot  # noqa: E402
+from sinthlab_bringup.helpers import outcome_tables as ot, run_stats  # noqa: E402
 
 DOCS = ex.REPO / "docs" / "tasks"
 INDEX = DOCS / "README.md"
@@ -251,9 +251,10 @@ def _experiment_reference(exp: ex.Experiment, several: bool) -> List[str]:
 
     # Outcome tables.
     tables = ot.tables_for(exp.key)
-    if tables.trial_columns or tables.session_columns or tables.unit_tables:
+    session_columns = run_stats.session_columns(exp.key, own_only=True)
+    if tables.trial_columns or session_columns or tables.unit_tables:
         out += ["<details>", "<summary>Columns this task adds to trials.csv and sessions.csv</summary>", ""]
-        for title, cols in [("trials.csv", tables.trial_columns), ("sessions.csv", tables.session_columns),
+        for title, cols in [("trials.csv", tables.trial_columns), ("sessions.csv", session_columns),
                             *((f"{n}.csv", c) for n, c in tables.unit_tables.items())]:
             if cols:
                 out += [f"**{title}**", ""] + [f"- `{k}`: {_esc(v)}" for k, v in cols.items()] + [""]

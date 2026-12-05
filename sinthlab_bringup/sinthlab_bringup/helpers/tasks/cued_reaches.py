@@ -12,7 +12,7 @@
 
 This file also owns the centre-out reach's settings (centre_out.*), which the Color Rule reuses.
 """
-from sinthlab_bringup.helpers.tasks.base import Card, TaskSpec
+from sinthlab_bringup.helpers.tasks.base import Average, Card, Fraction, TaskSpec, scored, yes
 
 CARD = Card("cued_reach", "Cued Reaches", "One reach per trial: along a rail, or free in 3-D with jumps and bumps.",
             docs="cued-reaches")
@@ -31,16 +31,45 @@ def _free_check(values, subject):
     return free_reach.params_problem(values)    # the reach, its perturbations and the box, together
 
 
-def _rail(key, variant, extra_settings=(), extra_live=()):
+# Scored only on the cued tabs where he can be wrong (restricted cued has one end open), by the first end he reached
+# (can correct: before any correction).
+_RAIL_CORRECT = Fraction("right", "Correct", "Cued trials: the first end he reached was the cued end, of the cued "
+                         "trials he completed", lambda r: r.get("paradigm") in ("cued", "retry")
+                         and scored("first_correct")(r), yes("first_correct"))
+
+
+def _side_bias(rail, end, own):
+    """Reaches to `end` of all reaches on `rail` (own: the task's only rail; else the trial's, rails.axis)."""
+    on = (lambda r: bool(r.get("chosen_end"))) if own else (
+        lambda r: bool(r.get("chosen_end")) and (r.get("rail") or "horizontal") == rail)
+    return Fraction(f"{end}_reaches", f"{end.capitalize()} reaches" + ("" if own else f" · {rail}"),
+                    "Side bias: reaches that went to this end, of all reaches" + ("" if own else f" on the {rail} rail"),
+                    on, lambda r: r.get("chosen_end") == end, column=f"pct_{end}",
+                    only_if=None if own else (lambda rows: any(on(r) for r in rows)))
+
+
+def _rail(key, variant, rails, extra_settings=(), extra_live=()):
+    own = len(rails) == 1
     return TaskSpec(key=key, label=f"Cued Reaches · {variant}", group="cued_reaching", summary=CARD.summary,
                     card=CARD.key, variant=variant, paradigms=_CENTRE_OUT, paradigm_param="centre_out.target",
-                    task_settings=extra_settings + _CUED_TASK, live=("centre_out.*",) + extra_live)
+                    task_settings=extra_settings + _CUED_TASK, live=("centre_out.*",) + extra_live,
+                    correct=_RAIL_CORRECT,
+                    stats=tuple(_side_bias(rail, {"horizontal": "left", "vertical": "up"}[rail], own) for rail in rails))
+
+
+def _free_correct(name, label, hint, which, **kw):
+    """Cued reaches only: on Any direction every reach is right."""
+    return Fraction(name, label, hint, lambda r: r.get("paradigm") == "cued" and scored("correct")(r) and which(r),
+                    yes("correct"), **kw)
+
+
+_PERTURBED = yes("perturbed")
 
 
 TASKS = [
-    _rail("move_horizontal", "Horizontal"),
-    _rail("move_vertical", "Vertical"),
-    _rail("move_rails", "Rails (switchable)", ("rails.axis",), ("rails.axis",)),
+    _rail("move_horizontal", "Horizontal", ("horizontal",)),
+    _rail("move_vertical", "Vertical", ("vertical",)),
+    _rail("move_rails", "Rails (switchable)", ("horizontal", "vertical"), ("rails.axis",), ("rails.axis",)),
     TaskSpec(
         key="move_free", label="Cued Reaches · Free", group="cued_reaching", summary=CARD.summary,
         card=CARD.key, variant="Free (3-D)",
@@ -55,6 +84,24 @@ TASKS = [
         # against the box); rail_axis and the box are per-run.
         live=("free_reach.*", "perturb.*", "grip.*"),
         check=_free_check,
+        # The Run view shows standard and perturbed apart instead: the comparison the perturbations are for.
+        correct=_free_correct("right", "Correct", "Cued trials: a reach in the cued direction, of the cued reaches he "
+                              "made", lambda r: True, live=0),
+        stats=(
+            _free_correct("right_standard", "Correct · standard", "Cued reaches with no jump or bump",
+                          lambda r: not _PERTURBED(r), column="pct_right_standard",
+                          only_if=lambda rows: any(_PERTURBED(r) for r in rows)),
+            _free_correct("right_perturbed", "Correct · perturbed", "Cued reaches with a jump or bump", _PERTURBED,
+                          column="pct_right_perturbed", only_if=lambda rows: any(_PERTURBED(r) for r in rows)),
+            _free_correct("right_depth_against", "", "cued reaches with a bump against his depth movement",
+                          lambda r: _PERTURBED(r) and r.get("depth_rule") == "against",
+                          column="pct_right_depth_against", live=0, summary=False),
+            _free_correct("right_depth_with", "", "cued reaches with a bump with his depth movement",
+                          lambda r: _PERTURBED(r) and r.get("depth_rule") == "with",
+                          column="pct_right_depth_with", live=0, summary=False),
+            Average("grip", "Grip time", "Median, from the go cue to the grip", "grip_s", column="median_grip_s",
+                    live=10),
+        ),
     ),
 ]
 

@@ -369,7 +369,7 @@ def test_columns_and_session(tmp_path):
         (run / f"t{m['trial_index']}.meta.json").write_text(json.dumps(m))
         ot.append_trial(run, m)
     s = ot.session_row(run)
-    assert (s["n_reaches"], s["pct_correct"], s["pct_correct_standard"], s["pct_correct_perturbed"]) == \
+    assert (s["n_scored"], s["pct_right"], s["pct_right_standard"], s["pct_right_perturbed"]) == \
         (3, 66.7, 100.0, 50.0)
     assert s["median_grip_s"] == 0.25
 

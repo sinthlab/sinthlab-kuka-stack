@@ -1,7 +1,7 @@
 """Chained Reaches: two cued reaches per trial, linked at a right angle, the second cue lit at the corner
 (helpers/chain_reach.py). The step between Cued Reaches and the Maze: the tabs go from a felt L, through a felt T (the
 maze's T junction, cued), to free in the plane. It starts where Cued Reaches Free does."""
-from sinthlab_bringup.helpers.tasks.base import TaskSpec
+from sinthlab_bringup.helpers.tasks.base import Average, Fraction, TaskSpec, scored, yes
 
 
 def _check(values, subject):
@@ -21,6 +21,20 @@ TASKS = [
         # every change against the box); rail_axis and the box are per-run.
         live=("chain.*",),
         check=_check,
+        # Felt L cannot go wrong (the felt holds him to the L), so its trials are not scored.
+        correct=Fraction("right", "Goal", "Trials that reached the goal, of those that ended at the goal, a wrong arm "
+                         "or a wrong leg (Felt L, which cannot go wrong, left out)",
+                         lambda r: scored("correct")(r) and r.get("paradigm") != "felt_l", yes("correct")),
+        stats=(
+            Fraction("corner", "Corner reached", "Trials that got round to the second cue, of those past the go cue",
+                     scored("corner"), yes("corner"), column="pct_corner"),
+            Average("end_s", "Time to goal", "Median, from the go cue to the goal", "end_s", counted=yes("correct"),
+                    column="median_end_s"),
+            # Only Felt T, can correct, offers a wrong end first: the other tabs always record 0.
+            Fraction("clean", "", "Felt T, can correct: goals with no wrong end first, over goals",
+                     lambda r: r.get("paradigm") == "felt_t_retry" and yes("correct")(r) and r.get("wrong_ends") != "",
+                     lambda r: r.get("wrong_ends") == "0", column="pct_clean", live=0, summary=False),
+        ),
     ),
 ]
 

@@ -462,5 +462,6 @@ def test_probes_are_left_out_of_success_rates_even_when_an_older_one_timed_out(t
             ot.trial_row(sidecar(3, "response_timeout", [0], [8.0])),
             {**ot.trial_row(sidecar(4, "probe_end", [], [], probe=True)), "probe": ""}]             # no probe column
     s = ot.summarize("expt_f", rows, {}, {})
-    assert (s["n_trials"], s["n_success"], s["success_pct"], s["n_searches"]) == (4, 1, 50.0, 2)
+    assert (s["n_monkey_trials"], s["n_probes"], s["n_completed"], s["pct_completed"], s["n_searches"]) == \
+        (2, 2, 1, 50.0, 2)
     assert [r["outcome"] for r in rows] == ["forage_done", "response_timeout", "response_timeout", "probe_end"]

@@ -418,8 +418,9 @@ def test_columns_and_session(tmp_path):
         (run / f"t{m['trial_index']}.meta.json").write_text(json.dumps(m))
         ot.append_trial(run, m)
     s = ot.session_row(run)
-    assert (s["n_chains"], s["pct_correct"], s["pct_corner"], s["pct_clean"], s["median_end_s"]) == \
-        (3, 100.0, 75.0, 50.0, 3.0)
+    # Felt L cannot go wrong: its goal is not scored.
+    assert (s["n_scored"], s["pct_right"], s["pct_corner"], s["pct_clean"], s["median_end_s"]) == \
+        (2, 100.0, 75.0, 50.0, 3.0)
 
 
 # ---------------------------------------------------------------- the card and the live settings

@@ -185,7 +185,7 @@ Seen so far (the first session with a monkey, by 2026-11-25): the arm crept alon
 
 **Sidecar:** `tare` (the trial's quiet-window reading and the calibration it was checked against) and `moves` in every variant; in Free, `free_reach` (cue, direction, perturbation, angle, depth rule, block, cue delay) and `free_reach_result` (whether it was delivered, the force, the depth part and its basis, the crossing angle and error).
 
-**Learning measures:** rails, `first_correct` per trial and `pct_first_correct` per session (the first end reached was the goal, before any correction); `chosen_end` and `rail` for side bias. Free, `correct`, and per session `pct_correct_standard` against `pct_correct_perturbed`, and `median_grip_s`. The columns are listed in the reference below.
+**Learning measures:** rails, `first_correct` per trial and `pct_right` per session (on the cued tabs, the first end reached was the goal, before any correction); `chosen_end` and `rail` for side bias (`pct_left`, `pct_up`). Free, `correct`, and per session (Cued tab) `pct_right_standard` against `pct_right_perturbed`, and `median_grip_s`. The columns are listed in the reference below.
 
 ## Code
 
@@ -423,9 +423,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
-- `n_reaches`: trials ending in a reach (either end)
-- `pct_correct`: reaches to a goal end over all reaches [%]
-- `pct_first_correct`: trials whose first end reached was a goal end, over all reaches [%]
+- `pct_left`: side bias: reaches that went to this end, of all reaches [%]
 
 </details>
 
@@ -630,9 +628,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
-- `n_reaches`: trials ending in a reach (either end)
-- `pct_correct`: reaches to a goal end over all reaches [%]
-- `pct_first_correct`: trials whose first end reached was a goal end, over all reaches [%]
+- `pct_up`: side bias: reaches that went to this end, of all reaches [%]
 
 </details>
 
@@ -845,9 +841,8 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
-- `n_reaches`: trials ending in a reach (either end)
-- `pct_correct`: reaches to a goal end over all reaches [%]
-- `pct_first_correct`: trials whose first end reached was a goal end, over all reaches [%]
+- `pct_left`: side bias: reaches that went to this end, of all reaches on the horizontal rail [%]
+- `pct_up`: side bias: reaches that went to this end, of all reaches on the vertical rail [%]
 
 </details>
 
@@ -1093,13 +1088,11 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
-- `n_reaches`: trials ending in a reach
-- `pct_correct`: reaches to the target over all reaches [%]
-- `pct_correct_standard`: the same, unperturbed trials [%]
-- `pct_correct_perturbed`: the same, trials with a jump or bump [%]
-- `pct_correct_depth_against`: the same, bumps against his depth movement [%]
-- `pct_correct_depth_with`: the same, bumps with his depth movement [%]
-- `median_grip_s`: median grip time from the go cue [s]
+- `pct_right_standard`: cued reaches with no jump or bump [%]
+- `pct_right_perturbed`: cued reaches with a jump or bump [%]
+- `pct_right_depth_against`: cued reaches with a bump against his depth movement [%]
+- `pct_right_depth_with`: cued reaches with a bump with his depth movement [%]
+- `median_grip_s`: median, from the go cue to the grip [s]
 
 </details>
 <!-- END GENERATED: reference -->

@@ -1,6 +1,6 @@
 """The generated maze (helpers/maze_gen.py): push the apple along felt rails to the goal, a new maze each day, one
 reward at the goal. On the free-move node, from the maze start."""
-from sinthlab_bringup.helpers.tasks.base import TaskSpec
+from sinthlab_bringup.helpers.tasks.base import Average, Fraction, TaskSpec, Total, scored, yes
 
 
 def _check(values, subject):
@@ -20,6 +20,27 @@ TASKS = [
         live=("maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "maze.branch_cells", "maze.seed",
               "maze.end_tol_m", "maze.junction_room"),
         check=_check,
+        # A search: a trial that got going (goal 0 or 1; not an early touch or an abort).
+        stats=(
+            Average("t_goal_first3", "Time to goal · first 3", "Median, from the go cue to the goal", "t_goal_s",
+                    counted=yes("goal"), take=3, column="t_goal_first3_s", digits=2),
+            Average("t_goal_last3", "Time to goal · last 3", "Median, from the go cue to the goal", "t_goal_s",
+                    counted=yes("goal"), take=-3, column="t_goal_last3_s", digits=2),
+            Average("dead_ends_first3", "Dead ends · first 3", "Mean dead ends entered per search", "n_dead_ends",
+                    counted=scored("goal"), how="mean", unit="", take=3, column="dead_ends_first3", digits=2),
+            Average("dead_ends_last3", "Dead ends · last 3", "Mean dead ends entered per search", "n_dead_ends",
+                    counted=scored("goal"), how="mean", unit="", take=-3, column="dead_ends_last3", digits=2),
+            Average("t_goal", "Time to goal", "Median, from the go cue to the goal", "t_goal_s", counted=yes("goal"),
+                    live=10, summary=False),
+            Average("dead_ends", "Dead ends", "Mean dead ends entered per search", "n_dead_ends",
+                    counted=scored("goal"), how="mean", unit="", live=10, summary=False),
+            Fraction("goal", "", "searches that reached the goal", scored("goal"), yes("goal"), column="pct_goal",
+                     live=0, summary=False),
+            Total("n_searches", "", "trials with a search (not early touches or aborts)",
+                  lambda rows: sum(scored("goal")(r) for r in rows), column="n_searches"),
+            Total("seed", "", "the maze's seed (first trial)",
+                  lambda rows: next((r.get("seed") for r in rows if r.get("seed")), ""), column="seed"),
+        ),
     ),
 ]
 
