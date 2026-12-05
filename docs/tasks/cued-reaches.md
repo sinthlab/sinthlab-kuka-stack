@@ -229,7 +229,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Dashboard | Cued reaching › Cued Reaches › Horizontal |
 | Tabs | **Either end** · Restricted cued · Cued, can correct · Cued, one choice (default in bold). They set `centre_out.target`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_horizontal.yaml`](../../sinthlab_bringup/config/pretrain_move_horizontal.yaml) |
-| Launch file | [`iiwa7_pretrain_move_horizontal.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_horizontal.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=pretrain_move_horizontal` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
@@ -436,7 +436,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Dashboard | Cued reaching › Cued Reaches › Vertical |
 | Tabs | **Either end** · Restricted cued · Cued, can correct · Cued, one choice (default in bold). They set `centre_out.target`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_vertical.yaml`](../../sinthlab_bringup/config/pretrain_move_vertical.yaml) |
-| Launch file | [`iiwa7_pretrain_move_vertical.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_vertical.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=pretrain_move_vertical` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
@@ -643,7 +643,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Dashboard | Cued reaching › Cued Reaches › Rails (switchable) |
 | Tabs | **Either end** · Restricted cued · Cued, can correct · Cued, one choice (default in bold). They set `centre_out.target`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_rails.yaml`](../../sinthlab_bringup/config/pretrain_move_rails.yaml) |
-| Launch file | [`iiwa7_pretrain_move_rails.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_rails.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=pretrain_move_rails` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
@@ -858,7 +858,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Dashboard | Cued reaching › Cued Reaches › Free (3-D) |
 | Tabs | **Any direction** · Cued (default in bold). They set `free_reach.cue`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_free.yaml`](../../sinthlab_bringup/config/pretrain_move_free.yaml) |
-| Launch file | [`iiwa7_pretrain_move_free.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_free.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=pretrain_move_free` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |

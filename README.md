@@ -274,12 +274,12 @@ document a new parameter, see [§10](#10-development--contributing).
 
 ### Without the dashboard
 The same controls from a terminal (namespace `lbr`, Free Move shown). Every task runs the one
-orchestrator node, `free_move_orchestrator`, configured by its YAML; each task's launch file is in the
-[quick reference](#scenario-quick-reference).
+orchestrator node, `free_move_orchestrator`, from the one launch file, `free_move.launch.py`, configured by
+its YAML: `task:=` names it (each task's name is in the [quick reference](#scenario-quick-reference)).
 
 ```bash
-ros2 launch sinthlab_bringup iiwa7_pretrain_free_move.launch.py                            # start; Ctrl-C stops
-ros2 launch sinthlab_bringup iiwa7_pretrain_free_move.launch.py params_file:=/path/edited.yaml
+ros2 launch sinthlab_bringup free_move.launch.py task:=pretrain_free_move                   # start; Ctrl-C stops
+ros2 launch sinthlab_bringup free_move.launch.py params_file:=/path/edited.yaml               # an edited copy
 
 ros2 topic echo /lbr/experiment_status                                                     # where the run is
 ros2 param set /lbr/free_move_orchestrator visual_cue.enabled false                        # live: next trial
@@ -289,12 +289,13 @@ ros2 service call /lbr/free_move_orchestrator/stop std_srvs/srv/Trigger         
 
 A `ros2 param set` on anything that is not live is **rejected with the reason**, because the
 orchestrator read it once at start-up. A start pose whose elbow bends the other way from the park
-pose is refused. Every task's launch also accepts `clik_nullspace_cfg:=`.
+pose is refused. The CLIK's redundancy posture is built from the start pose of the file the launch runs
+(`move_to_start.target_joint_position`), so it always matches; `clik_nullspace_cfg:=` overrides it.
 
 ### Files the dashboard writes
 | Where | What |
 |---|---|
-| `experiment_ctrl_gui/runs/<exp>_<time>.yaml` | the edited parameter copy a Start used (only when something was edited), plus `…_clik_nullspace.yaml` when a CLIK start pose was edited |
+| `experiment_ctrl_gui/runs/<exp>_<time>.yaml` | the edited parameter copy a Start used (only when something was edited) |
 | `experiment_ctrl_gui/logs/<exp>_<time>.log` | the full launch output of each run |
 | `analysis/YYYYMMDD_subject_task_HHMMSS/` | the trial recordings, written by the orchestrator as always ([§7](#7-data-collected)) |
 | `analysis/sessions.csv` | one row per run, added when the run ends ([behavioural tables](#behavioural-tables-trialscsv-and-sessionscsv)) |
@@ -632,18 +633,18 @@ ros2 launch sinthlab_bringup iiwa7_moveit_apple.launch.py mode:=gazebo rviz:=tru
 ### Running from the dashboard
 The [dashboard](#quick-start-the-experiment-dashboard) runs exactly the launches below, with the
 SmartPad checklist, parameters, status and log on one page. The steps below are the terminal way, and
-what the dashboard does for you. The launches accept `params_file:=/path/to.yaml` to run an edited
-parameter copy; every task's launch also accepts `clik_nullspace_cfg:=`.
+what the dashboard does for you. Every task is `ros2 launch sinthlab_bringup free_move.launch.py task:=<task>`;
+`params_file:=/path/to.yaml` runs an edited parameter copy instead.
 
 ### Scenario quick reference
-| # | Scenario | Launch file | SmartPad app (FRI) | ROS controller | Page |
+| # | Scenario | `free_move.launch.py task:=` | SmartPad app (FRI) | ROS controller | Page |
 |---|----------|-------------|--------------------|----------------|------|
-| 1 | Maze (generated, a new maze each day) | `iiwa7_maze_gen.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Maze](docs/tasks/maze.md) |
-| 2 | Cued Reaches: Horizontal, Vertical, Rails (switchable), Free (3-D; jumps and bumps) | `iiwa7_pretrain_move_<variant>.launch.py` (`horizontal`, `vertical`, `rails`, `free`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Cued Reaches](docs/tasks/cued-reaches.md) |
-| 3 | Color Rule (Rail / No rail) | `iiwa7_colour_rule.launch.py` (`free_move.rail_axis` `y` / `frontal`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Color Rule](docs/tasks/color-rule.md) |
-| 4 | N-Choice (asterisk of rails) | `iiwa7_n_choice.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [N-Choice](docs/tasks/n-choice.md) |
-| 5 | Foraging (Plane / 3-D) | `iiwa7_forage.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Foraging](docs/tasks/foraging.md) |
-| P | Handling: Free Move; Monkey profile: Reach Map | `iiwa7_pretrain_free_move.launch.py`, `iiwa7_reach_map.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md) |
+| 1 | Maze (generated, a new maze each day) | `maze_gen` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Maze](docs/tasks/maze.md) |
+| 2 | Cued Reaches: Horizontal, Vertical, Rails (switchable), Free (3-D; jumps and bumps) | `pretrain_move_<variant>` (`horizontal`, `vertical`, `rails`, `free`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Cued Reaches](docs/tasks/cued-reaches.md) |
+| 3 | Color Rule (Rail / No rail) | `colour_rule` (`free_move.rail_axis` `y` / `frontal`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Color Rule](docs/tasks/color-rule.md) |
+| 4 | N-Choice (asterisk of rails) | `n_choice` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [N-Choice](docs/tasks/n-choice.md) |
+| 5 | Foraging (Plane / 3-D) | `forage` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Foraging](docs/tasks/foraging.md) |
+| P | Handling: Free Move; Monkey profile: Reach Map | `pretrain_free_move`, `reach_map` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md) |
 
 **One control paradigm.** Every scenario uses FRI **POSITION** command mode with the **cabinet**
 (`LbrImpedanceControlServer`) running the Cartesian impedance spring at 1000 Hz, and the same
@@ -839,7 +840,7 @@ The codebase keeps a hard line between **hardware bring‑up** and **experiment 
 
 ```mermaid
 flowchart LR
-    D["dashboard or terminal"] -- "ros2 launch<br/>[params_file:=…]<br/>[clik_nullspace_cfg:=…]" --> L["iiwa7_*.launch.py<br/>(thin per-experiment wrapper)"]
+    D["dashboard or terminal"] -- "ros2 launch<br/>task:=…<br/>[params_file:=…]" --> L["free_move.launch.py<br/>(every task; builds the CLIK posture)"]
     L --> B["experiment_base.launch.py<br/>(shared)"]
     B --> HW["iiwa7_hardware.launch.py<br/>FRI client · ros2_control<br/>robot_state_publisher · controller spawners"]
     B --> O["orchestrator node<br/>trial state machine"]
@@ -848,14 +849,15 @@ flowchart LR
     O --> R["TrialRecorder"]
 ```
 
-- **Launch files own the hardware.** Every experiment launch is a *thin wrapper* (~25 lines) over one
-  shared [`experiment_base.launch.py`](sinthlab_bringup/launch/experiment_base.launch.py), which does
-  the identical hardware setup for every experiment: build the `robot_description`, include
+- **Launch files own the hardware.** Every task runs [`free_move.launch.py`](sinthlab_bringup/launch/free_move.launch.py)
+  `task:=<task>`, over one shared [`experiment_base.launch.py`](sinthlab_bringup/launch/experiment_base.launch.py),
+  which does the identical hardware setup for every experiment: build the `robot_description`, include
   `iiwa7_hardware.launch.py` (FRI client + `ros2_control` + broadcasters), and start the
-  orchestrator. A wrapper supplies only the three things that differ — the **config YAML**, the
-  **orchestrator** to run, and the **controllers**: `lbr_joint_position_command_controller` is always
-  the ACTIVE one, and every task additionally loads `kuka_clik_controller` INACTIVE for the
-  orchestrator to switch to.
+  orchestrator. `free_move.launch.py` supplies what differs: the **config YAML** (`config/<task>.yaml`, or
+  `params_file:=`), the CLIK's **redundancy posture**, built from that YAML's start pose
+  ([`helpers/clik_posture.py`](sinthlab_bringup/sinthlab_bringup/helpers/clik_posture.py)), the
+  **orchestrator**, and the **controllers**: `lbr_joint_position_command_controller` is always
+  the ACTIVE one, and `kuka_clik_controller` is loaded INACTIVE for the orchestrator to switch to.
 
 - **The orchestrator owns the ROS side.** Each launch runs one orchestrator node, which builds the
   experiment's **trial state machine**. Every task uses the same node, `free_move_orchestrator`,
@@ -1033,7 +1035,7 @@ sequenceDiagram
     Note over Op,CAB: hold the enabling switch
     CAB->>CAB: to the task's park (park=elbow_neg / elbow_pos from the dashboard): already at a park pose, one PTP;<br/>else joint PTP to mechanical zero, then the park (position control)
     Note over CAB: opens FRI, waits ~60 s for the FRI client
-    Op->>ROS: ros2 launch sinthlab_bringup iiwa7_*.launch.py
+    Op->>ROS: ros2 launch sinthlab_bringup free_move.launch.py task:=…
     ROS->>CM: start ros2_control_node (FRI client) + robot_state_publisher
     CM-->>CAB: FRI session → COMMANDING_ACTIVE
     ROS->>CM: spawn joint_state_broadcaster

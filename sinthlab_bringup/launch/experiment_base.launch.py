@@ -1,8 +1,8 @@
 """Shared base launch for all sinthlab experiments.
 
 Brings up the KUKA hardware (FRI position mode + controllers via iiwa7_hardware.launch.py) and
-starts the experiment's orchestrator node. Each task's launch file (iiwa7_<task>.launch.py) is a thin
-wrapper that includes this and passes:
+starts the experiment's orchestrator node. free_move.launch.py (every task, task:=<name>) includes this
+and passes:
 
   * params_file  - the experiment parameter YAML (loaded onto the orchestrator)
   * orchestrator - the orchestrator executable (e.g. free_move_orchestrator.py)

@@ -246,7 +246,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Dashboard | Handling › Free Move |
 | Tabs | **Session** · Long moves (default in bold). They set `long_move.reward`, live: clicking a tab during a run switches from the next session. |
 | Parameter file | [`pretrain_free_move.yaml`](../../sinthlab_bringup/config/pretrain_free_move.yaml) |
-| Launch file | [`iiwa7_pretrain_free_move.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_free_move.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=pretrain_free_move` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Uniform 1000; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |

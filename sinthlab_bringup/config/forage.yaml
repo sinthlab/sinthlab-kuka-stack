@@ -103,8 +103,8 @@
     move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
       update_rate: 200  # Action loop rate [Hz]
       # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
-      # +X toward the subject. Keep equal to nullspace_desired_configuration in
-      # config/clik_nullspace_pretrain_vertical.yaml.
+      # +X toward the subject.
+      # The CLIK's redundancy posture is built from it at launch.
       target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
       joint_move_tolerance: 0.03  # Maximum joint error at the target [rad]
       wait_for_physical_arrival: true  # Wait for the measured arm position to reach the target
