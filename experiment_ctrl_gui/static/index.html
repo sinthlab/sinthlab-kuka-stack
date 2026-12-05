@@ -10,7 +10,10 @@
 <!-- The run bar: what you touch every few minutes, always in view. It reads as the steps of a session, in order:
      the monkey, the set-up, the task, the reward; then the run buttons. A step is ticked when it is done. -->
 <header class="runbar">
-  <div class="rb-brand" title="KUKA Experiment Control · sinthlab · LBR iiwa7 · ROS 2 Jazzy"><span class="logo" aria-hidden="true"></span></div>
+  <!-- The run lamp: the run state at a glance, readable from across the room (app.js renderControls): grey idle,
+       green running, amber paused, parked, starting or stopping, red a fault (ROS or the dashboard lost, a safety
+       abort, a refused start). Its tooltip is the state in words, as the status pill below. -->
+  <div class="rb-brand"><span class="run-lamp idle" id="run-lamp" role="img" aria-label="Run state: idle" title="Idle"></span></div>
   <div class="rb-steps">
     <!-- 1. The monkey: its profile (feel, reach, pacing, reward) applies to every free-move task. The Reach Map, which
          measures his reach once or twice per animal, is run from Profile… (its Reach section). -->
