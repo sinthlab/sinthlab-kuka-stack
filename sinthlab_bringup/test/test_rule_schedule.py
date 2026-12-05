@@ -177,7 +177,7 @@ def test_live_registry():
 def test_colour_rule_is_its_own_task():
     experiments = pytest.importorskip("experiments")
     e = experiments.BY_KEY["colour_rule"]
-    assert e.group == "experiments" and e.paradigm_param == "free_move.rail_axis"
+    assert e.group == "choices" and e.paradigm_param == "free_move.rail_axis"
     assert [k for k, _ in e.paradigms] == ["y", "frontal"]
     for key in ("move_horizontal", "move_vertical"):            # no longer a training tab
         assert "rule" not in [k for k, _ in experiments.BY_KEY[key].paradigms]

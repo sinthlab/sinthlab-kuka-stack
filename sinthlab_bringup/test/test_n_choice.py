@@ -217,7 +217,7 @@ def test_n_choice_columns_and_session(tmp_path):
 def test_card_config_and_registry():
     experiments = pytest.importorskip("experiments")
     e = experiments.BY_KEY["n_choice"]
-    assert e.group == "experiments" and e.launch_file == "iiwa7_n_choice.launch.py"
+    assert e.group == "choices" and e.launch_file == "iiwa7_n_choice.launch.py"
     import yaml
     d = yaml.safe_load((ROOT / "sinthlab_bringup/config/n_choice.yaml").read_text())["/**"]["ros__parameters"]
     assert d["experiment"] == "n_choice" and d["free_move"]["rail_axis"] == "rays"

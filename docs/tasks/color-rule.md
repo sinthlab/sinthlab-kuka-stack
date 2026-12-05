@@ -11,7 +11,7 @@ Ring color cues left or right. The rule reverses without warning at criterion.
 - **Juice:** for the end the color means under the current rule, with the reward tone (800 Hz) and the whole ring white. The other end gets no juice, the wrong-choice tone (400 Hz) and a dark ring. These are the [standard cues](../../README.md#the-cues-the-same-in-every-task), the same in every task.
 - **Reversal:** once he reaches criterion in a block (by default 80 % of the last 20 choices correct, at least 20 choices in the block), red and blue swap ends from the next trial. Nothing marks the reversal: the cues stay the same, and only the outcome of his choices (reward or wrong-choice tone) changes.
 - **Variants:** **Rail** (held to a horizontal rail) or **No rail** (free in the plane facing him), chosen per run. The criterion is the same for both.
-- **Where it sits:** a task of its own under Experiments, not a training step. Some days it is all that runs. He should already make cued left/right reaches reliably (Cued Reaches, Horizontal, **Cued, one choice**).
+- **Where it sits:** under Choices in the task menu, a task of its own rather than a training step. Some days it is all that runs. He should already make cued left/right reaches reliably (Cued Reaches, Horizontal, **Cued, one choice**).
 - **Arm:** the free-move node at the maze start, SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile it accepts), damping 0.7, elbow 30; the elbow-positive park. The arm takes the apple back 0.5 s after every outcome (the snatch).
 - **Don't** add haptic guidance to this task: the buzz grows toward the correct end, so it would give the answer away. `colour_rule.yaml` has no `haptic` block on purpose.
 
@@ -144,7 +144,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 
 | | |
 |---|---|
-| Dashboard | Experiments › Color Rule |
+| Dashboard | Choices › Color Rule |
 | Tabs | **Rail** · No rail (default in bold). They set `free_move.rail_axis`, per-run: chosen before Start. |
 | Parameter file | [`colour_rule.yaml`](../../sinthlab_bringup/config/colour_rule.yaml) |
 | Launch file | [`iiwa7_colour_rule.launch.py`](../../sinthlab_bringup/launch/iiwa7_colour_rule.launch.py) |

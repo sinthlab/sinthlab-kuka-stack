@@ -69,7 +69,7 @@ flowchart LR
 | `runner.py` | runs one `ros2 launch` in its own process group, pumps its output into the log ring buffer (5000 lines) and `logs/`, and stops it: SIGINT → 20 s → SIGTERM → 5 s → SIGKILL |
 | `ros_bridge.py` | `RosBridge`: an rclpy node on a background executor that subscribes to `experiment_status`, `lbr_state` and the CLIK's `target_frame` (the live view's pull point) and calls `set_parameters_atomically` / `stop`. `UnavailableBridge` when ROS is not sourced. `DemoBridge` for `--demo` |
 | `kinematics.py` | solves the start pose from a requested height: 6-D IK straight up or down from the current start, checked against reach, joint limits, the elbow and the floor. Builds the iiwa7 URDF with xacro, so it needs ROS sourced; without it the field says why |
-| `experiments.py` | the experiments (launch file, YAML, orchestrator node, SmartPad profile, controllers, run name, `group`): definitions grouped under **Experiments** and **Pre-training** (`GROUPS`); an experiment's `paradigms` appear as nested tabs on its card and set its `paradigm_param` for the next Start (Free Move: Session / Long moves, `long_move.reward`; Move Vertical / Horizontal: either / cued end, `centre_out.target`), and parameters of some paradigms only (`live_params.PARADIGM_ONLY`) are shown only under those; cautions and linked parameters |
+| `experiments.py` | the experiments (launch file, YAML, orchestrator node, SmartPad profile, controllers, run name, `group`): definitions grouped by training stage (`GROUPS`: Handling, Cued reaching, Routes, Choices, Search); an experiment's `paradigms` appear as nested tabs on its card and set its `paradigm_param` for the next Start (Free Move: Session / Long moves, `long_move.reward`; Move Vertical / Horizontal: either / cued end, `centre_out.target`), and parameters of some paradigms only (`live_params.PARADIGM_ONLY`) are shown only under those; cautions and linked parameters |
 | `params.py` | YAML → flat dotted names; descriptions and notes; type coercion; per-run edits; the edited YAML and CLIK posture files; the Fixed tab's sections |
 | `board.py` | the Diagnostics page's Visual cue tab: sends each board command over the board's Wi-Fi or, as `GET /<cmd>`, over the serial link through the StarTech adapter; `FakeBoard` for `--demo` |
 | `ttl.py` | the Diagnostics page's TTL sync tab: relays `STATUS` / `ALLOFF` / `PULSE` to the cabinet's UDP 30002; `FakeCabinet` for `--demo` |
@@ -146,7 +146,7 @@ Live motion parameters: every move's `speed_scale` is live in every experiment, 
 
 ## Monkey profiles
 
-Each monkey has a profile shared by every task: Free Move, Reach Map, Restricted Move, Cued Reaches, Color Rule, N-Choice, Foraging, and Maze.
+Each monkey has a profile shared by every task: Free Move, Reach Map, Cued Reaches, Color Rule, N-Choice, Foraging, and Maze.
 
 | Layer | Settings | Location |
 |---|---|---|
@@ -162,7 +162,7 @@ Pending edits take precedence over a profile, and profile values take precedence
 - **Profile records.** Each save increments the profile version and appends a record to `<ID>.changes.jsonl` with the timestamp, version, source, note, and changed values. The generated run YAML names the profile and version and records its values. The recording folder contains a snapshot in `subject_profile.yaml`.
 - **New profiles.** Select **New monkey…** to create a profile using the default values. If an existing subject has no profile, **Create** in the Monkey menu uses the selected task’s current settings. The `test` subject uses task defaults and has no profile.
 - **Changing subjects.** Saved live edits follow their monkey. If you have other pending edits, choose whether to keep them, clear them, or cancel. If you enter a different subject ID in the **Start** dialog, the dashboard selects that monkey first so you can review the settings. **Session history** can display another subject’s sessions independently.
-- **Reach Map.** This pre-training task measures reach in the frontal plane from the vertical tasks’ start pose. **Long moves** rewards movements that reach the distance threshold (`long_move.min_m`). **New best** rewards a movement when it exceeds the previous best in its direction by at least `reach_map.margin_m`. Both modes can be selected during a run. A direction’s best is tracked for the whole run.
+- **Reach Map.** This handling task measures reach in the frontal plane from the vertical tasks’ start pose. **Long moves** rewards movements that reach the distance threshold (`long_move.min_m`). **New best** rewards a movement when it exceeds the previous best in its direction by at least `reach_map.margin_m`. Both modes can be selected during a run. A direction’s best is tracked for the whole run.
 - **Reach Map results.** The map uses the run’s trajectory CSVs and refreshes every 5 seconds during a run. It shows the farthest point of each outward movement and the farthest and comfortable reach by direction. Comfortable reach is the 80th percentile by default (`reach_map.percentile`). Directions limited by the workspace are unchecked by default. Horizontal reach is measured about 5 cm below the horizontal rail, where there is more room to reach sideways. Selected values and the map record can be saved only to the recorded monkey’s profile. See [the map endpoint](reach_view.py) and [reach calculations](../sinthlab_bringup/sinthlab_bringup/helpers/reach_map.py).
 
 ---
@@ -304,7 +304,7 @@ POSTs need the header `X-Experiment-Ctrl: 1`; errors return 409 with `{"ok": fal
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/experiments` | every experiment, its tab (`group`) and its SmartPad selections |
-| GET | `/api/groups` | the experiment-list tabs, in order: `experiments`, `pretraining` |
+| GET | `/api/groups` | the task menu's groups, in training order: `handling`, `cued_reaching`, `routes`, `choices`, `search` |
 | GET | `/api/params/<exp>` | `params` (typed rows with tier, value, default, description, notes, caution, links, limits, choices, step), `groups` (block docs), `fixed` (Fixed tab sections) |
 | GET | `/api/state` | runner state, ROS availability, status, robot, data folder, edit counts |
 | GET | `/api/logs` | the log ring buffer |

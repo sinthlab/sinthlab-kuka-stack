@@ -10,7 +10,7 @@ Push the apple along felt rails to the goal. A new maze each day, one reward.
 - **One trial:** after the go cue he pushes the apple along the rails, sideways and down, to the goal.
 - **Juice:** once, at the goal, with the reward cue: the 800 Hz tone and the whole ring white.
 - **Variants:** none. One maze, drawn from a few numbers in the `maze` block, new each day, on the free-move node.
-- **Where it sits:** a task of its own under Experiments. It starts with the feel saved in the monkey's profile, so tune it in Free Move first.
+- **Where it sits:** under Routes in the task menu. It starts with the feel saved in the monkey's profile, so tune it in Free Move first.
 - **Arm:** the end effector starts at about (0.38, 0.01, 1.03) m, the apple level toward him; the maze hangs below. SmartPad "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30. It parks with the elbow positive: start the SmartPad app with the maze selected on the dashboard, or the run refuses its first move.
 - **After the outcome:** the snatch: the arm holds 0.5 s, then leaves for park whether or not he lets go.
 
@@ -76,7 +76,7 @@ None. There is one maze, generated from the `maze` block (`free_move_orchestrato
 
 Suggested; not yet tried with a monkey.
 
-1. **Before this task:** Free Move (handling, the feel tuned and saved to the profile), then a rail task such as Restricted Move, so that pushing the apple along a rail is familiar.
+1. **Before this task:** Free Move (handling, the feel tuned and saved to the profile), then Cued Reaches on a rail, so that pushing the apple along a rail is familiar.
 2. **First sessions,** with `maze.turns` 0 or 1 and `maze.forks` 0: a route with no choice.
 3. **More turns, then forks,** between sessions or live, as he reaches the goal reliably.
 4. **Learning within a day:** with a new maze each day, compare the first and last three searches in `sessions.csv` (`t_goal_first3_s` against `t_goal_last3_s`, `dead_ends_first3` against `dead_ends_last3`).
@@ -170,7 +170,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 
 | | |
 |---|---|
-| Dashboard | Experiments › Maze |
+| Dashboard | Routes › Maze |
 | Parameter file | [`maze_gen.yaml`](../../sinthlab_bringup/config/maze_gen.yaml) |
 | Launch file | [`iiwa7_maze_gen.launch.py`](../../sinthlab_bringup/launch/iiwa7_maze_gen.launch.py) |
 | Orchestrator node | `free_move_orchestrator` |

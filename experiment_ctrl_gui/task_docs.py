@@ -65,7 +65,7 @@ def _block(name: str) -> Tuple[str, str]:
 
 # ---------------------------------------------------------------- cards
 def cards() -> List[Tuple[str, str, str, List[ex.Experiment]]]:
-    """(card key, label, summary, experiments) in dashboard order: Experiments, then Pre-training."""
+    """(card key, label, summary, experiments) in dashboard order: by group (GROUPS), then as listed."""
     out: Dict[str, Tuple[str, str, List[ex.Experiment]]] = {}
     for group, _ in ex.GROUPS:
         for e in ex.EXPERIMENTS:
