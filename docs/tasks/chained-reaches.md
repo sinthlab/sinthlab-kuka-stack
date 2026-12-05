@@ -320,11 +320,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
-- `n_chains`: trials with an outcome (the goal, a wrong arm or a wrong leg)
-- `pct_correct`: goals over those [%]
-- `pct_corner`: trials that reached the corner over trials past the go cue [%]
+- `pct_corner`: trials that got round to the second cue, of those past the go cue [%]
+- `median_end_s`: median, from the go cue to the goal [s]
 - `pct_clean`: felt T, can correct: goals with no wrong end first, over goals [%]
-- `median_end_s`: median time from the go cue to the goal [s]
 
 </details>
 <!-- END GENERATED: reference -->

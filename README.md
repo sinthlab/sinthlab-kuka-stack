@@ -1674,7 +1674,7 @@ folder gets plain tables of what happened, written as each trial ends:
 | `<run folder>/trials.csv` | trial | the common columns below, then the task's own (centre-out: target, closed end, chosen end, correct) |
 | `<run folder>/movements.csv` | movement | Long moves only: length, straightness, duration, peak speed, rewarded |
 | `<run folder>/tables.md` | | what every column means |
-| `analysis/sessions.csv` | run (Start to Stop) | date, subject, experiment, paradigms, trials, % success, rewards, valve time, the task's key settings at the start and what changed during the run, plus the task's own summary (centre-out: % correct) |
+| `analysis/sessions.csv` | run (Start to Stop) | date, subject, experiment, paradigms, the run's numbers (trials, % completed, % correct, time to outcome, misses; [below](#a-runs-numbers-defined-once)), rewards, valve time, the task's key settings at the start and what changed during the run, plus the task's own numbers (Cued Reaches: side bias) |
 
 **Common columns:** run, session id, **subject**, experiment, paradigm, trial, times (trial start, go
 cue, outcome, trial end; Unix s on the ROS computer), outcome (`reach`, `reach_wrong`, `goal`,
@@ -1713,6 +1713,19 @@ this run's folder and no other; from a terminal it is left out.
 **The data folder** is `~/lbr-stack/src/sinthlab-kuka-stack/analysis`, or `$SINTHLAB_DATA_DIR` if set,
 for the recorder and the dashboard alike, so a dashboard started from a test checkout (`~/lbr-test`)
 still finds the runs.
+
+#### A run's numbers, defined once
+
+How the monkey did in a run is defined once, in [`helpers/run_stats.py`](sinthlab_bringup/sinthlab_bringup/helpers/run_stats.py) and, for a task's own numbers, in its file in `helpers/tasks/` (`correct` and `stats` in its `TaskSpec`). sessions.csv (and Today vs recent), the end-of-run summary with its notes line, and the Run view during a run all take them from there: the Run view over each number's window (the last 20 trials it counts), the other two over the whole run.
+
+- **Trials:** his trials. Stop and Pause (the operator's) and Foraging probes (nothing to complete) are counted apart (`n_stops`, `n_probes`).
+- **Completed** (`pct_completed`): trials that ended in a response, right or wrong, of his trials that were not aborted. Aborted trials (go cue failed, safety trip, SmartPad mismatch) are rarely his doing and are counted apart (`n_aborted`).
+- **Correct** (`pct_right`, of `n_scored`): only where the task has a right answer and he can be wrong, by the task's rule: Cued Reaches on a rail, the first end reached on the cued tabs; Cued Reaches Free, the Cued tab; Chained Reaches, the goal, Felt L left out; the Color Rule, the end the colour means; N-Choice, a best direction.
+- **Time to outcome** (`median_latency_s`): from the go cue, over the completed trials.
+
+These columns replaced `n_trials`, `n_success`, `success_pct` and the tasks' `pct_correct`, `pct_first_correct` and `pct_chose_best` in December 2026, when the three places were made to agree (they counted Stop, aborted trials, wrong ends and the Either end tab differently). A `sessions.csv` written before then shows "–" for them in Today vs recent until `python3 analysis/outcome_tables.py` rebuilds it; the rebuild drops the old columns, keeping them only for runs whose recordings are no longer in the data folder.
+
+**Adding a task's numbers.** Declare them in the task's file in `helpers/tasks/`, as a `Fraction` (n of the trials it counts), an `Average` (median or mean of a trials.csv column) or a `Total` (anything else, from the run's trials). Each says its label and hint, its `sessions.csv` column, and whether the Run view shows it (and over how many trials) and the end-of-run summary does; `foraging.py` and `cued_reaches.py` are worked examples.
 
 **Adding a task's columns.** Register a `TaskTables` subclass for the experiment in
 `helpers/outcome_tables.py` (the module's docstring has a template; `CentreOutTables` is a worked

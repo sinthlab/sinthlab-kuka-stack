@@ -80,9 +80,9 @@ Suggested; not yet tried with a monkey.
 
 1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then reaches along a rail in Cued Reaches. N-Choice starts where Move Vertical does, so rails can go up as well as down.
 2. **First sessions, 2 choices,** with the defaults (`full` start, `deplete` 0.3, `recover` 0.1).
-3. **More choices,** one tab at a time, once he takes every direction and switches after unpaid choices. Follow `reward_rate`, `pct_chose_best`, `pct_switch` and `choice_counts` in `sessions.csv` across days.
+3. **More choices,** one tab at a time, once he takes every direction and switches after unpaid choices. Follow `reward_rate`, `pct_right` (chose best), `pct_switch` and `choice_counts` in `sessions.csv` across days.
 
-If he keeps to one direction whatever it pays, `choice_counts` shows it; a larger `deplete` or a lower `p_min` makes that direction pay less, sooner. With the defaults, taking the directions in a fixed order always picks a best direction (see Open questions), so read `pct_chose_best` together with the order of his choices.
+If he keeps to one direction whatever it pays, `choice_counts` shows it; a larger `deplete` or a lower `p_min` makes that direction pay less, sooner. With the defaults, taking the directions in a fixed order always picks a best direction (see Open questions), so read `pct_right` together with the order of his choices.
 
 ## Before the first session
 
@@ -112,7 +112,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 **Sidecar:** each trial has an `n_choice` block, written before the choice: `p` (every direction's probability), `best` (the direction or directions with the highest) and `choices` (choices so far in the run).
 
-**Learning measures:** per trial, `choice`, `rewarded`, `p_chosen`, `best`, `chose_best` and `p_values`; per session, `reward_rate`, `pct_chose_best`, `pct_switch` and `choice_counts`. The columns are listed in the reference below. Every trial's probabilities are recorded so that learning models can be fitted to the choices.
+**Learning measures:** per trial, `choice`, `rewarded`, `p_chosen`, `best`, `chose_best` and `p_values`; per session, `reward_rate`, `pct_right`, `pct_switch` and `choice_counts`. The columns are listed in the reference below. Every trial's probabilities are recorded so that learning models can be fitted to the choices.
 
 ## Code
 
@@ -139,7 +139,7 @@ No problems recorded yet; this task has not been run on the rig.
 - 2026-11-25: changes shared by every free-move task: the quiet window starts at 0.5 s, with an optional staircase; an early touch gets a quick retreat and yellow flashes; the resting force is calibrated at Start, before the monkey is in.
 - 2026-11-24: one reward cue in every task, the whole ring white.
 - 2026-11-23: built (Zach chose an asterisk over a fan of rails in the lower half, starting at Move Vertical's start so rails can go up). The same day: the number of choices became the card's tabs, 2 to 8, always evenly spaced, to work up from 2 over sessions (Zach expects no more than 4 or 5); and a layout the arm cannot reach is refused at start-up and on the dashboard.
-- Open: with the defaults, the probabilities depend only on the order of his choices, and taking the directions in a fixed order (left, right, left, ...) always picks a best direction (checked by simulation for 2, 3 and 4 choices from a `full` start). Is `pct_chose_best` then a measure of tracking, or should the schedule differ between directions or carry some noise?
+- Open: with the defaults, the probabilities depend only on the order of his choices, and taking the directions in a fixed order (left, right, left, ...) always picks a best direction (checked by simulation for 2, 3 and 4 choices from a `full` start). Is `pct_right` then a measure of tracking, or should the schedule differ between directions or carry some noise?
 - Open: recovery is applied after each choice, not each trial (a time-out or early touch changes nothing); `n_choice.recover`'s help and dashboard label now say so (#36). Should a missed trial let the directions recover too?
 - Open: with `reward_pulse.enabled` false, a draw that pays gives no cue at all (no tone, ring dark), while an unpaid one still plays the wrong-choice tone. Is that what we want when the pulse is off?
 
@@ -342,10 +342,8 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
-- `n_choices`: trials ending in a choice
-- `reward_rate`: choices that paid over all choices [%]
-- `pct_chose_best`: choices of a best direction [%]
-- `pct_switch`: choices of a different direction from the previous choice [%]
+- `reward_rate`: choices that paid, of all choices [%]
+- `pct_switch`: choices of a different direction from the one before [%]
 - `choice_counts`: choices per direction (direction=n; ...)
 
 </details>

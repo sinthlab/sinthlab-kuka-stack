@@ -265,5 +265,5 @@ def test_rule_columns_and_session_summary(tmp_path):
         (run / f"t{m['trial_index']}.meta.json").write_text(json.dumps(m))
         ot.append_trial(run, m)
     sess = ot.session_row(run)
-    assert (sess["n_reversals"], sess["choices_to_criterion"], sess["pct_correct"]) == (1, 2.0, 75.0)
-    assert sess["n_choices"] == 4
+    assert (sess["n_reversals"], sess["choices_to_criterion"], sess["pct_right"]) == (1, 2.0, 75.0)
+    assert sess["n_scored"] == 4

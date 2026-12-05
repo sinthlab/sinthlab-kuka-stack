@@ -400,8 +400,9 @@ def test_trial_and_session_columns():
     assert rows[0]["goal"] == 1 and rows[1]["goal"] == 0 and rows[1]["t_goal_s"] == "" and rows[1]["dead_ends"] == "1 1"
     assert rows[0]["seed"] == 3 and rows[0]["forks"] == 1 and rows[0]["turns"] == 2
     as_csv = [{k: str(v) for k, v in r.items()} for r in rows]
-    s = tab.session_fields(as_csv)
-    assert set(s) == set(tab.session_columns)
+    from sinthlab_bringup.helpers import run_stats
+    s = run_stats.session_fields(as_csv, "maze_gen")
+    assert set(run_stats.session_columns("maze_gen")) == set(s)
     assert s["n_searches"] == 4 and s["pct_goal"] == 75.0 and s["t_goal_first3_s"] == 6.0 and s["dead_ends_first3"] == 1.0 and s["dead_ends_last3"] == 0.67
 
 
