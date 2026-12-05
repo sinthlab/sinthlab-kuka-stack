@@ -97,6 +97,51 @@ def test_the_centre_out_follows_a_switch_from_the_next_trial():
     assert got == [(goal, True)]
 
 
+def _cfg(name):
+    return flat(next(iter(yaml.safe_load((CFG.parent / name).read_text()).values()))["ros__parameters"])
+
+
+def test_rails_has_everything_the_fixed_rails_have():
+    """Rails (switchable) is to replace Cued Reaches Horizontal and Vertical: it has every setting they have
+    (the haptic guidance and the force sensor included), apart from their fixed rail ends, with the haptic and
+    sensor values they share. The buzz's start differs (10 cm on the horizontal rail, 5 cm on the vertical one):
+    one value serves both rails here, the vertical rail's, since 10 cm would buzz from the centre of a 7 cm rail.
+    The Color Rule never gets haptics: the buzz would point at the rule's answer."""
+    rails = params()
+    h, v = _cfg("pretrain_move_horizontal.yaml"), _cfg("pretrain_move_vertical.yaml")
+    for name, fixed in (("horizontal", h), ("vertical", v)):
+        missing = set(fixed) - set(rails) - {"free_move.rail_min_m", "free_move.rail_max_m"}
+        assert not missing, (name, sorted(missing))
+    for k in h:
+        if k.startswith(("haptic.", "end_effector.")) and h[k] == v.get(k):
+            assert rails[k] == h[k], k
+    assert rails["haptic.enabled"] is True and rails["end_effector.fsr_rate_hz"] > 0
+    assert rails["haptic.ramp_start_m"] == v["haptic.ramp_start_m"] < rails["rails.up_m"]
+    assert not any(k.startswith("haptic.") for k in _cfg("colour_rule.yaml"))
+
+
+def test_the_haptic_distance_follows_a_switch():
+    """The buzz is driven by the distance to the goal end of the rail in force (centre_out.distance_to_goal)."""
+    p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails."))}
+    node = stubs.FakeNode(p)
+    arm = SwitchArm(node)
+    mon = CentreOutMonitor(node, arm)
+    node.params["centre_out.target"] = "either"
+    mon.reload()
+    mon.pick_target()
+    mon.start(lambda end, ok: None)
+    arm.x = 0.12
+    assert mon.distance_to_goal() == pytest.approx(0.03)        # 3 cm short of the right end (0.15)
+    mon.stop()
+    node.params["rails.axis"] = "vertical"
+    arm.reload()
+    mon.reload()
+    mon.pick_target()
+    mon.start(lambda end, ok: None)
+    arm.x = 0.06
+    assert mon.distance_to_goal() == pytest.approx(0.01)        # 1 cm short of the up end (0.07)
+
+
 def test_the_profile_reach_sets_all_four_ends():
     sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
     profiles = pytest.importorskip("profiles")

@@ -250,6 +250,20 @@
       count: 1  # Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses.
       gap_ms: 300  # Time the valve stays closed between pulses [ms], from 100 to 5000
 
+    # THE APPLE'S FORCE SENSOR (FSR), streamed by the end-effector board over the serial link (visual_cue.serial_port)
+    # into four columns of every trial file: fsr_raw, fsr_t_ms, fsr_age_ms, haptic_pct (README, "Haptics and force sensor").
+    end_effector:  # the apple's sensor
+      fsr_rate_hz: 100  # force samples per second recorded into the trial file; 0 = off
+
+    # HAPTIC GUIDANCE (actions/haptic_guidance.py): the apple buzzes harder as it nears the goal end of the rail (either: the nearer end; cued: the cued end); on whichever rail is in force (rails.axis).
+    # Silent beyond ramp_start_m; min_pct there, rising to max_pct at ramp_full_m. Sent over the serial link.
+    haptic:  # the apple's ERM motor
+      enabled: true  # off = no buzz
+      min_pct: 30  # strength as the goal comes within ramp_start_m [%] -- a coin ERM needs some drive to spin at all
+      max_pct: 100  # strength at ramp_full_m and closer [%]
+      ramp_start_m: 0.05  # the buzz starts this far from the goal [m]; one value for both rails: 0.1 (Horizontal's) would buzz from the centre of the 7 cm vertical rail
+      ramp_full_m: 0.02  # full strength this close to the goal [m]
+
     visual_cue:  # NeoPixel ring
       enabled: true  # master switch for the ring; false = dark throughout
       brightness: 0.02  # the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction]
