@@ -55,7 +55,7 @@ The variant (the card's row above the tabs) is fixed from **Start** to **Stop**;
 | **Horizontal** (`move_horizontal`) | The maze start, EE about (0.38, 0.01, 1.03) m | One rail along base Y (`free_move.rail_axis: y`), ±0.15 m | An end, left or right | Yes (from 10 cm); recorded |
 | **Vertical** (`move_vertical`) | 5 cm lower, the middle of the vertical span | One rail along base Z (`z`), ±0.07 m | An end, down or up | Yes (from 5 cm); recorded |
 | **Rails (switchable)** (`move_rails`) | Vertical's | Either rail (`switch`), set by `rails.axis`, live | An end of the rail in force | Yes (from 5 cm, on either rail); recorded |
-| **Free (3-D)** (`move_free`) | Vertical's | Free in a box (`none`), or the plane facing him (`frontal`), per-run | 5 cm in the plane facing him | No; not recorded |
+| **Free (3-D)** (`move_free`) | Vertical's | Free in a box (`none`), or the plane facing him (`frontal`), per-run | 5 cm in the plane facing him | No; recorded |
 
 The rail ends come from the monkey's profile (**Left**, **Right**, **Down**, **Up**) and are per-run; every rail and box is checked against the arm's posture limits on the dashboard and again at start-up (root README, [Guards](../../README.md#guards)). From the maze start, up is the arm's limit (it nears a singular pose above +2 cm), which is why the vertical rail starts 5 cm lower ([The rails and the ring](#the-rails-and-the-ring)).
 
@@ -181,7 +181,7 @@ Seen so far (the first session with a monkey, by 2026-11-25): the arm crept alon
 
 **Events (Free):** `target` (the direction, or `any`), `grip` (the force, N), `jump` (angle) / `jump_end` / `jump_skipped`, `bump` (angle) / `bump_end`, then `reach` or `reach_wrong` with the direction the reach ended in (degrees, 0 = right, 90 = up).
 
-**Per sample:** the free-move tasks' six columns (`eq_dx`..`eq_dz`, the equilibrium from the start; `f_adm_x`..`f_adm_z`, the force that moved it). Horizontal, Vertical and Rails also record the apple's force sensor (`fsr_raw`, `fsr_t_ms`, `fsr_age_ms`, `haptic_pct`; `end_effector.fsr_rate_hz`).
+**Per sample:** the free-move tasks' six columns (`eq_dx`..`eq_dz`, the equilibrium from the start; `f_adm_x`..`f_adm_z`, the force that moved it). Every variant also records the apple's force sensor (`fsr_raw`, `fsr_t_ms`, `fsr_age_ms`, `haptic_pct`; `end_effector.fsr_rate_hz`).
 
 **Sidecar:** `tare` (the trial's quiet-window reading and the calibration it was checked against) and `moves` in every variant; in Free, `free_reach` (cue, direction, perturbation, angle, depth rule, block, cue delay) and `free_reach_result` (whether it was delivered, the force, the depth part and its basis, the crossing angle and error).
 
@@ -200,7 +200,7 @@ Seen so far (the first session with a monkey, by 2026-11-25): the arm crept alon
 ## Open questions and history
 
 - Open: in Free, the `trials.csv` columns `force_n` and `depth_force_n` are always blank (`FreeReachTables` does not fill them); the values are in the sidecar's `free_reach_result`.
-- Open: Free has no `haptic` or `end_effector` block, so no buzz and no force-sensor columns. The force sensor is to be streamed there for the grip abort (consolidation plan, Phase 2).
+- Open: Free has no haptic guidance (no `haptic` block). Its force sensor is recorded; reading it for a release abort is still to build (consolidation plan, Phase 2).
 - Open: the criterion for moving from one tab to the next, and whether **Either end** comes last (as the rail YAMLs have it) or first.
 - Ideas in the code, not built: trigger the jump from hand proximity once camera tracking is live (the delay after the go stands in for it), and read a touch sensor for the grip.
 - 2026-12-05 (Zach): Rails (switchable) gets Horizontal's and Vertical's haptic guidance and force-sensor recording, so it can replace them once rig-checked. One ramp serves both rails: the buzz starts 5 cm from the goal (Horizontal alone uses 10 cm, which would buzz from the centre of the 7 cm vertical rail).
@@ -864,7 +864,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 71 live, 67 per-run |
+| Settings | 71 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -992,7 +992,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (67)</summary>
+<summary>All per-run settings (68)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -1061,6 +1061,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
 | `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
+| `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
 

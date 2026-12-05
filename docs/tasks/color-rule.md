@@ -127,6 +127,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#25): the snatch is the standard in every task and `force_release.snatch` is gone (Zach). This task used to wait for his hand to let go; it now holds 0.5 s after every outcome, time-outs included, then parks at the quick-retreat speed.
 - 2026-12-04 (#37): the standard cues (Zach). The old confirmation tone for either choice (800 Hz, 350 ms) is gone: a correct end plays the reward tone (800 Hz, 800 ms), a wrong end the new wrong-choice tone (400 Hz, 800 ms). The go tone is 800 ms (was 500 ms). A reversal still changes no cue: the outcome of his choices is the only sign.
@@ -134,7 +135,6 @@ No problems recorded yet; this task has not been run on the rig.
 - 2026-12-03: page written as the example for the task page standard.
 - 2026-11-24: one reward cue in every task, the whole ring white. White because red and blue are this task's cues.
 - 2026-11-23: built as a tab on Move Horizontal, then made a task of its own the same day (Zach): some days it is all that runs. **Rail** and **No rail** added, with the same criterion.
-- Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `colour_rule.yaml`).
 
 ## Settings reference
 
@@ -153,7 +153,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 56 live, 68 per-run |
+| Settings | 56 live, 69 per-run |
 
 #### On the front page (Task tab)
 
@@ -256,7 +256,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (68)</summary>
+<summary>All per-run settings (69)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -326,6 +326,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
 | `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
+| `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
 

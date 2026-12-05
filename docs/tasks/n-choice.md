@@ -128,6 +128,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): `p_min` <= `p_max` is checked against changes waiting for the next trial, by the dashboard and by the node, and a set that inverts the range is refused as a whole. **Start** refuses saved edits that invert it, with the reason, and selecting the monkey warns. With fewer than two choices, the session summary's **Switched** shows "–".
 - 2026-12-04 ([#25](https://github.com/sinthlab/sinthlab-kuka-stack/pull/25)): the arm no longer waits for him to let go. After every outcome, a time-out included, it holds `force_release.snatch_after_sec` (0.5 s), then parks at the quick-retreat speed (events `snatch_wait`, `snatch`, which replace `release_wait`, `released`). `force_release.snatch` is gone (Zach, after a rig test).
@@ -141,7 +142,6 @@ No problems recorded yet; this task has not been run on the rig.
 - 2026-11-23: built (Zach chose an asterisk over a fan of rails in the lower half, starting at Move Vertical's start so rails can go up). The same day: the number of choices became the card's tabs, 2 to 8, always evenly spaced, to work up from 2 over sessions (Zach expects no more than 4 or 5); and a layout the arm cannot reach is refused at start-up and on the dashboard.
 - Open: with the defaults, the probabilities depend only on the order of his choices, and taking the directions in a fixed order (left, right, left, ...) always picks a best direction (checked by simulation for 2, 3 and 4 choices from a `full` start). Is `pct_chose_best` then a measure of tracking, or should the schedule differ between directions or carry some noise?
 - Open: recovery is applied after each choice, not each trial (a time-out or early touch changes nothing); `n_choice.recover`'s help and dashboard label now say so (#36). Should a missed trial let the directions recover too?
-- Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `n_choice.yaml`).
 - Open: with `reward_pulse.enabled` false, a draw that pays gives no cue at all (no tone, ring dark), while an unpaid one still plays the wrong-choice tone. Is that what we want when the pulse is off?
 
 ## Settings reference
@@ -161,7 +161,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 53 live, 61 per-run |
+| Settings | 53 live, 62 per-run |
 
 #### On the front page (Task tab)
 
@@ -259,7 +259,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (61)</summary>
+<summary>All per-run settings (62)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -322,6 +322,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
 | `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
+| `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
 

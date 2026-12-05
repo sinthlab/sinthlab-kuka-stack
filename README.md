@@ -1306,7 +1306,7 @@ the board drops the motor to 0 on its own if it stops hearing from the experimen
 experiment silences it at the trial's end and at Stop. Free Move and the experiments without a
 `haptic` block do not buzz.
 
-**The force sensor.** With `end_effector.fsr_rate_hz` > 0 (100 in the tasks whose YAML has it: Cued Reaches Horizontal, Vertical and Rails, and the Maze; the others record no force sensor yet) the
+**The force sensor.** With `end_effector.fsr_rate_hz` > 0 (100 in every task, ready for when the sensor is installed) the
 board streams the FSR and every trial file gets four more columns (see the
 [data dictionary](#end-effector-force-sensor-all-experiments)). Before the first session, measure how
 much the motor leaks into the reading:

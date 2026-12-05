@@ -54,6 +54,13 @@ def test_every_task_uses_the_standard_cues(path):
     assert sc.cue_problems(flat(path)) == []
 
 
+def test_every_dashboard_task_records_the_force_sensor():
+    """Zach (2026-12-05): every task records the apple's force sensor, installed or not yet."""
+    experiments = pytest.importorskip("experiments")
+    for e in experiments.EXPERIMENTS:
+        assert flat(CONFIG / e.params_yaml).get("end_effector.fsr_rate_hz", 0) > 0, e.key
+
+
 def test_every_dashboard_task_has_the_standard_cues():
     """Every task on the dashboard runs a YAML that the check above covers (none without a go tone)."""
     experiments = pytest.importorskip("experiments")
