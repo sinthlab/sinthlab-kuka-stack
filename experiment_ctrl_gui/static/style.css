@@ -446,10 +446,21 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .reward-byvol .warn { color: var(--warn); }
 
 /* ================= the two-column page (index.html): run bar, session | settings, log strip ================= */
-.runbar { position: sticky; top: 0; z-index: 6; display: grid; align-items: center; gap: 10px 18px;
+.runbar { --step-h: 66px;     /* a step's height (label, control, second line): the lamp and run buttons match it */
+  position: sticky; top: 0; z-index: 6; display: grid; align-items: start; gap: 10px 18px;
   grid-template-columns: auto minmax(0, 1fr) auto;
   padding: 8px 18px 6px; background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: var(--shadow); }
-.runbar .logo { width: 24px; height: 24px; display: block; }
+/* The run lamp (index.html), the height of a step like the run buttons. */
+.rb-brand { height: var(--step-h); display: flex; align-items: center; }
+.run-lamp { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: #fff;
+  font-size: 15px; font-weight: 800; line-height: 1; background: var(--muted); }
+.run-lamp.idle { background: color-mix(in srgb, var(--muted) 35%, transparent); }
+.run-lamp.run { background: var(--ok); }
+.run-lamp.pause, .run-lamp.warn { background: var(--warn); }
+.run-lamp.warn { animation: lamp-pulse 1.2s ease-in-out infinite; }
+.run-lamp.err { background: var(--err); }
+@keyframes lamp-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .run-lamp.warn { animation: none; } }
 /* The steps of a session (Monkey, Set-up, Task, Reward), divided by thin lines; each label has its number, a tick
    once the step is done (app.js stepDone). They wrap onto a second line on a narrow screen. */
 .rb-steps { display: flex; align-items: flex-start; flex-wrap: wrap; row-gap: 8px; min-width: 0; }
@@ -489,9 +500,9 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .rb-reward .pop input { width: 80px; font-family: var(--mono); }
 .rb-reward .pop .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
 .rb-run { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
-.rb-btns { display: flex; gap: 8px; align-items: center; }
-.rb-btns .btn.primary { font-size: 15px; padding: 7px 18px; }
-.rb-btns .btn.danger { font-size: 15px; padding: 7px 14px; }
+.rb-btns { display: flex; gap: 8px; align-items: center; height: var(--step-h); }
+.rb-btns .btn { height: 100%; font-size: 15px; padding: 0 16px; border-radius: 10px; }
+.rb-btns .btn.primary { font-size: 17px; padding: 0 26px; }
 .run-stats { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 13px; white-space: nowrap; }
 .run-stats .k { color: var(--muted); font-weight: 500; font-size: 11px; margin-right: 3px; }
 /* The slim second row: status pills (indicators, a dot before the text, never clickable), then the buttons to

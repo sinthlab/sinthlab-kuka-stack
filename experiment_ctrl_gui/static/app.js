@@ -374,6 +374,12 @@ function renderChecklist() {
 }
 
 // ---------------------------------------------------------------- controls + status
+// The run lamp at the left of the run bar: one colour and symbol per state (style.css .run-lamp).
+function setLamp(kind, text) {
+  const l = $("#run-lamp");
+  l.className = `run-lamp ${kind}`; l.textContent = { run: "▶", pause: "❚❚", warn: "…", err: "!", idle: "" }[kind];
+  l.title = text; l.setAttribute("aria-label", `Run state: ${text}`);
+}
 function renderControls() {
   const a = S.app; if (!a) return;
   const r = a.runner, s = statusLive();
@@ -422,6 +428,9 @@ function renderControls() {
   else if (mine) { pl.className = "pill warn"; pl.textContent = `Starting ${exp(r.experiment)?.label ?? ""}…`; }
   else if (pending) { pl.className = "pill warn"; pl.textContent = `Waiting for the SmartPad · ${pending.task}`; }
   else { pl.className = "pill"; pl.textContent = r.exit_code != null ? `Idle (last exit ${r.exit_code})` : "Idle"; }
+  const fault = (!a.ros.available && !a.ros.demo) || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));
+  setLamp(fault ? "err" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
+    : pl.classList.contains("warn") ? "warn" : "idle", !a.ros.available && !a.ros.demo ? `ROS not available · ${pl.textContent}` : pl.textContent);
 
   // banner
   const bn = $("#banner");
@@ -845,9 +854,9 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
 function renderRewardBar() {
   const box = $("#reward-bar"), d = S.params[S.selected];
   const par = (n) => d && d.params.find((x) => x.name === n);
-  if (!par("reward_pulse.pulse_ms")) { box.className = "rb-reward none"; box.innerHTML = ""; return; }
+  if (!par("reward_pulse.pulse_ms")) { box.className = "rb-step rb-reward none"; box.innerHTML = ""; return; }
   if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;   // typing in the popover
-  box.className = "rb-reward";
+  box.className = "rb-step rb-reward";
   const running = isRunningSelected(), s = statusLive();
   const val = (n) => { const q = par(n); if (!q) return undefined; return running && s && s.live && n in s.live ? s.live[n] : q.value; };
   const next = (n) => (running && s && s.pending && n in s.pending ? s.pending[n] : undefined);
@@ -1290,7 +1299,7 @@ function connect() {
     else if (m.type === "state") onState(m.data);
     else if (m.type === "live") onLive(m.data);
   };
-  es.onerror = () => { $("#pill-run").className = "pill err"; $("#pill-run").textContent = "Dashboard disconnected"; };
+  es.onerror = () => { $("#pill-run").className = "pill err"; $("#pill-run").textContent = "Dashboard disconnected"; setLamp("err", "Dashboard disconnected"); };
 }
 
 // ---------------------------------------------------------------- the session card
