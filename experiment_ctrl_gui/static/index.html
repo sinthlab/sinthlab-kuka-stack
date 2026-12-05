@@ -22,15 +22,16 @@
       </div>
       <div class="rb-sub" id="monkey-info"></div>
     </div>
-    <!-- 2. Set-up: between runs, the selected task's saved tare calibration with Calibrate and Calibrate all (tare.js). -->
+    <!-- 2. Set-up: between runs, Calibrate and Calibrate all, with when the selected task's tare was last calibrated
+         under them (tare.js). -->
     <div class="rb-step rb-setup">
       <div class="rb-lab"><span class="step-num" id="num-setup">2</span>Set-up</div>
-      <div class="setup-row">
-        <span class="rb-tare hidden" id="tare-card">
+      <div class="rb-tare hidden" id="tare-card">
+        <div class="setup-row">
           <button id="btn-calibrate" class="btn small">Calibrate</button>
-          <button id="btn-calibrate-all" class="btn small">All</button>
-          <span id="tare-text"></span>
-        </span>
+          <button id="btn-calibrate-all" class="btn small">Calibrate all</button>
+        </div>
+        <div class="tare-sub" id="tare-text"></div>
       </div>
     </div>
     <!-- 3. The task, from the menu grouped by training stage, with its variant and paradigm chips. -->
