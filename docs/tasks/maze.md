@@ -467,7 +467,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_max_n` | `10.0` |  | a resting force above this means someone touched it: keep the previous tare [N] |
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
-| `free_move.rail_axis` | `"maze"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` | the generated maze's rails in the frontal plane (helpers/maze_gen.py). Per-run |
+| `free_move.rail_axis` | `"maze"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | the generated maze's rails in the frontal plane (helpers/maze_gen.py). Per-run |
 | `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
 | `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |
 | `free_move_safety.update_rate` | `100` |  | Action loop rate [Hz] |

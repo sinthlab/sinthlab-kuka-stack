@@ -1080,6 +1080,62 @@ class FreeReachTables(TaskTables):
                                   if grips else "")}
 
 
+@register("chained_reach")
+class ChainReachTables(TaskTables):
+    """Chained Reaches (actions/chain_reach.py, helpers/chain_reach.py): two cued legs at a right angle."""
+    paradigm_param = "chain.mode"
+    trial_columns = {
+        "target": "the trial's pair, first-second (e.g. up-right)",
+        "first": "the first leg's cued direction",
+        "second": "the second leg's cued direction, a quarter turn from the first",
+        "corner": "1 = leg 1 done and the second cue lit, 0 = not reached",
+        "went": "where the trial ended: the second direction at the goal, else the wrong arm or the direction a free leg went",
+        "correct": "1 = the goal (rewarded), 0 = a wrong arm (felt T, one choice) or a leg outside its cone (free), blank = no outcome",
+        "wrong_ends": "felt T, can correct: times the other arm's end was reached before the goal",
+        "other_arm_entered": "felt T: times the arm went into the other arm of the T after the corner",
+        "corner_s": "the corner (the second cue), from the go cue [s]",
+        "end_s": "the outcome, from the go cue [s]",
+        "first_error_deg": "free: how far leg 1 ended from its cued direction [deg], + = counter-clockwise",
+        "second_error_deg": "free: the same for leg 2 [deg]",
+        "block": "the schedule's block (every allowed pair once per block)",
+    }
+    settings = ["chain.mode", "chain.first", "chain.leg_m", "chain.corner_radius_m", "chain.end_tol_m", "chain.cone_deg",
+                "response_timeout_sec", "reward_pulse.pulse_ms"]
+    session_columns = {"n_chains": "trials with an outcome (the goal, a wrong arm or a wrong leg)",
+                       "pct_correct": "goals over those [%]",
+                       "pct_corner": "trials that reached the corner over trials past the go cue [%]",
+                       "pct_clean": "felt T, can correct: goals with no wrong end first, over goals [%]",
+                       "median_end_s": "median time from the go cue to the goal [s]"}
+
+    def trial_fields(self, tr):
+        plan = tr.meta.get("chain") or {}
+        res = tr.meta.get("chain_result") or {}
+        val = lambda k: "" if res.get(k) is None else res[k]   # noqa: E731
+        went = tr.arg("reach") if tr.has("reach") else tr.arg("reach_wrong") if tr.has("reach_wrong") else None
+        return {"target": f"{plan['first']}-{plan['second']}" if plan.get("first") else "",
+                "first": plan.get("first", ""), "second": plan.get("second", ""),
+                "corner": (1 if tr.has("corner") else 0) if plan else "",
+                "went": "" if went is None else went,
+                "correct": 1 if tr.has("reach") else 0 if tr.has("reach_wrong") else "",
+                "wrong_ends": val("wrong_ends"), "other_arm_entered": val("other_arm_entered"),
+                "corner_s": val("t_corner_s"), "end_s": val("t_end_s"),
+                "first_error_deg": val("first_error_deg"), "second_error_deg": val("second_error_deg"),
+                "block": plan.get("block", "")}
+
+    def session_fields(self, trials):
+        done = [r for r in trials if r.get("correct") in ("0", "1")]
+        started = [r for r in trials if r.get("corner") in ("0", "1")]
+        goals = [r for r in done if r["correct"] == "1"]
+        pct = lambda n, d: round(100.0 * n / d, 1) if d else ""   # noqa: E731
+        times = sorted(float(r["end_s"]) for r in goals if r.get("end_s") not in ("", None))
+        retry = [r for r in goals if r.get("wrong_ends") not in ("", None)]
+        return {"n_chains": len(done), "pct_correct": pct(len(goals), len(done)),
+                "pct_corner": pct(sum(r["corner"] == "1" for r in started), len(started)),
+                "pct_clean": pct(sum(str(r["wrong_ends"]) == "0" for r in retry), len(retry)) if any(
+                    r.get("paradigm") == "felt_t_retry" for r in retry) else "",
+                "median_end_s": (round((times[(len(times) - 1) // 2] + times[len(times) // 2]) / 2, 3) if times else "")}
+
+
 @register("forage")
 class ForageTables(TaskTables):
     """Foraging (actions/forage.py, helpers/forage.py): the search, zone by zone."""

@@ -206,7 +206,7 @@ def test_choice_deadline_holds_then_snatches(task, monkeypatch):
 # ---------------------------------------------------------------- missed choice with the shipped snatch on
 CUED_CONFIGS = ("pretrain_move_horizontal.yaml", "pretrain_move_vertical.yaml", "pretrain_move_rails.yaml",
                 "pretrain_move_free.yaml")
-TRIAL_END = ("_choice_on", "_centre_out_on", "_n_choice_on", "_free_reach_on", "_forage_on", "_maze_on",
+TRIAL_END = ("_choice_on", "_centre_out_on", "_n_choice_on", "_free_reach_on", "_forage_on", "_maze_on", "_chain_on",
              "_end_trial", "_trial_over", "_mark_end", "_read_trial_end", "on_response_timeout", "on_reach",
              "on_free_reach", "on_forage_done", "on_snatch", "on_force_released", "on_switched_to_joint",
              "on_park_complete", "_stop_now", "on_session_over", "_play_outcome_tone")
@@ -235,7 +235,7 @@ def _trial_node(monkeypatch, config="pretrain_move_horizontal.yaml", task="centr
     node._trial_ending = node._stopping = node._ended = node._calibrating = node._end_tone_pending = False
     node.trial_count = 7
     node.centre_out = node.n_choice = node.long_move = node.free_reach = node.forage = node.maze = None
-    node.haptic = None
+    node.chain = node.haptic = None
     if task == "centre_out":
         node.centre_out = Mock(enabled=True)
         node.centre_out.mode.return_value = mode

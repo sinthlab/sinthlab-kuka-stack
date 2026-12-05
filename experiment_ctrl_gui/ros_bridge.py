@@ -34,6 +34,7 @@ from sinthlab_bringup.helpers.rule_schedule import ReversalSchedule
 from sinthlab_bringup.helpers.bandit_schedule import DepletingBandit
 from sinthlab_bringup.helpers.rail_shapes import direction_name, layout_degs
 from sinthlab_bringup.helpers import free_reach
+from sinthlab_bringup.helpers import chain_reach
 from sinthlab_bringup.helpers import forage
 from sinthlab_bringup.helpers import maze_gen
 from sinthlab_bringup.helpers import switch_rails
@@ -251,6 +252,7 @@ class DemoBridge:
             self._rule: Optional[ReversalSchedule] = None   # the Color Rule, built on entering it
             self._bandit: Optional[DepletingBandit] = None  # N-choice, built at the first trial
             self._reaches: Optional[free_reach.ReachSchedule] = None  # Cued Reaches, free: built at the first trial
+            self._chains: Optional[chain_reach.ChainSchedule] = None  # Chained Reaches: built at the first trial
             self._forage_rng: Optional[random.Random] = None          # Foraging: the probe draws, per run
             self._maze_walk = None                                    # the generated maze: (t0, points, s) of the walk
             self._phase, self._phase_arg, self._phase_t = "starting", None, time.time()
@@ -452,7 +454,8 @@ class DemoBridge:
             free = "free_reach.cue" in self._params
             foraging = "forage.n_zones" in self._params
             mazing = "maze.turns" in self._params
-            if not centre_out and not free and not foraging and not mazing:
+            chaining = "chain.mode" in self._params
+            if not centre_out and not free and not foraging and not mazing and not chaining:
                 if not go() or not self._sleep(run_id, random.uniform(2.0, 4.5)):
                     return False
             if self._exp.key == "maze":
@@ -585,6 +588,48 @@ class DemoBridge:
                     self._phase_to("forage_done", None, "Foraging: every zone found.")
                 else:
                     self._phase_to("response_timeout", None, "Foraging: time up.")
+            elif chaining:
+                # Chained Reaches: a simulated monkey who takes leg 1, waits for the second cue at the corner, and
+                # turns the cued way more often as the session goes on (actions/chain_reach.py, helpers/chain_reach.py).
+                e = {**self._params, **self._effective}
+                s = chain_reach.settings_from(lambda n: e.get(n))
+                if self._chains is None:
+                    self._chains = chain_reach.ChainSchedule(s)
+                self._chains.configure(s)
+                plan = self._chains.next()
+                if self._meta is not None:
+                    self._meta["chain"] = {**plan.record(), "mode": s.mode, "leg_m": s.leg_m}
+                self._phase_to("target", plan.name(), f"Chained Reaches: {plan.first}, then {plan.second}.")
+                if not go():
+                    return False
+                t_go = time.time()
+                if not self._sleep(run_id, random.uniform(0.6, 1.5)):
+                    return False
+                if s.mode == "free" and random.random() < 0.15:
+                    if self._meta is not None:
+                        self._meta["chain_result"] = {"corner": 0, "t_end_s": round(time.time() - t_go, 3),
+                                                      "first_error_deg": round(random.uniform(25.0, 60.0), 1)}
+                    self._phase_to("reach_wrong", plan.other(), "Chained Reaches: leg 1 outside its cone -- no reward.")
+                else:
+                    t_corner = round(time.time() - t_go, 3)
+                    self._phase_to("corner", plan.second, f"Chained Reaches: at the corner; now {plan.second}.")
+                    if not self._sleep(run_id, random.uniform(0.5, 1.2)):
+                        return False
+                    right = s.mode == "felt_l" or random.random() < min(0.95, 0.55 + 0.03 * self._trial)
+                    wrong_ends = 0
+                    if not right and s.mode == "felt_t_retry":
+                        self._phase_to("wrong_end", plan.other(), "Chained Reaches: the other arm's end; he can go back.")
+                        wrong_ends, right = 1, True
+                        if not self._sleep(run_id, random.uniform(0.8, 1.5)):
+                            return False
+                    if self._meta is not None:
+                        self._meta["chain_result"] = {"corner": 1, "wrong_ends": wrong_ends, "t_corner_s": t_corner,
+                                                      "t_end_s": round(time.time() - t_go, 3)}
+                    if right:
+                        self._phase_to("reach", plan.second, "Chained Reaches: goal -- reward.")
+                        self._reward("reach")
+                    else:
+                        self._phase_to("reach_wrong", plan.other(), f"Chained Reaches: went {plan.other()} -- no reward.")
             elif free:
                 # Cued Reaches, free: a simulated monkey -- grips after a reaction time, reaches; a perturbation
                 # makes him miss more often (actions/free_reach.py, helpers/free_reach.py).

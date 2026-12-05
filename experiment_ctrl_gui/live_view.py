@@ -35,6 +35,7 @@ import kinematics
 from sinthlab_bringup.helpers.floor import reference_drop
 from sinthlab_bringup.helpers.free_move_box import box_bounds
 from sinthlab_bringup.helpers import free_reach
+from sinthlab_bringup.helpers import chain_reach
 from sinthlab_bringup.helpers import forage
 from sinthlab_bringup.helpers import maze_gen
 from sinthlab_bringup.helpers import switch_rails
@@ -157,7 +158,8 @@ class LiveView:
         elif key == "maze":
             self._maze(p, a, add)
         elif key in ("free_move", "move_vertical", "move_horizontal", "move_rails", "restricted_move_horizontal",
-                     "restricted_move_vertical", "colour_rule", "n_choice", "reach_map", "move_free", "forage", "maze_gen"):
+                     "restricted_move_vertical", "colour_rule", "n_choice", "reach_map", "move_free", "forage", "maze_gen",
+                     "chained_reach"):
             self._free_move(p, a, add)
         return {"experiment": key, "shapes": shapes, "anchor": a.tolist(), "start": start.tolist(),
                 "model": real, "version": self._version + 1}
@@ -294,6 +296,25 @@ class LiveView:
                          "id": f"zone:{i}", "label": f"zone {i + 1}"})
             except (KeyError, TypeError, ValueError):
                 pass
+            return
+        if "chain.leg_m" in p:        # Chained Reaches: the box, and every corner and goal a trial can use
+            try:
+                lo, hi = box_bounds(p.__getitem__, "free_move.box.")
+                add({"kind": "box", "min": (a + lo).tolist(), "max": (a + hi).tolist(), "role": "wall", "label": "box"})
+                s = chain_reach.settings_from(p.__getitem__)
+            except (KeyError, TypeError, ValueError):
+                return
+            for first in s.first:
+                if first not in chain_reach.DIRECTIONS:
+                    continue
+                corner = a + free_reach.to_base(s.leg_m * free_reach.unit(first))
+                add({"kind": "seg", "a": a.tolist(), "b": corner.tolist(), "role": "guide", "label": f"leg 1 {first}"})
+                for turn in chain_reach.TURNS[first]:
+                    end = corner + free_reach.to_base(s.leg_m * free_reach.unit(turn))
+                    add({"kind": "seg", "a": corner.tolist(), "b": end.tolist(), "role": "guide",
+                         "label": f"{first} then {turn}"})
+                    add({"kind": "marker", "p": end.tolist(), "r": 0.006, "role": "end",
+                         "id": f"end:{first}-{turn}", "label": f"{first}-{turn} goal"})
             return
         if "free_reach.distance_m" in p:     # Cued Reaches, free (3-D or frontal): the box, and where a reach ends
             try:

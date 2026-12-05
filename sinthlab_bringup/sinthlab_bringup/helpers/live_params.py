@@ -167,6 +167,9 @@ LIVE_PARAMS: Dict[str, List[str]] = {
     "maze_gen": [x for x in _FREE if x not in ("centre_out.*", "rule.*", "long_move.*")]
                 + ["maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "maze.branch_cells",
                    "maze.seed", "maze.end_tol_m", "maze.junction_room"],
+    # Chained Reaches: the same node and feel; the track (felt L, felt T, free), the directions and the legs are all
+    # live (actions/chain_reach.py checks every change against the box); rail_axis and the box are per-run.
+    "chained_reach": [x for x in _FREE if x not in ("centre_out.*", "rule.*", "long_move.*")] + ["chain.*"],
 }
 
 # Bounds checked on every live change, (min, max) inclusive. A colour is checked per element.
@@ -266,6 +269,11 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "warm.fade_trials": (0, 50),
     "probe.probability": (0.0, 1.0),
     "probe.after_trial": (1, 500),
+    # Chained Reaches (helpers/chain_reach.py); how the legs fit the box is checked there.
+    "chain.leg_m": (0.03, 0.10),
+    "chain.corner_radius_m": (0.0, 0.03),
+    "chain.end_tol_m": (0.003, 0.03),
+    "chain.cone_deg": (1.0, 44.0),
     "free_reach.distance_m": (0.02, 0.15),
     "free_reach.cone_deg": (1.0, 44.0),
     "free_reach.block_trials": (1, 50),
@@ -376,6 +384,10 @@ PARADIGM_ONLY: Dict[str, Tuple[str, ...]] = {
     "free_reach.directions": ("cued",),
     "free_reach.cone_deg": ("cued",),
     "free_reach.block_trials": ("cued",),
+    # Chained Reaches, whose paradigm is chain.mode: the rails' corner and tolerance when felt, the cone when free.
+    "chain.corner_radius_m": ("felt_l", "felt_t_retry", "felt_t"),
+    "chain.end_tol_m": ("felt_l", "felt_t_retry", "felt_t"),
+    "chain.cone_deg": ("free",),
 }
 
 
@@ -435,7 +447,7 @@ CHOICES: Dict[str, List[str]] = {
     "paradigm": ["pluck", "perturb", "perturb_bump", "random_start"],
     "perturb_start.start_delay_mode": ["fixed", "random"],
     "grasp.delay_mode": ["fixed", "random"],
-    "free_move.rail_axis": ["none", "x", "y", "z", "frontal", "rays", "switch", "maze"],   # helpers/rail_shapes.SHAPES
+    "free_move.rail_axis": ["none", "x", "y", "z", "frontal", "rays", "switch", "maze", "chain"],   # helpers/rail_shapes.SHAPES
     "nsp_sync.*_output": ["1", "2", "3", "4"],                # the EL2124's outputs, front jacks SYNC 1-4
     "reward_pulse.output": ["1", "2", "3", "4"],
     "free_move.box.preset": ["standard", "more_x", "most_x", "centred", "custom"],   # helpers/free_move_box.CHOICES
@@ -446,6 +458,7 @@ CHOICES: Dict[str, List[str]] = {
     "centre_out.quarter_*": ["0", "1", "2", "3"],             # the ring's quarters
     "long_move.reward": ["session", "each_move", "new_best"],  # actions/long_move.MODES (new_best: the Reach Map only)
     "free_reach.cue": ["either", "cued"],                     # helpers/free_reach.CUES
+    "chain.mode": ["felt_l", "felt_t_retry", "felt_t", "free"],   # helpers/chain_reach.MODES
     "free_move.box.shape": ["rectangle", "ellipse"],           # helpers/forage.SHAPES
     "warm.mode": ["schedule", "always", "off"],                # helpers/forage.WARM_MODES
     "perturb.kind": ["none", "jump", "bump"],                 # helpers/free_reach.PERTURBS
