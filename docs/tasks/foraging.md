@@ -65,7 +65,7 @@ The arena is the box `free_move.box.*` (always the custom box), as a `rectangle`
 
 **Between sessions, as he learns**
 
-- `forage.n_zones` and `forage.zone_radius_m` (**Zones**, **Zone radius [m]**, per-run): one large zone at first, then several smaller ones. Start is refused, with the reason, if the zones do not fit with their margins (`forage.wall_margin_m`, `start_clear_m`, `min_gap_m`). The default arena takes at most 2 zones of 3 cm, or 4 to 5 of 2 cm, in **Plane**; in **3-D** its 8 cm depth takes zones of up to about 3 cm radius. Zones are placed from the seed, so near that limit a setting that fits one day can be refused the next.
+- `forage.n_zones` and `forage.zone_radius_m` (**Zones**, **Zone radius [m]**, per-run): one large zone at first, then several smaller ones. An edit that makes the zones not fit with their margins (`forage.wall_margin_m`, `start_clear_m`, `min_gap_m`) is refused with the reason, and so is Start. The default arena takes at most 2 zones of 3 cm, or 4 to 5 of 2 cm, in **Plane**; in **3-D** its 8 cm depth takes zones of up to about 3 cm radius. Zones are placed from the seed, so near that limit a setting that fits one day can be refused the next.
 - `free_move.box.shape`: the rectangle or the ellipse.
 
 **Live, during a run**
@@ -137,6 +137,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-05 (Zach): an edit to the zones or the arena that leaves no room for them is refused when it is made, not only at Start (the dashboard's checks are one list, `settings_check.py`).
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04 ([#40](https://github.com/sinthlab/sinthlab-kuka-stack/pull/40)): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. A zone found while the previous zone's reward is still running gets its tone when its own pulse goes, no longer on entry.
 - 2026-12-04 ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): a probe runs on its own clock, `forage.probe_sec`, whatever `forage.time_limit_sec` is, and ends as `probe_end`. Before, a shorter search limit cut it short as `response_timeout`. Scoring leaves probes out: the run summary, `success_pct` in `sessions.csv` and `success` in `trials.csv` (blank for a probe), older probes included.
