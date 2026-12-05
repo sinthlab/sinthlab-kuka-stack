@@ -209,7 +209,7 @@ def test_n_choice_columns_and_session(tmp_path):
         (run / f"t{m['trial_index']}.meta.json").write_text(json.dumps(m))
         ot.append_trial(run, m)
     s = ot.session_row(run)
-    assert (s["n_choices"], s["reward_rate"], s["pct_chose_best"], s["pct_switch"]) == (3, 66.7, 66.7, 50.0)
+    assert (s["n_scored"], s["reward_rate"], s["pct_right"], s["pct_switch"]) == (3, 66.7, 66.7, 50.0)
     assert s["choice_counts"] == "right=2; up=1"
 
 

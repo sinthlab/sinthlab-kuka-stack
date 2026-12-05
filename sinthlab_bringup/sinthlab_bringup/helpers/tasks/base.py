@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple, Union
 
 # The task menu's groups, in training order (Zach, 2026-12-05). PROFILE comes first: a task that measures a monkey
 # for his profile (the Reach Map), run once or twice per animal, opened from the profile (Profile…) and left out of
@@ -13,6 +13,83 @@ GROUPS: List[Tuple[str, str]] = [(PROFILE, "Monkey profile"), ("handling", "Hand
                                  ("cued_reaching", "Cued reaching"), ("routes", "Routes"), ("choices", "Choices"),
                                  ("search", "Search")]
 UNITS = ("trial", "session")
+
+# ---------------------------------------------------------------- a task's numbers (helpers/run_stats.py)
+# A trials.csv row, as the CSV reader gives it: every value a string ("" when blank).
+Row = Dict[str, str]
+
+
+def num(v) -> Optional[float]:
+    try:
+        return None if v in ("", None) else float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def scored(column: str) -> Callable[[Row], bool]:
+    """A row whose `column` is 0 or 1 (blank: not scored)."""
+    return lambda r: r.get(column) in ("0", "1")
+
+
+def yes(column: str) -> Callable[[Row], bool]:
+    return lambda r: r.get(column) == "1"
+
+
+def _all(r: Row) -> bool:
+    return True
+
+
+@dataclass(frozen=True)
+class Fraction:
+    """n of `of`: the trials `counted`, of which `hit`. Counted among his trials (Stop, Pause and probes left
+    out); a task's `correct` among the trials he completed."""
+    key: str
+    label: str                     # on the dashboard ("" : sessions.csv only)
+    hint: str                      # the tile's hover help, and the column's description in tables.md
+    counted: Callable[[Row], bool]
+    hit: Callable[[Row], bool]
+    column: str = ""               # its sessions.csv column [%] ("": none)
+    live: int = 20                 # the Run view, during a run: the last `live` counted trials (0: not shown)
+    summary: bool = True           # in the end-of-run summary and the notes
+    only_if: Optional[Callable[[List[Row]], bool]] = None    # shown only when this holds for the run's trials
+
+
+@dataclass(frozen=True)
+class Average:
+    """The median (or mean) of `value` over the trials `counted` that have one."""
+    key: str
+    label: str
+    hint: str
+    value: str                     # the trials.csv column
+    counted: Callable[[Row], bool] = _all
+    how: str = "median"            # or "mean"
+    unit: str = "s"                # "s" (shown as seconds) or "" (a plain number)
+    take: int = 0                  # the run's first `take` values (negative: its last); 0: all of them
+    column: str = ""
+    digits: int = 3                # in sessions.csv
+    live: int = 0                  # the Run view: the last `live` values (0: not shown)
+    summary: bool = True
+    only_if: Optional[Callable[[List[Row]], bool]] = None
+
+
+@dataclass(frozen=True)
+class Total:
+    """Anything else, from all of his trials in the run: `value(rows)` gives a number, text, or (n, of), shown
+    as a fraction. `text` turns a number into what the dashboard shows."""
+    key: str
+    label: str
+    hint: str
+    value: Callable[[List[Row]], object]
+    text: Optional[Callable[[object], str]] = None
+    unit: str = ""                 # in sessions.csv: "%" for a fraction, else the number's unit
+    column: str = ""               # a fraction is written as its percentage
+    digits: int = 1                # a number, in sessions.csv
+    live: bool = False             # the Run view, over the whole run so far
+    summary: bool = True
+    only_if: Optional[Callable[[List[Row]], bool]] = None
+
+
+Stat = Union[Fraction, Average, Total]
 
 
 @dataclass(frozen=True)
@@ -49,6 +126,11 @@ class TaskSpec:
     # Its settings that go together: (values, subject) -> the problem, or None. Run by the dashboard at Start, on an
     # edit and on a live change (settings_check.py); the node checks the same.
     check: Optional[Callable[[Dict[str, object], str], Optional[str]]] = None
+    # Its numbers (helpers/run_stats.py), the same in sessions.csv, the end-of-run summary and the Run view.
+    # `correct`: where it has a right answer, the trials scored for it (among those he completed) and which were
+    # right; only where he can be wrong. `stats`: its other numbers, in the order the dashboard shows them.
+    correct: Optional[Fraction] = None
+    stats: Tuple[Stat, ...] = ()
     card: str = ""                 # the Card it is a variant of, else a card of its own
     variant: str = ""              # its tab on that card
     docs: str = ""                 # its page, docs/tasks/<docs>.md (a variant: the card's)

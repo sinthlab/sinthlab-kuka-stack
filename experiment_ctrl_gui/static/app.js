@@ -1464,16 +1464,14 @@ function renderReachMap() {
 
 // Juice: each reward commanded, through the valve calibration (juice.js: unknown, subtotal or total).
 function juiceOf(d) { return juiceTotal(d, S.cal, Date.now() / 1000); }
-// Operator stops stay in the trial strip but are excluded from performance metrics.
+// The numbers (what each counts) come from the server: helpers/run_stats.py, the same definitions as sessions.csv
+// and the end-of-run summary. During a run, d.live holds them over each number's window (the last 20 trials it
+// counts, ...); the tiles below only lay them out, beside what the last trial says about now (mode, block, ...).
 // A session task (Experiment.unit "session") runs one free-movement session per trial.
 const isSessionTask = (key) => exp(key)?.unit === "session";
-const LAST_N = 20;
 const isOperatorStop = (r) => r.outcome === "stop_requested" || r.outcome === "paused";
-// A Foraging probe: nothing to complete or reward (run_summary._is_probe). Older rows have no probe column.
-const isProbe = (r) => String(r.probe) === "1" || r.outcome === "probe_end";
-const median = (xs) => { const v = xs.filter(Number.isFinite).sort((a, b) => a - b); if (!v.length) return NaN;
-  const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
 const fmtS = (x) => (Number.isFinite(x) ? (x >= 100 ? `${Math.round(x)} s` : `${x.toFixed(1)} s`) : "–");
+const statValue = (v) => (v && typeof v === "object" ? pct(v.n, v.of) : esc(v ?? "–"));
 function paradigmLabel(key, value) {
   // trials.csv may hold the tab's key or a plain name for it (the Color Rule's "no rail", Foraging's "plane")
   const v = String(value ?? "").toLowerCase();
@@ -1489,14 +1487,10 @@ function renderMonitor() {
     return;
   }
   if (!d.running && d.summary) { renderRunSummary(d, key, all); return; }
-  const rows = all.filter((r) => !isOperatorStop(r) && !isProbe(r));   // the monkey's trials, as the run summary counts them
-  const probes = all.filter((r) => !isOperatorStop(r) && isProbe(r)).length;
+  const lv = d.live || { misses: {}, rewarded: {}, details: [] };
   const last = all[all.length - 1], session = isSessionTask(key);
-  const recent = rows.slice(-LAST_N);
-  const rewarded = recent.filter((r) => num(r.n_rewards) > 0).length;
   const juice = juiceOf(d);
-  const latency = median(rows.slice(-10).map((r) => num(r.outcome_latency_s)));
-  const misses = rows.filter((r) => ["response_timeout", "timeout", "early_touch"].includes(r.outcome)).length;
+  const misses = (lv.misses["no response"] || 0) + (lv.misses["early touch"] || 0);
   // The experiment clock: from the run's first trial (not Start: the pre-task calibration and bringing the
   // monkey in come before it), ticking while the run goes (renderRunStats), else to its last trial's end.
   const t0 = num(all[0].t_start), tEnd = d.running ? NaN : num(last.t_end);
@@ -1505,68 +1499,34 @@ function renderMonitor() {
       fmtDur((d.running ? Date.now() / 1000 : (Number.isFinite(tEnd) ? tEnd : t0)) - t0)}</span>` : "–";
   const row1 = [
     ["Experiment time", clock, "", "Since the first trial started (a finished run: its first trial to its last)"],
-    [session ? "Sessions" : "Trials", rows.length, "", probes ? `Not counting ${probes} probe${probes === 1 ? "" : "s"}` : ""],
-    session ? ["Rewards", rows.reduce((sum, r) => sum + (num(r.n_rewards) || 0), 0)]
-            : ["Rewarded · last 20", recent.length ? `${rewarded}/${recent.length}` : "–"],
+    [session ? "Sessions" : "Trials", lv.trials ?? "–", "", lv.probes ? `Not counting ${lv.probes} probe${lv.probes === 1 ? "" : "s"}` : ""],
+    session ? ["Rewards", lv.rewards ?? "–"]
+            : ["Rewarded · last 20", lv.rewarded.of ? `${lv.rewarded.n}/${lv.rewarded.of}` : "–"],
     ["Juice", esc(juiceText(juice)) || "–", "", juiceText(juice, true)],
-    [session ? "Session length" : "Time to outcome", fmtS(latency), "", "Median of the last 10, from go cue to outcome"],
+    [session ? "Session length" : "Time to outcome", fmtS(lv.latency_s ?? NaN), "", "Median of the last 10 completed, from the go cue to the outcome"],
     ["Misses", misses, misses ? "warn" : "", "No response or early touch"],
   ];
+  // Now: what the last trial ran.
   const row2 = [];
   if (key === "n_choice") {
     if (last.n_options || last.paradigm) row2.push(["Options", esc(last.n_options || last.paradigm)]);
   } else if (last.paradigm) row2.push(["Mode", esc(paradigmLabel(key, last.paradigm))]);
-  if (key === "move_horizontal" || key === "move_vertical" || key === "move_rails") {
-    // Rails (switchable): the rail of the last trial, and the side bias on that rail only.
-    const rail = key === "move_rails" ? (last.rail || "horizontal") : key === "move_horizontal" ? "horizontal" : "vertical";
-    const end = rail === "horizontal" ? "left" : "up";
-    if (key === "move_rails") row2.push(["Rail", rail === "horizontal" ? "Horizontal" : "Vertical"]);
-    const reaches = rows.filter((r) => r.chosen_end && (key !== "move_rails" || r.rail === rail)).slice(-LAST_N);
-    row2.push([`${end === "left" ? "Left" : "Up"} reaches · last 20`, pct(reaches.filter((r) => r.chosen_end === end).length, reaches.length)]);
-    if (last.paradigm === "cued" || last.paradigm === "retry") {
-      // The first end reached is the choice in both cued modes (can correct: before any correction).
-      const cued = rows.filter((r) => r.paradigm === last.paradigm && ["0", "1"].includes(String(r.first_correct))).slice(-LAST_N);
-      row2.push(["First choice correct · last 20", pct(cued.filter((r) => String(r.first_correct) === "1").length, cued.length)]);
-    }
-  } else if (key === "colour_rule") {
+  if (key === "move_rails") row2.push(["Rail", (last.rail || "horizontal") === "horizontal" ? "Horizontal" : "Vertical"]);
+  if (key === "colour_rule") {
     row2.push(["Block", esc(last.block || "–")]);
     if (last.mapping) row2.push(["Mapping", esc(last.mapping)]);
     const accuracy = num(last.window_pct);
     row2.push(["Criterion window", Number.isFinite(accuracy) ? `${Math.round(accuracy)}%` : "–"]);
-  } else if (key === "n_choice") {
-    const choices = rows.filter((r) => ["0", "1"].includes(String(r.chose_best))).slice(-LAST_N);
-    row2.push(["Chose best · last 20", pct(choices.filter((r) => String(r.chose_best) === "1").length, choices.length)]);
   } else if (key === "forage") {
-    const searched = rows.filter((r) => ["0", "1"].includes(String(r.all_found)));
+    const searched = all.filter((r) => ["0", "1"].includes(String(r.all_found)));
     const lastS = searched[searched.length - 1];
     row2.push(["Zones found · last trial", lastS ? `${lastS.n_found}/${lastS.n_zones}` : "–"]);
-    row2.push(["Time to all · last 5", fmtS(median(searched.slice(-5).map((r) => num(r.t_all_s))))]);
     row2.push(["Warm-zone cue", last.warm_brightness === "" || last.warm_brightness == null ? "–"
       : num(last.warm_brightness) > 0 ? `${Math.round(100 * num(last.warm_brightness))}%` : "off"]);
-  } else if (key === "chained_reach") {
-    // The two things to watch: getting round the corner, and taking the cued way there. The tab as now only:
-    // Felt L cannot fail, so trials from it would inflate the figures after a switch to Felt T or Free.
-    const tab = rows.filter((r) => r.paradigm === last.paradigm);
-    const past = tab.filter((r) => ["0", "1"].includes(String(r.corner))).slice(-LAST_N);
-    row2.push(["Corner reached · last 20", pct(past.filter((r) => String(r.corner) === "1").length, past.length)]);
-    const done = tab.filter((r) => ["0", "1"].includes(String(r.correct))).slice(-LAST_N);
-    row2.push(["Goal · last 20", pct(done.filter((r) => String(r.correct) === "1").length, done.length)]);
-  } else if (key === "move_free") {
-    // Cued: accuracy on standard and perturbed trials apart, the comparison the perturbations are for.
-    if (last.paradigm === "cued") {
-      const reached = rows.filter((r) => ["0", "1"].includes(String(r.correct)));
-      const acc = (rs) => { const t = rs.slice(-LAST_N); return pct(t.filter((r) => String(r.correct) === "1").length, t.length); };
-      row2.push(["Standard · last 20", acc(reached.filter((r) => String(r.perturbed) !== "1"))]);
-      if (reached.some((r) => r.perturbation)) row2.push(["Perturbed · last 20", acc(reached.filter((r) => String(r.perturbed) === "1"))]);
-    }
-    row2.push(["Grip time", fmtS(median(rows.slice(-10).map((r) => num(r.grip_s)))), "", "Median of the last 10, from the go cue"]);
-  } else if (key === "free_move") {
-    const moves = rows.reduce((sum, r) => sum + (num(r.n_movements) || 0), 0);
-    const long = rows.reduce((sum, r) => sum + (num(r.n_long_moves) || 0), 0);
-    row2.push(["Long moves", moves ? `${long}/${moves}` : "–"]);
-    const longest = Math.max(0, ...rows.map((r) => num(r.max_length_m)).filter(Number.isFinite));
-    row2.push(["Longest move", longest ? `${(longest * 100).toFixed(0)} cm` : "–"]);
   }
+  // How he is doing: the task's right answer and its own numbers, each over its window.
+  if (lv.correct) row2.push([esc(lv.correct.label), pct(lv.correct.n, lv.correct.of), "", lv.correct.hint]);
+  (lv.details || []).forEach(([label, value, hint]) => row2.push([esc(label), statValue(value), "", hint]));
   box.innerHTML = monitorTiles(row1, "row1") + (row2.length ? monitorTiles(row2, "row2") : "") + outcomeStrip(all, key, 120);
 }
 const monitorTiles = (row, cls) => `<div class="tiles ${cls}">${row.map(([label, value, state = "", hint = ""]) =>
@@ -1606,7 +1566,7 @@ function renderRunSummary(d, key, all) {
   const juice = juiceOf(d), juiceNote = juiceText(juice, true);
   const t0 = num(all[0].t_start), t1 = num(all[all.length - 1].t_end);
   const row1 = [
-    ["Completed", frac(sm.completed, sm.trials), "", `${session ? "Sessions" : "Trials"} that ended in a response, right or wrong, of all ${session ? "sessions" : "trials"} (Stop and Pause left out)`],
+    ["Completed", frac(sm.completed, sm.counted), "", `${session ? "Sessions" : "Trials"} that ended in a response, right or wrong, of all ${session ? "sessions" : "trials"} that were not aborted (Stop, Pause and probes left out)`],
   ];
   if (sm.correct) row1.push([sm.correct.label, frac(sm.correct.n, sm.correct.of), "", sm.correct.hint]);
   row1.push([session ? "Sessions" : "Trials", sm.trials],
@@ -1685,11 +1645,15 @@ function renderHistory() {
     return `<tr class="${changed ? "changed" : ""}"><td title="${esc(st.help || "")}">${esc(st.name)}</td>${cells}` +
       `<td class="v today">${esc(today)}${changed ? " ●" : ""}</td></tr>`;
   }).join("");
-  const glance = [["Trials", lastS.n_trials], ["Success", lastS.success_pct !== "" ? `${lastS.success_pct}%` : "–"],
-    ["Rewards", `${lastS.n_rewards} <small>${(num(lastS.reward_ms) / 1000 || 0).toFixed(1)} s valve</small>`],
-    ["Duration", lastS.duration_min !== "" ? `${lastS.duration_min} min` : "–"]];
-  const common = new Set(["run", "date", "start", "duration_min", "subject", "experiment", "paradigms", "n_trials", "n_success",
-    "success_pct", "n_rewards", "reward_ms", "settings", "changed", "git_sha"]);
+  // The run's numbers as sessions.csv keeps them (helpers/run_stats.py: the same as the end-of-run summary).
+  // A row written before they were (not yet rebuilt by analysis/outcome_tables.py) shows "–".
+  const pctOf = (v) => (v !== "" && v != null ? `${v}%` : "–");
+  const glance = [["Trials", lastS.n_monkey_trials ?? "–"], ["Completed", pctOf(lastS.pct_completed)]];
+  if (lastS.pct_right !== "" && lastS.pct_right != null) glance.push(["Correct", pctOf(lastS.pct_right)]);
+  glance.push(["Rewards", `${lastS.n_rewards} <small>${(num(lastS.reward_ms) / 1000 || 0).toFixed(1)} s valve</small>`],
+    ["Duration", lastS.duration_min !== "" ? `${lastS.duration_min} min` : "–"]);
+  // Then the task's own columns. The old common ones (before 2026-12) are left out too.
+  const common = new Set([...(h.common_columns || []), "n_trials", "n_success", "success_pct"]);
   Object.entries(lastS).forEach(([k, v]) => { if (!common.has(k) && v !== "" && v != null) glance.push([k.replace(/_/g, " "), esc(v)]); });
   box.innerHTML = tools +
     `<h3>Last session <span class="muted small">${esc(lastS.date)} ${esc(lastS.start)} · ${esc(lastS.paradigms || "")}</span></h3>` +

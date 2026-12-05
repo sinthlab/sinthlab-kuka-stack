@@ -1,7 +1,23 @@
 """N-Choice with depleting rewards on an asterisk of rails (actions/n_choice.py, helpers/bandit_schedule.py): the
 chosen rail's reward probability drops and the others' recover. It starts where Cued Reaches Vertical does (the middle
 of the arm's vertical span), so rails can go up and down."""
-from sinthlab_bringup.helpers.tasks.base import TaskSpec
+from sinthlab_bringup.helpers.tasks.base import Fraction, TaskSpec, Total, scored, yes
+
+
+def _chosen(rows):
+    return [r for r in rows if r.get("choice")]
+
+
+def _switches(rows):
+    c = _chosen(rows)
+    return sum(a["choice"] != b["choice"] for a, b in zip(c, c[1:])), max(0, len(c) - 1)
+
+
+def _counts(rows):
+    counts = {}
+    for r in _chosen(rows):
+        counts[r["choice"]] = counts.get(r["choice"], 0) + 1
+    return "; ".join(f"{k}={n}" for k, n in sorted(counts.items()))
 
 TASKS = [
     TaskSpec(
@@ -14,6 +30,15 @@ TASKS = [
                        "n_choice.end_tol_m", "free_move.ray_length_m"),
         # The asterisk (free_move.rail_axis, ray_layout, ray_length_m) is per-run.
         live=("n_choice.*",),
+        correct=Fraction("right", "Chose best", "A direction with the highest reward probability, of the choices he "
+                         "made", scored("chose_best"), yes("chose_best")),
+        stats=(
+            Fraction("rewarded", "Rewarded", "Choices that paid, of all choices", lambda r: bool(r.get("choice")),
+                     yes("rewarded"), column="reward_rate", live=0),
+            Total("switched", "Switched", "Choices of a different direction from the one before", _switches,
+                  column="pct_switch", unit="%"),
+            Total("choice_counts", "", "choices per direction (direction=n; ...)", _counts, column="choice_counts"),
+        ),
     ),
 ]
 

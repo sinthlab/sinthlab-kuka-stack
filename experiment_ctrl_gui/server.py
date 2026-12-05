@@ -1034,11 +1034,11 @@ class App:
         if isinstance(self.bridge, DemoBridge):
             rows = self.bridge.run_rows() if getattr(self.bridge, "_exp", None) is exp else []
             return {"experiment": exp.key, "run": getattr(self.bridge, "_run", None), "rows": rows, "running": running,
-                    "summary": None if running else _run_summary(exp, rows)}
+                    "live": _live_numbers(exp, rows), "summary": None if running else _run_summary(exp, rows)}
         folder = self.data_folder() if running else self._last_run(exp.key)
         rows = ex.outcome_tables.read_trials(folder) if folder else []
         return {"experiment": exp.key, "run": Path(folder).name if folder else None, "rows": rows, "running": running,
-                "summary": None if running else _run_summary(exp, rows)}
+                "live": _live_numbers(exp, rows), "summary": None if running else _run_summary(exp, rows)}
 
     def session_rows(self) -> List[dict]:
         idle = self.runner.state == "idle" and self.running_experiment() is None
@@ -1066,7 +1066,7 @@ class App:
         for sess in sessions:
             sess.pop("settings_dict", None)
         return {"experiment": key, "subject": subject, "sessions": sessions, "settings": settings,
-                "subjects": recent_subjects(rows)}
+                "subjects": recent_subjects(rows), "common_columns": list(ex.outcome_tables.SESSION_COMMON)}
 
     def reach_map(self, key: str = "reach_map", run: str = "") -> dict:
         """The Reach Map view: this run's map (or the given run's, or the latest one's)."""
@@ -1469,6 +1469,14 @@ def _run_summary(exp, rows: List[dict]) -> Optional[dict]:
         return None
 
 
+def _live_numbers(exp, rows: List[dict]) -> Optional[dict]:
+    """The Run view's numbers during a run (run_stats.py, each over its window); never let them break the monitor."""
+    try:
+        return ex.run_stats.numbers(rows, exp.key, live=True)
+    except Exception:
+        return None
+
+
 def _session_row(app: App, folder: str) -> None:
     try:
         row = ex.outcome_tables.update_sessions(folder, ex.DATA / ex.outcome_tables.SESSIONS_CSV)
@@ -1476,7 +1484,7 @@ def _session_row(app: App, folder: str) -> None:
         app.runner.emit(f"sessions.csv not updated ({exc}); rebuild with analysis/outcome_tables.py", "warn")
         return
     if row:
-        app.runner.emit(f"sessions.csv: {row['run']}: {row['n_trials']} trials, {row['n_success']} successful, "
+        app.runner.emit(f"sessions.csv: {row['run']}: {row['n_monkey_trials']} trials, {row['n_completed']} completed, "
                         f"{row['n_rewards']} rewards ({row['reward_ms']} ms valve time)", "gui")
 
 

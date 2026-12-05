@@ -369,12 +369,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
-- `n_searches`: trials with a search (not early touches or aborts)
+- `t_goal_first3_s`: median, from the go cue to the goal, the run's first 3 [s]
+- `t_goal_last3_s`: median, from the go cue to the goal, the run's last 3 [s]
+- `dead_ends_first3`: mean dead ends entered per search, the run's first 3
+- `dead_ends_last3`: mean dead ends entered per search, the run's last 3
 - `pct_goal`: searches that reached the goal [%]
-- `t_goal_first3_s`: median time to the goal, first 3 such trials [s]
-- `t_goal_last3_s`: median time to the goal, last 3 such trials [s]
-- `dead_ends_first3`: mean dead ends entered, first 3 searches
-- `dead_ends_last3`: mean dead ends entered, last 3 searches
+- `n_searches`: trials with a search (not early touches or aborts)
 - `seed`: the maze's seed (first trial)
 
 </details>

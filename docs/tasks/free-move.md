@@ -438,6 +438,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
+- `longest_move_m`: the longest movement of the run [m]
 - `n_movements`: movements in the run
 - `n_long_moves`: rewarded movements
 

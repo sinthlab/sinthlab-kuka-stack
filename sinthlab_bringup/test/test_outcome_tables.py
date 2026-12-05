@@ -16,7 +16,7 @@ sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins where ROS is missing)
-from sinthlab_bringup.helpers import outcome_tables as ot  # noqa: E402
+from sinthlab_bringup.helpers import outcome_tables as ot, run_stats  # noqa: E402
 
 T0 = 1_795_400_000.0
 
@@ -71,8 +71,9 @@ def test_can_correct_records_the_first_choice():
                                         ev("reach_wrong", 6, "right"), ev("trial_end", 6)]))
     assert (wrong["correct"], wrong["first_correct"]) == (0, 0)
     rows = [{k: str(v) for k, v in r.items()} for r in (corrected, straight, wrong)]
-    sess = ot.tables_for("move_horizontal").session_fields(rows)
-    assert sess["pct_first_correct"] == pytest.approx(33.3) and sess["pct_correct"] == pytest.approx(66.7)
+    sess = run_stats.session_fields(rows, "move_horizontal")
+    # Only the cued tabs are scored (the can-correct trial), by its first end: wrong.
+    assert (sess["n_scored"], sess["pct_right"], sess["n_completed"], sess["n_wrong_end"]) == (1, 0.0, 3, 1)
 
 
 def test_an_experiment_without_its_own_tables_gets_the_common_columns():
@@ -130,9 +131,9 @@ def test_rebuild_and_session_row(tmp_path):
     assert ot.rebuild_run(run) == 3
     assert (run / "tables.md").exists()
     row = ot.update_sessions(run, tmp_path / "sessions.csv")
-    assert (row["n_trials"], row["n_success"], row["success_pct"]) == (3, 2, 66.7)
+    assert (row["n_monkey_trials"], row["n_completed"], row["pct_completed"]) == (3, 3, 100.0)   # a wrong end: a response
     assert row["paradigms"] == "left | cued" and row["subject"] == "M1"
-    assert (row["n_reaches"], row["pct_correct"]) == (3, 66.7)
+    assert (row["n_scored"], row["pct_right"]) == (1, 0.0)            # the cued trial only
     assert "centre_out.target: left -> cued" in row["changed"]
     assert "centre_out.target=left" in row["settings"]
     # Adding the same run again replaces its row; another run adds one.
@@ -144,7 +145,7 @@ def test_rebuild_and_session_row(tmp_path):
     ot.update_sessions(other, tmp_path / "sessions.csv")
     rows = read(tmp_path / "sessions.csv")
     assert [r["subject"] for r in rows] == ["M1", "M2"]
-    assert rows[1]["pct_correct"] == ""                    # a centre-out column, blank for the maze
+    assert rows[1]["pct_right"] == ""                      # nothing to get wrong in the (archived) maze
 
 
 def test_rebuild_script(tmp_path, capsys):
@@ -226,7 +227,7 @@ def test_summarize_takes_typed_rows_as_the_demo_builds_them():
     rows = [ot.trial_row(good_reach(1)), ot.trial_row(good_reach(2, 10))]        # ints, not CSV strings
     row = ot.summarize("demo_run", rows, {"reward_pulse.pulse_ms": 500, "centre_out.target": "left"},
                        {"reward_pulse.pulse_ms": 350, "centre_out.target": "left"})
-    assert (row["n_trials"], row["n_success"], row["success_pct"], row["n_rewards"]) == (2, 2, 100.0, 2)
+    assert (row["n_monkey_trials"], row["n_completed"], row["pct_completed"], row["n_rewards"]) == (2, 2, 100.0, 2)
     assert "reward_pulse.pulse_ms=500" in row["settings"]
     assert row["changed"] == "reward_pulse.pulse_ms: 500 -> 350"
     assert ot.summarize("empty", [], {}, {}) is None

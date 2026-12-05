@@ -116,7 +116,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 **Sidecar:** each trial has a `rule` block with the state before the choice: the mapping, the block number, the choices so far in the block, and the window's % correct.
 
-**Learning measures:** `correct` per trial; per session, `pct_correct`, `n_reversals` and `choices_to_criterion` (mean choices per completed block). The columns are listed in the reference below.
+**Learning measures:** `correct` per trial; per session, `pct_right` (correct choices), `n_reversals` and `choices_to_criterion` (mean choices per completed block). The columns are listed in the reference below.
 
 ## Code
 
@@ -349,10 +349,8 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
-- `n_choices`: trials ending in a choice
-- `pct_correct`: correct choices over all choices [%]
-- `n_reversals`: reversals reached
-- `choices_to_criterion`: mean choices per completed block (to criterion)
+- `n_reversals`: rule reversals reached
+- `choices_to_criterion`: mean choices per completed block
 
 </details>
 <!-- END GENERATED: reference -->

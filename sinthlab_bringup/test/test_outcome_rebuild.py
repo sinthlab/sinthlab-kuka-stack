@@ -67,7 +67,7 @@ def test_a_trial_cut_off_mid_write_is_left_out_and_noted(tmp_path, capsys):
     assert cli.main([str(run), "--data-dir", str(tmp_path)]) == 0
     out = capsys.readouterr().out
     assert "2 trials -> trials.csv" in out and "1 sidecar(s) that cannot be read are not in the tables" in out
-    assert [r["n_trials"] for r in read(tmp_path / "sessions.csv")] == ["2"]
+    assert [r["n_monkey_trials"] for r in read(tmp_path / "sessions.csv")] == ["2"]
     assert not list(run.glob(".rebuild-*"))
 
 
