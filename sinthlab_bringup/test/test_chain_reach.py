@@ -24,6 +24,7 @@ from sinthlab_bringup.helpers import chain_reach as cr, live_params, maze_gen, o
 from sinthlab_bringup.helpers.free_reach import unit  # noqa: E402
 from sinthlab_bringup.actions import chain_reach as cra  # noqa: E402
 from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
+import test_reward_tone_with_pulse as tone_test  # noqa: E402  (a real ExperimentControl; imported before any mocking)
 
 YAML = ROOT / "sinthlab_bringup/config/chained_reach.yaml"
 
@@ -369,11 +370,14 @@ def test_corner_lights_the_second_cue_and_the_goal_pays(monkeypatch):
     shown = node.ring.show.call_count
     node._cue_out()                                       # the first cue's "moved" switch-off: not the second cue
     assert node.ring.show.call_count == shown
+    c, tone, tl = tone_test.wired()                       # the reward tone starts with the pulse (#40)
+    tone_test.free_move(monkeypatch, node, c, tone, tl)
     node.on_chain_outcome(True, "right")
     assert call("reach", "right") in node.recorder.mark.call_args_list
     node.recorder.annotate.assert_called_with(chain_result={"corner": 1})
     node.ring.reward.assert_called_once()
-    node.reward_cue.start.assert_called_once()
+    assert tl.names()[:3] == ["mark reach", "tone", "pulse"]
+    tone_test.assert_tone_then_pulse(tl, "reward on reach")
     node.chain.stop.assert_called()
 
 
