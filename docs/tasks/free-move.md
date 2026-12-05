@@ -33,15 +33,36 @@ A trial is one session. A "trial" row in `trials.csv` is one session, from the w
 
 ### The pre-task calibration
 
-Every free-move task subtracts a resting force (the tare) from the arm's force reading. At **Start**, before the monkey is there, the arm goes to the start pose and holds there untouched for `tare_calibration.hold_sec` (4 s). The mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the whole run. It must be the start pose, not park: the error in the reading depends on the arm's posture.
+Every free-move task subtracts a resting force (the tare) from the arm's force reading. It is measured with nobody touching the apple: the arm goes to the start pose and holds there untouched for `tare_calibration.hold_sec` (4 s). The mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the whole run. It must be the start pose, not park: the error in the reading depends on the arm's posture.
+
+**Calibrate, then switch tasks freely.** With the chair empty, select the task, start the SmartPad app as for a run, and press **Calibrate** in the top bar (under the monkey). The selected task's own launch runs alone: the first move, the hold at the start pose, park; the calibration is saved and the launch ends. Every later run whose start pose and stiffness profile match uses it for `tare_calibration.max_age_h` (12 h: calibrate once a day at room set-up, and it lasts the work day), so the monkey can be brought in once and tasks switched as often as needed. The top bar shows the calibration's age; hovering it shows the tasks that share it. With today's settings three calibrations cover every free-move task:
+
+| Start pose | Profile | Tasks |
+|---|---|---|
+| The maze start | Z lock | Cued Reaches Horizontal, Restricted Move Horizontal, Color Rule, Generated Maze |
+| 5 cm lower | Z lock | Cued Reaches Vertical, Rails and Free, N-Choice, Foraging, Reach Map, Restricted Move Vertical |
+| The maze start | Uniform 1000 | Free Move |
+
+**Calibrate all** (beside **Calibrate**, in the top bar) measures them all in one go, for room set-up: one calibration launch per start pose and profile, one after another, each started as soon as the one before has saved and ended. The selected task's group goes first and measures with that task; the others measure with Cued Reaches Horizontal or Vertical (the plainest launch) and Free Move. Until the SmartPad app stays alive across launches (#26), the app ends with each launch: start it again for the next (the dashboard sends that launch's settings; press **Use**). A start pose measured in the last 30 min is skipped, so pressing it again after a failure or **Stop** measures only what is left. **Stop** ends the sequence; a launch that saves nothing ends it too. Its button's tooltip lists the launches it would run.
+
+Why it is keyed this way: the tare is the cabinet model's error at rest, which changes with posture, so it belongs to a start pose. The cabinet's stiffness does not change the tare, but the resting sag is the error divided by the stiffness, so the profile counts too. The park does not enter it (every free-move task parks at the elbow-positive park anyway). A calibration is also refused if the cabinet reported another tool than it did at the calibration.
+
+`tare_calibration.source` (per-run) says where the tare comes from:
+
+- `saved` (the default): the newest valid **Calibrate**. Without one, **Start** refuses with "Calibrate first", before anything moves. This is the safe default: calibrating at **Start** with the monkey in the room is what the standalone calibration avoids, since a hand resting still on the apple can pass the steadiness check and become the "zero" (the arm then creeps off when he lets go).
+- `saved_or_here`: the saved one if valid; otherwise the run calibrates at **Start**, as below. For days without a monkey.
+- `here`: always calibrate at **Start**: the arm goes to the start pose before the first trial, then the run pauses at park ("Calibrated, waiting") until **Resume** (`tare_calibration.wait_for_resume`).
+
+The same checks apply to every calibration, standalone or at **Start**:
 
 - Only valid readings count (a missing torque estimate is not a zero force), each one once (a reading repeated with the same cabinet time stamp counts once). They must cover the whole stretch from `settle_sec` to the end of the hold with no gap over 0.15 s, timed by the cabinet's stamps, so a slow callback on the ROS computer is not a gap but a dropout of the robot state is.
 - The reading must be steady (every 0.25 s within `tare_calibration.steady_n`, 1.5 N, of the mean) and under `free_move.tare_max_n` (10 N).
 - If any of this fails, the run pauses at park ("Calibration failed"), and the log gives the reason (for example "no valid reading for 0.30 s, from 2.10 to 2.40 s of the hold"). Keep clear and press **Resume** to redo it.
-- Once done, the run pauses at park ("Calibrated, waiting") until **Resume** (`tare_calibration.wait_for_resume`). So **Start** can be pressed before the monkey arrives.
+- **Calibrate** saves only if the cabinet reports the task's stiffness profile ("Calibration NOT saved" otherwise).
 - **Pause** during the calibration parks the arm, and **Resume** redoes it.
 - Each session still measures the reading in its quiet window and records how far it was from the calibration (`tare.off_n`, `hand_likely` in the sidecar): a record of early grabs, never used for the tare.
-- A run has one calibration. To redo it (a long run in which the arm has warmed up), **Stop**, then **Start** again without the monkey.
+
+**Where it is kept, and what a run records.** Each calibration is a folder under `tare_calibrations/` in the recordings folder (`$SINTHLAB_DATA_DIR`, so `kuka test` and `kuka main` keep their own), holding `tare_calibration.json` (tare, spread, sag, start pose, profile, tool, park, time) beside the launch's `smartpad_params.json` and `run_launch.json`. A run's `experiment_start.json` and every trial sidecar (`tare.calibration`) name the calibration it used (`source` saved and its `id`, or `this_run`, or `off`).
 
 With `tare_calibration.enabled: false`, each session's quiet window measures the tare instead, checked against the median of the run's last 9 (`free_move.tare_tol_n`, 2 N): a hand resting on the apple would otherwise become the "zero", and the arm would creep off when he lets go. The quiet-window reading, in either mode, also takes valid, distinct readings only; with none, the previous tare stays.
 
@@ -140,7 +161,7 @@ Do these without a monkey, from `kuka test`, with a hand on the E-stop:
 - [ ] **Sign check (T1).** With `free_move.debug_log_enabled` on (per-run), push the tool gently sideways: the arm must move with the push. If it moves against it, stop at once: the force frame is wrong.
 - [ ] **No creep.** Leave the arm untouched for 10 s: it must not move. Then move it around the space he will use and tune `damping_ns_per_m` and `deadband_n` live.
 - [ ] **The box.** **Start** passes the box check (the log names the box in metres from the start). Pushing past a face is a soft wall, and the arm comes away from it at once.
-- [ ] **The calibration.** At **Start** the arm goes to the start pose, holds about 4 s and parks; the dashboard says **Calibrated, waiting**, and **Resume** starts session 1. Touching the apple during the hold fails it and pauses; **Resume** redoes it. If an untouched arm fails repeatedly, read the reason in the log: a spread over `steady_n` (the log line "Pre-task calibration done: tare ... (steady within X N)" gives the real spread; raise `tare_calibration.steady_n` or `settle_sec`), or "no valid reading for ... s" (the robot state dropped out: check FRI, not the settings).
+- [ ] **The calibration.** With the chair empty, **Calibrate**: the arm goes to the start pose, holds about 4 s and parks, the log says "Calibration saved", the launch ends by itself, and the top bar shows its age. **Start** then begins session 1 with no hold at the start pose (the log names the saved calibration). With `tare_calibration.source` here, **Start** calibrates instead and the dashboard says **Calibrated, waiting**; **Resume** starts session 1. Touching the apple during the hold fails it and pauses; **Resume** redoes it. If an untouched arm fails repeatedly, read the reason in the log: a spread over `steady_n` (the log line "Pre-task calibration done: tare ... (steady within X N)" gives the real spread; raise `tare_calibration.steady_n` or `settle_sec`), or "no valid reading for ... s" (the robot state dropped out: check FRI, not the settings).
 - [ ] **The quiet window under load.** Over a run of normal sessions the quiet window ends on time, and the log has no "Quiet window waiting" and no `quiet_state_wait`: the real `lbr_state` rate and its cabinet time stamps pass the 0.15 s gap and 0.1 s staleness limits.
 - [ ] **Drift.** Over several sessions, the arm stays where it is let go. If it creeps, turn on the debug log, push the arm by hand to a few points, let go and read the force at rest: a reading that changes with position is the cause, not the tare.
 - [ ] **Timed session.** With `session_sec` 60, holding the apple at the end: the ring turns white and the pulse fires with the reward tone (800 Hz), together, before the arm moves; the arm holds 0.5 s, then leaves for park at the quick-retreat speed whether or not the hand lets go; the ring goes dark as it leaves, and the next session starts. On **Long moves** the same end is dark and silent.
@@ -230,7 +251,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Uniform 1000; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 54 live, 66 per-run |
+| Settings | 54 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -326,7 +347,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (66)</summary>
+<summary>All per-run settings (68)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -388,10 +409,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
+| `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
-| `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
+| `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
