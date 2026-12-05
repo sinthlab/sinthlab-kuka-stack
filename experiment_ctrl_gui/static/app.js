@@ -1,30 +1,10 @@
 "use strict";
 // KUKA Experiment Control -- front end. Talks only to server.py (same origin).
 
-// The trial steps each orchestrator reports (TrialRecorder.mark / ExperimentControl.on_event). A trial
-// runs from trial_start (at park, as the wait before the move to start begins) to trial_end (the
-// outcome, or a failure); the park move after it is the trial's tail.
+// The trial steps each task reports (TrialRecorder.mark), as its file in helpers/tasks/ declares them: from
+// trial_start (at park, as the wait before the move to start begins) to trial_end (the outcome, or a failure), then
+// the snatch (snatch_wait, then snatch). The server sends them with each experiment (steps).
 // Cue-delivery tokens (cue_audio_end, cue_visual_ack) go to the event list only.
-const STEPS = {};
-// Free Move and Reach Map: each trial is one session, ended by session_sec or Stop. Cued Reaches: Free Move on a
-// rail, one centre-out reach per trial (target, then reach / reach_wrong).
-// Every task with a trial outcome ends with the snatch (snatch_wait, then snatch).
-STEPS.free_move = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "session_end",
-                   "trial_end", "snatch_wait", "snatch"];
-STEPS.reach_map = STEPS.free_move;
-STEPS.n_choice = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "choice",
-                  "trial_end", "snatch_wait", "snatch"];
-STEPS.forage = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "zone", "forage_done",
-                "trial_end", "snatch_wait", "snatch"];
-STEPS.maze_gen = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "maze_branch", "goal",
-                  "trial_end", "snatch_wait", "snatch"];
-STEPS.move_free = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "grip", "reach",
-                   "trial_end", "snatch_wait", "snatch"];
-STEPS.chained_reach = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "corner", "reach",
-                       "trial_end", "snatch_wait", "snatch"];
-STEPS.move_vertical = STEPS.move_horizontal = STEPS.move_rails = STEPS.colour_rule =
-  ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "reach",
-   "trial_end", "snatch_wait", "snatch"];
 const STEP_LABEL = {
   trial_start: "start", at_start: "at start", cue_go: "go cue", armed: "armed",
   recover_start: "park", trial_end: "end", fixture_active: "fixture",
@@ -232,7 +212,7 @@ function expLabel(key) {
   return pr ? `${e.label} · ${pr.label}` : e.label;      // e.label already names a card's variant
 }
 function stepsFor(key) {
-  return STEPS[key] || [];
+  return exp(key)?.steps || [];
 }
 
 // ---------------------------------------------------------------- experiments list

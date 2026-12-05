@@ -21,6 +21,8 @@ TASKS = [
         # every change against the box); rail_axis and the box are per-run.
         live=("chain.*",),
         check=_check,
+        outcomes=("reach", "reach_wrong"), steps=("corner", "reach"), cues=("target",),
+        plan="chain", plan_fields=("first", "second", "mode"), live_view="chain",
         # Felt L cannot go wrong (the felt holds him to the L), so its trials are not scored.
         correct=Fraction("right", "Goal", "Trials that reached the goal, of those that ended at the goal, a wrong arm "
                          "or a wrong leg (Felt L, which cannot go wrong, left out)",

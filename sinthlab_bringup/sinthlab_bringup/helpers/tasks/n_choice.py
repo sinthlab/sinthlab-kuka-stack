@@ -30,6 +30,8 @@ TASKS = [
                        "n_choice.end_tol_m", "free_move.ray_length_m"),
         # The asterisk (free_move.rail_axis, ray_layout, ray_length_m) is per-run.
         live=("n_choice.*",),
+        outcomes=("choice", "choice_unrewarded"), steps=("choice",), plan="n_choice", plan_fields=("p",),
+        live_view="rays",
         correct=Fraction("right", "Chose best", "A direction with the highest reward probability, of the choices he "
                          "made", scored("chose_best"), yes("chose_best")),
         stats=(

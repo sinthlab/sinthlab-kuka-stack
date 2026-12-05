@@ -2,7 +2,9 @@
 
 A task's file declares
   TASKS     its TaskSpec(s): what the dashboard shows (label, summary, group, card, tabs, front-page settings), which
-            of its settings are live, and the check of its settings that go together.
+            of its settings are live, the check of its settings that go together, its numbers (helpers/run_stats.py),
+            what a trial marks (outcomes, steps, cues, the plan in its sidecar: validate_recording and the step strip
+            read them) and its live view's drawing.
   OWNS      the settings blocks it owns (fnmatch patterns, e.g. "forage.*"), and for them the tables below:
   LABELS    plain names on the front page        LIMITS   bounds (min, max), checked on every change
   CHOICES   the values a drop-down offers         STEPS    slider steps
@@ -10,8 +12,8 @@ A task's file declares
   CARD      (optional) a card holding several of its tasks, e.g. Cued Reaches' four variants.
 
 Settings every task shares (the cues, the reward, the feel, the floor, ...) stay in helpers/live_params.py; a task file
-adds only its own. live_params, the dashboard (experiments.py, settings_check.py, task_docs.py) and the docs read
-from here, so a new task is its own files plus one line in MODULES. No ROS, and no import of the task logic at load
+adds only its own. live_params, the dashboard (experiments.py, settings_check.py, task_docs.py, live_view.py, the step strip),
+run_stats, validate_recording and the docs read from here, so a new task is its own files plus one line in MODULES. No ROS, and no import of the task logic at load
 time (the checks import it when they run), so live_params can load this from the orchestrator.
 
 Tested in sinthlab_bringup/test/test_tasks.py.
@@ -22,7 +24,8 @@ from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from typing import Dict, List, Optional, Tuple
 
-from sinthlab_bringup.helpers.tasks.base import GROUPS, PROFILE, UNITS, Card, TaskSpec  # noqa: F401  (re-exported)
+from sinthlab_bringup.helpers.tasks.base import (GROUPS, LIVE_VIEWS, PROFILE, UNITS, Card,  # noqa: F401  (re-exported)
+                                                 TaskSpec)
 
 
 @dataclass
@@ -87,6 +90,12 @@ def problems() -> List[str]:
             out.append(f"{t.key}: name its page (docs)")
         if not t.card and t.key in CARDS:
             out.append(f"{t.key}: a task is named like a card")
+        if t.live_view not in LIVE_VIEWS:
+            out.append(f"{t.key}: no live view {t.live_view!r}")
+        if not t.outcomes or not t.steps:
+            out.append(f"{t.key}: name its outcomes and its steps")
+        if bool(t.plan) != bool(t.plan_fields):
+            out.append(f"{t.key}: a plan names the fields it must hold")
     for m in MODULES:
         for table, entries in m.tables.items():
             for name in entries:
