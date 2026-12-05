@@ -1,0 +1,121 @@
+/**:
+  ros__parameters:
+    # ---- THE SMARTPAD APP (per-run) ----
+    # LbrImpedanceControlServer's settings for this task. The dashboard sends them to the app (UDP 30003) for
+    # the task running, else the one selected, and the app shows them in one dialog to confirm instead of
+    # six questions (these and the park). Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
+    # "SmartPad settings from the dashboard".
+    smartpad:  # the SmartPad app's settings for this task
+      send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
+      remote_ip: 172.31.1.148  # where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100
+      stiffness_profile: "Z lock 2500, X/Y 1000, rot 120"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
+      damping: 0.7  # Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0
+      nullspace_stiffness: 30.0  # elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5
+    # @shared floor..quiet_ramp
+
+    # FORAGING (robot tasks doc, section 2.2): he searches a felt ARENA for hidden reward ZONES. ONE ENVIRONMENT PER
+    # SESSION, so a new one each day: the arena and today's zones stay the same on every trial, and what is learned
+    # within the day is where they are. Every trial starts at the start pose, near the arena's centre.
+    #   go cue -> search -> each zone pays once per trial after a dwell in it (reward pulse, reward tone, and the reward
+    #   cue: the whole ring white for 1 s) -> the trial ends when every zone has paid (`forage_done`) or at the time
+    #   limit (forage.time_limit_sec).
+    # Space (the card's tabs, free_move.rail_axis, per-run): frontal = the plane facing him (zones are circles) |
+    # none = 3-D (zones are spheres). The arena: the box below, its shape free_move.box.shape (rectangle | ellipse,
+    # the ellipse or ellipsoid inscribed in the box), per-run. Zones: the forage block, per-run (the environment).
+    # The warm-zone cue and probe trials: the warm and probe blocks, live.
+    #
+    # HOW: the free-move admittance in the arena (actions/admittance_move.py) and actions/forage.py, with the logic in
+    # helpers/forage.py. The same node as the other free-move tasks.
+    #
+    # >>> SmartPad: "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30 -- as Move Vertical.
+    #
+    # REACH, holding the tool orientation: it starts where N-Choice and Cued Reaches Free do (5 cm below the maze
+    # start), where the arm has about 30 cm side to side, 13 cm up and down and 8 cm in depth: a small arena. The
+    # run refuses zones that do not fit, at start-up and in the dashboard. Confirm the box on the rig first.
+    experiment: "forage"  # Foraging: the experiment this YAML runs, on the free-move node
+    # @shared state_topic..end_effector_link
+
+    session_sec: 0.0  # Session length [s]. Unused: every trial is one search
+
+    # THE ENVIRONMENT (helpers/forage.py): per-run, the same on every trial of the session.
+    forage:  # today's zones
+      seed: 0  # 0 = today's environment (from the date and the monkey: the same all day, new each day); any other number repeats that environment
+      n_zones: 1  # how many hidden zones; train with one large zone, then several smaller
+      zone_radius_m: 0.03  # each zone's radius [m]
+      min_gap_m: 0.02  # zones at least this far apart, edge to edge [m]
+      wall_margin_m: 0.005  # zones at least this far inside the arena's walls [m]
+      start_clear_m: 0.03  # zones at least this far from the start, edge to centre [m]
+      time_limit_sec: 60.0  # LIVE: the longest search from the go [s] (response_timeout); the zones found by then have paid
+      dwell_sec: 0.0  # LIVE: the hand must stay in a zone this long before it pays [s]; 0 = on entry; raise over training
+      probe_sec: 20.0  # LIVE: how long a probe trial lasts [s], whatever time_limit_sec is (a probe has no search limit)
+
+    # THE WARM-ZONE CUE (live): the ring lights in ring_cue.colours.warm while his hand is within the warm radius of
+    # a zone he has not emptied this trial. schedule: over the first shrink_trials trials the warm radius shrinks
+    # from start_factor x the zone radius to the zone radius; over the next fade_trials its brightness falls to 0;
+    # then it is off. always = start_factor, full brightness, every trial (the training version). off = never.
+    warm:  # the warm-zone cue
+      mode: "schedule"  # schedule | always | off
+      start_factor: 2.5  # the warm radius at first, as a multiple of the zone radius (>= 1)
+      shrink_trials: 5  # trials over which the warm radius shrinks to the zone radius
+      fade_trials: 5  # then trials over which the cue's brightness falls to off
+
+    # PROBE TRIALS (live): no cue and no rewards; forage.probe_sec long (`probe_end`): where he searches from memory.
+    probe:  # probe trials
+      probability: 0.0  # chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning)
+      after_trial: 10  # probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11
+
+    move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
+      update_rate: 200  # Action loop rate [Hz]
+      # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
+      # +X toward the subject.
+      # The CLIK's redundancy posture is built from it at launch.
+      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
+      # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
+    # @shared move_to_park
+
+    # ---- THE FEEL (live: change between trials from the dashboard) ----
+    free_move:  # admittance: the equilibrium moves at force / damping
+      # @shared free_move.damping_ns_per_m..smartpad_stiffness_n_per_m
+      rail_axis: "frontal"  # the card's tabs: frontal = the plane facing him | none = 3-D. Per-run
+      # THE BOX: the equilibrium stays inside it -- a soft wall, like the floor. ITS ORIGIN IS THE START POSITION:
+      # every bound is an offset from the start, base frame -- X toward the subject, Y sideways, Z up. The dashboard
+      # and the experiment at start-up refuse a box whose corners, edge middles or face centres would bend the elbow
+      # (A4) under 30 deg, come within 10 deg of a joint limit or near a singular posture. This one is the standard
+      # box's space seen from this start (5 cm lower), a little narrower sideways. X is the depth he may push or pull:
+      # 3 cm toward him, 5 cm away (the standard box's; more needs the posture check on the rig).
+      box:  # the box the equilibrium stays in; origin = the start position
+        preset: "custom"  # foraging's arena is always the custom box: the six values below
+        shape: "rectangle"  # the arena's shape: rectangle | ellipse (the ellipse, or ellipsoid in 3-D, inscribed in the box). Per-run
+        x_min_m: -0.05  # (custom) back: how far toward -X from the start [m], <= 0
+        x_max_m: 0.03  # (custom) forward: how far toward +X, toward the subject, from the start [m], >= 0
+        y_min_m: -0.15  # (custom) how far toward -Y from the start [m], <= 0
+        y_max_m: 0.15  # (custom) how far toward +Y from the start [m], >= 0
+        z_min_m: -0.07  # (custom) down: how far below the start [m], <= 0
+        z_max_m: 0.06  # (custom) up: how far above the start [m], >= 0
+      debug_log_enabled: false  # print force, speed and position twice a second while moving
+      debug_log_rate_hz: 2.0  # how often that line prints [Hz]
+
+    # Runaway stop -- SPEED ONLY: the box bounds the motion, so the distance check is off.
+    free_move_safety:  # Runaway motion limits
+      # @shared free_move_safety.update_rate..ee_frame
+      max_displacement_m: 0.0  # 0 = no distance limit (the box bounds the motion)
+      # @shared free_move_safety.max_speed_mps..debug_log_rate_hz
+    # @shared tare_calibration..quiet_window_sec
+    response_timeout_sec: 30.0  # unused here: a search's limit is forage.time_limit_sec (this one is the monkey profile's pacing)
+    # @shared audio_cue..audio_cue_reward
+    # @shared nsp_sync
+
+    reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
+      enabled: true  # send the reward pulse when a zone pays (event zone, once per zone per trial); a probe, no response, early touch, safety trip and Stop get none
+      # @shared reward_pulse.output..gap_ms
+    # @shared end_effector
+    # @shared visual_cue
+    # The go cue: the whole ring green, a brief flash; it
+    # goes dark at the go. During the search the warm-zone cue lights the whole ring amber near an unfound zone; each zone's
+    # reward lights it white for 1 s, and the last one until the arm leaves for park (the reward cue, the same in every task).
+    ring_cue:  # which quarters light, and in what colour
+      quarters: [0, 1, 2, 3]  # the whole ring, for the go cue
+      colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
+        go: [0, 255, 0, 0]  # the cue -- green
+        warm: [255, 96, 0, 0]  # the warm-zone cue -- amber, dimmed by the trial's brightness; no other cue uses it
+        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

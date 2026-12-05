@@ -791,13 +791,13 @@ class App:
             problem = tare.start_problem(current, tare_store.load_all(ex.DATA))
             if problem:
                 raise ValueError(f"Not starting {exp.label}: {problem}.")
-        overrides = p.launch_overrides()          # edited YAML (+ CLIK posture) or nothing
+        overrides = p.launch_overrides()          # the edited YAML, or nothing
         params_file = overrides.get("params_file")
         if self.demo:
             cmd = [sys.executable, "-u", str(HERE / "demo_launch.py"), key]
         else:
-            cmd = ["ros2", "launch", "sinthlab_bringup", exp.launch_file]
-            cmd += [f"{k}:={v}" for k, v in overrides.items()]
+            cmd = ["ros2", "launch", "sinthlab_bringup", exp.launch_file, f"task:={exp.task}"]
+            cmd += [f"{k}:={v}" for k, v in overrides.items()]   # the launch builds the CLIK posture from it
             cmd += [f"subject:={subject}"]          # recorded with every trial (TrialRecorder)
             cmd += [f"start_id:={launch.start_id}"]   # written into the run folder: how this run's folder is found
             if launch.calibration:
@@ -816,9 +816,6 @@ class App:
             self.runner.emit(f"Subject: {subject}" + (f" (profile {p.profile_tag()})" if p.profile_tag() else ""), "gui")
         if p.edits:
             self.runner.emit(f"Per-run edits: {json.dumps(p.edits)} -> {params_file}", "gui")
-        if "clik_nullspace_cfg" in overrides:
-            self.runner.emit(f"CLIK posture follows the edited start pose -> "
-                             f"{overrides['clik_nullspace_cfg']}", "gui")
         if isinstance(self.bridge, DemoBridge):
             self.bridge.launch_started(exp, current, subject, calibrate_only=launch.calibration,
                                        start_id=launch.start_id)
@@ -1014,7 +1011,7 @@ def make_handler(app: App):
                 return self._json([{
                     "key": e.key, "label": e.label, "summary": e.summary,
                     "launch_file": e.launch_file, "params_yaml": e.params_yaml, "node": e.node,
-                    "task_slug": ex.outcome_tables.task_slug(e.key), "group": e.group,
+                    "task_slug": ex.outcome_tables.task_slug(e.key), "group": e.group, "unit": e.unit,
                     "smartpad": e.smartpad(app.params[e.key].current()),
                     "paradigms": [{"key": k, "label": lab} for k, lab in e.paradigms],
                     "paradigm_param": e.paradigm_param,
@@ -1023,7 +1020,7 @@ def make_handler(app: App):
                     "card_summary": ex.CARDS.get(e.card, ("", ""))[1] if e.card else "", "variant": e.variant,
                 } for e in ex.EXPERIMENTS])
             if path == "/api/groups":
-                return self._json([{"key": k, "label": v} for k, v in ex.GROUPS])
+                return self._json([{"key": k, "label": v, "menu": k != ex.PROFILE} for k, v in ex.GROUPS])
             if path == "/api/live_view":
                 app.live_update()
                 s = app.status()
@@ -1187,10 +1184,6 @@ def make_handler(app: App):
                 # YAML edited since): the node's gate checks those pairs.
                 context = {k: v for k, v in p.current().items() if ex.live_params.is_live(exp.key, k)}
                 context.update({**(st.get("live") or {}), **(st.get("pending") or {}), **values})
-                try:        # the resistance base is what the SmartPad app reports, not the YAML
-                    context["resistance.base_stiffness_n_per_m"] = float(st["smartpad"]["settings"]["stiffness"][0])
-                except (KeyError, IndexError, TypeError, ValueError):
-                    pass
                 for n, v in values.items():
                     problem = ex.live_params.check_value(n, v, context)
                     if problem:

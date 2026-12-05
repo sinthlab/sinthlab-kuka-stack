@@ -4,23 +4,12 @@
 // The trial steps each orchestrator reports (TrialRecorder.mark / ExperimentControl.on_event). A trial
 // runs from trial_start (at park, as the wait before the move to start begins) to trial_end (the
 // outcome, or a failure); the park move after it is the trial's tail.
-// Cue-delivery tokens (cue_audio_end, cue_visual_ack, cue_snap, freeze) go to the event list only.
-const STEPS = {
-  apple_pluck: ["trial_start", "at_start", "quiet_end", "cue_go", "armed", "snap", "trial_end", "recover_start"],
-  // Apple pluck, perturb paradigm (picked by the paradigm, see stepsFor).
-  apple_pluck_perturb: ["trial_start", "at_start", "quiet_end", "cue_go", "perturb_delay_start", "perturb_applied",
-            "armed", "snap", "trial_end", "recover_start"],
-  // Apple pluck, perturb bump paradigm: the perturbation waits for the grasp.
-  apple_pluck_perturb_bump: ["trial_start", "at_start", "quiet_end", "cue_go", "grasp_wait", "grasp",
-            "perturb_delay_start", "perturb_applied", "armed", "snap", "trial_end", "recover_start"],
-  restricted_plane: ["trial_start", "at_start", "cue_go", "armed", "snap", "trial_end", "recover_start"],
-  maze: ["trial_start", "at_start", "fixture_active", "cue_go", "maze_armed", "checkpoint", "goal",
-         "trial_end", "release_wait", "released"],
-};
-// Pre-training. Free Move: each trial is one session, ended by session_sec or Stop. Move Vertical /
-// Horizontal are Free Move on a rail, one centre-out reach per trial (target, then reach / reach_wrong).
-// Every free-move task ends with the snatch (snatch_wait, then snatch); only the fixed-rail Maze waits for release.
-STEPS.restricted_move_horizontal = STEPS.restricted_move_vertical = STEPS.free_move = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "session_end",
+// Cue-delivery tokens (cue_audio_end, cue_visual_ack) go to the event list only.
+const STEPS = {};
+// Free Move and Reach Map: each trial is one session, ended by session_sec or Stop. Cued Reaches: Free Move on a
+// rail, one centre-out reach per trial (target, then reach / reach_wrong).
+// Every task with a trial outcome ends with the snatch (snatch_wait, then snatch).
+STEPS.free_move = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "session_end",
                    "trial_end", "snatch_wait", "snatch"];
 STEPS.reach_map = STEPS.free_move;
 STEPS.n_choice = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "choice",
@@ -37,25 +26,23 @@ STEPS.move_vertical = STEPS.move_horizontal = STEPS.move_rails = STEPS.colour_ru
   ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "reach",
    "trial_end", "snatch_wait", "snatch"];
 const STEP_LABEL = {
-  trial_start: "start", at_start: "at start", quiet_end: "quiet", cue_go: "go cue", armed: "armed",
-  snap: "threshold", recover_start: "park", trial_end: "end", perturb_delay_start: "delay",
-  perturb_applied: "perturbed", fixture_active: "fixture", maze_armed: "maze active", checkpoint: "checkpoint",
-  goal: "goal / timeout", release_wait: "hold", released: "to park", snatch_wait: "hold", snatch: "to park", threshold: "threshold",
-  session_end: "session ended", grasp_wait: "wait for grasp", grasp: "grasped", reach: "reach", choice: "choice",
+  trial_start: "start", at_start: "at start", cue_go: "go cue", armed: "armed",
+  recover_start: "park", trial_end: "end", fixture_active: "fixture",
+  goal: "goal / timeout", snatch_wait: "hold", snatch: "to park",
+  session_end: "session ended", reach: "reach", choice: "choice",
   grip: "grip", zone: "zone", forage_done: "all found", maze_branch: "dead end", corner: "corner",
 };
 const PHASE_TEXT = {
-  starting: "Starting", trial_start: "At park, before moving to start", at_start: "Quiet window", quiet_end: "Go cue",
+  starting: "Starting", trial_start: "At park, before moving to start", at_start: "Quiet window",
   cue_preview: "Showing cue preview", cue_visual_ack: "Cue lit. Waiting for the go tone",
-  cue_visual_off: "Go cue", cue_audio_start: "Go cue", cue_go: "Go cue", armed: "Waiting for pull", snap: "Pull threshold reached",
-  cue_snap: "Pull threshold reached", release_wait: "Waiting for release", recover_start: "Moving to park", trial_end: "Trial ended",
+  cue_visual_off: "Go cue", cue_audio_start: "Go cue", cue_go: "Go cue", armed: "Waiting for movement",
+  recover_start: "Moving to park", trial_end: "Trial ended",
   parking: "Moving slowly to park",
   park_mismatch: "First move refused",
-  perturb_delay_start: "Waiting to apply perturbation", perturb_applied: "Perturbation applied. Settling",
-  fixture_active: "Fixture active. Quiet window", maze_armed: "Navigating maze", checkpoint: "Navigating maze",
-  goal: "Goal reached. Waiting for release", timeout: "Timed out. Waiting for release",
+  fixture_active: "Fixture active. Quiet window",
+  goal: "Goal reached",
   go_cue_failed: "Go cue not confirmed. Press Stop to end the run",
-  safety_trip: "Safety abort. Moving to park", released: "Moving to park",
+  safety_trip: "Safety abort. Moving to park",
   early_touch: "Early touch. Trial unrewarded. Parking before the penalty wait",
   response_timeout: "Response timed out. Trial unrewarded. Moving to park",
   stopped: "Stopped. Holding at park", cue_audio_end: null,
@@ -69,10 +56,7 @@ const PHASE_TEXT = {
   // The quiet window's guard (actions/quiet_gate.py) has no valid robot state: the window waits for it.
   quiet_state_wait: "No valid robot state. Quiet window waiting (check FRI); Stop or Pause ends the trial",
   quiet_state_ok: "Robot state back. Quiet window",
-  threshold: "Pull threshold reached. Returning",
   session_end: "Session ended",
-  grasp_wait: "Waiting for grasp", grasp: "Grasp detected. Waiting to apply perturbation",
-  grasp_timeout: "No grasp detected. Resetting",
   stop_requested: "Stop requested. Ending trial and moving to park",
   // The snatch: the hold after the outcome cue, then the arm leaves whether or not he lets go.
   snatch_wait: "Outcome cue. The arm leaves in a moment", snatch: "Moving to park (snatch)",
@@ -110,13 +94,9 @@ const PHASE_TEXT_BY_EXP = {
   reach_map: { armed: "Mapping reach in the frontal plane", session_end: "Session ended",
                move_start: "moving", move_end: "Mapping reach in the frontal plane",
                long_move: "Long movement rewarded", new_best: "New longest reach in this direction rewarded" },
-  restricted_move_horizontal: { armed: "Free movement along the rail", session_end: "Session ended" },
-  restricted_move_vertical: { armed: "Free movement along the rail", session_end: "Session ended" },
-  maze: { release_wait: "Waiting for release", response_timeout: "Timed out. Waiting for release" },
   maze_gen: { armed: "In the maze", maze_branch: "In a dead end", dead_end: "At the end of a dead end",
               maze_route: "In the maze", goal: "Goal reached and rewarded",
               response_timeout: "Time up" },
-  restricted_plane: { release_wait: "Waiting for release" },
 };
 // The reward: on every task's front page (Task view), first, since it is the setting changed most over
 // training (started large, rolled back). Also in the Monkey view, with the rest of the profile.
@@ -125,8 +105,7 @@ const REWARD_STEP_MS = 10;
 // Task view group headings.
 const GROUP_LABEL = { general: "Session", centre_out: "Choice", rule: "Color Rule", n_choice: "Choices", long_move: "Movements",
                       reach_map: "Reach map", free_move: "Geometry", reward_pulse: "Reward",
-                      apple_pluck_impedance_control_displacement: "Pull", resistance: "Pull", perturb_start: "Perturbation",
-                      grasp: "Grasp", virtual_fixtures: "Fixture", free_reach: "Reach", perturb: "Perturbations", grip: "Grip",
+                      free_reach: "Reach", perturb: "Perturbations", grip: "Grip",
                       forage: "Environment", warm: "Warm-zone cue", probe: "Probe trials", chain: "Chain",
                       ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
 // mL per reward from the valve calibration (experiment_ctrl_gui/reward_volume.py does the same sums):
@@ -173,8 +152,8 @@ const store = {
 };
 
 const S = {
-  experiments: [], groups: [], group: "experiments", selected: new URLSearchParams(location.search).get("exp") || store.get("exp", "apple_pluck"),
-  tab: new URLSearchParams(location.search).get("tab") || store.get("tab", "live"),   // ?exp=maze&tab=run
+  experiments: [], groups: [], group: "", selected: new URLSearchParams(location.search).get("exp") || store.get("exp", "free_move"),
+  tab: new URLSearchParams(location.search).get("tab") || store.get("tab", "live"),   // ?exp=maze_gen&tab=run
   // The settings view: task (today's few), monkey (the profile's, as this task uses them) or all (Live / Per-run / Fixed).
   pview: new URLSearchParams(location.search).get("view") || store.get("pview", "task"),
   prof: null, profSig: null,      // /api/profile: the monkey, its profile, the layout, the change log
@@ -217,11 +196,6 @@ function statusLive() {
   const s = S.app && S.app.status;
   return s && !s.stale ? s : null;
 }
-function reportedStiffness() {     // X stiffness the SmartPad app reports [N/m], or null
-  const r = (statusLive() || {}).smartpad;
-  const k = r && r.received && r.settings && Array.isArray(r.settings.stiffness) ? Number(r.settings.stiffness[0]) : NaN;
-  return Number.isFinite(k) && k > 0 ? k : null;
-}
 function runningKey() {
   const a = S.app; if (!a) return null;
   if (a.runner.state !== "idle" && a.runner.experiment) return a.runner.experiment;
@@ -229,8 +203,8 @@ function runningKey() {
 }
 function isRunningSelected() { return runningKey() === S.selected; }
 function exp(key) { return S.experiments.find((e) => e.key === key); }
-// Paradigm experiments (apple pluck; Move Vertical / Horizontal): the run's paradigm is the
-// experiment's paradigm_param (`paradigm`, or `centre_out.target`).
+// Paradigm experiments (the cards' tabs): the run's paradigm is the experiment's paradigm_param
+// (`centre_out.target`, `long_move.reward`, `free_reach.cue`, ...).
 function paradigmParam(key) { return exp(key)?.paradigm_param || "paradigm"; }
 // A live paradigm parameter (the rails' centre_out.target) can be switched during the run, from the next trial.
 function paradigmIsLive(key) {
@@ -258,14 +232,12 @@ function expLabel(key) {
   return pr ? `${e.label} · ${pr.label}` : e.label;      // e.label already names a card's variant
 }
 function stepsFor(key) {
-  if (key === "apple_pluck" && paradigmOf(key) === "perturb") return STEPS.apple_pluck_perturb;
-  if (key === "apple_pluck" && paradigmOf(key) === "perturb_bump") return STEPS.apple_pluck_perturb_bump;
   return STEPS[key] || [];
 }
 
 // ---------------------------------------------------------------- experiments list
-// Cards: an experiment is a card of its own, unless it shares one (Experiment.card: Restricted Move and Cued
-// Reaches each hold a horizontal and a vertical experiment). A card with several shows a variant row (Rail)
+// Cards: an experiment is a card of its own, unless it shares one (Experiment.card: Cued Reaches holds a
+// horizontal, a vertical, a switchable and a free experiment). A card with several shows a variant row (Rail)
 // above the selected experiment's paradigm tabs; the variant last used on a card is remembered.
 function cardsOf(group) {
   const cards = [];
@@ -278,12 +250,15 @@ function cardsOf(group) {
   return cards;
 }
 function renderExperiments() {
-  // The run bar's task picker: one drop-down of cards, grouped Experiments / Pre-training, then chips for the
-  // card's variant (Rail: Horizontal / Vertical) and the selected experiment's paradigm.
+  // The run bar's task picker: one drop-down of cards, grouped by training stage (the GROUPS in the menu), then
+  // chips for the card's variant (Rail: Horizontal / Vertical) and the selected experiment's paradigm. A profile
+  // task (the Reach Map) is selected from Profile…: the drop-down then shows its name but does not list it.
   const box = $("#task-picker"), rk = runningKey(), sel = exp(S.selected);
   const selCard = sel ? (sel.card || sel.key) : null;
   const cards = S.groups.map((g) => ({ g, cs: cardsOf(g.key) }));
-  box.innerHTML = `<select id="task-select" aria-label="Task"${rk ? ` disabled title="Stop ${esc(expLabel(rk))} to change the task"` : ""}>` + cards.map(({ g, cs }) =>
+  const menu = cards.filter(({ g }) => g.menu), profileSel = cards.some(({ g, cs }) => !g.menu && cs.some((c) => c.key === selCard));
+  box.innerHTML = `<select id="task-select" aria-label="Task"${rk ? ` disabled title="Stop ${esc(expLabel(rk))} to change the task"` : ""}>` +
+    (profileSel ? `<option value="${esc(selCard)}" hidden selected>${esc(sel.label)}${sel.key === rk ? " ● running" : ""}</option>` : "") + menu.map(({ g, cs }) =>
     `<optgroup label="${esc(g.label)}">` + cs.map((c) => `<option value="${esc(c.key)}"${c.key === selCard ? " selected" : ""}>` +
       `${esc(c.label)}${c.members.some((m) => m.key === rk) ? " ● running" : ""}</option>`).join("") + `</optgroup>`).join("") + `</select>`;
   $("#task-select").onchange = (ev) => {
@@ -310,7 +285,7 @@ function renderExperiments() {
   $("#task-sub").title = card ? card.summary : "";
 }
 function renderParadigmTabs(e, box, rk) {
-  // The paradigm chips (apple pluck: normal / perturb / ...; the rails: either / cued / one end only). They set the
+  // The paradigm chips (the rails: either / cued / one end only; Cued Reaches Free: any direction / cued). They set the
   // paradigm parameter for the next run. While that experiment runs they are locked -- unless the parameter is
   // live (the rails, the Reach Map's reward): then they switch it from the next trial, and the one waiting is marked.
   if (!(e.paradigms || []).length || !S.params[e.key]) return;
@@ -385,6 +360,12 @@ function renderChecklist() {
 }
 
 // ---------------------------------------------------------------- controls + status
+// The run lamp at the left of the run bar: one colour and symbol per state (style.css .run-lamp).
+function setLamp(kind, text) {
+  const l = $("#run-lamp");
+  l.className = `run-lamp ${kind}`; l.textContent = { run: "▶", pause: "❚❚", warn: "…", err: "!", idle: "" }[kind];
+  l.title = text; l.setAttribute("aria-label", `Run state: ${text}`);
+}
 function renderControls() {
   const a = S.app; if (!a) return;
   const r = a.runner, s = statusLive();
@@ -431,6 +412,9 @@ function renderControls() {
   else if (s) { pl.className = "pill run"; pl.textContent = `${external ? "External · " : ""}${expLabel(s.experiment)} · trial ${s.trial}`; }
   else if (mine) { pl.className = "pill warn"; pl.textContent = `Starting ${exp(r.experiment)?.label ?? ""}…`; }
   else { pl.className = "pill"; pl.textContent = r.exit_code != null ? `Idle (last exit ${r.exit_code})` : "Idle"; }
+  const fault = (!a.ros.available && !a.ros.demo) || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));
+  setLamp(fault ? "err" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
+    : pl.classList.contains("warn") ? "warn" : "idle", !a.ros.available && !a.ros.demo ? `ROS not available · ${pl.textContent}` : pl.textContent);
 
   // banner
   const bn = $("#banner");
@@ -492,14 +476,12 @@ function renderStatus() {
   const key = s ? s.experiment : S.selected;
   const steps = stepsFor(key);
   let cur = s ? s.phase : null;
-  if (cur === "timeout" || cur === "safety_trip" || (cur === "response_timeout" && key === "maze")) cur = "goal";
+  if (cur === "safety_trip") cur = "goal";
   if (cur === "reach_wrong") cur = "reach";
   if (cur === "cue_off" || cur === "maze_route") cur = "armed";
   if (cur === "dead_end") cur = "maze_branch";
   if (cur === "choice_unrewarded") cur = "choice";
   if (cur === "early_touch" || cur === "response_timeout") cur = "trial_end";
-  if (cur === "cue_snap" || cur === "freeze") cur = "trial_end";   // they follow the snap's trial_end
-  if (cur === "quiet_end" && key === "restricted_plane") cur = "cue_go";
   let idx = steps.indexOf(cur);
   if (idx < 0 && s) {   // a cue/ack token: keep the last real step highlighted
     const last = [...S.events].reverse().find((e) => steps.includes(e.phase));
@@ -634,9 +616,9 @@ function renderParams(force = false) {
   const mode = paramMode(), s = statusLive();
   const liveVals = mode === "running" && s ? s.live : null, pending = mode === "running" && s ? s.pending : null;
   const layered = data.params.some((p) => p.layer !== "other");      // has a Task view
-  const profiled = data.params.some((p) => p.layer === "profile");   // the monkey's profile applies (not Navin's tasks)
+  const profiled = data.params.some((p) => p.layer === "profile");   // the monkey's profile applies to this task
   const view = !layered ? "all" : S.pview === "monkey" && !profiled ? "task" : S.pview;
-  const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, reportedStiffness(), data.params.map((p) => [p.value, p.edited, p.saved_live])]);
+  const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, data.params.map((p) => [p.value, p.edited, p.saved_live])]);
   if (!force && sig === S.renderSig) return;
   if (!force && $("#params").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") {
     S.renderDeferred = true; return;           // do not yank an input out from under the cursor
@@ -822,9 +804,6 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
       if (p.profile_note) { const h = document.createElement("div"); h.className = "help pnote"; h.textContent = `ⓘ ${p.profile_note}`; row.appendChild(h); }
       return row;
     }
-    // The felt stiffness can go up to the stiffness the SmartPad app reports running, not the YAML base.
-    const rep = isLiveRunning && p.name === "resistance.stiffness_n_per_m" && p.limits ? reportedStiffness() : null;
-    if (rep) p = { ...p, limits: [p.limits[0], Math.min(rep, 5000)] };
     buildControl(ctl, p, value, commit, locked);
     if (!locked && !isLiveRunning && p.edited) {
       const rv = document.createElement("button"); rv.className = "revert";
@@ -859,9 +838,9 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
 function renderRewardBar() {
   const box = $("#reward-bar"), d = S.params[S.selected];
   const par = (n) => d && d.params.find((x) => x.name === n);
-  if (!par("reward_pulse.pulse_ms")) { box.className = "rb-reward none"; box.innerHTML = ""; return; }
+  if (!par("reward_pulse.pulse_ms")) { box.className = "rb-step rb-reward none"; box.innerHTML = ""; return; }
   if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;   // typing in the popover
-  box.className = "rb-reward";
+  box.className = "rb-step rb-reward";
   const running = isRunningSelected(), s = statusLive();
   const val = (n) => { const q = par(n); if (!q) return undefined; return running && s && s.live && n in s.live ? s.live[n] : q.value; };
   const next = (n) => (running && s && s.pending && n in s.pending ? s.pending[n] : undefined);
@@ -874,12 +853,12 @@ function renderRewardBar() {
   const off = pv && (Number(pv.ms) !== Number(nx ?? ms) || Number(pv.n) !== n);
   const volTxt = vol.ml == null ? `<span class="muted small" title="${esc(vol.note)}">Volume unavailable</span>`
     : `<span class="ml ${vol.status}" title="${esc(`${vol.status}${vol.note ? `: ${vol.note}` : ""}${S.cal ? ` · calibration ${S.cal.set}` : ""}`)}">≈ ${fmtMl(vol.ml)}${vol.status === "extrapolated" || vol.note ? " ⚠" : ""}</span>`;
-  box.innerHTML = `<div class="rb-lab">Reward${running ? " · live" : ""}</div>
-    <div class="rw"><span class="big">${esc(fmt(ms, n))}</span>${volTxt}${nx !== undefined ? `<span class="nxt">→ ${esc(nx)} ms next trial</span>` : ""}
+  box.innerHTML = `<div class="rb-lab"><span class="step-num">4</span>Reward${running ? " · live" : ""}</div>
+    <div class="rw"><span class="big">${esc(fmt(ms, n))}</span>${volTxt}
       <button class="btn small step" data-d="-${REWARD_STEP_MS}" title="Decrease valve time by ${REWARD_STEP_MS} ms${running ? ", from the next trial" : ", for the next run"}">−${REWARD_STEP_MS}</button>
       <button class="btn small step" data-d="${REWARD_STEP_MS}" title="Increase valve time by ${REWARD_STEP_MS} ms${running ? ", from the next trial" : ", for the next run"}">+${REWARD_STEP_MS}</button>
       <button class="btn small" id="rw-more" title="Set reward volume or save it to the profile">mL…</button></div>
-    <div class="rb-sub">${pv ? `${esc(who)}'s profile${own ? ` (this task)` : ""}: ${esc(fmt(pv.ms, pv.n))}${off ? " · differs" : ""}` : layered && who && who !== "test" ? "no profile" : "&nbsp;"}</div>` +
+    ${nx !== undefined ? `<div class="rb-sub nxt">→ ${esc(fmt(nx, n))} from the next trial</div>` : ""}<div class="rb-sub${nx !== undefined ? " hidden" : ""}">${pv ? `${esc(who)}'s profile${own ? ` (this task)` : ""}: ${esc(fmt(pv.ms, pv.n))}${off ? " · differs" : ""}` : layered && who && who !== "test" ? "no profile" : "&nbsp;"}</div>` +
     (S.rewardPop ? `<div class="pop">
       ${S.cal && S.cal.profiles.length ? `<div class="row"><label>Set by volume <input type="number" id="rw-ml" step="0.05" min="0.3" max="5" value="${vol.ml != null ? vol.ml.toFixed(2) : ""}"> mL per reward</label><button class="btn small" id="rw-set">Set</button></div>
         ${vol.note ? `<div class="row warn-text">⚠ ${esc(vol.note)}</div>` : ""}<div class="row muted">Calibration ${esc(S.cal.set)} (±10 %)</div>` : `<div class="row muted">No reward calibration found.</div>`}
@@ -997,6 +976,7 @@ function renderMonkey() {
   sel.innerHTML = opts.join(""); sel.value = cur;
   sel.disabled = !!(S.app && S.app.runner.state !== "idle");
   sel.title = sel.disabled ? "Fixed while an experiment runs" : "";
+  $("#num-monkey").classList.toggle("done", !!cur); $("#num-monkey").textContent = cur ? "✓" : "1";
   const info = $("#monkey-info");
   const p = pr.profile;
   info.title = "";
@@ -1098,6 +1078,25 @@ async function openSaveDialog(rewardOnly = false) {
   };
   $("#save-dlg").showModal();
 }
+// The profile tasks (experiments.PROFILE: the Reach Map, run once or twice per animal), under the profile's Reach
+// section rather than in the task menu: when it last set the reach, and a button that selects it (Start runs it).
+function profileTasks(pr) {
+  const leg = [...document.querySelectorAll("#profile-fields legend")].find((l) => l.textContent === "Reach");
+  if (!leg) return;
+  const groups = S.groups.filter((g) => !g.menu).map((g) => g.key), rk = runningKey(), map = pr.profile && pr.profile.reach_map;
+  for (const e of S.experiments.filter((x) => groups.includes(x.group))) {
+    const row = document.createElement("div"); row.className = "pf-tasks";
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn small";
+    b.textContent = `Run the ${e.label}…`; b.disabled = !!rk;
+    b.title = rk ? `Stop ${expLabel(rk)} first` : `${e.summary} Selects ${e.label}; press Start to run it.`;
+    b.onclick = () => { $("#profile-dlg").close(); select(e.key); };
+    const when = document.createElement("span");
+    when.textContent = e.key !== "reach_map" ? "" : map ? `Last set from the ${e.label} on ${map.saved || "?"} (${map.n_movements ?? "?"} movements).`
+      : `Not yet measured with the ${e.label}.`;
+    row.append(b, when);
+    leg.parentElement.querySelector(".pf-help").after(row);
+  }
+}
 async function openProfileDialog() {
   await loadProfile();
   const pr = S.prof, cur = curSubject(); if (!pr || !cur || cur === "test") return;
@@ -1114,6 +1113,7 @@ async function openProfileDialog() {
         : `<input type="number" id="${id}" data-field="${esc(f.name)}" step="any" value="${esc(v ?? "")}"${f.limits.length ? ` min="${f.limits[0]}" max="${f.limits[1]}"` : ""}>`;
       return `<div class="pf"><label for="${id}">${esc(f.label)}</label>${ctl}<div class="pf-sub">${esc(f.help)}${f.limits.length ? ` (${f.limits[0]}–${f.limits[1]})` : ""}</div></div>`;
     }).join("") + `</fieldset>`).join("");
+  profileTasks(pr);
   document.querySelectorAll("#profile-fields [data-field]").forEach((inp) => inp.oninput = inp.onchange = () => {
     const v = vals[inp.dataset.field];
     const now = inp.type === "checkbox" ? inp.checked : Number(inp.value);
@@ -1283,7 +1283,7 @@ function connect() {
     else if (m.type === "state") onState(m.data);
     else if (m.type === "live") onLive(m.data);
   };
-  es.onerror = () => { $("#pill-run").className = "pill err"; $("#pill-run").textContent = "Dashboard disconnected"; };
+  es.onerror = () => { $("#pill-run").className = "pill err"; $("#pill-run").textContent = "Dashboard disconnected"; setLamp("err", "Dashboard disconnected"); };
 }
 
 // ---------------------------------------------------------------- the session card
@@ -1449,7 +1449,8 @@ function renderReachMap() {
 // Juice: each reward commanded, through the valve calibration (juice.js: unknown, subtotal or total).
 function juiceOf(d) { return juiceTotal(d, S.cal, Date.now() / 1000); }
 // Operator stops stay in the trial strip but are excluded from performance metrics.
-const SESSION_TASKS = ["free_move", "restricted_move_horizontal", "restricted_move_vertical", "reach_map"];
+// A session task (Experiment.unit "session") runs one free-movement session per trial.
+const isSessionTask = (key) => exp(key)?.unit === "session";
 const LAST_N = 20;
 const isOperatorStop = (r) => r.outcome === "stop_requested" || r.outcome === "paused";
 // A Foraging probe: nothing to complete or reward (run_summary._is_probe). Older rows have no probe column.
@@ -1474,7 +1475,7 @@ function renderMonitor() {
   if (!d.running && d.summary) { renderRunSummary(d, key, all); return; }
   const rows = all.filter((r) => !isOperatorStop(r) && !isProbe(r));   // the monkey's trials, as the run summary counts them
   const probes = all.filter((r) => !isOperatorStop(r) && isProbe(r)).length;
-  const last = all[all.length - 1], session = SESSION_TASKS.includes(key);
+  const last = all[all.length - 1], session = isSessionTask(key);
   const recent = rows.slice(-LAST_N);
   const rewarded = recent.filter((r) => num(r.n_rewards) > 0).length;
   const juice = juiceOf(d);
@@ -1498,8 +1499,6 @@ function renderMonitor() {
   const row2 = [];
   if (key === "n_choice") {
     if (last.n_options || last.paradigm) row2.push(["Options", esc(last.n_options || last.paradigm)]);
-  } else if (key.startsWith("restricted_move_")) {
-    row2.push(["Rail", esc(exp(key)?.variant || "–")]);
   } else if (last.paradigm) row2.push(["Mode", esc(paradigmLabel(key, last.paradigm))]);
   if (key === "move_horizontal" || key === "move_vertical" || key === "move_rails") {
     // Rails (switchable): the rail of the last trial, and the side bias on that rail only.
@@ -1585,7 +1584,7 @@ function outcomeStrip(all, key, limit = 0, withCounts = false) {
 
 // After a run: the whole run (run_summary.py on the server), laid out for the session notes.
 function renderRunSummary(d, key, all) {
-  const sm = d.summary, session = SESSION_TASKS.includes(key);
+  const sm = d.summary, session = isSessionTask(key);
   const frac = (n, of) => (of ? `${Math.round(100 * n / of)}% <small>${n}/${of}</small>` : "–");
   const thirds = (xs) => `${xs.map((x) => (x == null ? "–" : x)).join("/")}%`;
   const juice = juiceOf(d), juiceNote = juiceText(juice, true);

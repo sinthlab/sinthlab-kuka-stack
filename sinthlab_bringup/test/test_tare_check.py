@@ -23,8 +23,8 @@ ARM = np.array([0.4, -1.2, 4.8])          # the arm's own reading at rest at the
 HAND = np.array([0.0, 4.0, 1.5])          # a hand resting on the apple [N]
 CONFIGS = sorted(p for p in (ROOT / "sinthlab_bringup" / "config").glob("*.yaml")   # the Free Move node's
                  if "free_move:" in p.read_text() and "force_release:" in p.read_text())
-CUED = {"pretrain_move_horizontal.yaml", "pretrain_move_vertical.yaml", "pretrain_move_rails.yaml",
-        "pretrain_move_free.yaml", "chained_reach.yaml"}
+CUED = {"move_horizontal.yaml", "move_vertical.yaml", "move_rails.yaml",
+        "move_free.yaml", "chained_reach.yaml"}
 
 
 def run(raws, tol=2.0, tare_max=10.0):
@@ -95,7 +95,7 @@ def rail_run(monkeypatch, trials, tol=2.0, sec=1.5, rate=100.0, after_go=(0.0, 0
                 flat(v, prefix + k + ".")
             else:
                 params[prefix + k] = v
-    flat(yaml.safe_load((ROOT / "sinthlab_bringup/config/pretrain_move_horizontal.yaml").read_text())
+    flat(yaml.safe_load((ROOT / "sinthlab_bringup/config/move_horizontal.yaml").read_text())
          ["/**"]["ros__parameters"])
     params["free_move.tare_tol_n"] = tol
     clock = SimpleNamespace(t=100.0)

@@ -22,7 +22,7 @@ from sinthlab_bringup.helpers import live_params, outcome_tables as ot, free_rea
 from sinthlab_bringup.actions import free_reach as fra  # noqa: E402
 from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
 
-YAML = ROOT / "sinthlab_bringup/config/pretrain_move_free.yaml"
+YAML = ROOT / "sinthlab_bringup/config/move_free.yaml"
 
 
 def yaml_params():
@@ -378,9 +378,9 @@ def test_columns_and_session(tmp_path):
 def test_card_and_live_settings():
     experiments = pytest.importorskip("experiments")
     e = experiments.BY_KEY["move_free"]
-    assert e.group == "experiments" and e.card == "cued_reach" and e.paradigm_param == "free_reach.cue"
+    assert e.group == "cued_reaching" and e.card == "cued_reach" and e.paradigm_param == "free_reach.cue"
     assert [k for k, _ in e.paradigms] == ["either", "cued"]
-    assert e.clik_nullspace == "clik_nullspace_pretrain_vertical.yaml"
+    assert e.task == "move_free" and e.launch_file == "free_move.launch.py"
     for name in yaml_params():
         if name.split(".")[0] in ("free_reach", "perturb", "grip"):
             assert live_params.is_live("move_free", name), name                # every task setting, mid-run

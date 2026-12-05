@@ -1,5 +1,5 @@
-"""The dashboard's pre-training cards: Free Move, Restricted Move (horizontal / vertical) and Cued Reaches
-(horizontal / vertical), each experiment with its own config, launch file and settings.
+"""The dashboard's task menu: the training-stage groups, the cards and their variants (Cued Reaches: horizontal,
+vertical, switchable and free), each experiment with its own config and settings, all on one launch file.
 
     python3 -m pytest sinthlab_bringup/test
 """
@@ -23,46 +23,40 @@ def params(e):
     return yaml.safe_load((CONFIG / e.params_yaml).read_text())["/**"]["ros__parameters"]
 
 
-def test_pretraining_cards_and_their_variants():
-    cards = {}
+def test_each_task_says_whether_it_runs_in_trials_or_sessions():
+    """Experiment.unit, not the dashboard group, decides what a live change waits for, the run view's
+    numbers and the demo: regrouping the task list must not change it."""
+    assert {e.unit for e in experiments.EXPERIMENTS} <= {"trial", "session"}
+    assert {e.key for e in experiments.EXPERIMENTS if e.unit == "session"} == {
+        "free_move", "reach_map"}
+
+
+def test_the_task_menu_is_grouped_by_training_stage():
+    groups = {}
     for e in experiments.EXPERIMENTS:
-        if e.group == "pretraining":
-            cards.setdefault(e.card or e.key, []).append((e.variant, e.key))
-    assert cards == {
-        "free_move": [("", "free_move")],
-        "reach_map": [("", "reach_map")],
-        "restricted_move": [("Horizontal", "restricted_move_horizontal"), ("Vertical", "restricted_move_vertical")],
-    }
-    # Anything organised in trials sits under Experiments, Cued Reaches included.
+        if (e.card or e.key) not in groups.get(e.group, []):
+            groups.setdefault(e.group, []).append(e.card or e.key)
+    # The Reach Map is run from the monkey's profile, once or twice per animal, not from the task menu (Zach, 2026-12-05).
+    assert [g for g, _ in experiments.GROUPS] == ["profile", "handling", "cued_reaching", "routes", "choices", "search"]
+    assert experiments.PROFILE == "profile"
+    assert groups == {"profile": ["reach_map"], "handling": ["free_move"], "cued_reaching": ["cued_reach", "chained_reach"], "routes": ["maze_gen"],
+                      "choices": ["colour_rule", "n_choice"], "search": ["forage"]}
     assert [e.key for e in experiments.EXPERIMENTS if e.card == "cued_reach"] == ["move_horizontal", "move_vertical",
                                                                                    "move_rails", "move_free"]
-    assert all(e.group == "experiments" for e in experiments.EXPERIMENTS if e.card == "cued_reach")
-    assert set(experiments.CARDS) == {"restricted_move", "cued_reach", "maze"}
-    # The Maze card: the generated maze first (the card opens on it), then Navin's fixed rails.
-    assert [e.key for e in experiments.EXPERIMENTS if e.card == "maze"] == ["maze_gen", "maze"]
+    assert set(experiments.CARDS) == {"cued_reach"}
+    # The generated maze is the only maze (the fixed rails are archived): its own entry, no card.
+    assert experiments.BY_KEY["maze_gen"].card == "" and experiments.BY_KEY["maze_gen"].label == "Maze"
 
 
-def test_every_experiment_has_its_own_config_and_launch_file():
+def test_every_experiment_has_its_own_config_and_runs_on_the_one_launch_file():
     yamls = [e.params_yaml for e in experiments.EXPERIMENTS]
     assert len(yamls) == len(set(yamls))                     # nothing shared between experiments
+    assert {p.name for p in LAUNCH.glob("*.launch.py")} == {     # no task has a launch file of its own
+        "free_move.launch.py", "experiment_base.launch.py", "iiwa7_hardware.launch.py", "iiwa7_moveit_apple.launch.py"}
     for e in experiments.EXPERIMENTS:
-        assert (CONFIG / e.params_yaml).exists() and (LAUNCH / e.launch_file).exists(), e.key
-        launch = (LAUNCH / e.launch_file).read_text()
-        assert f'"{e.params_yaml}"' in launch, e.key
+        assert e.launch_file == "free_move.launch.py" and (CONFIG / f"{e.task}.yaml").exists(), e.key
         if e.node == "free_move_orchestrator":
             assert params(e)["experiment"] == e.key, e.key   # the node records the dashboard's key
-
-
-def test_restricted_move_is_a_rail_without_a_reach():
-    for key, axis in (("restricted_move_horizontal", "y"), ("restricted_move_vertical", "z")):
-        e = experiments.BY_KEY[key]
-        p = params(e)
-        assert p["free_move"]["rail_axis"] == axis and "centre_out" not in p and not e.paradigms
-        assert live_params.is_live(key, "session_sec")
-    # each rail keeps its own start: vertical 5 cm lower, with its own CLIK posture
-    assert params(experiments.BY_KEY["restricted_move_vertical"])["move_to_start"]["target_joint_position"] == \
-        params(experiments.BY_KEY["move_vertical"])["move_to_start"]["target_joint_position"]
-    assert experiments.BY_KEY["restricted_move_vertical"].clik_nullspace == "clik_nullspace_pretrain_vertical.yaml"
 
 
 def test_cued_reaches_keep_their_modes():
@@ -78,10 +72,9 @@ def test_cued_reaches_keep_their_modes():
 def test_validator_and_live_view_know_every_free_move_task():
     sys.path.insert(0, str(ROOT / "analysis"))
     import validate_recording as vr
-    src = (ROOT / "experiment_ctrl_gui" / "live_view.py").read_text()
-    for e in experiments.EXPERIMENTS:
-        if e.node == "free_move_orchestrator":
-            assert e.key in vr.EXTRA and f'"{e.key}"' in src, e.key
+    for e in experiments.EXPERIMENTS:       # the live view draws every free_move_orchestrator task (_build)
+        assert e.node == "free_move_orchestrator", e.key
+        assert e.key in vr.EXTRA, e.key
 
 
 def test_live_view_draws_the_new_shapes():

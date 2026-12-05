@@ -177,7 +177,7 @@ def test_live_registry():
 def test_colour_rule_is_its_own_task():
     experiments = pytest.importorskip("experiments")
     e = experiments.BY_KEY["colour_rule"]
-    assert e.group == "experiments" and e.paradigm_param == "free_move.rail_axis"
+    assert e.group == "choices" and e.paradigm_param == "free_move.rail_axis"
     assert [k for k, _ in e.paradigms] == ["y", "frontal"]
     for key in ("move_horizontal", "move_vertical"):            # no longer a training tab
         assert "rule" not in [k for k, _ in experiments.BY_KEY[key].paradigms]
@@ -194,7 +194,7 @@ def test_colour_rule_config_and_training_configs():
     assert d["experiment"] == "colour_rule" and d["centre_out"]["target"] == "rule"
     assert set(d["rule"]) == {"red_end", "window", "criterion_pct", "min_trials", "max_repeats"}
     assert {"rule_red", "rule_blue"} <= set(d["ring_cue"]["colours"])
-    for f in ("pretrain_move_horizontal.yaml", "pretrain_move_vertical.yaml"):
+    for f in ("move_horizontal.yaml", "move_vertical.yaml"):
         assert "rule" not in yaml.safe_load((cfg / f).read_text())["/**"]["ros__parameters"]
 
 

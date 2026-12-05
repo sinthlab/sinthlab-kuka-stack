@@ -5,7 +5,7 @@ of the run it launched, else the task selected on the page (server.App.smartpad_
 started outside the dashboard (a terminal launch) reports, it sends nothing: that run's settings are not
 known here, and the selected task's would name the wrong task.
 
-    SINTHLAB_SETTINGS v1;key=maze;task=Maze - Fixed rails;period=10;ip=172.31.1.148;
+    SINTHLAB_SETTINGS v1;key=maze_gen;task=Maze;period=10;ip=172.31.1.148;
         profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0;park=elbow_pos
 
 (one line). They come from the task's YAML, `smartpad.*` (helpers/stiffness_profiles.py lists the choices),

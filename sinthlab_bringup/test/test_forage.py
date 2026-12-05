@@ -343,7 +343,7 @@ def test_columns_and_session(tmp_path):
 def test_card_and_live_settings():
     experiments = pytest.importorskip("experiments")
     e = experiments.BY_KEY["forage"]
-    assert e.group == "experiments" and e.paradigm_param == "free_move.rail_axis"
+    assert e.group == "search" and e.paradigm_param == "free_move.rail_axis"
     assert [k for k, _ in e.paradigms] == ["frontal", "none"]
     for name in ("forage.dwell_sec", "forage.time_limit_sec", "warm.mode", "warm.fade_trials", "probe.probability"):
         assert live_params.is_live("forage", name), name

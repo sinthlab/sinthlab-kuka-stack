@@ -1,5 +1,5 @@
 """The reward cue is the same in every task: the whole ring white, a colour no cue uses
-(actions/ring_state_cue.py; the reward colours of Navin's tasks in their YAMLs).
+(actions/ring_state_cue.py).
 
     python3 -m pytest sinthlab_bringup/test
 """
@@ -17,9 +17,10 @@ from sinthlab_bringup.actions.ring_state_cue import RingStateCue  # noqa: E402
 
 CONFIG = ROOT / "sinthlab_bringup" / "config"
 WHITE = [0, 0, 0, 255]
-FREE_MOVE = ["pretrain_free_move", "reach_map", "pretrain_restricted_move_horizontal",
-             "pretrain_restricted_move_vertical", "pretrain_move_horizontal", "pretrain_move_vertical",
-             "pretrain_move_free", "colour_rule", "n_choice"]
+sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
+import experiments  # noqa: E402
+
+FREE_MOVE = [e.params_yaml[:-len(".yaml")] for e in experiments.EXPERIMENTS]      # every task
 
 
 def params(name):
@@ -31,13 +32,6 @@ def test_every_free_move_task_has_the_white_reward_and_no_cue_is_white():
         colours = params(name)["ring_cue"]["colours"]
         assert colours["reward"] == WHITE and "reached" not in colours, name
         assert all(c != WHITE for k, c in colours.items() if k != "reward"), name
-
-
-def test_navins_tasks_reward_in_white_and_a_timeout_shows_nothing():
-    assert params("apple_pluck_impedance")["visual_cue"]["colours"]["snap"] == WHITE
-    assert params("virtual_fixtures_params")["visual_cue"]["colours"]["snap"] == WHITE
-    maze = params("maze_params")["visual_cue"]["colours"]
-    assert maze["reward"] == maze["goal"] == WHITE and not any(maze["timeout"])
 
 
 def test_the_reward_cue_is_the_whole_ring():
@@ -72,9 +66,9 @@ def test_brightness_is_sent_once_per_change():
     VisualCue.apply_brightness(node)
     assert sender.sent == [0.1, 0.05]
     VisualCue._senders, VisualCue._brightness = {}, None
-    for name in FREE_MOVE + ["apple_pluck_impedance", "maze_params", "virtual_fixtures_params"]:
+    for name in FREE_MOVE:
         assert params(name)["visual_cue"]["brightness"] == 0.02, name
-    assert live_params.is_live("move_free", "visual_cue.brightness") and live_params.is_live("maze", "visual_cue.brightness")
+    assert live_params.is_live("move_free", "visual_cue.brightness") and live_params.is_live("maze_gen", "visual_cue.brightness")
     assert live_params.check_value("visual_cue.brightness", 0.5) is not None      # past the power note's 0.3
 
 

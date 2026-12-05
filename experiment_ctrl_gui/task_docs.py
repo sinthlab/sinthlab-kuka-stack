@@ -11,7 +11,8 @@ One page per dashboard card (docs/tasks/<slug>.md). Each page has two kinds of c
              `<!-- END GENERATED: reference -->`: every setting with its default, range, description and
              whether it is live, read from the same places the dashboard reads them (the task YAML and its
              comments, live_params.py, experiments.py, profiles.py, outcome_tables.py). Never edit it by hand:
-             change the YAML comment or the code, then run this script.
+             change the YAML comment (in sinthlab_bringup/config_source/, then its build.py) or the code,
+             then run this script.
 
 The index of tasks in docs/tasks/README.md is generated the same way.
 """
@@ -55,7 +56,7 @@ STATUSES = ("Design", "Built", "Rig-checked", "In training", "In use", "Retired"
 STUB = "<!-- stub -->"             # a page started from the template, its written sections not yet filled in
 
 # Page file names, where the card key does not make a good one.
-SLUGS = {"cued_reach": "cued-reaches", "colour_rule": "color-rule", "forage": "foraging",
+SLUGS = {"cued_reach": "cued-reaches", "colour_rule": "color-rule", "forage": "foraging", "maze_gen": "maze",
          "chained_reach": "chained-reaches"}
 
 
@@ -66,7 +67,7 @@ def _block(name: str) -> Tuple[str, str]:
 
 # ---------------------------------------------------------------- cards
 def cards() -> List[Tuple[str, str, str, List[ex.Experiment]]]:
-    """(card key, label, summary, experiments) in dashboard order: Experiments, then Pre-training."""
+    """(card key, label, summary, experiments) in dashboard order: by group (GROUPS), then as listed."""
     out: Dict[str, Tuple[str, str, List[ex.Experiment]]] = {}
     for group, _ in ex.GROUPS:
         for e in ex.EXPERIMENTS:
@@ -88,9 +89,9 @@ def card_info(e: ex.Experiment) -> Tuple[str, str]:
 
 
 def unit(e: ex.Experiment) -> str:
-    """What a live change waits for. Pre-training tasks run one session per trial, so a change made during a
+    """What a live change waits for. A session task runs one session per trial, so a change made during a
     session applies from the next session; every other task applies it from the next trial."""
-    return "session" if e.group == "pretraining" else "trial"
+    return e.unit
 
 
 def slug(card: str) -> str:
@@ -166,7 +167,9 @@ def preamble(exps: List[ex.Experiment]) -> str:
     else:
         live = "**Live** settings can change during a run and apply from the next trial"
     return ("Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and "
-            "`outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then "
+            "`outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML's source "
+            "in `sinthlab_bringup/config_source/` and run its `build.py` "
+            "([Task settings files](../../README.md#task-settings-files)), then "
             f"run `python3 experiment_ctrl_gui/task_docs.py`. {live}; *Live, next move* settings apply from the "
             "arm's next move. **Per-run** settings are fixed from Start to Stop.\n")
 
@@ -188,7 +191,7 @@ def _experiment_reference(exp: ex.Experiment, several: bool) -> List[str]:
     out = [f"### {head} (`{exp.key}`)" if several else f"### `{exp.key}`", ""]
 
     # Facts.
-    group = dict(ex.GROUPS)[exp.group]
+    group = "Monkey › Profile…" if exp.group == ex.PROFILE else dict(ex.GROUPS)[exp.group]   # not in the task menu
     card_label = card_info(exp)[0]
     where = f"{group} › {card_label}" + (f" › {exp.variant}" if exp.variant else "")
     out += ["| | |", "|---|---|", f"| Dashboard | {where} |"]
@@ -202,7 +205,7 @@ def _experiment_reference(exp: ex.Experiment, several: bool) -> List[str]:
     sp = exp.smartpad(p.defaults)
     out += [
         f"| Parameter file | {_link('sinthlab_bringup/config/' + exp.params_yaml)} |",
-        f"| Launch file | {_link('sinthlab_bringup/launch/' + exp.launch_file)} |",
+        f"| Launch | {_link('sinthlab_bringup/launch/' + exp.launch_file)} `task:={exp.task}` |",
         f"| Orchestrator node | `{exp.node}` |",
         f"| ROS controller | `{exp.ros_controller}` |",
         f"| SmartPad | {_esc(sp['Cartesian stiffness (K diagonal)'])}; damping {_esc(sp['Damping ratio (D0)'])}; "

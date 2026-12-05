@@ -11,7 +11,7 @@ Search the arena for hidden rewards. One environment per session, new each day.
 - **Juice:** each zone pays once per trial, when his hand has stayed in it for `forage.dwell_sec` (0 s, on entry, by default), with the reward cue (the 800 Hz reward tone and the whole ring white). Several zones give several rewards in one trial.
 - **Help:** a warm-zone cue lights the ring amber while his hand is near a zone he has not yet emptied. By default it narrows over the first trials of the run, then fades and goes off.
 - **Variants:** **Plane** (the plane facing him; zones are circles) or **3-D** (zones are spheres), chosen per run.
-- **Where it sits:** a task of its own under Experiments, and also a training stage. He should handle the arm in Free Move first.
+- **Where it sits:** under Search in the task menu: a task of its own, and also a training stage. He should handle the arm in Free Move first.
 - **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start, as N-Choice), inside a custom box: about 30 cm side to side, 13 cm up and down, 8 cm in depth. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard offers for this task, and checked before every go cue), damping 0.7, elbow 30, park elbow positive. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
 - **Watch out:** the time limit is `forage.time_limit_sec` (60 s), not the profile's **Time to respond** (`response_timeout_sec` is unused here). A probe has its own length, `forage.probe_sec`. The arm never waits for him to let go: 0.5 s after the trial ends it takes the apple back to park.
 
@@ -109,8 +109,8 @@ Do these without a monkey, from `kuka test`:
 
 ## Running a session
 
-- **Before Start**, start the SmartPad app with Foraging selected on the dashboard: the app puts the arm at this task's park (elbow positive) before ROS takes over. If the app was started for Apple Pluck or Restricted Plane (elbow negative), or the arm's elbow is near straight, the run refuses its first move and does not move the arm: the phase shows **First move refused**. Press **Stop**, restart the app with this task selected, then **Start** again.
-- **Before Start**, with the chair empty: **Calibrate** in the top bar (under the monkey) measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
+- **Before Start**, start the SmartPad app with Foraging selected on the dashboard: the app puts the arm at this task's park (elbow positive) before ROS takes over. If the app handed over at the elbow-negative park (an older app, or the park chosen by hand), or the arm's elbow is near straight, the run refuses its first move and does not move the arm: the phase shows **First move refused**. Press **Stop**, restart the app with this task selected, then **Start** again.
+- **Before Start**, with the chair empty: **Calibrate** in the top bar's Set-up step measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Run pane** shows **Mode** (Plane or 3-D), **Zones found · last trial**, **Time to all · last 5** and the **Warm-zone cue**'s brightness on the last trial, with the shared tiles. The Arm view draws the arena and today's zones. The shared tiles leave probes out; hovering over **Trials** shows how many.
 - **Pause**, not **Stop**, for a break: the environment and the warm cue's schedule survive a Pause, and the rewards of zones already found finish while the arm parks. **Stop** cancels every reward pulse not yet sent, queued zone rewards included. After a **Stop**, a new **Start** the same day has the same environment, but the schedule starts again at trial 1.
 
@@ -137,6 +137,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04 ([#40](https://github.com/sinthlab/sinthlab-kuka-stack/pull/40)): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. A zone found while the previous zone's reward is still running gets its tone when its own pulse goes, no longer on entry.
 - 2026-12-04 ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): a probe runs on its own clock, `forage.probe_sec`, whatever `forage.time_limit_sec` is, and ends as `probe_end`. Before, a shorter search limit cut it short as `response_timeout`. Scoring leaves probes out: the run summary, `success_pct` in `sessions.csv` and `success` in `trials.csv` (blank for a probe), older probes included.
 - 2026-12-04 ([#34](https://github.com/sinthlab/sinthlab-kuka-stack/pull/34)): a zone plays the reward tone and flashes the white ring only when its reward was actually sent, and the last zone's white ring at the trial's end needs `last_paid()`. Before, with `reward_pulse.enabled` false, zones still gave the cue. **Stop** cancels every reward pulse not yet sent, queued zone rewards included; **Pause** does not (Zach, 2026-12-03). New: `forage_result.paid`, and the common `trials.csv` columns `reward_bursts` and `reward_gap_ms`.
@@ -150,27 +151,26 @@ No problems recorded yet; this task has not been run on the rig.
 - 2026-11-24: designed with Zach and built the same day: one environment per session, Plane or 3-D, rectangle or ellipse, zones placed from a seed of the date and the monkey, a fixed start, a dwell that rises over training, a warm-zone cue that narrows then fades (on throughout in the training version), probes off by default. No context cue: one environment per session needs none.
 - Open: the warm cue's schedule and `probe.after_trial` count every trial of the run, early touches included. With the defaults, trial 10 is still the last fade step, so probes can start one trial before the cue is off. Should they count searches only?
 - Open: whether the zones fit is found by placing them from the seed, so a setting near the limit fits on some days and is refused on others (3 zones of 3 cm in **Plane** fitted on 1 day in 40, checked offline). Should Start then try another placement, or should the limit be stated per arena?
-- Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `forage.yaml`).
 - Not built yet: random starts, an L-shaped arena, zones that deplete within a session (patch depletion).
 
 ## Settings reference
 
 <!-- BEGIN GENERATED: reference (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
-Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next trial; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
+Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML's source in `sinthlab_bringup/config_source/` and run its `build.py` ([Task settings files](../../README.md#task-settings-files)), then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next trial; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
 
 ### `forage`
 
 | | |
 |---|---|
-| Dashboard | Experiments › Foraging |
+| Dashboard | Search › Foraging |
 | Tabs | **Plane** · 3-D (default in bold). They set `free_move.rail_axis`, per-run: chosen before Start. |
 | Parameter file | [`forage.yaml`](../../sinthlab_bringup/config/forage.yaml) |
-| Launch file | [`iiwa7_forage.launch.py`](../../sinthlab_bringup/launch/iiwa7_forage.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=forage` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 56 live, 73 per-run |
+| Settings | 56 live, 74 per-run |
 
 #### On the front page (Task tab)
 
@@ -238,7 +238,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `probe.probability` | `0.0` | 0 – 1 | chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning) |
 | `probe.after_trial` | `10` | 1 – 500 | probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11 |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
+| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
@@ -257,10 +257,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `response_timeout_sec` | `30.0` | 2 – 600 | unused here: a search's limit is forage.time_limit_sec (this one is the monkey profile's pacing) |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
-| `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | Cabinet address for pulse commands (UDP port 30002) |
+| `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
-| `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | Time each pulse stays high [ms], from 10 to 5000 |
+| `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
 | `reward_pulse.enabled` | `true` |  | send the reward pulse when a zone pays (event zone, once per zone per trial); a probe, no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
@@ -275,7 +275,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (73)</summary>
+<summary>All per-run settings (74)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -350,6 +350,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
 | `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
+| `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
 

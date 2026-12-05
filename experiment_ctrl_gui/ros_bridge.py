@@ -199,12 +199,12 @@ class UnavailableBridge:
         pass
 
 
-# The outcomes the orchestrators end with the snatch (free_move_orchestrator._end_trial, Apple Pluck's snap).
+# The outcomes the orchestrator ends with the snatch (free_move_orchestrator._end_trial).
 # A response time-out snatches only in a choice task, the only kind whose time-out the demo plays; an early
 # touch, a safety trip, Stop, Pause and a wrong reach under cued, one choice park at once.
 _SNATCH_OUTCOMES = {"reach", "reach_wrong", "choice", "choice_unrewarded", "goal", "forage_done", "session_end",
-                    "snap", "response_timeout", "probe_end"}
-_ENDINGS = _SNATCH_OUTCOMES | {"early_touch", "safety_trip", "timeout", "stop_requested", "paused"}
+                    "response_timeout", "probe_end"}
+_ENDINGS = _SNATCH_OUTCOMES | {"early_touch", "safety_trip", "stop_requested", "paused"}
 
 
 class _DemoStop(Exception):
@@ -449,7 +449,7 @@ class DemoBridge:
                 self.trial_rows.append(row)
                 self._metas.append(self._meta)
             self._meta = None
-        # The snatch, in every task that has it (not the maze or restricted plane), after an outcome that snatches.
+        # The snatch, in every task that has it, after an outcome that snatches.
         if ("force_release.snatch_after_sec" in self._effective and self._outcome in _SNATCH_OUTCOMES
                 and not self._parks_at_once and not (self._stopped or self._paused)):
             sec = float(self._effective["force_release.snatch_after_sec"])
@@ -499,13 +499,7 @@ class DemoBridge:
             if not centre_out and not free and not foraging and not mazing and not chaining:
                 if not go() or not self._sleep(run_id, random.uniform(2.0, 4.5)):
                     return False
-            if self._exp.key == "maze":
-                self._phase_to("checkpoint", 0, "Reward at checkpoint 0.")
-                if not self._sleep(run_id, 1.0):
-                    return False
-                self._phase_to("goal", None, "Maze solved! Playing goal cue; waiting for release before reset.")
-                self._reward("goal")
-            elif mazing:
+            if mazing:
                 # The generated maze: a simulated monkey who walks the route at 8 cm/s, and turns into a dead end
                 # less often as the session goes on (actions/maze_monitor.py, helpers/maze_gen.py).
                 e = {**self._params, **self._effective}
@@ -795,9 +789,10 @@ class DemoBridge:
                 else:
                     self._parks_at_once = mode == "cued"     # cued, one choice: the quick retreat at once, no hold
                     self._phase_to("reach_wrong", end, f"Centre-out: reached the {end} end, the target was {target} -- no reward.")
-            elif self._exp.group == "pretraining":
-                # Runs for session_sec, or (0) until Stop. Long moves (Free Move): a movement every few
-                # seconds, rewarded if at least long_move.min_m (actions/long_move.py).
+            elif self._exp.unit == "session":
+                # The session tasks (Free Move, Reach Map). Runs for session_sec, or (0) until
+                # Stop. Long moves (Free Move): a movement every few seconds, rewarded if at least long_move.min_m
+                # (actions/long_move.py).
                 limit = float(self._effective.get("session_sec", 0.0) or 0.0)
                 each_move = self._effective.get("long_move.reward") == "each_move"
                 t0, next_move = time.time(), time.time() + random.uniform(1.0, 3.0)
@@ -820,11 +815,6 @@ class DemoBridge:
                 self._phase_to("session_end", None, "Session over. The arm holds, then parks.")
                 if not each_move:
                     self._reward("session_end")
-            else:
-                thr = self._effective.get(
-                    "apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m", 0.1)
-                self._phase_to("snap", thr, f"Threshold reached ({thr} m).")
-                self._reward("snap")
             if not self._sleep(run_id, 1.0):
                 return False
         return run_id == self._run_id
@@ -842,7 +832,7 @@ class DemoBridge:
         trial is armed (along the rail on a rail task), and is at the start otherwise."""
         if self._status is None:
             return {"q": None, "q_t": 0.0, "pull": None, "pull_t": 0.0}
-        moving = self._phase in ("armed", "checkpoint")
+        moving = self._phase == "armed"
         t = time.time() - self._phase_t if moving else 0.0
         import math
         rail = switch_rails.effective({**self._params, **self._effective})
@@ -863,7 +853,7 @@ class DemoBridge:
             r = min(1.0, t / 3.0)
             off = [0.02 * r * math.sin(0.5 * t), 0.12 * r * math.sin(0.9 * t), 0.06 * r * math.sin(1.3 * t) - 0.03 * r]
         lead = [o * 1.05 for o in off]
-        return {"offset": off, "pull_offset": lead if self._exp.key != "apple_pluck" else None, "t": time.time()}
+        return {"offset": off, "pull_offset": lead, "t": time.time()}
 
     def set_params(self, exp: ex.Experiment, values: Dict[str, object]) -> Tuple[bool, str]:
         if self._status is None:

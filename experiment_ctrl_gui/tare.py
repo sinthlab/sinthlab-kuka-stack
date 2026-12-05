@@ -4,8 +4,7 @@
     start_problem(values, records)         why Start refuses a task with no usable calibration (None: it may start)
     plan(values_by_key, records, selected) what Calibrate all measures: one launch per start pose and profile
 
-A task takes part if its YAML has tare_calibration.enabled (the free-move tasks); Navin's Apple Pluck,
-Restricted Plane and fixed-rail Maze have their own tare and are not affected. Calibrate itself is a Start of
+A task takes part if its YAML has tare_calibration.enabled (every task today). Calibrate itself is a Start of
 the selected task with the launch argument tare_calibration_only:=true (server.App.calibrate), so it goes
 through every check Start makes, and the SmartPad app gets that task's settings.
 """
@@ -82,7 +81,7 @@ def start_problem(values: Dict[str, object], records: List[dict], now: Optional[
     rec, why = tare_store.choose(records, pose, profile, _max_age(values), now)
     if rec is not None:
         return None
-    return (f"{why}. With the chair empty, press Calibrate in the top bar (the arm goes to the start "
+    return (f"{why}. With the chair empty, press Calibrate in the top bar's Set-up step (the arm goes to the start "
             f"pose, holds about 4 s untouched and parks), then Start. Or set tare_calibration.source to "
             f"saved_or_here (calibrate in this run) on the Per-run tab")
 

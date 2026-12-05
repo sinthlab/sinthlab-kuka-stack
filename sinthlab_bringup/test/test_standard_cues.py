@@ -38,7 +38,7 @@ TASK_YAMLS = sorted(p for p in CONFIG.glob("*.yaml") if sc.is_task(flat(p)))
 
 def test_there_are_task_yamls_to_check():
     names = {p.name for p in TASK_YAMLS}
-    assert {"colour_rule.yaml", "n_choice.yaml", "apple_pluck_impedance.yaml", "maze_params.yaml"} <= names
+    assert {"colour_rule.yaml", "n_choice.yaml", "forage.yaml", "maze_gen.yaml", "free_move.yaml"} <= names
     others = {p.name for p in CONFIG.glob("*.yaml")} - names        # the controllers and the CLIK postures
     assert others and all(n.startswith(("clik_nullspace", "iiwa7_hardware")) for n in others), others
 
@@ -54,6 +54,13 @@ def test_every_task_uses_the_standard_cues(path):
     assert sc.cue_problems(flat(path)) == []
 
 
+def test_every_dashboard_task_records_the_force_sensor():
+    """Zach (2026-12-05): every task records the apple's force sensor, installed or not yet."""
+    experiments = pytest.importorskip("experiments")
+    for e in experiments.EXPERIMENTS:
+        assert flat(CONFIG / e.params_yaml).get("end_effector.fsr_rate_hz", 0) > 0, e.key
+
+
 def test_every_dashboard_task_has_the_standard_cues():
     """Every task on the dashboard runs a YAML that the check above covers (none without a go tone)."""
     experiments = pytest.importorskip("experiments")
@@ -62,10 +69,9 @@ def test_every_dashboard_task_has_the_standard_cues():
 
 
 @pytest.mark.parametrize("name, choices", [
-    ("colour_rule.yaml", True), ("n_choice.yaml", True), ("pretrain_move_free.yaml", True),
-    ("pretrain_move_horizontal.yaml", True), ("pretrain_move_rails.yaml", True),
-    ("forage.yaml", False), ("maze_gen.yaml", False), ("pretrain_free_move.yaml", False),
-    ("apple_pluck_impedance.yaml", False),
+    ("colour_rule.yaml", True), ("n_choice.yaml", True), ("move_free.yaml", True),
+    ("move_horizontal.yaml", True), ("move_rails.yaml", True),
+    ("forage.yaml", False), ("maze_gen.yaml", False), ("free_move.yaml", False),
 ])
 def test_the_tasks_with_choices_have_the_wrong_choice_tone(name, choices):
     f = flat(CONFIG / name)
@@ -106,15 +112,6 @@ def test_the_check_names_what_departs():
     assert len(sc.cue_problems(extra)) == 1 and sc.cue_problems(extra)[0].startswith("audio_cue_wrong: only")
 
 
-def test_navins_visual_cue_sites_count_as_the_go_and_reward_colours():
-    f = {**_good(False), "visual_cue.colours.play": [0, 255, 0, 0], "visual_cue.colours.snap": [0, 0, 0, 255],
-         "visual_cue.colours.timeout": [0, 0, 0, 0]}
-    del f["ring_cue.colours.go"], f["ring_cue.colours.reward"]
-    assert sc.cue_problems(f) == []
-    f["visual_cue.colours.goal"] = [255, 255, 255, 0]
-    assert sc.cue_problems(f)[0].startswith("visual_cue.colours.goal")
-
-
 def test_the_outcome_tone():
     assert sc.outcome_tone("reach", True) == "reward"
     assert sc.outcome_tone("choice", True) == "reward"
@@ -136,8 +133,7 @@ def test_the_standard_tones_are_not_settings():
         assert "standard cue" in live_params.check_value(name, sc.standard_value(name) + 100)
     assert live_params.is_live("n_choice", "audio_cue.enabled")       # muting every tone stays live
     assert not sc.is_standard("audio_cue.enabled")
-    for name, colour in (("ring_cue.colours.go", sc.GREEN), ("ring_cue.colours.reward", sc.WHITE),
-                         ("visual_cue.colours.snap", sc.WHITE)):
+    for name, colour in (("ring_cue.colours.go", sc.GREEN), ("ring_cue.colours.reward", sc.WHITE)):
         assert live_params.check_value(name, colour) is None
         assert "standard cue" in live_params.check_value(name, [255, 0, 0, 0])
     assert not sc.is_standard("ring_cue.colours.rule_red")             # the Colour Rule's cues stay settings
@@ -159,114 +155,3 @@ def test_the_dashboard_shows_the_cues_read_only():
     assert rows["ring_cue.colours.reward"]["hidden"] and rows["ring_cue.colours.go"]["hidden"]
     with pytest.raises(ValueError, match="standard cue"):
         p.set_edit("audio_cue_reward.frequency_hz", 1800)
-
-
-def _orchestrator(monkeypatch, name):
-    """An orchestrator's class with every action and the experiment control substituted (no ROS)."""
-    import importlib.util
-    from unittest.mock import MagicMock
-    import test_centre_out_monitor  # noqa: F401  (stands in for rclpy)
-    import sinthlab_bringup.actions as actions_pkg
-    for f in Path(actions_pkg.__file__).parent.glob("*.py"):
-        monkeypatch.setitem(sys.modules, f"sinthlab_bringup.actions.{f.stem}", MagicMock())
-    monkeypatch.setitem(sys.modules, "sinthlab_bringup.helpers.experiment_control", MagicMock())
-    path = ROOT / f"sinthlab_bringup/orchestrators/{name}_orchestrator.py"
-    spec = importlib.util.spec_from_file_location(f"{name}_cue_test", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return next(v for k, v in vars(module).items() if k.endswith("OrchestratorNode"))
-
-
-@pytest.mark.parametrize("paid", [True, False])
-def test_navins_tasks_play_the_reward_cue_only_with_the_juice(monkeypatch, paid):
-    """Apple Pluck's and Restricted Plane's snap, the fixed maze's checkpoints and goal: the white ring only when the
-    reward is given (reward_pulse.enabled, reward_pulse.maze_checkpoints). The reward tone is never started here:
-    the reward starts it with its pulse (test_reward_tone_with_pulse.py)."""
-    from unittest.mock import Mock
-    for name in ("apple_pluck", "restricted_plane"):
-        cls = _orchestrator(monkeypatch, name)
-        node = Mock(_snatch_sec=0.5)
-        node.control.pays.side_effect = lambda token: paid and token == "snap"
-        node.monitor.current_disp.return_value = 0.1
-        cls.on_monitor_snap(node)
-        assert node.visual_cue_snap.show_reward.call_count == int(paid), name
-        node.audio_cue_snap.start.assert_not_called()
-        node.visual_cue_snap.start.assert_not_called()           # never the board's saved pattern
-    cls = _orchestrator(monkeypatch, "maze")
-    node = Mock(_trial_ending=False)
-    node.control.pays.side_effect = lambda token: paid and token in ("checkpoint", "goal")
-    cls.on_checkpoint_reward(node, 0)
-    assert node.reward_cue_visual.show_reward.call_count == int(paid)
-    cls._end_trial(node, "goal")
-    assert node.goal_cue_visual.show_reward.call_count == int(paid)
-    node.reward_cue_visual.start.assert_not_called(), node.goal_cue_visual.start.assert_not_called()
-    node._trial_ending = False
-    cls._end_trial(node, "response_timeout")                 # a time-out: no tone, ever
-    node.reward_cue.start.assert_not_called()
-
-
-class _Timer:
-    def __init__(self, fn):
-        self.fn, self.cancelled = fn, False
-
-    def cancel(self):
-        self.cancelled = True
-
-
-def test_the_reward_ring_is_the_same_whole_white_ring_in_every_task():
-    """Navin's tasks send the reward ring themselves (VisualCue.show_reward), the request the free-move tasks'
-    RingStateCue.reward() sends, then turn it off after REWARD_FLASH_SEC unless the ring has moved on."""
-    import test_centre_out_monitor as stubs
-    from sinthlab_bringup.actions.ring_state_cue import RingStateCue
-    from sinthlab_bringup.actions.visual_cue import VisualCue
-
-    class Sender:
-        def __init__(self):
-            self.sent = []
-
-        def show(self, path, label):
-            self.sent.append((path, label))
-
-        def fire(self, label, colour):
-            self.sent.append(("CUE", label))
-
-    class Node(stubs.FakeNode):
-        def create_timer(self, period, fn):
-            self.timers.append((period, _Timer(fn)))
-            return self.timers[-1][1]
-
-        def destroy_timer(self, timer):
-            pass
-
-    sender = Sender()
-    VisualCue._senders, VisualCue._brightness = {"serial": sender}, None
-    try:
-        node = Node({"visual_cue.enabled": True, "visual_cue.trigger": "serial",
-                     "visual_cue.colours.snap": sc.WHITE, "visual_cue.colours.play": sc.GREEN,
-                     "ring_cue.colours.reward": sc.WHITE, "ring_cue.colours.go": sc.GREEN,
-                     "ring_cue.quarters": [0, 1, 2, 3]})
-        snap, go = VisualCue(node, label="snap", on_complete=None), VisualCue(node, label="play", on_complete=None)
-        snap.show_reward()
-        assert sender.sent == [(RingStateCue(node).path_for("reward", [0, 1, 2, 3]), "snap")]
-        assert sender.sent[0][0] == sc.reward_ring_path(sc.WHITE)
-        (period, timer), = node.timers
-        assert period == sc.REWARD_FLASH_SEC == 1.0
-        timer.fn()
-        assert timer.cancelled and sender.sent[-1] == ("/off", "snap_off")          # one shot, then dark
-        snap.show_reward()                                       # a reward, then the ring moves on before 1 s
-        go.preview("go_on")
-        node.timers[-1][1].fn()
-        assert sender.sent[-1][1] == "go_on"                     # the green go cue stays
-        # Whatever else shows on the ring within the second stays too: a ring state, the early-touch flashes.
-        from sinthlab_bringup.actions.go_cue import GoCue
-        flashes = GoCue.__new__(GoCue)
-        flashes._node, flashes._flash_path, flashes._flash = node, "/segments?factor=1&colors=255,200,0,0", []
-        for show in (lambda: RingStateCue(node).show("go"),
-                     lambda: (flashes._flash.append((0.0, True)), flashes._step_flash())):
-            snap.show_reward()
-            show()
-            shown = sender.sent[-1]
-            node.timers[-1][1].fn()
-            assert sender.sent[-1] == shown and shown[0] != "/off", shown
-    finally:
-        VisualCue._senders, VisualCue._brightness = {}, None

@@ -227,7 +227,7 @@ def box_problem(s: ReachSettings, lo3: Sequence[float], hi3: Sequence[float]) ->
     return None
 
 
-# The parameters (config/pretrain_move_free.yaml) and how they map onto ReachSettings.
+# The parameters (config/move_free.yaml) and how they map onto ReachSettings.
 _FLOATS = {"free_reach.distance_m": "distance_m", "free_reach.cone_deg": "cone_deg", "perturb.probability": "probability",
            "perturb.jump_m": "jump_m", "perturb.jump_sec": "jump_sec",
            "perturb.jump_delay_min_sec": "jump_delay_min_sec", "perturb.jump_delay_max_sec": "jump_delay_max_sec",

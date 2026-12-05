@@ -1,0 +1,99 @@
+/**:
+  ros__parameters:
+    # ---- THE SMARTPAD APP (per-run) ----
+    # LbrImpedanceControlServer's settings for this task. The dashboard sends them to the app (UDP 30003) for
+    # the task running, else the one selected, and the app shows them in one dialog to confirm instead of
+    # six questions (these and the park). Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
+    # "SmartPad settings from the dashboard".
+    smartpad:  # the SmartPad app's settings for this task
+      send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
+      remote_ip: 172.31.1.148  # where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100
+      stiffness_profile: "Z lock 2500, X/Y 1000, rot 120"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
+      damping: 0.7  # Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0
+      nullspace_stiffness: 30.0  # elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5
+    # @shared floor..quiet_ramp
+
+    # N-CHOICE WITH DEPLETING REWARDS. An ASTERISK of straight rails from the start, in the plane facing the
+    # monkey, HOW MANY picked per run on the card (free_move.ray_layout, 2-8), always EVENLY SPACED (360/n
+    # apart) so no two choices are closer than any others: 2 = left, right; 3 = down and two at 30 deg above
+    # level (recorded as down, 30deg, 150deg); 4 = the cross; 8 = every compass direction. Start with 2 and
+    # add choices over sessions. ONE CHOICE PER TRIAL: at the go cue the whole ring flashes green for about
+    # 300 ms and goes dark as the go tone plays (nothing says which direction is best); the
+    # trial ends when the arm reaches the end of a rail. That direction pays with its current probability,
+    # which then falls, while every other direction's recovers (the n_choice block; helpers/bandit_schedule.py).
+    # He has to track which directions are paying from his own rewards.
+    #
+    # HOW: the free-move admittance on the asterisk (actions/admittance_move.py, helpers/rail_shapes.py):
+    # near the start a push slides the arm out along the rail closest to its direction; once out on a
+    # rail it stays on it. The choice: actions/n_choice.py. The same node as the pre-training tasks.
+    #
+    # >>> SmartPad: "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30 -- as Move Vertical.
+    #
+    # REACH, holding the tool orientation: from the maze start, UP is the limit (the arm nears a singular
+    # pose above +0.02 m); down to -0.12 m is fine. So the asterisk starts at Move Vertical's start, 5 cm
+    # below the maze start, in the middle of that span, and its rails are 0.07 m long: the vertical span
+    # Move Vertical uses (every 1 cm of it solved with every joint 17-31 deg from its limit). The diagonal
+    # ends (+-0.05 m sideways at +-0.05 m height) are inside the same span; confirm them on the rig.
+    #
+    # GRAVITY: the equilibrium is moved by force, never copied from the arm, so an untouched arm holds
+    # its height on the rail (as in Free Move); the floor still applies below.
+    experiment: "n_choice"  # N-Choice: the experiment this YAML runs, on the free-move node
+    # @shared state_topic..end_effector_link
+
+    session_sec: 0.0  # Session length [s]. Unused: every trial is one choice
+
+    # THE CHOICE AND THE REWARDS (actions/n_choice.py, helpers/bandit_schedule.py). Each direction pays with
+    # probability p. After each choice the chosen direction depletes, p -> p - deplete * (p - p_min), and
+    # every other direction recovers, p -> p + recover * (p_max - p). All live, from the next trial; the
+    # current probabilities are kept (clipped to a new range). Each trial's record has every direction's p
+    # before the choice.
+    n_choice:  # N-choice with depleting rewards
+      end_tol_m: 0.015  # this close to a rail's end counts as choosing it [m]
+      p_max: 0.9  # the highest reward probability a direction recovers to
+      p_min: 0.1  # the lowest it depletes to
+      deplete: 0.3  # 0-1: how much of the way to p_min the chosen direction falls, per choice
+      recover: 0.1  # 0-1: how much of the way to p_max every other direction rises, per choice (a time-out or early touch changes nothing)
+      start: "full"  # full = every direction starts at p_max | random = each starts between p_min and p_max (read at the run's start)
+
+    move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
+      update_rate: 200  # Action loop rate [Hz]
+      # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
+      # +X toward the subject.
+      # The CLIK's redundancy posture is built from it at launch.
+      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
+      # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
+    # @shared move_to_park
+
+    # ---- THE FEEL (live: change between trials from the dashboard) ----
+    free_move:  # admittance: the equilibrium moves at force / damping
+      # @shared free_move.damping_ns_per_m..smartpad_stiffness_n_per_m
+      rail_axis: "rays"  # the asterisk: straight rails from the start in the frontal plane (helpers/rail_shapes.py). Per-run
+      ray_layout: "2"  # how many choices (the card's tabs), 2-8, evenly spaced: even numbers start at right, odd ones straight down (helpers/rail_shapes.layout_degs). Quoted: a string. Per-run
+      ray_length_m: 0.07  # every rail's length from the start [m]: the lowest end keeps the apple bottom at 0.90 m. Per-run
+      debug_log_enabled: false  # print force, speed and position twice a second while moving
+      debug_log_rate_hz: 2.0  # how often that line prints [Hz]
+
+    # Runaway stop -- SPEED ONLY: the rails' length bounds the motion, so the distance check is off.
+    free_move_safety:  # Runaway motion limits
+      # @shared free_move_safety.update_rate..ee_frame
+      max_displacement_m: 0.0  # 0 = no distance limit (the rails bound the motion)
+      # @shared free_move_safety.max_speed_mps..debug_log_rate_hz
+    # @shared tare_calibration..quiet_window_sec
+    response_timeout_sec: 30.0  # maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand
+    # @shared audio_cue..audio_cue_reward
+    # @shared audio_cue_wrong
+    # @shared nsp_sync
+
+    reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
+      enabled: true  # send the reward pulse when the chosen direction pays (event choice); an unpaid choice, no response, early touch, safety trip and Stop get none
+      # @shared reward_pulse.output..gap_ms
+    # @shared end_effector
+    # @shared visual_cue
+    # A brief green flash marks the go cue. It does not indicate a direction. A paid choice lights the whole ring
+    # white (the reward cue, the same in every task); an unpaid one leaves it dark.
+    ring_cue:  # which quarters light, and in what colour
+      off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
+      quarters: [0, 1, 2, 3]  # the whole ring, 0-3
+      colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
+        go: [0, 255, 0, 0]  # free to move -- green
+        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

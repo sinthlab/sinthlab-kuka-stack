@@ -11,7 +11,7 @@ Ring color cues left or right. The rule reverses without warning at criterion.
 - **Juice:** for the end the color means under the current rule, with the reward tone (800 Hz) and the whole ring white. The other end gets no juice, the wrong-choice tone (400 Hz) and a dark ring. These are the [standard cues](../../README.md#the-cues-the-same-in-every-task), the same in every task.
 - **Reversal:** once he reaches criterion in a block (by default 80 % of the last 20 choices correct, at least 20 choices in the block), red and blue swap ends from the next trial. Nothing marks the reversal: the cues stay the same, and only the outcome of his choices (reward or wrong-choice tone) changes.
 - **Variants:** **Rail** (held to a horizontal rail) or **No rail** (free in the plane facing him), chosen per run. The criterion is the same for both.
-- **Where it sits:** a task of its own under Experiments, not a training step. Some days it is all that runs. He should already make cued left/right reaches reliably (Cued Reaches, Horizontal, **Cued, one choice**).
+- **Where it sits:** under Choices in the task menu, a task of its own rather than a training step. Some days it is all that runs. He should already make cued left/right reaches reliably (Cued Reaches, Horizontal, **Cued, one choice**).
 - **Arm:** the free-move node at the maze start, SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile it accepts), damping 0.7, elbow 30; the elbow-positive park. The arm takes the apple back 0.5 s after every outcome (the snatch).
 - **Don't** add haptic guidance to this task: the buzz grows toward the correct end, so it would give the answer away. `colour_rule.yaml` has no `haptic` block on purpose.
 
@@ -90,7 +90,7 @@ If he keeps choosing one end whatever the color, `chosen_end` in `trials.csv` sh
 
 Do these without a monkey, from `kuka test`:
 
-- [ ] **Park and the first move.** With the task selected, *Before you start* lists **Park pose** elbow positive, and the SmartPad app (the version with the per-task park) takes the arm there; after **Start** the first move is short. Started for Apple Pluck instead, the run shows **First move refused** and does not move.
+- [ ] **Park and the first move.** With the task selected, *Before you start* lists **Park pose** elbow positive, and the SmartPad app (the version with the per-task park) takes the arm there; after **Start** the first move is short. Started with the elbow-negative park chosen by hand instead, the run shows **First move refused** and does not move.
 - [ ] **SmartPad profile.** On the Per-run tab the stiffness dropdown lists only "Z lock 2500, X/Y 1000, rot 120".
 - [ ] Red and blue are clearly different from where the monkey sits, with three ring quarters lit (quarter 3 is dark on the current ring, a hardware fault).
 - [ ] **Outcome cues.** A correct end plays the 800 Hz tone with the white ring; a wrong end plays the 400 Hz tone with the ring dark; a time-out plays nothing. Each tone lasts 800 ms.
@@ -102,8 +102,8 @@ Do these without a monkey, from `kuka test`:
 
 ## Running a session
 
-- **Before Start**, select the task on the dashboard, then start the SmartPad app, so it hands over at this task's park (elbow positive; root README, [Start-up posture](../../README.md#start-up-posture)). If the app was started for Apple Pluck or Restricted Plane, the dashboard says **First move refused** and the arm does not move: press **Stop**, restart the app with this task selected, then **Start** again.
-- **Before Start**, with the chair empty: **Calibrate** in the top bar (under the monkey) measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
+- **Before Start**, select the task on the dashboard, then start the SmartPad app, so it hands over at this task's park (elbow positive; root README, [Start-up posture](../../README.md#start-up-posture)). If the app handed over at the elbow-negative park (an older app, or the park chosen by hand), the dashboard says **First move refused** and the arm does not move: press **Stop**, restart the app with this task selected, then **Start** again.
+- **Before Start**, with the chair empty: **Calibrate** in the top bar's Set-up step measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Run pane** shows the tab (**Mode**), the **Block**, the **Mapping** in force and the **Criterion window** (% correct over the window, as of the last trial).
 - **Pause**, not **Stop**, for a break: the block and its window survive a Pause. A Stop and a new Start begin again at block 1 with `rule.red_end`. **Stop** also cancels any reward pulses still to come; **Pause** lets an earned burst finish.
 - The pre-task calibration and the quiet window need valid, fresh force readings: a dropout fails the calibration (**Resume** redoes it) or makes the window wait ("No valid robot state"; check FRI).
@@ -127,32 +127,32 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04 (#25): the snatch is the standard in every task and `force_release.snatch` is gone (Zach). This task used to wait for his hand to let go; it now holds 0.5 s after every outcome, time-outs included, then parks at the quick-retreat speed.
 - 2026-12-04 (#37): the standard cues (Zach). The old confirmation tone for either choice (800 Hz, 350 ms) is gone: a correct end plays the reward tone (800 Hz, 800 ms), a wrong end the new wrong-choice tone (400 Hz, 800 ms). The go tone is 800 ms (was 500 ms). A reversal still changes no cue: the outcome of his choices is the only sign.
 - 2026-12-04 (#29, #30, #32, #34, #39): every rail end at least 5 mm beyond `centre_out.end_tol_m`; force guards need valid, fresh readings; the Z-lock profile enforced on the Per-run tab; **Stop** cancels pending reward pulses, **Pause** does not; the SmartPad app hands over at this task's park, and a first move across the straight elbow is refused.
 - 2026-12-03: page written as the example for the task page standard.
 - 2026-11-24: one reward cue in every task, the whole ring white. White because red and blue are this task's cues.
 - 2026-11-23: built as a tab on Move Horizontal, then made a task of its own the same day (Zach): some days it is all that runs. **Rail** and **No rail** added, with the same criterion.
-- Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `colour_rule.yaml`).
 
 ## Settings reference
 
 <!-- BEGIN GENERATED: reference (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
-Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next trial; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
+Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML's source in `sinthlab_bringup/config_source/` and run its `build.py` ([Task settings files](../../README.md#task-settings-files)), then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run and apply from the next trial; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
 
 ### `colour_rule`
 
 | | |
 |---|---|
-| Dashboard | Experiments › Color Rule |
+| Dashboard | Choices › Color Rule |
 | Tabs | **Rail** · No rail (default in bold). They set `free_move.rail_axis`, per-run: chosen before Start. |
 | Parameter file | [`colour_rule.yaml`](../../sinthlab_bringup/config/colour_rule.yaml) |
-| Launch file | [`iiwa7_colour_rule.launch.py`](../../sinthlab_bringup/launch/iiwa7_colour_rule.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=colour_rule` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 56 live, 68 per-run |
+| Settings | 56 live, 69 per-run |
 
 #### On the front page (Task tab)
 
@@ -216,7 +216,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `rule.min_trials` | `20` | 1 – 200 | Minimum choices in a block before a reversal can occur |
 | `rule.max_repeats` | `3` | 0 – 20 | at most this many trials in a row with the same cue colour (0 = no cap) |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
+| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
@@ -235,10 +235,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
-| `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | Cabinet address for pulse commands (UDP port 30002) |
+| `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
-| `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | Time each pulse stays high [ms], from 10 to 5000 |
+| `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
 | `reward_pulse.enabled` | `true` |  | send the reward pulse when the choice is the end the colour means; the other end, no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
@@ -255,7 +255,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (68)</summary>
+<summary>All per-run settings (69)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -325,6 +325,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
 | `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
+| `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
 

@@ -131,7 +131,6 @@ def gate(monkeypatch, mon, node):
     monkeypatch.setattr(ec, "SetParametersResult", SimpleNamespace)
     ctl = control(None)
     ctl._experiment, ctl._node, ctl._smartpad = "n_choice", node, Mock()
-    ctl._smartpad.translational_stiffness.return_value = None
     ctl._validators, ctl._pending, ctl._immediate, ctl._change_log = [mon.check_live], {}, {}, None
     ctl._publish = lambda: None
 
@@ -218,7 +217,7 @@ def test_n_choice_columns_and_session(tmp_path):
 def test_card_config_and_registry():
     experiments = pytest.importorskip("experiments")
     e = experiments.BY_KEY["n_choice"]
-    assert e.group == "experiments" and e.launch_file == "iiwa7_n_choice.launch.py"
+    assert e.group == "choices" and e.launch_file == "free_move.launch.py" and e.task == "n_choice"
     import yaml
     d = yaml.safe_load((ROOT / "sinthlab_bringup/config/n_choice.yaml").read_text())["/**"]["ros__parameters"]
     assert d["experiment"] == "n_choice" and d["free_move"]["rail_axis"] == "rays"

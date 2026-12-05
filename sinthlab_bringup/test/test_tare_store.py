@@ -118,8 +118,8 @@ def test_three_calibrations_cover_every_free_move_task_and_all_park_elbow_positi
     assert keys == {(tuple(HORIZ), ZLOCK), (tuple(VERT), ZLOCK), (tuple(HORIZ), "Uniform 1000")}
     assert {park_of(v["move_to_park.target_joint_position"]) for v in vals.values()} == {"elbow_pos"}
     assert all(v["tare_calibration.source"] == "saved" and v["tare_calibration.max_age_h"] == 12.0 for v in vals.values())
-    # Navin's tasks have their own tare and none of this
-    assert not ({"apple_pluck", "restricted_plane", "maze"} & set(vals))
+    # every dashboard task takes part (the archived tasks had their own tare)
+    assert set(vals) == set(_task_values())
 
 
 @pytest.mark.tare_check
@@ -134,7 +134,6 @@ def test_start_needs_a_saved_calibration_unless_told_otherwise(tmp_path):
     assert tare.start_problem({**v, "tare_calibration.source": "saved_or_here"}, [], now=NOW) is None
     assert tare.start_problem({**v, "tare_calibration.source": "here"}, [], now=NOW) is None
     assert tare.start_problem({**v, "tare_calibration.enabled": False}, [], now=NOW) is None
-    assert tare.start_problem(vals["apple_pluck"], [], now=NOW) is None
     # Free Move runs the maze start under another profile: the Cued Reaches calibration does not serve it
     assert "under Uniform 1000" in tare.start_problem(vals["free_move"], ts.load_all(tmp_path), now=NOW)
 
@@ -145,7 +144,7 @@ def test_the_dashboard_shows_age_and_the_tasks_that_share_it(tmp_path):
     saved(tmp_path, age_h=0.25)
     st = tare.status("move_horizontal", vals["move_horizontal"], ts.load_all(tmp_path), vals, now=NOW)
     assert st["valid"] and st["record"]["age"] == "15 min" and st["record"]["by"] == "Cued Reaches · Horizontal"
-    assert set(st["shared_with"]) == {"Restricted Move · Horizontal", "Color Rule", "Maze · Generated"}
+    assert set(st["shared_with"]) == {"Color Rule", "Maze"}
     stale = tare.status("move_horizontal", vals["move_horizontal"], ts.load_all(tmp_path), vals, now=NOW + 13 * 3600)
     assert not stale["valid"] and stale["record"]["age"] == "13.2 h" and "max_age_h 12 h" in stale["why"]
     # a calibration from room set-up lasts the work day
@@ -153,7 +152,9 @@ def test_the_dashboard_shows_age_and_the_tasks_that_share_it(tmp_path):
                        now=NOW + 11 * 3600)["valid"]
     none = tare.status("move_vertical", vals["move_vertical"], ts.load_all(tmp_path), vals, now=NOW)
     assert not none["valid"] and none["record"] is None and "Reach Map" in none["shared_with"]
-    assert tare.status("apple_pluck", vals["apple_pluck"], [], vals) == {"applies": False}
+    no_tare = {k: v for k, v in vals["move_horizontal"].items() if not k.startswith("tare_calibration.")}
+    assert tare.status("move_horizontal", no_tare, [], vals) == {"applies": False}
+    assert tare.start_problem(no_tare, [], now=NOW) is None
 
 
 # ---------------------------------------------------------------- the orchestrator
@@ -289,9 +290,11 @@ def test_calibrate_launches_the_task_alone_and_start_then_goes_ahead(dash, monke
     assert "tare_calibration_only:=true" not in app.launched[-1] and "subject:=M1" in app.launched[-1]
 
 
-def test_calibrate_refuses_a_task_without_the_calibration(dash):
+def test_calibrate_refuses_a_task_without_the_calibration(dash, monkeypatch):
+    import tare
+    monkeypatch.setattr(tare, "applies", lambda values: False)        # every shipped task has it today
     with pytest.raises(ValueError, match="no tare calibration"):
-        dash.post("/api/tare/calibrate", experiment="apple_pluck")
+        dash.post("/api/tare/calibrate", experiment="move_horizontal")
 
 
 # ---------------------------------------------------------------- Calibrate all

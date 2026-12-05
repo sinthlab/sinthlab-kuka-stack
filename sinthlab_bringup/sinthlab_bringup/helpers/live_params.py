@@ -49,37 +49,21 @@ _COMMON = [
 _REWARD = ["reward_pulse.enabled", "reward_pulse.output", "reward_pulse.pulse_ms",
            "reward_pulse.count", "reward_pulse.gap_ms"]
 
-# The pull threshold, and (restricted plane only) its dwell: apple pluck has none, its snatch parks the
-# arm. Deliberately NOT cartesian_axis: that changes what the threshold means, so it is a different
-# experiment, not a different trial.
-_PULL = ["apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m"]
-_DWELL = ["apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec"]
-
-# Move speed of every joint-space move (start, park, the perturbation): one scale per move that
+# Move speed of every joint-space move (to the start, to park): one scale per move that
 # time-stretches it -- 0.5 = twice as long, 2 = half as long. It scales that move's v/a/j limits
 # (move_to_pos_*, per-run) by s, s^2, s^3, so it changes every move, however short. The raw limits
 # barely do: on these few-degree moves v never binds and a/j act through square / cube roots.
 # IMMEDIATE (below): applied the moment it is set, from the next move on (a move under way keeps its speed).
 _SPEED = ["*.speed_scale"]
 
-# The start pose. Live ONLY where the joint controller alone drives the arm (apple pluck). Restricted
-# plane and maze also hand the arm to the CLIK, whose redundancy posture must equal the start pose and
-# is read once when the controller is configured -- and the maze's whole geometry hangs off the start.
-# There the pose stays per-run. (The park pose is live everywhere: see _COMMON.)
-_POSE = ["move_to_start.target_joint_position"]
-
-# Pre-training: the quarter-ring colours.
+# The quarter-ring colours.
 _RING = ["ring_cue.quarters", "ring_cue.colours.*",
          "ring_cue.off_at"]            # when the go cue's light goes out: go | move | end (free-move tasks)
 
-# The felt stiffness of the pull (apple pluck, perturb). ROS cannot change the cabinet's stiffness; it
-# softens it by letting the equilibrium follow part of the pull -- see actions/resistance_softener.py.
-_RESIST = ["resistance.stiffness_n_per_m"]
-
-# Haptic guidance (actions/haptic_guidance.py): the maze and the rails' centre-out reach.
+# Haptic guidance (actions/haptic_guidance.py): the rails' centre-out reach.
 _HAPTIC = ["haptic.*"]
 
-# Pre-training: Free Move, and Free Move on a rail (Move Vertical / Horizontal).
+# Free Move, and Free Move on a rail (Cued Reaches).
 _FREE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     # Move Vertical / Horizontal: the centre-out reach (actions/centre_out.py). Free Move has none.
     "centre_out.*",
@@ -90,7 +74,7 @@ _FREE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     "response_timeout_sec",        # not moved in time -> the session ends, park
     # After the outcome the arm holds this long, then parks, taking the apple from the hand (the snatch).
     "force_release.snatch_after_sec",
-    # The feel of the admittance -- see pretrain_free_move.yaml.
+    # The feel of the admittance -- see free_move.yaml.
     "free_move.damping_ns_per_m",
     "free_move.deadband_n",
     "free_move.max_speed_mps",
@@ -104,37 +88,7 @@ _FREE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
 ]
 
 LIVE_PARAMS: Dict[str, List[str]] = {
-    # Every paradigm. perturb_start.* act only in perturb / perturb_bump, grasp.* only in perturb_bump.
-    "apple_pluck": _COMMON + _REWARD + _PULL + _SPEED + _POSE + _RESIST + [
-        "response_timeout_sec",    # no pluck in time -> the trial ends, no reward, park
-        # After the snap the arm holds this long, then parks, taking the apple from the hand (the snatch).
-        "force_release.snatch_after_sec",
-        "perturb_start.baseline_settle_sec",
-        # The perturbation itself -- the manipulated variable, so it is the one most worth varying
-        # trial to trial. Recorded per trial in the sidecar's `perturbation` block.
-        "perturb_start.polar_r_m",
-        "perturb_start.polar_theta_deg",
-        "perturb_start.polar_plane",
-        "perturb_start.start_delay_mode",
-        "perturb_start.start_delay_sec",
-        "perturb_start.start_delay_min_sec",
-        "perturb_start.start_delay_max_sec",
-        # perturb_bump: detecting the grasp that triggers the perturbation, and the delay after it.
-        "grasp.threshold_n",
-        "grasp.hold_sec",
-        "grasp.bump_speed_scale",
-        "grasp.delay_mode",
-        "grasp.delay_sec",
-        "grasp.delay_min_sec",
-        "grasp.delay_max_sec",
-    ],
-    "restricted_plane": _COMMON + _REWARD + _PULL + _DWELL + _SPEED + ["response_timeout_sec"],
-    "maze": _COMMON + _REWARD + _SPEED + _HAPTIC + [
-        "response_timeout_sec",    # the trial's time limit from the go cue
-        # How easy moving along a rail feels -- see rail_lead_sec in maze_params.yaml. Walls unchanged.
-        "virtual_fixtures.rail_lead_sec",
-    ],
-    # Pre-training. The rail geometry stays per-run, like the maze's rails.
+    # The free-move tasks. The rail geometry stays per-run.
     "free_move": _FREE,
     # Free Move on one rail: the same session and feel; the rail itself (free_move.rail_*) is per-run.
     "move_vertical": _FREE,
@@ -142,9 +96,6 @@ LIVE_PARAMS: Dict[str, List[str]] = {
     # Cued Reaches, Rails (switchable): the same, and which rail is in force (rails.axis); the rails' ends are
     # per-run (both are checked at start-up, helpers/switch_rails.py).
     "move_rails": _FREE + ["rails.axis"],
-    # Restricted Move: Free Move on one rail, a session per trial (no centre-out reach).
-    "restricted_move_horizontal": _FREE,
-    "restricted_move_vertical": _FREE,
     # The colour rule: the same node and feel; Rail / No rail (free_move.rail_axis) is per-run, and the
     # centre-out mode is fixed to the rule (so not centre_out.*: only the reach distances are live).
     "colour_rule": [x for x in _FREE if x != "centre_out.*"] + ["centre_out.end_tol_m", "centre_out.free_reach_m"],
@@ -192,30 +143,9 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     # The ring's brightness: 0 = leave the board's own. Capped at 0.3, where colour cues start to exceed the
     # end effector's 5 V converter (end_effector_metro_code/code.py, POWER); Diagnostics can go higher.
     "visual_cue.brightness": (0.0, 0.3),
-    "*.cartesian_displacement_threshold_m": (0.005, 0.5),
-    "*.force_release_shutdown_delay_sec": (0.0, 10.0),
-    "*.baseline_settle_sec": (0.0, 10.0),
-    # Apple pluck (per-run): the elbow wall and the longest wait for a bent elbow before the snatch parks.
-    "resistance.elbow_min_deg": (10.0, 60.0),
-    "resistance.park_wait_timeout_sec": (0.5, 30.0),
     # The floor (per-run): height above the ground [m]; the arm cannot reach far above 1.3 m.
     "floor.height_m": (0.0, 1.3),
     "floor.trip_margin_m": (0.0, 0.2),
-    # random_start offsets [m] from the start, each of a and b; the run refuses any it cannot reach.
-    "random_start.positions.*": (-0.20, 0.20),
-    "perturb_start.polar_r_m": (0.0, 0.175),      # overall; the real cap depends on the plane, below
-    "perturb_start.polar_theta_deg": (-360.0, 360.0),
-    "perturb_start.start_delay_sec": (0.0, 10.0),
-    "perturb_start.start_delay_min_sec": (0.0, 10.0),
-    "perturb_start.start_delay_max_sec": (0.0, 10.0),
-    "grasp.threshold_n": (0.5, 30.0),
-    "grasp.hold_sec": (0.0, 0.5),
-    # The bump: perturb's base limits x 3 / 9 / 27 at most = a 18 rad/s^2, j 135 rad/s^3, within the
-    # fastest perturbation validated (a 20, j 150).
-    "grasp.bump_speed_scale": (0.25, 3.0),
-    "grasp.delay_sec": (0.0, 10.0),
-    "grasp.delay_min_sec": (0.0, 10.0),
-    "grasp.delay_max_sec": (0.0, 10.0),
     # The cabinet's timer is good to a few ms, and shorter pulses can fall between its I/O cycles.
     "nsp_sync.pulse_width_ms": (10, 5000),
     # How long the juice valve stays open. The cabinet pulses 1-5000 ms.
@@ -311,22 +241,13 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "haptic.ramp_start_m": (0.005, 0.3),
     "haptic.ramp_full_m": (0.0, 0.1),
     "end_effector.fsr_rate_hz": (0, 200),
-    # Assist is capped low: past the real lag the spring pushes the arm ALONG the rail by itself.
-    # Drag may go further -- it only ever resists.
-    "virtual_fixtures.rail_lead_sec": (-0.15, 0.05),
     # Speed limits. v_max in deg/s per joint, kept under the slowest joint's rating (98 deg/s, A1/A2).
     # a_max / j_max up to the fastest perturbation measured (20 rad/s^2, 150 rad/s^3: 0.23 s for 5 cm).
     "*.move_to_pos_v_max": (5.0, 90.0),
     "*.move_to_pos_a_max": (0.5, 20.0),
     "*.move_to_pos_j_max": (1.0, 150.0),
     "*.speed_scale": (0.25, 2.0),
-    # Felt stiffness [N/m]: from MIN_FELT_STIFFNESS up to the SmartPad base the user enters -- checked
-    # against resistance.base_stiffness_n_per_m (_check_pair), and the dashboard sizes the slider to
-    # match (limits_for with a context). The static range here is just the widest possible base.
-    "resistance.stiffness_n_per_m": (50.0, 5000.0),
-    # The SmartPad profile's translational stiffness (per-run): Sunrise caps it at 5000 N/m.
-    "resistance.base_stiffness_n_per_m": (50.0, 5000.0),
-    # Pre-training. A rail's ends, from the start (the vertical one is limited upward by reach).
+    # A rail's ends, from the start (the vertical one is limited upward by reach).
     "free_move.rail_min_m": (-0.30, 0.0),
     "rails.left_m": (0.02, 0.30),
     "rails.right_m": (0.02, 0.30),
@@ -362,16 +283,10 @@ IIWA7_LIMITS_DEG = [169.0, 119.0, 169.0, 119.0, 169.0, 119.0, 174.0]
 STRAIGHT_BELOW_DEG = 12.0
 _START, _PARK = "move_to_start.target_joint_position", "move_to_park.target_joint_position"
 
-# Paradigm-only parameters: in an experiment with a paradigm (apple pluck's `paradigm`, the rails'
-# `centre_out.target`), these act -- and the dashboard shows them -- only in those paradigms. The first
+# Paradigm-only parameters: in an experiment with a paradigm (the rails' `centre_out.target`, Free Move's
+# `long_move.reward`, ...), these act -- and the dashboard shows them -- only in those paradigms. The first
 # matching pattern wins.
 PARADIGM_ONLY: Dict[str, Tuple[str, ...]] = {
-    "perturb_start.baseline_settle_sec": ("perturb",),
-    "perturb_start.speed_scale": ("perturb",),           # perturb_bump: grasp.bump_speed_scale
-    "perturb_start.start_delay_*": ("perturb",),
-    "perturb_start.*": ("perturb", "perturb_bump"),
-    "grasp.*": ("perturb_bump",),
-    "random_start.*": ("random_start",),
     # Move Vertical / Horizontal, whose paradigm is centre_out.target.
     "centre_out.max_repeats": ("cued", "retry", "restricted"),
     "centre_out.wrong_timeout_sec": ("cued",),
@@ -403,10 +318,8 @@ def paradigm_of(name: str) -> Optional[Tuple[str, ...]]:
 # Slider steps: a parameter listed here gets a slider (plus its text box) on the dashboard. The text box
 # still takes any value within LIMITS; the slider moves in these steps.
 STEPS: Dict[str, float] = {
-    "resistance.stiffness_n_per_m": 10.0,
     "*.speed_scale": 0.05,
     "*_speed_scale": 0.05,
-    "grasp.bump_speed_scale": 0.05,
     "centre_out.max_repeats": 1,
     "long_move.min_m": 0.01,
     "maze.turns": 1,
@@ -418,16 +331,11 @@ STEPS: Dict[str, float] = {
 # what cannot change the trial's outcome or its measurement: how fast the arm is driven -- from the
 # next move on, even within the current trial. Each change is logged in the trial's sidecar
 # (`live_changes`) with when it happened.
-IMMEDIATE: List[str] = ["*.speed_scale", "grasp.bump_speed_scale"]
+IMMEDIATE: List[str] = ["*.speed_scale"]
 
 
 def is_immediate(name: str) -> bool:
     return any(fnmatch(name, p) for p in IMMEDIATE)
-
-# Softening never goes below this felt stiffness [N/m]: whatever the base, at least this much spring
-# always remains (following the arm completely would leave nothing holding it up).
-MIN_FELT_STIFFNESS = 50.0
-_K, _K_BASE = "resistance.stiffness_n_per_m", "resistance.base_stiffness_n_per_m"
 
 # Parameters with a fixed set of values. The dashboard renders these as a drop-down.
 CHOICES: Dict[str, List[str]] = {
@@ -438,16 +346,7 @@ CHOICES: Dict[str, List[str]] = {
     "smartpad.damping": [str(v) for v in _sp.DAMPINGS],
     "smartpad.nullspace_stiffness": [str(v) for v in _sp.NULLSPACE_STIFFNESSES],
     "rails.axis": ["horizontal", "vertical"],                            # helpers/switch_rails.AXES
-    "perturb_start.polar_plane": ["frontal", "horizontal", "sagittal"],
-    "*.cartesian_axis": ["norm", "x", "y", "z"],
-    "*.restricted_axis": ["x", "y", "z"],
-    "*.corridor_frame": ["relative", "absolute"],
-    "*.polar_plane": ["frontal", "horizontal", "sagittal"],
-    "random_start.plane": ["frontal", "horizontal", "sagittal"],
     "floor.reference": ["apple_bottom", "base_edge"],      # helpers/floor.REFERENCES
-    "paradigm": ["pluck", "perturb", "perturb_bump", "random_start"],
-    "perturb_start.start_delay_mode": ["fixed", "random"],
-    "grasp.delay_mode": ["fixed", "random"],
     "free_move.rail_axis": ["none", "x", "y", "z", "frontal", "rays", "switch", "maze", "chain"],   # helpers/rail_shapes.SHAPES
     "nsp_sync.*_output": ["1", "2", "3", "4"],                # the EL2124's outputs, front jacks SYNC 1-4
     "reward_pulse.output": ["1", "2", "3", "4"],
@@ -471,18 +370,9 @@ CHOICES: Dict[str, List[str]] = {
 }
 
 
-# Largest perturbation per plane [m]. From the apple-pluck start pose, position-only IK (the same DLS
-# PerturbInitialPosition uses) keeps EVERY direction in the plane at least 36 deg from every joint
-# limit, and a further 15 cm pull toward the monkey still solves with >= 49 deg left; the smallest
-# singular value of the 6D Jacobian stays >= 0.064 / 0.079 / 0.069 (frontal / horizontal /
-# sagittal). One step further out (frontal 0.15, sagittal 0.125), that 15 cm pull runs out of reach.
-PERTURB_R_MAX: Dict[str, float] = {"frontal": 0.125, "horizontal": 0.175, "sagittal": 0.10}
-_R, _PLANE = "perturb_start.polar_r_m", "perturb_start.polar_plane"
-# Ranges (min, max) whose ends may not cross: perturb's delay after the go cue, perturb_bump's after the
-# grasp, and N-Choice's reward probabilities (actions/n_choice.py; bandit_schedule raises on p_min > p_max).
-_RANGES = (("perturb_start.start_delay_min_sec", "perturb_start.start_delay_max_sec"),
-           ("grasp.delay_min_sec", "grasp.delay_max_sec"),
-           ("n_choice.p_min", "n_choice.p_max"))
+# Ranges (min, max) whose ends may not cross: N-Choice's reward probabilities (actions/n_choice.py;
+# bandit_schedule raises on p_min > p_max).
+_RANGES = (("n_choice.p_min", "n_choice.p_max"),)
 _SYNC_OUTPUTS = ("nsp_sync.trial_start_output", "nsp_sync.trial_end_output", "nsp_sync.experiment_start_output",
                  "reward_pulse.output")
 CHOICE_GEOMETRY = ("free_move.rail_axis", "free_move.ray_length_m", "n_choice.end_tol_m",
@@ -537,17 +427,7 @@ def choice_geometry_problem(params):
     return None
 
 
-PAIRED = CHOICE_GEOMETRY + (_R, _PLANE, _START, _PARK, _K, _K_BASE) + sum(_RANGES, ()) + _SYNC_OUTPUTS   # checked together: see check_value(context=...)
-
-
-def check_perturbation(r, plane) -> Optional[str]:
-    """None if a perturbation of r metres in `plane` is within that plane's cap, else the reason."""
-    cap = PERTURB_R_MAX.get(str(plane))
-    if cap is None or r is None or float(r) <= cap + 1e-9:
-        return None
-    return (f"polar_r_m {float(r):g} m is beyond the {plane}-plane limit of {cap} m (caps: "
-            + ", ".join(f"{k} {v}" for k, v in PERTURB_R_MAX.items())
-            + " m -- beyond them a further pull toward the monkey runs out of reach)")
+PAIRED = CHOICE_GEOMETRY + (_START, _PARK) + sum(_RANGES, ()) + _SYNC_OUTPUTS   # checked together: see check_value(context=...)
 
 
 def _lookup(table: dict, name: str):
@@ -562,15 +442,9 @@ def is_live(experiment: str, name: str) -> bool:
 
 
 def limits_for(name: str, context: Optional[dict] = None) -> Optional[Tuple[float, float]]:
-    """(min, max) for `name`. With `context` (the other values in effect), ranges that depend on another
-    parameter are narrowed to it: the felt stiffness to what the SmartPad base can be softened to."""
-    lim = _lookup(LIMITS, name)
-    if lim is not None and name == _K and context and context.get(_K_BASE) is not None:
-        base = float(context[_K_BASE])
-        lo, hi = MIN_FELT_STIFFNESS, min(lim[1], base)
-        if lo <= hi:
-            return (round(lo, 6), round(hi, 6))
-    return lim
+    """(min, max) for `name`. `context` (the other values in effect) is accepted for ranges that would depend on
+    another parameter; none does now."""
+    return _lookup(LIMITS, name)
 
 
 def choices_for(name: str) -> Optional[List[str]]:
@@ -581,25 +455,11 @@ def step_for(name: str) -> Optional[float]:
     return _lookup(STEPS, name)
 
 
-def check_stiffness(k, base) -> Optional[str]:
-    """None if a felt stiffness k is reachable from the SmartPad base stiffness, else the reason."""
-    if k is None or base is None:
-        return None
-    k, base = float(k), float(base)
-    if k > base + 1e-9:
-        return (f"resistance.stiffness_n_per_m {k:g} N/m is stiffer than the SmartPad base profile "
-                f"({base:g} N/m, resistance.base_stiffness_n_per_m): ROS can only soften the cabinet spring")
-    if k < MIN_FELT_STIFFNESS - 1e-9:
-        return (f"resistance.stiffness_n_per_m {k:g} N/m is below {MIN_FELT_STIFFNESS:g} N/m, the least "
-                f"spring that must always remain")
-    return None
-
-
 def check_value(name: str, value, context: Optional[dict] = None) -> Optional[str]:
     """None if `value` is acceptable for `name`, else a one-line reason.
 
     `context` holds the other parameter values in effect (name -> value). With it, parameters that are
-    only valid together are checked together -- the perturbation's r against its plane's cap."""
+    only valid together are checked together -- the start and park poses' elbows, a rail's ends against its tolerance."""
     standard = _cues.standard_value(name)
     if standard is not None and value != standard:
         return (f"{name} is a standard cue, the same in every task: {standard} "
@@ -683,22 +543,12 @@ def _check_pair(name, value, context) -> Optional[str]:
             return (f"haptic.ramp_full_m ({ctx['haptic.ramp_full_m']}) must be closer to the goal than "
                     f"haptic.ramp_start_m ({ctx['haptic.ramp_start_m']})")
         return None
-    if name.startswith("random_start.positions."):
-        # [a, b] metres in random_start.plane; reach and joint margins are checked when the run solves them
-        if not isinstance(value, (list, tuple)) or len(value) != 2:
-            return f"{name} needs [a, b] in metres from the start pose"
-        return None
     if name.endswith("target_joint_position"):
         problem = check_pose(name, value)
         if problem or context is None or name not in (_START, _PARK):
             return problem
         start, park = (value, context.get(_PARK)) if name == _START else (context.get(_START), value)
         return check_same_elbow(start, park)
-    if name in (_K, _K_BASE):
-        ctx = context or {}
-        k = value if name == _K else ctx.get(_K)
-        base = value if name == _K_BASE else ctx.get(_K_BASE)
-        return check_stiffness(k, base)
     for dmin, dmax in _RANGES:
         if name in (dmin, dmax):
             ctx = context or {}
@@ -707,8 +557,4 @@ def _check_pair(name, value, context) -> Optional[str]:
             if lo is not None and hi is not None and float(lo) > float(hi):
                 return f"{dmin} ({lo}) must not exceed {dmax} ({hi})"
             return None
-    if context is None or name not in (_R, _PLANE):
-        return None
-    r = value if name == _R else context.get(_R)
-    plane = value if name == _PLANE else context.get(_PLANE)
-    return check_perturbation(r, plane)
+    return None

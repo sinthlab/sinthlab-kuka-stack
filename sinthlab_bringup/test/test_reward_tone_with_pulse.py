@@ -129,9 +129,9 @@ def test_a_wrong_reach_plays_the_wrong_tone_and_no_reward_tone(monkeypatch):
 
 @pytest.mark.parametrize("paid", [True, False])
 def test_a_paid_session_end_plays_the_tone_with_its_pulse_not_as_the_arm_leaves(monkeypatch, paid):
-    """Free Move / Restricted Move with session_sec: the tone comes with the pulse at the outcome, during the
+    """Free Move with session_sec: the tone comes with the pulse at the outcome, during the
     0.5 s hold, no longer once the arm leaves. An unpaid end (Long moves, or the reward pulse off) is silent."""
-    node = guards._trial_node(monkeypatch, "pretrain_free_move.yaml", task="none")
+    node = guards._trial_node(monkeypatch, "free_move.yaml", task="none")
     c, tone, tl = wired(None if not paid else (4, 120, 1, 300), REWARD_EVENTS)
     free_move(monkeypatch, node, c, tone, tl)
     node.on_session_over()
@@ -246,8 +246,7 @@ def test_the_log_gives_the_gap_between_pulse_and_tone():
 
 
 # ---------------------------------------------------------------- one place, in every task
-@pytest.mark.parametrize("name, cue", [("free_move", "reward_cue"), ("apple_pluck", "audio_cue_snap"),
-                                       ("restricted_plane", "audio_cue_snap"), ("maze", "reward_cue")])
+@pytest.mark.parametrize("name, cue", [("free_move", "reward_cue")])      # the one orchestrator left
 def test_every_task_that_pays_hands_its_reward_tone_to_the_reward(name, cue):
     """Each orchestrator gives its reward tone to ExperimentControl once, after both exist, and starts it nowhere
     else: the tone can then only play with a pulse that is actually commanded."""

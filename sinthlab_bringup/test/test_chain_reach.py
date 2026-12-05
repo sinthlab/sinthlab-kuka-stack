@@ -424,9 +424,9 @@ def test_columns_and_session(tmp_path):
 def test_card_and_live_settings():
     experiments = pytest.importorskip("experiments")
     e = experiments.BY_KEY["chained_reach"]
-    assert e.group == "experiments" and e.paradigm_param == "chain.mode"
+    assert e.group == "cued_reaching" and e.paradigm_param == "chain.mode"
     assert [k for k, _ in e.paradigms] == list(cr.MODES)
-    assert e.clik_nullspace == "clik_nullspace_pretrain_vertical.yaml"
+    assert e.launch_file == "free_move.launch.py" and e.task == "chained_reach"
     for name in yaml_params():
         if name.startswith("chain."):
             assert live_params.is_live("chained_reach", name), name
@@ -437,7 +437,7 @@ def test_card_and_live_settings():
     assert live_params.check_value("chain.mode", "felt_t") is None
     assert live_params.check_value("chain.mode", "maze") is not None
     assert live_params.check_value("free_move.rail_axis", "chain") is None
-    free = yaml.safe_load((ROOT / "sinthlab_bringup/config/pretrain_move_free.yaml").read_text())["/**"]["ros__parameters"]
+    free = yaml.safe_load((ROOT / "sinthlab_bringup/config/move_free.yaml").read_text())["/**"]["ros__parameters"]
     p = yaml_params()
     assert p["move_to_start.target_joint_position"] == free["move_to_start"]["target_joint_position"]
     assert all(p[f"free_move.box.{k}"] == free["free_move"]["box"][k] for k in ("y_min_m", "y_max_m", "z_min_m", "z_max_m"))

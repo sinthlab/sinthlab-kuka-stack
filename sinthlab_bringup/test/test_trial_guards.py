@@ -1,4 +1,4 @@
-"""Regression cases for choice deadlines, force release and first-run preflight."""
+"""Regression cases for choice deadlines and first-run preflight."""
 import sys
 import threading
 from pathlib import Path
@@ -14,33 +14,6 @@ from sinthlab_bringup.helpers.start_grid import StartGrid
 from sinthlab_bringup.helpers.stiffness_profiles import SMARTPAD_PROFILES, required_profile
 
 ROOT = Path(__file__).resolve().parents[2]
-
-
-def test_release_requires_continuous_post_outcome_samples(monkeypatch):
-    import geometry_msgs.msg as msg
-    monkeypatch.setattr(msg, "WrenchStamped", object, raising=False)
-    from sinthlab_bringup.actions import force_release_waiter as release
-    node = stubs.FakeNode({"update_rate": 100, "release_force_threshold_newton": 3,
-                           "release_duration_sec": 1, "debug_log_enabled": False, "debug_log_rate_hz": 0})
-    node.create_subscription = Mock()
-    done = Mock()
-    waiter = release.ForceReleaseWaiter(node, on_complete=done)
-    def sample(t, x=0):
-        monkeypatch.setattr(release.time, "monotonic", lambda: t)
-        waiter._on_wrench(SimpleNamespace(wrench=SimpleNamespace(force=SimpleNamespace(x=x, y=0, z=0))))
-    sample(0)
-    waiter.start()
-    sample(1)
-    sample(3)  # stale low reading cannot count the gap
-    for i in range(1, 96):
-        sample(3 + i / 100)
-    sample(3.96, 5)  # grasp breaks the low interval
-    for i in range(100):
-        sample(4 + i / 100)
-    done.assert_not_called()
-    sample(5)
-    sample(5.01)
-    done.assert_called_once()
 
 
 def test_full_cabinet_diagonal_and_report_age(monkeypatch):
@@ -221,8 +194,8 @@ def test_choice_deadline_holds_then_snatches(task, monkeypatch):
 
 
 # ---------------------------------------------------------------- missed choice with the shipped snatch on
-CUED_CONFIGS = ("pretrain_move_horizontal.yaml", "pretrain_move_vertical.yaml", "pretrain_move_rails.yaml",
-                "pretrain_move_free.yaml")
+CUED_CONFIGS = ("move_horizontal.yaml", "move_vertical.yaml", "move_rails.yaml",
+                "move_free.yaml")
 TRIAL_END = ("_choice_on", "_centre_out_on", "_n_choice_on", "_free_reach_on", "_forage_on", "_maze_on", "_chain_on",
              "_end_trial", "_trial_over", "_mark_end", "_read_trial_end", "on_response_timeout", "on_reach",
              "on_free_reach", "on_forage_done", "on_snatch", "on_force_released", "on_switched_to_joint",
@@ -237,7 +210,7 @@ def _shipped(name):
                 ["ros__parameters"])
 
 
-def _trial_node(monkeypatch, config="pretrain_move_horizontal.yaml", task="centre_out", mode="cued"):
+def _trial_node(monkeypatch, config="move_horizontal.yaml", task="centre_out", mode="cued"):
     """The Free Move orchestrator's trial-end callbacks on a node with the shipped settings, its hardware
     actions mocked at their boundaries, in the middle of a trial (armed, waiting for the choice)."""
     cls = _free_move_node_class(monkeypatch)
@@ -277,7 +250,7 @@ def _marks(node):
 def test_a_missed_choice_is_snatched_too(config, monkeypatch):
     """No trial waits for the hand to let go (2026-12-04): a choice window that runs out holds for
     force_release.snatch_after_sec (0.5 s), silent, then the arm leaves at the quick retreat's speed."""
-    task = "free_reach" if config == "pretrain_move_free.yaml" else "centre_out"
+    task = "free_reach" if config == "move_free.yaml" else "centre_out"
     node = _trial_node(monkeypatch, config, task)
     assert node._snatch_sec == 0.5                        # the shipped hold
     node.on_response_timeout()
@@ -345,7 +318,7 @@ def test_wrong_single_choice_still_parks_at_once(monkeypatch):
 
 
 def test_foraging_probe_end_is_snatched_too(monkeypatch):
-    node = _trial_node(monkeypatch, "pretrain_move_horizontal.yaml", task="forage")
+    node = _trial_node(monkeypatch, "move_horizontal.yaml", task="forage")
     node.on_forage_done("probe_end")
     node.snatch_wait.start.assert_called_once()
     node.on_forage_done("forage_done")                    # nothing after the outcome
