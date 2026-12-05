@@ -114,6 +114,7 @@ class MazeOrchestratorNode(rclpyNode):
         # The reward tone at each paid checkpoint and at the goal, the same in every task (helpers/standard_cues.py).
         # A time-out plays no tone (the ring goes dark), as in every task.
         self.reward_cue = AudioCue(self, param_prefix="audio_cue_reward", on_complete=lambda: None)
+        self.control.set_reward_tone(self.reward_cue)   # the reward tone starts with each reward's pulse
         self.reward_cue_visual = VisualCue(self, label="reward", on_complete=lambda: None)
         self.goal_cue_visual = VisualCue(self, label="goal", on_complete=lambda: None)
         self.timeout_cue_visual = VisualCue(self, label="timeout", on_complete=lambda: None)
@@ -178,7 +179,7 @@ class MazeOrchestratorNode(rclpyNode):
         self.get_logger().info(f"Reward at checkpoint {index}.")
         self.recorder.mark("checkpoint", index)
         if self.control.pays("checkpoint"):    # the reward cue only with the juice (helpers/standard_cues.py)
-            self.reward_cue.start()
+            # (its tone starts with the pulse, which a reward in progress can delay: ExperimentControl.set_reward_tone)
             self.reward_cue_visual.show_reward()   # the white ring, solid, REWARD_FLASH_SEC: as in every task
 
     def on_goal_reached(self):
@@ -222,7 +223,7 @@ class MazeOrchestratorNode(rclpyNode):
         if reason == "goal":
             self.get_logger().info("Maze solved! Waiting for release before reset.")
             if self.control.pays("goal"):      # the reward cue only with the juice (helpers/standard_cues.py)
-                self.reward_cue.start()
+                # (its tone starts with the pulse: ExperimentControl.set_reward_tone)
                 self.goal_cue_visual.show_reward()
         else:
             self.get_logger().info("Timeout reached. Ring dark, no tone; waiting for release before reset.")

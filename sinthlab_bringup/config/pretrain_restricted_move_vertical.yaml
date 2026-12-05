@@ -179,16 +179,20 @@
       debug_log_enabled: false  # Enable periodic debug logging for this action
       debug_log_rate_hz: 2.0  # Debug log frequency [Hz]
 
-    # THE PRE-TASK CALIBRATION (per-run): at Start, before the monkey is brought in, the arm goes to the start
-    # pose and holds there untouched; that reading is the force "zero" (the tare) for the whole run, instead of
-    # one measured in each quiet window, where an early grab spoils it. It must be the start pose: the
-    # reading's error depends on the arm's posture. helpers/tare_check.py.
-    tare_calibration:  # measure the force reading at rest once, at Start, before the monkey is there
+    # THE TARE CALIBRATION (per-run): with the chair empty, the arm goes to the start pose and holds there
+    # untouched; that reading is the force "zero" (the tare) for the whole run, instead of one measured in each
+    # quiet window, where an early grab spoils it. It must be the start pose: the reading's error depends on the
+    # arm's posture. Measured on its own with the dashboard's Calibrate (top bar) and saved, so later
+    # runs and task switches reuse it with the monkey in the room (source saved), or in each run at Start
+    # (source here). helpers/tare_check.py, helpers/tare_store.py.
+    tare_calibration:  # measure the force reading at rest with nobody touching the apple
       enabled: true  # false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n)
+      source: saved  # saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start
+      max_age_h: 12.0  # a saved calibration counts for this long after it was measured: one per work day [h]
       hold_sec: 4.0  # how long the arm holds at the start pose, untouched [s]
       settle_sec: 1.0  # the first part of the hold, while the arm settles, is not used [s]
       steady_n: 1.5  # every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N]
-      wait_for_resume: true  # true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once
+      wait_for_resume: true  # after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once
     force_release:  # after the outcome: the snatch, in every trial
       snatch_after_sec: 0.5  # how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s]
 
