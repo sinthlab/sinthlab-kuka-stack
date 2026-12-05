@@ -5,8 +5,8 @@ From the arm's current configuration, drive to an absolute target joint configur
 (``target_joint_position``), streaming ``LBRJointPositionCommand`` to the
 ``LBRJointPositionCommandController``. The joint positions go straight to the FRI position
 command (exact, no IK); the cabinet (LbrImpedanceControlServer) provides the compliance.
-Completion is judged in joint space. Used for every start move, and via subclasses the park move
-(ParkMove) and the perturbation (PerturbInitialPosition).
+Completion is judged in joint space. Used for every start move, and via a subclass the park move
+(ParkMove).
 """
 from __future__ import annotations
 
@@ -25,11 +25,6 @@ class MoveToPositionJointSpace(MoveActionBase):
 
     def _reload_target(self) -> None:
         self._joint_pos_target = self._read_joint_target_param(self._node)
-
-    def set_target_deg(self, joint_deg) -> None:
-        """Override the YAML target for the next start() (apple pluck's random_start paradigm picks a
-        start per trial). A later reload() puts the YAML target back."""
-        self._joint_pos_target = np.radians(np.asarray(joint_deg, dtype=float))
 
     def _read_arrival_params(self, node: rclpyNode) -> None:
         """Whether to wait for the PHYSICAL arm to arrive, not just the commanded anchor.

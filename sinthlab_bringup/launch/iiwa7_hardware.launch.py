@@ -80,9 +80,9 @@ def generate_launch_description() -> LaunchDescription:
         namespace=LaunchConfiguration("namespace"),
     )
 
-    # Optionally load a second controller in the INACTIVE state (configured, not running). The
-    # restricted-plane / maze experiments use this for the CLIK: the joint controller (ctrl) is
-    # active for the start/recover moves, then the orchestrator switches to this one for the fixture.
+    # Optionally load a second controller in the INACTIVE state (configured, not running). Every task
+    # uses this for the CLIK: the joint controller (ctrl) is active for the start and park moves, then
+    # the orchestrator switches to this one for the admittance.
     inactive_ctrl_spawner = Node(
         package="controller_manager",
         executable="spawner",
@@ -157,8 +157,8 @@ def generate_launch_description() -> LaunchDescription:
             DeclareLaunchArgument(
                 name="extra_inactive_ctrl",
                 default_value="",
-                description="Optional second controller spawned INACTIVE (e.g. the CLIK for the "
-                "restricted-plane/maze experiments; the orchestrator switches to it for the fixture).",
+                description="Optional second controller spawned INACTIVE (e.g. the CLIK, which "
+                "the orchestrator switches to for the admittance).",
             ),
             Node(
                 package="robot_state_publisher",

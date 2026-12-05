@@ -1012,7 +1012,7 @@ def make_handler(app: App):
                 return self._json([{
                     "key": e.key, "label": e.label, "summary": e.summary,
                     "launch_file": e.launch_file, "params_yaml": e.params_yaml, "node": e.node,
-                    "task_slug": ex.outcome_tables.task_slug(e.key), "group": e.group,
+                    "task_slug": ex.outcome_tables.task_slug(e.key), "group": e.group, "unit": e.unit,
                     "smartpad": e.smartpad(app.params[e.key].current()),
                     "paradigms": [{"key": k, "label": lab} for k, lab in e.paradigms],
                     "paradigm_param": e.paradigm_param,
@@ -1185,10 +1185,6 @@ def make_handler(app: App):
                 # YAML edited since): the node's gate checks those pairs.
                 context = {k: v for k, v in p.current().items() if ex.live_params.is_live(exp.key, k)}
                 context.update({**(st.get("live") or {}), **(st.get("pending") or {}), **values})
-                try:        # the resistance base is what the SmartPad app reports, not the YAML
-                    context["resistance.base_stiffness_n_per_m"] = float(st["smartpad"]["settings"]["stiffness"][0])
-                except (KeyError, IndexError, TypeError, ValueError):
-                    pass
                 for n, v in values.items():
                     problem = ex.live_params.check_value(n, v, context)
                     if problem:

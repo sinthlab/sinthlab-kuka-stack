@@ -256,11 +256,11 @@ input[type=color] { width: 30px; height: 26px; padding: 0; border: 1px solid var
 .tip-notes .prose { white-space: normal; font-family: var(--sans); font-size: 12px; margin: 2px 0; }
 .tip-notes .gap { height: 6px; }
 
-/* Slider + text box for stepped parameters (live_params.STEPS), e.g. the pull's resistance. */
+/* Slider + text box for stepped parameters (live_params.STEPS), e.g. a speed scale. */
 .param .ctl input[type=range].slider { flex: 1; min-width: 120px; accent-color: var(--accent); }
 .param .ctl input[type=number].slider-box { flex: 0 0 6.5em; width: 6.5em; }
 
-/* Nested paradigm switch under an experiment card (apple pluck: normal / perturb / random start):
+/* Nested paradigm switch under an experiment card (the rails: either / cued / one end only):
    full-width stacked buttons, big enough to read and hit at a glance. */
 .paradigm-label { margin: 2px 0 4px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em;
   text-transform: uppercase; color: var(--muted); }

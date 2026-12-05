@@ -26,7 +26,6 @@ class LiveView {
     this.trialSeen = null;
     this.target = null;                // centre-out: this trial's goal end ("either" or a name)
     this.reached = null;               // the end reached this trial
-    this.visited = new Set();          // maze: checkpoints passed this trial
     for (const cv of Object.values(canvases)) new ResizeObserver(() => this.draw()).observe(cv);
     setInterval(() => this.draw(), 500);
   }
@@ -37,7 +36,7 @@ class LiveView {
     if (!l) return;
     if (l.trial !== this.trialSeen) { this.trialSeen = l.trial; this.trail = []; }
     // the trial so far, as the server followed it (live_view.py)
-    this.target = l.target ?? null; this.reached = l.reached ?? null; this.visited = new Set(l.visited || []);
+    this.target = l.target ?? null; this.reached = l.reached ?? null;
     const now = performance.now() / 1000;
     if (l.ee) {
       this.trail.push([l.ee, now]);
@@ -77,7 +76,6 @@ class LiveView {
     if (l) parts.push(`trial ${l.trial ?? "–"} · ${String(l.phase ?? "–").replace(/_/g, " ")}`);
     if (this.target) parts.push(`goal: ${this.target}`);
     if (this.reached) parts.push(`reached: ${this.reached}`);
-    if (g.experiment === "maze") parts.push(`forks passed: ${this.visited.size}`);
     return parts.join(" · ");
   }
 
@@ -114,9 +112,9 @@ class LiveView {
     ctx.beginPath(); ctx.moveTo(w - 12 - 0.05 * k, h - 12); ctx.lineTo(w - 12, h - 12); ctx.stroke();
     ctx.fillStyle = css("--muted"); ctx.fillText("5 cm", w - 12 - 0.05 * k, h - 18);
 
-    const colour = { rail: css("--info"), wall: css("--warn"), threshold: css("--accent"), floor: css("--err"),
-      trip: css("--err"), start: css("--muted"), option: css("--muted"), perturbed: css("--live"),
-      guide: css("--muted"), checkpoint: css("--live"), goal: css("--ok"), end: css("--ok") };
+    const colour = { rail: css("--info"), wall: css("--warn"), floor: css("--err"),
+      trip: css("--err"), start: css("--muted"), option: css("--muted"),
+      guide: css("--muted"), goal: css("--ok"), end: css("--ok") };
     const stroke = (s, width = 2, dash = []) => { ctx.strokeStyle = colour[s.role] || css("--ink"); ctx.lineWidth = width; ctx.setLineDash(dash); };
     // Labels: skip one that would overlap a label already drawn (points stacked in this view).
     const placed = [];
@@ -149,7 +147,7 @@ class LiveView {
         stroke(s, 2); ctx.arc(xAt(s.c[1]), yAt(s.c[0]), s.r * k, 0, 2 * Math.PI); ctx.stroke();
       } else if (s.kind === "box") {
         // Each finite side is a wall line in this view; an open side is not drawn.
-        stroke(s, s.role === "threshold" ? 2 : 2.5, s.role === "threshold" ? [6, 4] : []);
+        stroke(s, 2.5);
         const h0 = s.min[view.h], h1 = s.max[view.h], v0 = s.min[view.v], v1 = s.max[view.v];
         const L = h0 === null ? 0 : xAt(h0), Rr = h1 === null ? w : xAt(h1);
         const T = v0 === null ? (view.vSign < 0 ? h : 0) : yAt(v0), B = v1 === null ? (view.vSign < 0 ? 0 : h) : yAt(v1);
@@ -165,7 +163,6 @@ class LiveView {
       } else if (s.kind === "marker") {
         const r = Math.max(4, s.r * k), x = X(s.p), y = Y(s.p);
         let fill = null;
-        if (s.role === "checkpoint" && this.visited.has(Number(s.id.split(":")[1]))) fill = colour.checkpoint;
         if (s.role === "end") {
           const name = s.id.split(":")[1];
           if (this.reached === name) fill = css("--err");                      // as the ring: red at the reach

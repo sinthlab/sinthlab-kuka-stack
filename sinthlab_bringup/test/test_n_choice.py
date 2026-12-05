@@ -131,7 +131,6 @@ def gate(monkeypatch, mon, node):
     monkeypatch.setattr(ec, "SetParametersResult", SimpleNamespace)
     ctl = control(None)
     ctl._experiment, ctl._node, ctl._smartpad = "n_choice", node, Mock()
-    ctl._smartpad.translational_stiffness.return_value = None
     ctl._validators, ctl._pending, ctl._immediate, ctl._change_log = [mon.check_live], {}, {}, None
     ctl._publish = lambda: None
 

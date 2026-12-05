@@ -55,7 +55,7 @@ STATUSES = ("Design", "Built", "Rig-checked", "In training", "In use", "Retired"
 STUB = "<!-- stub -->"             # a page started from the template, its written sections not yet filled in
 
 # Page file names, where the card key does not make a good one.
-SLUGS = {"cued_reach": "cued-reaches", "colour_rule": "color-rule", "forage": "foraging"}
+SLUGS = {"cued_reach": "cued-reaches", "colour_rule": "color-rule", "forage": "foraging", "maze_gen": "maze"}
 
 
 def _block(name: str) -> Tuple[str, str]:
@@ -87,9 +87,9 @@ def card_info(e: ex.Experiment) -> Tuple[str, str]:
 
 
 def unit(e: ex.Experiment) -> str:
-    """What a live change waits for. Pre-training tasks run one session per trial, so a change made during a
+    """What a live change waits for. A session task runs one session per trial, so a change made during a
     session applies from the next session; every other task applies it from the next trial."""
-    return "session" if e.group == "pretraining" else "trial"
+    return e.unit
 
 
 def slug(card: str) -> str:
