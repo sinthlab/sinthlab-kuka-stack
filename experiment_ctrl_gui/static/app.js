@@ -245,12 +245,15 @@ function cardsOf(group) {
   return cards;
 }
 function renderExperiments() {
-  // The run bar's task picker: one drop-down of cards, grouped by training stage (GROUPS), then chips for the
-  // card's variant (Rail: Horizontal / Vertical) and the selected experiment's paradigm.
+  // The run bar's task picker: one drop-down of cards, grouped by training stage (the GROUPS in the menu), then
+  // chips for the card's variant (Rail: Horizontal / Vertical) and the selected experiment's paradigm. A profile
+  // task (the Reach Map) is selected from Profile…: the drop-down then shows its name but does not list it.
   const box = $("#task-picker"), rk = runningKey(), sel = exp(S.selected);
   const selCard = sel ? (sel.card || sel.key) : null;
   const cards = S.groups.map((g) => ({ g, cs: cardsOf(g.key) }));
-  box.innerHTML = `<select id="task-select" aria-label="Task"${rk ? ` disabled title="Stop ${esc(expLabel(rk))} to change the task"` : ""}>` + cards.map(({ g, cs }) =>
+  const menu = cards.filter(({ g }) => g.menu), profileSel = cards.some(({ g, cs }) => !g.menu && cs.some((c) => c.key === selCard));
+  box.innerHTML = `<select id="task-select" aria-label="Task"${rk ? ` disabled title="Stop ${esc(expLabel(rk))} to change the task"` : ""}>` +
+    (profileSel ? `<option value="${esc(selCard)}" hidden selected>${esc(sel.label)}${sel.key === rk ? " ● running" : ""}</option>` : "") + menu.map(({ g, cs }) =>
     `<optgroup label="${esc(g.label)}">` + cs.map((c) => `<option value="${esc(c.key)}"${c.key === selCard ? " selected" : ""}>` +
       `${esc(c.label)}${c.members.some((m) => m.key === rk) ? " ● running" : ""}</option>`).join("") + `</optgroup>`).join("") + `</select>`;
   $("#task-select").onchange = (ev) => {
@@ -352,6 +355,12 @@ function renderChecklist() {
 }
 
 // ---------------------------------------------------------------- controls + status
+// The run lamp at the left of the run bar: one colour and symbol per state (style.css .run-lamp).
+function setLamp(kind, text) {
+  const l = $("#run-lamp");
+  l.className = `run-lamp ${kind}`; l.textContent = { run: "▶", pause: "❚❚", warn: "…", err: "!", idle: "" }[kind];
+  l.title = text; l.setAttribute("aria-label", `Run state: ${text}`);
+}
 function renderControls() {
   const a = S.app; if (!a) return;
   const r = a.runner, s = statusLive();
@@ -398,6 +407,9 @@ function renderControls() {
   else if (s) { pl.className = "pill run"; pl.textContent = `${external ? "External · " : ""}${expLabel(s.experiment)} · trial ${s.trial}`; }
   else if (mine) { pl.className = "pill warn"; pl.textContent = `Starting ${exp(r.experiment)?.label ?? ""}…`; }
   else { pl.className = "pill"; pl.textContent = r.exit_code != null ? `Idle (last exit ${r.exit_code})` : "Idle"; }
+  const fault = (!a.ros.available && !a.ros.demo) || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));
+  setLamp(fault ? "err" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
+    : pl.classList.contains("warn") ? "warn" : "idle", !a.ros.available && !a.ros.demo ? `ROS not available · ${pl.textContent}` : pl.textContent);
 
   // banner
   const bn = $("#banner");
@@ -821,9 +833,9 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
 function renderRewardBar() {
   const box = $("#reward-bar"), d = S.params[S.selected];
   const par = (n) => d && d.params.find((x) => x.name === n);
-  if (!par("reward_pulse.pulse_ms")) { box.className = "rb-reward none"; box.innerHTML = ""; return; }
+  if (!par("reward_pulse.pulse_ms")) { box.className = "rb-step rb-reward none"; box.innerHTML = ""; return; }
   if (box.contains(document.activeElement) && document.activeElement.tagName === "INPUT") return;   // typing in the popover
-  box.className = "rb-reward";
+  box.className = "rb-step rb-reward";
   const running = isRunningSelected(), s = statusLive();
   const val = (n) => { const q = par(n); if (!q) return undefined; return running && s && s.live && n in s.live ? s.live[n] : q.value; };
   const next = (n) => (running && s && s.pending && n in s.pending ? s.pending[n] : undefined);
@@ -836,12 +848,12 @@ function renderRewardBar() {
   const off = pv && (Number(pv.ms) !== Number(nx ?? ms) || Number(pv.n) !== n);
   const volTxt = vol.ml == null ? `<span class="muted small" title="${esc(vol.note)}">Volume unavailable</span>`
     : `<span class="ml ${vol.status}" title="${esc(`${vol.status}${vol.note ? `: ${vol.note}` : ""}${S.cal ? ` · calibration ${S.cal.set}` : ""}`)}">≈ ${fmtMl(vol.ml)}${vol.status === "extrapolated" || vol.note ? " ⚠" : ""}</span>`;
-  box.innerHTML = `<div class="rb-lab">Reward${running ? " · live" : ""}</div>
-    <div class="rw"><span class="big">${esc(fmt(ms, n))}</span>${volTxt}${nx !== undefined ? `<span class="nxt">→ ${esc(nx)} ms next trial</span>` : ""}
+  box.innerHTML = `<div class="rb-lab"><span class="step-num">4</span>Reward${running ? " · live" : ""}</div>
+    <div class="rw"><span class="big">${esc(fmt(ms, n))}</span>${volTxt}
       <button class="btn small step" data-d="-${REWARD_STEP_MS}" title="Decrease valve time by ${REWARD_STEP_MS} ms${running ? ", from the next trial" : ", for the next run"}">−${REWARD_STEP_MS}</button>
       <button class="btn small step" data-d="${REWARD_STEP_MS}" title="Increase valve time by ${REWARD_STEP_MS} ms${running ? ", from the next trial" : ", for the next run"}">+${REWARD_STEP_MS}</button>
       <button class="btn small" id="rw-more" title="Set reward volume or save it to the profile">mL…</button></div>
-    <div class="rb-sub">${pv ? `${esc(who)}'s profile${own ? ` (this task)` : ""}: ${esc(fmt(pv.ms, pv.n))}${off ? " · differs" : ""}` : layered && who && who !== "test" ? "no profile" : "&nbsp;"}</div>` +
+    ${nx !== undefined ? `<div class="rb-sub nxt">→ ${esc(fmt(nx, n))} from the next trial</div>` : ""}<div class="rb-sub${nx !== undefined ? " hidden" : ""}">${pv ? `${esc(who)}'s profile${own ? ` (this task)` : ""}: ${esc(fmt(pv.ms, pv.n))}${off ? " · differs" : ""}` : layered && who && who !== "test" ? "no profile" : "&nbsp;"}</div>` +
     (S.rewardPop ? `<div class="pop">
       ${S.cal && S.cal.profiles.length ? `<div class="row"><label>Set by volume <input type="number" id="rw-ml" step="0.05" min="0.3" max="5" value="${vol.ml != null ? vol.ml.toFixed(2) : ""}"> mL per reward</label><button class="btn small" id="rw-set">Set</button></div>
         ${vol.note ? `<div class="row warn-text">⚠ ${esc(vol.note)}</div>` : ""}<div class="row muted">Calibration ${esc(S.cal.set)} (±10 %)</div>` : `<div class="row muted">No reward calibration found.</div>`}
@@ -959,6 +971,7 @@ function renderMonkey() {
   sel.innerHTML = opts.join(""); sel.value = cur;
   sel.disabled = !!(S.app && S.app.runner.state !== "idle");
   sel.title = sel.disabled ? "Fixed while an experiment runs" : "";
+  $("#num-monkey").classList.toggle("done", !!cur); $("#num-monkey").textContent = cur ? "✓" : "1";
   const info = $("#monkey-info");
   const p = pr.profile;
   info.title = "";
@@ -1060,6 +1073,25 @@ async function openSaveDialog(rewardOnly = false) {
   };
   $("#save-dlg").showModal();
 }
+// The profile tasks (experiments.PROFILE: the Reach Map, run once or twice per animal), under the profile's Reach
+// section rather than in the task menu: when it last set the reach, and a button that selects it (Start runs it).
+function profileTasks(pr) {
+  const leg = [...document.querySelectorAll("#profile-fields legend")].find((l) => l.textContent === "Reach");
+  if (!leg) return;
+  const groups = S.groups.filter((g) => !g.menu).map((g) => g.key), rk = runningKey(), map = pr.profile && pr.profile.reach_map;
+  for (const e of S.experiments.filter((x) => groups.includes(x.group))) {
+    const row = document.createElement("div"); row.className = "pf-tasks";
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn small";
+    b.textContent = `Run the ${e.label}…`; b.disabled = !!rk;
+    b.title = rk ? `Stop ${expLabel(rk)} first` : `${e.summary} Selects ${e.label}; press Start to run it.`;
+    b.onclick = () => { $("#profile-dlg").close(); select(e.key); };
+    const when = document.createElement("span");
+    when.textContent = e.key !== "reach_map" ? "" : map ? `Last set from the ${e.label} on ${map.saved || "?"} (${map.n_movements ?? "?"} movements).`
+      : `Not yet measured with the ${e.label}.`;
+    row.append(b, when);
+    leg.parentElement.querySelector(".pf-help").after(row);
+  }
+}
 async function openProfileDialog() {
   await loadProfile();
   const pr = S.prof, cur = curSubject(); if (!pr || !cur || cur === "test") return;
@@ -1076,6 +1108,7 @@ async function openProfileDialog() {
         : `<input type="number" id="${id}" data-field="${esc(f.name)}" step="any" value="${esc(v ?? "")}"${f.limits.length ? ` min="${f.limits[0]}" max="${f.limits[1]}"` : ""}>`;
       return `<div class="pf"><label for="${id}">${esc(f.label)}</label>${ctl}<div class="pf-sub">${esc(f.help)}${f.limits.length ? ` (${f.limits[0]}–${f.limits[1]})` : ""}</div></div>`;
     }).join("") + `</fieldset>`).join("");
+  profileTasks(pr);
   document.querySelectorAll("#profile-fields [data-field]").forEach((inp) => inp.oninput = inp.onchange = () => {
     const v = vals[inp.dataset.field];
     const now = inp.type === "checkbox" ? inp.checked : Number(inp.value);
@@ -1245,7 +1278,7 @@ function connect() {
     else if (m.type === "state") onState(m.data);
     else if (m.type === "live") onLive(m.data);
   };
-  es.onerror = () => { $("#pill-run").className = "pill err"; $("#pill-run").textContent = "Dashboard disconnected"; };
+  es.onerror = () => { $("#pill-run").className = "pill err"; $("#pill-run").textContent = "Dashboard disconnected"; setLamp("err", "Dashboard disconnected"); };
 }
 
 // ---------------------------------------------------------------- the session card

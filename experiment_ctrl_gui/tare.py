@@ -81,7 +81,7 @@ def start_problem(values: Dict[str, object], records: List[dict], now: Optional[
     rec, why = tare_store.choose(records, pose, profile, _max_age(values), now)
     if rec is not None:
         return None
-    return (f"{why}. With the chair empty, press Calibrate in the top bar (the arm goes to the start "
+    return (f"{why}. With the chair empty, press Calibrate in the top bar's Set-up step (the arm goes to the start "
             f"pose, holds about 4 s untouched and parks), then Start. Or set tare_calibration.source to "
             f"saved_or_here (calibrate in this run) on the Per-run tab")
 

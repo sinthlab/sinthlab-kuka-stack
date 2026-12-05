@@ -392,6 +392,7 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .profile-fields fieldset { border: 1px solid var(--line); border-radius: 8px; margin: 0; padding: 8px 10px; }
 .profile-fields legend { font-weight: 700; font-size: 13px; padding: 0 4px; }
 .profile-fields .pf-help { font-size: 12px; color: var(--muted); margin: 0 0 6px; }
+.profile-fields .pf-tasks { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12px; color: var(--muted); margin: 0 0 8px; }
 .profile-fields .pf { display: grid; grid-template-columns: minmax(130px, 40%) 1fr; gap: 2px 10px; align-items: center; padding: 3px 0; }
 .profile-fields .pf label { margin: 0; font-weight: 600; font-size: 13px; }
 .profile-fields .pf input[type=number] { padding: 5px 8px; font-family: var(--mono); }
@@ -445,17 +446,43 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .reward-byvol .warn { color: var(--warn); }
 
 /* ================= the two-column page (index.html): run bar, session | settings, log strip ================= */
-.runbar { position: sticky; top: 0; z-index: 6; display: grid; align-items: center; gap: 10px 18px;
-  grid-template-columns: auto minmax(150px, auto) minmax(280px, 1fr) auto auto;
+.runbar { --step-h: 66px;     /* a step's height (label, control, second line): the lamp and run buttons match it */
+  position: sticky; top: 0; z-index: 6; display: grid; align-items: start; gap: 10px 18px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   padding: 8px 18px 6px; background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: var(--shadow); }
-.runbar .logo { width: 24px; height: 24px; display: block; }
+/* The run lamp (index.html), the height of a step like the run buttons. */
+.rb-brand { height: var(--step-h); display: flex; align-items: center; }
+.run-lamp { width: 34px; height: 34px; border-radius: 9px; display: grid; place-items: center; color: #fff;
+  font-size: 15px; font-weight: 800; line-height: 1; background: var(--muted); }
+.run-lamp.idle { background: color-mix(in srgb, var(--muted) 35%, transparent); }
+.run-lamp.run { background: var(--ok); }
+.run-lamp.pause, .run-lamp.warn { background: var(--warn); }
+.run-lamp.warn { animation: lamp-pulse 1.2s ease-in-out infinite; }
+.run-lamp.err { background: var(--err); }
+@keyframes lamp-pulse { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .run-lamp.warn { animation: none; } }
+/* The steps of a session (Monkey, Set-up, Task, Reward), divided by thin lines; each label has its number, a tick
+   once the step is done (app.js stepDone). They wrap onto a second line on a narrow screen. */
+.rb-steps { display: flex; align-items: flex-start; flex-wrap: wrap; row-gap: 8px; min-width: 0; }
+.rb-step { padding: 0 16px; border-left: 1px solid var(--line); min-width: 0; }
+.rb-step:first-child { border-left: 0; padding-left: 0; }
+.rb-step .rb-sub { width: 0; min-width: 100%; }     /* a long line under a step is cut, not widening the step */
+.step-num { display: inline-grid; place-items: center; width: 15px; height: 15px; border-radius: 50%; background: var(--line);
+  color: var(--ink); font-size: 9.5px; letter-spacing: 0; margin-right: 5px; vertical-align: 1px; }
+.step-num.done { background: var(--ok); color: #fff; }
+.setup-row { display: flex; align-items: center; gap: 6px; min-height: 28px; }
 .rb-lab { font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
 .rb-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .rb-sub .btn { padding: 1px 7px; font-size: 11px; }
-.rb-monkey .monkey-row select { padding: 4px 8px; }
-.rb-task { min-width: 0; }
+/* Fixed widths, so the dividers stay put whether idle, running or paused: only Task stretches, taking the room
+   left, its chips wrapping inside it. */
+.rb-monkey { flex: none; }
+.rb-monkey .monkey-row select { padding: 4px 8px; flex: none; width: 190px; }
+.rb-setup { flex: none; width: 214px; }
+.rb-task { min-width: 0; flex: 1 1 340px; }
+.rb-reward { flex: none; width: 350px; }
 .task-picker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.task-picker select { font-weight: 650; padding: 4px 8px; max-width: 220px; }
+.task-picker select { font-weight: 650; padding: 4px 8px; width: 200px; }
 .chips { display: inline-flex; gap: 3px; flex-wrap: wrap; align-items: center; }
 .chips .chips-lab { font-size: 10.5px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin-right: 2px; }
 .chip { font: inherit; font-size: 12.5px; font-weight: 650; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line);
@@ -465,27 +492,33 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .chip.next { border-color: var(--live); color: var(--live); }
 .chip:disabled { opacity: .4; cursor: not-allowed; }
 .chip-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
-.rb-reward { border: 1px solid color-mix(in srgb, var(--accent) 40%, var(--line)); border-radius: 9px; padding: 5px 10px; min-width: 0; position: relative; }
+.rb-reward { position: relative; }
 .rb-reward.none { display: none; }
 .rb-reward .rw { display: flex; align-items: center; gap: 6px; }
 .rb-reward .big { font-weight: 750; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rb-reward .ml { color: var(--info); font-weight: 650; white-space: nowrap; }
 .rb-reward .ml.extrapolated { color: var(--warn); }
-.rb-reward .nxt { color: var(--live); font-weight: 650; font-size: 12px; white-space: nowrap; }
+.rb-reward .rb-sub.nxt { color: var(--live); font-weight: 650; }
 .rb-reward .btn.step { padding: 2px 7px; font-family: var(--mono); }
 .rb-reward .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 8; background: var(--panel); border: 1px solid var(--line);
   border-radius: 9px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.2); width: 300px; font-size: 12.5px; }
 .rb-reward .pop input { width: 80px; font-family: var(--mono); }
 .rb-reward .pop .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
-.rb-run { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
-.rb-btns { display: flex; gap: 8px; align-items: center; }
-.rb-btns .btn.primary { font-size: 15px; padding: 7px 18px; }
-.rb-btns .btn.danger { font-size: 15px; padding: 7px 14px; }
-.run-stats { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 13px; white-space: nowrap; }
+/* The run buttons, in one fixed block: Start fills it; while running, Pause (or Resume) and Stop share it in the
+   same two places; the clock sits under them. */
+.rb-run { display: flex; flex-direction: column; gap: 6px; width: 270px; }
+.rb-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: var(--step-h); }
+.rb-btns #btn-start { grid-column: 1 / -1; }
+.rb-btns #btn-pause { grid-column: 1; }
+.rb-btns #btn-stop { grid-column: 2; }      /* Stop's place even when it shows alone (Cancel start) */
+.rb-btns .btn { height: 100%; font-size: 15px; padding: 0 10px; border-radius: 10px; white-space: normal; line-height: 1.2; }
+.rb-btns .btn.primary { font-size: 17px; }
+.run-stats { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 13px; white-space: nowrap; text-align: center;
+  overflow: hidden; text-overflow: ellipsis; }
 .run-stats .k { color: var(--muted); font-weight: 500; font-size: 11px; margin-right: 3px; }
 /* The slim second row: status pills (indicators, a dot before the text, never clickable), then the buttons to
    the other pages (squared, raised, behind a divider). */
-.rb-foot { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-top: -4px; }
+.rb-foot { display: flex; align-items: center; justify-content: flex-end; gap: 10px; flex-wrap: wrap; margin-left: auto; align-self: flex-end; }
 .runbar .rb-pills { gap: 4px; }
 .runbar .pill { font-size: 11px; padding: 2px 8px; cursor: default; }
 .runbar .rb-pills .pill::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
@@ -521,17 +554,13 @@ details.card > summary { cursor: pointer; list-style: revert; }
 .log-drawer #log-path { margin: 4px 0 0; }
 
 @media (max-width: 1150px) {
-  .runbar { grid-template-columns: auto minmax(0, 1fr) auto; }
-  .rb-task { grid-column: 1 / -1; grid-row: 2; }
-  .rb-reward { grid-column: 1 / -1; grid-row: 3; justify-self: start; }
   .rb-foot { justify-content: flex-start; }
-  .rb-tare { padding-left: 0; }
   .layout2 { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
   .runbar { padding: 8px 16px; grid-template-columns: minmax(0, 1fr); }
   .rb-brand { display: none; }
-  .rb-task, .rb-reward { grid-column: auto; grid-row: auto; }
+  .rb-step { padding: 0; border-left: 0; flex-basis: 100%; }
   .rb-run { align-items: flex-start; }
   .layout2 { padding: 12px 16px 64px; }
   .logbar, .log-drawer { padding-left: 16px; padding-right: 16px; }
@@ -613,8 +642,8 @@ table.hist tr.sel td { background: color-mix(in srgb, var(--accent) 8%, transpar
 .mz-bar { stroke: var(--muted); stroke-width: 2; vector-effect: non-scaling-stroke; }
 .mz-lab { font-size: 0.0065px; fill: var(--muted); text-anchor: middle; font-family: var(--sans); }
 
-/* The selected task's saved tare calibration, at the left of the run bar's second row (tare.js). */
-.rb-tare { display: flex; align-items: center; gap: 6px; margin-right: auto; padding-left: 42px; font-size: 11.5px; white-space: nowrap; }
+/* The selected task's saved tare calibration, in the run bar's Set-up step (tare.js). */
+.rb-tare .tare-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; }   /* as .rb-sub, never cut */
 .rb-tare .ok { color: var(--ok); font-weight: 650; }
 .rb-tare .warn { color: var(--warn); font-weight: 650; }
 .rb-tare .muted { color: var(--muted); }

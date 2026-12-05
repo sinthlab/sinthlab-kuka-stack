@@ -7,12 +7,17 @@ What every task shares (installing the stack, starting the dashboard, the quiet 
 ## The tasks
 
 <!-- BEGIN GENERATED: index (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
+**Monkey profile**
+
+| Task | Variants (experiment key) | Status | Page |
+|---|---|---|---|
+| **Reach Map**: Measure reach in each direction and save the results to the monkey’s profile. | Reach Map (`reach_map`) | Built | [reach-map.md](reach-map.md) (written) |
+
 **Handling**
 
 | Task | Variants (experiment key) | Status | Page |
 |---|---|---|---|
 | **Free Move**: Move freely within the workspace. Reward the session or individual movements. | Free Move (`free_move`) | To confirm | [free-move.md](free-move.md) (written) |
-| **Reach Map**: Measure reach in each direction and save the results to the monkey’s profile. | Reach Map (`reach_map`) | Built | [reach-map.md](reach-map.md) (written) |
 
 **Cued reaching**
 
