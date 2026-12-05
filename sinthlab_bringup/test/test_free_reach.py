@@ -378,7 +378,7 @@ def test_columns_and_session(tmp_path):
 def test_card_and_live_settings():
     experiments = pytest.importorskip("experiments")
     e = experiments.BY_KEY["move_free"]
-    assert e.group == "experiments" and e.card == "cued_reach" and e.paradigm_param == "free_reach.cue"
+    assert e.group == "cued_reaching" and e.card == "cued_reach" and e.paradigm_param == "free_reach.cue"
     assert [k for k, _ in e.paradigms] == ["either", "cued"]
     assert e.clik_nullspace == "clik_nullspace_pretrain_vertical.yaml"
     for name in yaml_params():

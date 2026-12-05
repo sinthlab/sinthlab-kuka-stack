@@ -7,24 +7,38 @@ What every task shares (installing the stack, starting the dashboard, the quiet 
 ## The tasks
 
 <!-- BEGIN GENERATED: index (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
-**Experiments**
-
-| Task | Variants (experiment key) | Status | Page |
-|---|---|---|---|
-| **Maze**: Push the apple along felt rails to the goal. A new maze each day, one reward. | Maze (`maze_gen`) | To confirm | [maze.md](maze.md) (written) |
-| **Cued Reaches**: One reach per trial: along a rail, or free in 3-D with jumps and bumps. | Horizontal (`move_horizontal`), Vertical (`move_vertical`), Rails (switchable) (`move_rails`), Free (3-D) (`move_free`) | To confirm | [cued-reaches.md](cued-reaches.md) (written) |
-| **Chained Reaches**: Two cued reaches per trial at a right angle: the second cue lights at the corner. | Chained Reaches (`chained_reach`) | Built | [chained-reaches.md](chained-reaches.md) (written) |
-| **Color Rule**: Ring color cues left or right. The rule reverses without warning at criterion. | Color Rule (`colour_rule`) | Built | [color-rule.md](color-rule.md) (written) |
-| **N-Choice**: Reward probability drops for the chosen rail and recovers for the others. | N-Choice (`n_choice`) | Built | [n-choice.md](n-choice.md) (written) |
-| **Foraging**: Search the arena for hidden rewards. One environment per session, new each day. | Foraging (`forage`) | Built | [foraging.md](foraging.md) (written) |
-
-**Pre-training**
+**Handling**
 
 | Task | Variants (experiment key) | Status | Page |
 |---|---|---|---|
 | **Free Move**: Move freely within the workspace. Reward the session or individual movements. | Free Move (`free_move`) | To confirm | [free-move.md](free-move.md) (written) |
 | **Reach Map**: Measure reach in each direction and save the results to the monkey’s profile. | Reach Map (`reach_map`) | Built | [reach-map.md](reach-map.md) (written) |
-| **Restricted Move**: Move freely along one rail. Completing the timed session earns a reward. | Horizontal (`restricted_move_horizontal`), Vertical (`restricted_move_vertical`) | To confirm | [restricted-move.md](restricted-move.md) (written) |
+
+**Cued reaching**
+
+| Task | Variants (experiment key) | Status | Page |
+|---|---|---|---|
+| **Cued Reaches**: One reach per trial: along a rail, or free in 3-D with jumps and bumps. | Horizontal (`move_horizontal`), Vertical (`move_vertical`), Rails (switchable) (`move_rails`), Free (3-D) (`move_free`) | To confirm | [cued-reaches.md](cued-reaches.md) (written) |
+| **Chained Reaches**: Two cued reaches per trial at a right angle: the second cue lights at the corner. | Chained Reaches (`chained_reach`) | Built | [chained-reaches.md](chained-reaches.md) (written) |
+
+**Routes**
+
+| Task | Variants (experiment key) | Status | Page |
+|---|---|---|---|
+| **Maze**: Push the apple along felt rails to the goal. A new maze each day, one reward. | Maze (`maze_gen`) | To confirm | [maze.md](maze.md) (written) |
+
+**Choices**
+
+| Task | Variants (experiment key) | Status | Page |
+|---|---|---|---|
+| **Color Rule**: Ring color cues left or right. The rule reverses without warning at criterion. | Color Rule (`colour_rule`) | Built | [color-rule.md](color-rule.md) (written) |
+| **N-Choice**: Reward probability drops for the chosen rail and recovers for the others. | N-Choice (`n_choice`) | Built | [n-choice.md](n-choice.md) (written) |
+
+**Search**
+
+| Task | Variants (experiment key) | Status | Page |
+|---|---|---|---|
+| **Foraging**: Search the arena for hidden rewards. One environment per session, new each day. | Foraging (`forage`) | Built | [foraging.md](foraging.md) (written) |
 
 Every task's `trials.csv` has the common columns `run`, `session_id`, `subject`, `experiment`, `paradigm`, `trial`, `t_start`, `t_go`, `t_outcome`, `t_end`, `outcome`, `success`, `outcome_latency_s`, `n_rewards`, `reward_ms`, `reward_pulses`, `reward_bursts`, `reward_gap_ms`, `partial`, `git_sha`, `git_dirty`; each page lists the columns its task adds.
 <!-- END GENERATED: index -->

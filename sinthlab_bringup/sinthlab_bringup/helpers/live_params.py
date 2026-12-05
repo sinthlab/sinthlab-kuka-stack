@@ -56,14 +56,14 @@ _REWARD = ["reward_pulse.enabled", "reward_pulse.output", "reward_pulse.pulse_ms
 # IMMEDIATE (below): applied the moment it is set, from the next move on (a move under way keeps its speed).
 _SPEED = ["*.speed_scale"]
 
-# Pre-training: the quarter-ring colours.
+# The quarter-ring colours.
 _RING = ["ring_cue.quarters", "ring_cue.colours.*",
          "ring_cue.off_at"]            # when the go cue's light goes out: go | move | end (free-move tasks)
 
 # Haptic guidance (actions/haptic_guidance.py): the rails' centre-out reach.
 _HAPTIC = ["haptic.*"]
 
-# Pre-training: Free Move, and Free Move on a rail (Move Vertical / Horizontal).
+# Free Move, and Free Move on a rail (Cued Reaches).
 _FREE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     # Move Vertical / Horizontal: the centre-out reach (actions/centre_out.py). Free Move has none.
     "centre_out.*",
@@ -88,7 +88,7 @@ _FREE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
 ]
 
 LIVE_PARAMS: Dict[str, List[str]] = {
-    # Pre-training. The rail geometry stays per-run.
+    # The free-move tasks. The rail geometry stays per-run.
     "free_move": _FREE,
     # Free Move on one rail: the same session and feel; the rail itself (free_move.rail_*) is per-run.
     "move_vertical": _FREE,
@@ -96,9 +96,6 @@ LIVE_PARAMS: Dict[str, List[str]] = {
     # Cued Reaches, Rails (switchable): the same, and which rail is in force (rails.axis); the rails' ends are
     # per-run (both are checked at start-up, helpers/switch_rails.py).
     "move_rails": _FREE + ["rails.axis"],
-    # Restricted Move: Free Move on one rail, a session per trial (no centre-out reach).
-    "restricted_move_horizontal": _FREE,
-    "restricted_move_vertical": _FREE,
     # The colour rule: the same node and feel; Rail / No rail (free_move.rail_axis) is per-run, and the
     # centre-out mode is fixed to the rule (so not centre_out.*: only the reach distances are live).
     "colour_rule": [x for x in _FREE if x != "centre_out.*"] + ["centre_out.end_tol_m", "centre_out.free_reach_m"],
@@ -250,7 +247,7 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "*.move_to_pos_a_max": (0.5, 20.0),
     "*.move_to_pos_j_max": (1.0, 150.0),
     "*.speed_scale": (0.25, 2.0),
-    # Pre-training. A rail's ends, from the start (the vertical one is limited upward by reach).
+    # A rail's ends, from the start (the vertical one is limited upward by reach).
     "free_move.rail_min_m": (-0.30, 0.0),
     "rails.left_m": (0.02, 0.30),
     "rails.right_m": (0.02, 0.30),

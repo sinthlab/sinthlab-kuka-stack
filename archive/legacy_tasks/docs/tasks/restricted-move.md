@@ -12,17 +12,17 @@ Move freely along one rail. Completing the timed session earns a reward.
 - **Variants:** **Horizontal** (left and right, ±0.15 m) and **Vertical** (up and down, ±0.07 m), two experiments on one card, chosen per run.
 - **Where it sits:** pre-training, after Free Move and before Cued Reaches on the same rail. Cued Reaches uses the same rails, with one reach to an end per trial; this task has no reach and no ends to reach.
 - **Arm:** the free-move node on `free_move.rail_axis` `y` (Horizontal, from the maze start) or `z` (Vertical, from 5 cm lower, the middle of the arm's vertical span). SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard allows for this task), damping 0.7, elbow 30, park elbow positive.
-- **The rail ends come from the monkey's profile** (his reach, measured in the Reach Map). The feel, the pre-task calibration and the profile are Free Move's: see [Free Move](free-move.md#the-feel).
+- **The rail ends come from the monkey's profile** (his reach, measured in the Reach Map). The feel, the pre-task calibration and the profile are Free Move's: see [Free Move](../../../../docs/tasks/free-move.md#the-feel).
 
 ## The trial
 
 A trial is one session. A "trial" row in `trials.csv` is one session on the rail, from the wait at park to the next park.
 
-1. **Once per run:** the first move to park. The tare comes from the last **Calibrate** at the variant's start pose ([the tare calibration](free-move.md#the-pre-task-calibration)), so the monkey can already be in. The SmartPad app hands over at this task's park (elbow positive, the **Park pose** dialog); if the arm's elbow bends the other way or is near straight, the first move is refused (**First move refused**): **Stop**, restart the app with this variant selected, **Start** ([Free Move, The trial](free-move.md#the-trial)).
-2. **Park, then the start** (`trial_start`, `at_start`, `fixture_active`), and the guarded quiet window (`quiet_window_sec`, 0.5 s; root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as `early_touch` (the early-touch tone, 220 Hz, and yellow flashes). The window needs valid readings and can stall, as in [Free Move](free-move.md#the-trial).
+1. **Once per run:** the first move to park. The tare comes from the last **Calibrate** at the variant's start pose ([the tare calibration](../../../../docs/tasks/free-move.md#the-pre-task-calibration)), so the monkey can already be in. The SmartPad app hands over at this task's park (elbow positive, the **Park pose** dialog); if the arm's elbow bends the other way or is near straight, the first move is refused (**First move refused**): **Stop**, restart the app with this variant selected, **Start** ([Free Move, The trial](../../../../docs/tasks/free-move.md#the-trial)).
+2. **Park, then the start** (`trial_start`, `at_start`, `fixture_active`), and the guarded quiet window (`quiet_window_sec`, 0.5 s; root README, [The quiet window](https://github.com/sinthlab/sinthlab-kuka-stack/blob/79ed71ba5d9abd441d6d434bf6980a00875cfdc4/README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as `early_touch` (the early-touch tone, 220 Hz, and yellow flashes). The window needs valid readings and can stall, as in [Free Move](../../../../docs/tasks/free-move.md#the-trial).
 3. **The go cue:** the rail's two ring quarters light green for 0.3 s (`cue_preview`), then go dark with the go tone (1500 Hz, 0.8 s; `cue_go`), then `armed`. Horizontal lights quarters 1 and 3 (right and left), Vertical 0 and 2 (up and down).
 4. **The session.** Only his force along the rail counts. The arm moves only along it and stops at its ends (a soft wall: pushing further only stretches the spring).
-5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, in silence, and the arm parks at once, with no hold ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)).
+5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, in silence, and the arm parks at once, with no hold ([The response time-out](https://github.com/sinthlab/sinthlab-kuka-stack/blob/79ed71ba5d9abd441d6d434bf6980a00875cfdc4/README.md#the-response-time-out--no-response-no-reward)).
 6. **The end.** With `session_sec` above 0, the session ends as `session_end`: the reward pulse fires, the reward tone (800 Hz, 0.8 s) starts with it and the whole ring turns white, and the arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`). Then it leaves for park at the quick-retreat speed, taking the apple from his hand whether or not he has let go (`snatch`); the ring goes dark as it leaves, and the tone plays on. With `session_sec` 0 it runs until **Pause** or **Stop**, which end it at once and park, with no cue and no hold. **Stop** also cancels reward pulses not yet sent; **Pause** lets a reward already earned finish.
 7. **The next session** starts at park, from step 2.
 
@@ -33,7 +33,7 @@ A trial is one session. A "trial" row in `trials.csv` is one session on the rail
 | `session_end` | `session_sec` runs out | Yes | The reward tone (800 Hz) with the pulse; whole ring white for the 0.5 s hold, dark as the arm leaves. Then the snatch | Success |
 | `response_timeout` | Arm not moved more than `quiet_gate.move_m` within `response_timeout_sec` of the go | No | Silent; ring dark; parks at once, no hold | Failure |
 | `early_touch` | Hand on the apple in the quiet window | No | Early-touch tone (220 Hz); yellow flashes; quick park | Failure |
-| `smartpad_mismatch`, `go_cue_failed` | As in [Free Move](free-move.md#outcomes-and-reward), with "Z lock 2500, X/Y 1000, rot 120" | No | | Aborted |
+| `smartpad_mismatch`, `go_cue_failed` | As in [Free Move](../../../../docs/tasks/free-move.md#outcomes-and-reward), with "Z lock 2500, X/Y 1000, rot 120" | No | | Aborted |
 | `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | | Aborted |
 
 ## Variants
@@ -43,7 +43,7 @@ A trial is one session. A "trial" row in `trials.csv` is one session on the rail
 | **Horizontal** | `restricted_move_horizontal` | `y` | −0.15 / +0.15 m | **Left**, **Right** | The maze start, end effector about (0.38, 0.01, 1.03) m |
 | **Vertical** | `restricted_move_vertical` | `z` | −0.07 / +0.07 m | **Down**, **Up** | 5 cm lower, about (0.38, 0.01, 0.98) m |
 
-The variant is chosen before **Start** and holds for the run; the card reopens on the one last used. Each has its own YAML, start pose and CLIK posture. On the vertical rail the arm reaches only about 7 cm up from its start, so the rail is centred in the arm's span rather than at the maze start. Every rail is checked at **Start** (15 points along it, posture and floor; root README, [Guards](../../README.md#guards)): a rail end the arm cannot reach safely is refused, naming the point. Profile values beyond a task's limits (0.30 m either way) are capped, with a note.
+The variant is chosen before **Start** and holds for the run; the card reopens on the one last used. Each has its own YAML, start pose and CLIK posture. On the vertical rail the arm reaches only about 7 cm up from its start, so the rail is centred in the arm's span rather than at the maze start. Every rail is checked at **Start** (15 points along it, posture and floor; root README, [Guards](https://github.com/sinthlab/sinthlab-kuka-stack/blob/79ed71ba5d9abd441d6d434bf6980a00875cfdc4/README.md#guards)): a rail end the arm cannot reach safely is refused, naming the point. Profile values beyond a task's limits (0.30 m either way) are capped, with a note.
 
 On the current ring quarter 3 (left) is dark, a hardware fault, so Horizontal's cue shows only the right quarter.
 
@@ -52,7 +52,7 @@ On the current ring quarter 3 (left) is dark, a hardware fault, so Horizontal's 
 **Before the first session**
 
 - The monkey's profile: its feel (tuned in Free Move) and its reach (from the Reach Map) set the rail ends.
-- The SmartPad: the dashboard sends "Z lock 2500, X/Y 1000, rot 120" and the elbow-positive park; the Per-run tab offers only that profile ([Free Move, The SmartPad](free-move.md#the-smartpad)).
+- The SmartPad: the dashboard sends "Z lock 2500, X/Y 1000, rot 120" and the elbow-positive park; the Per-run tab offers only that profile ([Free Move, The SmartPad](../../../../docs/tasks/free-move.md#the-smartpad)).
 
 **Between sessions, as he learns**
 
@@ -77,9 +77,9 @@ No criterion for moving on has been set.
 
 Do these without a monkey, from `kuka test`, with a hand on the E-stop, on each rail:
 
-- [ ] **The handover.** With the variant selected, start the SmartPad app (chair empty): **Park pose** reads "Elbow positive", and the first move is short, with no drop ([Free Move](free-move.md#before-the-first-session)).
+- [ ] **The handover.** With the variant selected, start the SmartPad app (chair empty): **Park pose** reads "Elbow positive", and the first move is short, with no drop ([Free Move](../../../../docs/tasks/free-move.md#before-the-first-session)).
 - [ ] **Start check.** With the monkey's profile selected, **Start** passes the rail check, and the log names the rail ends his reach set.
-- [ ] **The calibration** at this variant's start pose, as in [Free Move](free-move.md#before-the-first-session).
+- [ ] **The calibration** at this variant's start pose, as in [Free Move](../../../../docs/tasks/free-move.md#before-the-first-session).
 - [ ] **On the rail.** Pushing along it moves the arm; pushing across it only stretches the cabinet spring, and the arm returns to the rail. Each end is a soft wall.
 - [ ] **Vertical, hold.** Let go at a few heights on the rail: the arm stays where it is let go.
 - [ ] **Drift.** The arm does not creep along the rail after a let-go, over several sessions.
@@ -91,29 +91,29 @@ Do these without a monkey, from `kuka test`, with a hand on the E-stop, on each 
 
 - **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**. If the SmartPad app holds the other park, **Start** first waits for **Use** on the SmartPad, which moves the arm here. **First move refused** (an older app, or one the dashboard cannot hear): **Stop**, restart it with this variant selected, **Start**.
 - **The Run pane** shows **Experiment time**, **Sessions**, **Rewards**, **Juice**, **Session length**, **Misses** and the **Rail**.
-- **Watch the arm** as in [Free Move](free-move.md#running-a-session). The creep that led to the tare check was seen with a monkey on the horizontal rail (in Cued Reaches, 2026-11-25).
+- **Watch the arm** as in [Free Move](../../../../docs/tasks/free-move.md#running-a-session). The creep that led to the tare check was seen with a monkey on the horizontal rail (in Cued Reaches, 2026-11-25).
 - **Pause**, not **Stop**, for a break or to apply a change during an untimed session.
 
 No problems recorded yet in this task itself.
 
 ## Data
 
-One trial file per session, recorded from `trial_start` at park to the end of the park move (root README, [Pre-training](../../README.md#pre-training) under Data Collected).
+One trial file per session, recorded from `trial_start` at park to the end of the park move (root README, [Pre-training](https://github.com/sinthlab/sinthlab-kuka-stack/blob/79ed71ba5d9abd441d6d434bf6980a00875cfdc4/README.md#pre-training) under Data Collected).
 
 **Events:** `trial_start`, `at_start`, `fixture_active`, (`quiet_state_wait`, `quiet_state_ok`, if the quiet window stalled), `cue_preview`, `cue_go`, `armed`, the outcome, `trial_end`, and after `session_end` `snatch_wait`, `snatch` (before 2026-12-04, `release_wait`, `released`). Movements are not segmented in this task (no `move_start` or `move_end`).
 
 **Trajectory columns:** `eq_dx`, `eq_dy`, `eq_dz` and `f_adm_x`, `f_adm_y`, `f_adm_z`, as in Free Move; on a rail the equilibrium moves along one axis only.
 
-**Sidecar:** the `tare` block and the `rewards`, as in Free Move. The run folder is as in [Free Move, Data](free-move.md#data).
+**Sidecar:** the `tare` block and the `rewards`, as in Free Move. The run folder is as in [Free Move, Data](../../../../docs/tasks/free-move.md#data).
 
 **Learning measure:** none of its own: sessions completed and rewards per run. This task adds no columns to `trials.csv` or `sessions.csv`.
 
 ## Code
 
-- [`orchestrators/free_move_orchestrator.py`](../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the session (the same node as Free Move; no `centre_out` block, so a session per trial).
-- [`actions/admittance_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): the rail (`free_move.rail_axis`, `rail_min_m`, `rail_max_m`).
-- [`helpers/start_grid.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/start_grid.py), `rail_problem`: the rail's posture check.
-- [`experiment_ctrl_gui/profiles.py`](../../experiment_ctrl_gui/profiles.py), `reach_values`: the profile's reach to the rail ends.
+- [`orchestrators/free_move_orchestrator.py`](../../../../sinthlab_bringup/orchestrators/free_move_orchestrator.py): the session (the same node as Free Move; no `centre_out` block, so a session per trial).
+- [`actions/admittance_move.py`](../../../../sinthlab_bringup/sinthlab_bringup/actions/admittance_move.py): the rail (`free_move.rail_axis`, `rail_min_m`, `rail_max_m`).
+- [`helpers/start_grid.py`](../../../../sinthlab_bringup/sinthlab_bringup/helpers/start_grid.py), `rail_problem`: the rail's posture check.
+- [`experiment_ctrl_gui/profiles.py`](../../../../experiment_ctrl_gui/profiles.py), `reach_values`: the profile's reach to the rail ends.
 
 ## Open questions and history
 
@@ -121,7 +121,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 - 2026-12-04 (#40, Zach): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. The paid session end plays its tone at the outcome, with the pulse, instead of once the arm leaves.
 - 2026-12-04 (#25, Zach): no session waits for release; a timed session's end holds 0.5 s, then the snatch (`snatch_wait`, `snatch`).
 - 2026-12-04 (#37, Zach): the standard cues. The paid session end plays the 800 Hz, 0.8 s reward tone as the arm leaves (it was the 800 Hz, 0.6 s end tone); the go tone is 1500 Hz, 0.8 s; the early-touch tone 220 Hz, 0.8 s.
-- 2026-12-04 (#30): the calibration and the quiet window need valid, fresh readings ([Free Move](free-move.md#the-pre-task-calibration)).
+- 2026-12-04 (#30): the calibration and the quiet window need valid, fresh readings ([Free Move](../../../../docs/tasks/free-move.md#the-pre-task-calibration)).
 - 2026-12-04 (#39, #32): the SmartPad app hands over at this task's elbow-positive park, and a first move from the other side is refused; the dashboard holds both variants to the Z-lock profile.
 - 2026-12-04 (#33): the run's folder is found by its Start id; the subject is recorded as typed.
 - 2026-12-04 (#34): **Stop** cancels reward pulses not yet sent; **Pause** does not.

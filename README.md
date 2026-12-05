@@ -133,7 +133,7 @@ Select **Post-processing** to export a session to NWB. Select the robot run and,
 With an NSP recording, export aligns the robot data to the NSP clock using the trial start and end pulses (`ainp2` and `ainp3` by default). The experiment start pulse (`ainp4` by default) is stored separately. An input renamed in Central is still found as `ainpN`. Export requires `pynwb` and `neo`. See the [post-processing reference](experiment_ctrl_gui/README.md#post-processing-page) for installation and file details.
 
 ### Running an experiment
-1. **Select a task.** The task menu groups experiments and [pre-training tasks](docs/tasks/README.md#the-tasks). Use the tabs beside the task name to choose a mode or rail, if offered.
+1. **Select a task.** The task menu groups the [tasks](docs/tasks/README.md#the-tasks) by training stage: Handling, Cued reaching, Routes, Choices, Search. Use the tabs beside the task name to choose a mode or rail, if offered.
 2. **Prepare the SmartPad (once per session).** If `LbrImpedanceControlServer` is not running yet, start it; *Before you start* shows whether it is reporting and what it holds. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness, park), so it shows them in one dialog: check the task name and values and tap **Use**. If it says no settings arrived, check the dashboard is open with the task selected and tap **Try again**; to choose by hand, tap **Choose manually** and make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app then puts the arm at **this task's park**, out of reach, in position control: if it is already at a park pose (where every run leaves it) it goes straight there (across to the other park if need be, high over the base); otherwise it goes to mechanical zero and on to the park (no prompt; hold the enabling switch while it moves; see [Start-up posture](#start-up-posture)). It then waits for ROS, and stays alive across runs: each Start just reconnects, a Start while it holds the other park (the elbow-negative one, which no current task uses) first asks on the SmartPad and moves the arm to the task's park, and the app ends after 30 min with no run ([The app stays alive across runs](#smartpad-app-stays-alive)).
    - **Cue over the serial link** (`visual_cue.trigger: serial`): the StarTech adapter must be
      attached to WSL — `ls /dev/ttyUSB*` shows `/dev/ttyUSB0`. After any WSL restart or crash, or a
@@ -239,7 +239,7 @@ These are deliberately **not** live:
 - **The start pose:** every task hands the arm to the CLIK, whose
   redundancy posture must equal the start pose and is read once, when the controller starts; and the
   maze's geometry hangs off the start. Edit it per-run (the posture then follows automatically).
-- **The pre-training rails:** checked by IK for reach; edit them per-run.
+- **The rails:** checked by IK for reach; edit them per-run.
 
 ### Move speed
 Every joint-space move (to the start, to park) has one **`speed_scale`**
@@ -647,7 +647,7 @@ parameter copy; every task's launch also accepts `clik_nullspace_cfg:=`.
 | 4 | N-Choice (asterisk of rails) | `iiwa7_n_choice.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [N-Choice](docs/tasks/n-choice.md) |
 | 5 | Foraging (Plane / 3-D) | `iiwa7_forage.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Foraging](docs/tasks/foraging.md) |
 | 6 | Chained Reaches (Felt L, Felt T, Free) | `iiwa7_chained_reach.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Chained Reaches](docs/tasks/chained-reaches.md) |
-| P | Pre-training: Free Move, Reach Map, Restricted Move (Horizontal / Vertical) | `iiwa7_pretrain_free_move.launch.py`, `iiwa7_reach_map.launch.py`, `iiwa7_pretrain_restricted_move_<rail>.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md), [Restricted Move](docs/tasks/restricted-move.md) |
+| P | Handling: Free Move, Reach Map | `iiwa7_pretrain_free_move.launch.py`, `iiwa7_reach_map.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md) |
 
 **One control paradigm.** Every scenario uses FRI **POSITION** command mode with the **cabinet**
 (`LbrImpedanceControlServer`) running the Cartesian impedance spring at 1000 Hz, and the same
@@ -1219,7 +1219,7 @@ ring_cue:
 | Needs | the StarTech attached to WSL (automatic with `run_gui.sh`; by hand `usbipd attach --wsl --busid <id>`) | this computer joined to the board's **`KUKA_NEOPIXEL`** network (its Ethernet link to the robot is separate) |
 | Check it | Diagnostics → Visual cue, path **Serial**: **Check board** | Diagnostics, path **Wi-Fi**: **Check board**, or `curl http://192.168.4.1/status` |
 | A cue | `CUE` or `CUE r g b w` | `GET /cue`, after `/config?r=..&g=..&b=..&w=..` for a colour |
-| A ring state (pre-training) | `SEG f colors` / `OFF` | `/segments?factor=f&colors=…` / `/off` |
+| A ring state | `SEG f colors` / `OFF` | `/segments?factor=f&colors=…` / `/off` |
 | Delivery time | a few ms, every cue | varies from cue to cue |
 | Code | [`visual_cue_serial.py`](sinthlab_bringup/sinthlab_bringup/actions/visual_cue_serial.py) | [`visual_cue_remote.py`](sinthlab_bringup/sinthlab_bringup/actions/visual_cue_remote.py) |
 
@@ -1241,7 +1241,7 @@ value is in each trial's record. Over serial this needs board firmware that answ
 `code.py`); older firmware replies `ERR` and the log says so. A brightness set in Diagnostics lasts until the
 next run starts.
 
-**Quarter-ring states (pre-training).** The pre-training tasks do not flash a cue; they *hold* a
+**Quarter-ring states.** The tasks do not flash a cue; they *hold* a
 state on the ring — chosen quarters green for the cue, the whole ring white for a reward (the reward cue,
 the same in every task), dark otherwise — on either path. See
 [Cued Reaches](docs/tasks/cued-reaches.md#the-rails-and-the-ring) and [Free Move](docs/tasks/free-move.md#the-trial).
@@ -1315,7 +1315,7 @@ ros2 run sinthlab_bringup check_haptic_fsr.py          # no experiment running; 
 ```
 
 ### 6.8 The free-move node: admittance in a box
-Every task on `free_move_orchestrator` (Free Move, Reach Map, Restricted Move, Cued Reaches, Color Rule, N-Choice,
+Every task on `free_move_orchestrator` (Free Move, Reach Map, Cued Reaches, Color Rule, N-Choice,
 Foraging and the generated Maze) moves the arm the same way. What each task does with it, and the settings an
 operator changes (the feel, the box, the pre-task calibration, the monkey's profile), are on the task pages,
 starting with [Free Move](docs/tasks/free-move.md#the-feel). This section is how it works.
@@ -1487,7 +1487,7 @@ trial ends there without reward: `response_timeout`, `trial_end`, then the hold 
 (`snatch_wait`, `snatch`) in a task with a trial outcome, or the move to park at once in a free-movement
 session. `validate_recording.py` accepts such a trial as complete.
 
-#### Pre-training
+#### The free-move tasks
 
 **Records from** `_next_trial()` (at park, the wait before the move to start) **to** park complete: the
 whole trial, including the approach and the return to park.
@@ -1567,7 +1567,7 @@ experiment started. Its send time is recorded in the run folder's **`experiment_
 every trial's sidecar (`experiment_start`), and the log says *NSP sync: experiment start pulse*. It is
 sent whether the experiment is started from the dashboard or a terminal.
 
-All of it applies to **every experiment and pre-training task**, each with the same defaults.
+All of it applies to **every task**, each with the same defaults.
 
 The settings are the `nsp_sync` block of each experiment YAML. All but the experiment start output
 are live (the dashboard's *Live* tab, applied at the next trial boundary); that one is per-run, read at

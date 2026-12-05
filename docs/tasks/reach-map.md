@@ -10,7 +10,7 @@ Measure reach in each direction and save the results to the monkey’s profile.
 - **One trial** is one free-movement **session**, by default until **Stop**: he moves the arm left, right, up and down in the frontal plane (no movement toward or away from him), inside a box.
 - **Juice:** on **Long moves**, every movement of at least `long_move.min_m` (6 cm), as it ends. On **New best**, a movement that goes farther in its direction than any before it this run.
 - **Variants:** two tabs, **Long moves** (start here) and **New best**, switchable during a run (from the next session).
-- **Where it sits:** pre-training, once or twice per animal, after Free Move and before the rail tasks.
+- **Where it sits:** under Handling, once or twice per animal, after Free Move and before the rail tasks.
 - **Arm:** the free-move node at the vertical tasks' start (5 cm below the maze start, the middle of the arm's vertical span), `free_move.rail_axis: frontal`, its own box. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard allows for this task), damping 0.7, elbow 30, park elbow positive.
 - **Unusual:** the Run pane is the map. **Save** writes the reach to the profile of the monkey recorded in the run, and only to his.
 
@@ -77,7 +77,7 @@ Suggested; not yet tried with a monkey.
 1. **Before this task:** Free Move, so he handles the arm and the feel is in his profile.
 2. **Long moves** until he moves in every direction, then **New best**, back to **Long moves** when the rewards thin out, and **New best** again.
 3. **Enough data:** the map needs at least 5 outward movements in a direction before it gives a reach there. The **Directions** tile shows how many directions have that.
-4. **Then:** save the reach and go on to Restricted Move or Cued Reaches, whose rail ends now fit him.
+4. **Then:** save the reach and go on to Cued Reaches, whose rail ends now fit him.
 
 Run it once or twice per animal.
 
@@ -149,7 +149,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 
 | | |
 |---|---|
-| Dashboard | Pre-training › Reach Map |
+| Dashboard | Handling › Reach Map |
 | Tabs | **Long moves** · New best (default in bold). They set `long_move.reward`, live: clicking a tab during a run switches from the next session. |
 | Parameter file | [`reach_map.yaml`](../../sinthlab_bringup/config/reach_map.yaml) |
 | Launch file | [`iiwa7_reach_map.launch.py`](../../sinthlab_bringup/launch/iiwa7_reach_map.launch.py) |

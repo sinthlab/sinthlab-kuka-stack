@@ -424,7 +424,7 @@ def test_columns_and_session(tmp_path):
 def test_card_and_live_settings():
     experiments = pytest.importorskip("experiments")
     e = experiments.BY_KEY["chained_reach"]
-    assert e.group == "experiments" and e.paradigm_param == "chain.mode"
+    assert e.group == "cued_reaching" and e.paradigm_param == "chain.mode"
     assert [k for k, _ in e.paradigms] == list(cr.MODES)
     assert e.clik_nullspace == "clik_nullspace_pretrain_vertical.yaml"
     for name in yaml_params():

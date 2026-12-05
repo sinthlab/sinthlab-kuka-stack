@@ -6,10 +6,10 @@
 // outcome, or a failure); the park move after it is the trial's tail.
 // Cue-delivery tokens (cue_audio_end, cue_visual_ack) go to the event list only.
 const STEPS = {};
-// Pre-training. Free Move: each trial is one session, ended by session_sec or Stop. Move Vertical /
-// Horizontal are Free Move on a rail, one centre-out reach per trial (target, then reach / reach_wrong).
+// Free Move and Reach Map: each trial is one session, ended by session_sec or Stop. Cued Reaches: Free Move on a
+// rail, one centre-out reach per trial (target, then reach / reach_wrong).
 // Every task with a trial outcome ends with the snatch (snatch_wait, then snatch).
-STEPS.restricted_move_horizontal = STEPS.restricted_move_vertical = STEPS.free_move = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "session_end",
+STEPS.free_move = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "session_end",
                    "trial_end", "snatch_wait", "snatch"];
 STEPS.reach_map = STEPS.free_move;
 STEPS.n_choice = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "choice",
@@ -94,8 +94,6 @@ const PHASE_TEXT_BY_EXP = {
   reach_map: { armed: "Mapping reach in the frontal plane", session_end: "Session ended",
                move_start: "moving", move_end: "Mapping reach in the frontal plane",
                long_move: "Long movement rewarded", new_best: "New longest reach in this direction rewarded" },
-  restricted_move_horizontal: { armed: "Free movement along the rail", session_end: "Session ended" },
-  restricted_move_vertical: { armed: "Free movement along the rail", session_end: "Session ended" },
   maze_gen: { armed: "In the maze", maze_branch: "In a dead end", dead_end: "At the end of a dead end",
               maze_route: "In the maze", goal: "Goal reached and rewarded",
               response_timeout: "Time up" },
@@ -154,7 +152,7 @@ const store = {
 };
 
 const S = {
-  experiments: [], groups: [], group: "experiments", selected: new URLSearchParams(location.search).get("exp") || store.get("exp", "free_move"),
+  experiments: [], groups: [], group: "", selected: new URLSearchParams(location.search).get("exp") || store.get("exp", "free_move"),
   tab: new URLSearchParams(location.search).get("tab") || store.get("tab", "live"),   // ?exp=maze_gen&tab=run
   // The settings view: task (today's few), monkey (the profile's, as this task uses them) or all (Live / Per-run / Fixed).
   pview: new URLSearchParams(location.search).get("view") || store.get("pview", "task"),
@@ -238,8 +236,8 @@ function stepsFor(key) {
 }
 
 // ---------------------------------------------------------------- experiments list
-// Cards: an experiment is a card of its own, unless it shares one (Experiment.card: Restricted Move and Cued
-// Reaches each hold a horizontal and a vertical experiment). A card with several shows a variant row (Rail)
+// Cards: an experiment is a card of its own, unless it shares one (Experiment.card: Cued Reaches holds a
+// horizontal, a vertical, a switchable and a free experiment). A card with several shows a variant row (Rail)
 // above the selected experiment's paradigm tabs; the variant last used on a card is remembered.
 function cardsOf(group) {
   const cards = [];
@@ -252,7 +250,7 @@ function cardsOf(group) {
   return cards;
 }
 function renderExperiments() {
-  // The run bar's task picker: one drop-down of cards, grouped Experiments / Pre-training, then chips for the
+  // The run bar's task picker: one drop-down of cards, grouped by training stage (GROUPS), then chips for the
   // card's variant (Rail: Horizontal / Vertical) and the selected experiment's paradigm.
   const box = $("#task-picker"), rk = runningKey(), sel = exp(S.selected);
   const selCard = sel ? (sel.card || sel.key) : null;
@@ -1484,8 +1482,6 @@ function renderMonitor() {
   const row2 = [];
   if (key === "n_choice") {
     if (last.n_options || last.paradigm) row2.push(["Options", esc(last.n_options || last.paradigm)]);
-  } else if (key.startsWith("restricted_move_")) {
-    row2.push(["Rail", esc(exp(key)?.variant || "–")]);
   } else if (last.paradigm) row2.push(["Mode", esc(paradigmLabel(key, last.paradigm))]);
   if (key === "move_horizontal" || key === "move_vertical" || key === "move_rails") {
     // Rails (switchable): the rail of the last trial, and the side bias on that rail only.

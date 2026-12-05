@@ -39,7 +39,7 @@ def prof(**changes):
 
 def test_layers_cover_the_free_move_tasks_only():
     assert {e.key for e in FREE_MOVE_TASKS} == {
-        "free_move", "restricted_move_horizontal", "restricted_move_vertical", "move_horizontal", "move_vertical",
+        "free_move", "move_horizontal", "move_vertical",
         "move_rails", "colour_rule", "n_choice", "reach_map", "move_free", "forage", "maze_gen", "chained_reach"}
     for e in experiments.EXPERIMENTS:
         p = ExperimentParams(e)
@@ -74,8 +74,7 @@ def test_feel_and_pacing_carry_to_every_task():
 
 def test_reach_sets_the_rail_ends():
     p_ = prof(**{"reach.left_m": 0.10, "reach.right_m": 0.12, "reach.down_m": 0.06, "reach.up_m": 0.05})
-    want = {"restricted_move_horizontal": (-0.10, 0.12), "move_horizontal": (-0.10, 0.12), "colour_rule": (-0.10, 0.12),
-            "restricted_move_vertical": (-0.06, 0.05), "move_vertical": (-0.06, 0.05)}
+    want = {"move_horizontal": (-0.10, 0.12), "colour_rule": (-0.10, 0.12), "move_vertical": (-0.06, 0.05)}
     for key, (lo, hi) in want.items():
         p = ExperimentParams(experiments.BY_KEY[key])
         p.profile = p_

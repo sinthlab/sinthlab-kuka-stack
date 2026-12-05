@@ -1,5 +1,5 @@
-"""The dashboard's pre-training cards: Free Move, Restricted Move (horizontal / vertical) and Cued Reaches
-(horizontal / vertical), each experiment with its own config, launch file and settings.
+"""The dashboard's task menu: the training-stage groups, the cards and their variants (Cued Reaches: horizontal,
+vertical, switchable and free), each experiment with its own config, launch file and settings.
 
     python3 -m pytest sinthlab_bringup/test
 """
@@ -28,24 +28,20 @@ def test_each_task_says_whether_it_runs_in_trials_or_sessions():
     numbers and the demo: regrouping the task list must not change it."""
     assert {e.unit for e in experiments.EXPERIMENTS} <= {"trial", "session"}
     assert {e.key for e in experiments.EXPERIMENTS if e.unit == "session"} == {
-        "free_move", "reach_map", "restricted_move_horizontal", "restricted_move_vertical"}
+        "free_move", "reach_map"}
 
 
-def test_pretraining_cards_and_their_variants():
-    cards = {}
+def test_the_task_menu_is_grouped_by_training_stage():
+    groups = {}
     for e in experiments.EXPERIMENTS:
-        if e.group == "pretraining":
-            cards.setdefault(e.card or e.key, []).append((e.variant, e.key))
-    assert cards == {
-        "free_move": [("", "free_move")],
-        "reach_map": [("", "reach_map")],
-        "restricted_move": [("Horizontal", "restricted_move_horizontal"), ("Vertical", "restricted_move_vertical")],
-    }
-    # Anything organised in trials sits under Experiments, Cued Reaches included.
+        if (e.card or e.key) not in groups.get(e.group, []):
+            groups.setdefault(e.group, []).append(e.card or e.key)
+    assert [g for g, _ in experiments.GROUPS] == ["handling", "cued_reaching", "routes", "choices", "search"]
+    assert groups == {"handling": ["free_move", "reach_map"], "cued_reaching": ["cued_reach", "chained_reach"], "routes": ["maze_gen"],
+                      "choices": ["colour_rule", "n_choice"], "search": ["forage"]}
     assert [e.key for e in experiments.EXPERIMENTS if e.card == "cued_reach"] == ["move_horizontal", "move_vertical",
                                                                                    "move_rails", "move_free"]
-    assert all(e.group == "experiments" for e in experiments.EXPERIMENTS if e.card == "cued_reach")
-    assert set(experiments.CARDS) == {"restricted_move", "cued_reach"}
+    assert set(experiments.CARDS) == {"cued_reach"}
     # The generated maze is the only maze (the fixed rails are archived): its own entry, no card.
     assert experiments.BY_KEY["maze_gen"].card == "" and experiments.BY_KEY["maze_gen"].label == "Maze"
 
@@ -59,18 +55,6 @@ def test_every_experiment_has_its_own_config_and_launch_file():
         assert f'"{e.params_yaml}"' in launch, e.key
         if e.node == "free_move_orchestrator":
             assert params(e)["experiment"] == e.key, e.key   # the node records the dashboard's key
-
-
-def test_restricted_move_is_a_rail_without_a_reach():
-    for key, axis in (("restricted_move_horizontal", "y"), ("restricted_move_vertical", "z")):
-        e = experiments.BY_KEY[key]
-        p = params(e)
-        assert p["free_move"]["rail_axis"] == axis and "centre_out" not in p and not e.paradigms
-        assert live_params.is_live(key, "session_sec")
-    # each rail keeps its own start: vertical 5 cm lower, with its own CLIK posture
-    assert params(experiments.BY_KEY["restricted_move_vertical"])["move_to_start"]["target_joint_position"] == \
-        params(experiments.BY_KEY["move_vertical"])["move_to_start"]["target_joint_position"]
-    assert experiments.BY_KEY["restricted_move_vertical"].clik_nullspace == "clik_nullspace_pretrain_vertical.yaml"
 
 
 def test_cued_reaches_keep_their_modes():

@@ -10,7 +10,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 - **One trial:** after the go cue he pushes the apple out along one rail of an asterisk, in the plane facing him, to its end. One choice per trial.
 - **Juice:** the chosen direction pays with its current probability. A paid choice gets the reward pulse and the reward cue (the 800 Hz reward tone and the whole ring white); an unpaid one gets the wrong-choice cue (the 400 Hz tone, the ring dark).
 - **Variants:** the number of rails, 2 to 8 (the tabs **2 choices**, **3**, ... **8**), chosen per run and always evenly spaced. Start with 2 and add choices over sessions.
-- **Where it sits:** a task of its own under Experiments. He should already handle the arm in Free Move and make reaches along a rail (Cued Reaches, Horizontal or Vertical).
+- **Where it sits:** under Choices in the task menu. He should already handle the arm in Free Move and make reaches along a rail (Cued Reaches, Horizontal or Vertical).
 - **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start), held to the asterisk. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard offers for this task, and checked before every go cue), damping 0.7, elbow 30, park elbow positive. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
 - **Watch out:** the probabilities change only with choices, never with time, and they carry over from trial to trial for the whole run. A **Stop** and a new **Start** begin again from `n_choice.start`. The arm never waits for him to let go: 0.5 s after every outcome it takes the apple back to park.
 
@@ -153,7 +153,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 
 | | |
 |---|---|
-| Dashboard | Experiments › N-Choice |
+| Dashboard | Choices › N-Choice |
 | Tabs | **2 choices** · 3 · 4 · 5 · 6 · 7 · 8 (default in bold). They set `free_move.ray_layout`, per-run: chosen before Start. |
 | Parameter file | [`n_choice.yaml`](../../sinthlab_bringup/config/n_choice.yaml) |
 | Launch file | [`iiwa7_n_choice.launch.py`](../../sinthlab_bringup/launch/iiwa7_n_choice.launch.py) |

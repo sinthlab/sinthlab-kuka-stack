@@ -10,7 +10,7 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
 - **One trial:** the ring lights the goal (one quarter) or the whole ring, the go tone plays, and he pushes the apple from the start to an end of the rail (or 5 cm in the plane facing him, in Free). One reach ends the trial.
 - **Juice:** for a reach to a goal: either end in **Either end**, the lit end in the cued tabs, any direction in **Any direction**, the lit direction (within 15°) in **Cued**. The reward cue is the 800 Hz tone and the whole ring white; a wrong reach that ends the trial gets the 400 Hz wrong-choice tone and a dark ring. These are the [standard cues](../../README.md#the-cues-the-same-in-every-task), the same in every task.
 - **Variants:** **Horizontal** (left / right rail), **Vertical** (down / up rail), **Rails (switchable)** (either rail, switched live between trials) and **Free (3-D)** (no rail, jumps and bumps). Each rail variant has four tabs: **Either end**, **Restricted cued**, **Cued, can correct**, **Cued, one choice**; Free has **Any direction** and **Cued**. The tabs are live.
-- **Where it sits:** after Free Move, and before the Color Rule (which assumes reliable cued left / right reaches) and the Maze.
+- **Where it sits:** under Cued reaching in the task menu, after Free Move, and before the Color Rule (which assumes reliable cued left / right reaches) and the Maze.
 - **Arm:** the free-move node on the CLIK, SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile these tasks accept), damping 0.7, elbow 30, for all four variants; the elbow-positive park. The feel is Free Move's (see [free-move.md](free-move.md)), from the monkey's profile.
 - **Unusual:** the green cue stays lit after the go tone until the arm has moved 1 cm (`ring_cue.off_at: move`). As in every free-move task, the arm takes the apple back 0.5 s after the outcome (the snatch), so he never has to let go.
 
@@ -177,7 +177,7 @@ Seen so far (the first session with a monkey, by 2026-11-25): the arm crept alon
 
 ## Data
 
-**Events (rails):** `closed_end` (**Restricted cued**: the closed end), `target` (an end's name, or `either`), `cue_preview`, `cue_go`, `armed`, `cue_off` (`off_at: move`), `wrong_end` (**Cued, can correct**, each arrival), then `reach` or `reach_wrong` with the end's name, or `response_timeout`; then `snatch_wait` and `snatch` (not after a wrong end in **Cued, one choice**, which parks at once). Older recordings made with the snatch off have `release_wait` and `released` instead. The common events are in the root README, [Pre-training](../../README.md#pre-training).
+**Events (rails):** `closed_end` (**Restricted cued**: the closed end), `target` (an end's name, or `either`), `cue_preview`, `cue_go`, `armed`, `cue_off` (`off_at: move`), `wrong_end` (**Cued, can correct**, each arrival), then `reach` or `reach_wrong` with the end's name, or `response_timeout`; then `snatch_wait` and `snatch` (not after a wrong end in **Cued, one choice**, which parks at once). Older recordings made with the snatch off have `release_wait` and `released` instead. The common events are in the root README, [The free-move tasks](../../README.md#the-free-move-tasks).
 
 **Events (Free):** `target` (the direction, or `any`), `grip` (the force, N), `jump` (angle) / `jump_end` / `jump_skipped`, `bump` (angle) / `bump_end`, then `reach` or `reach_wrong` with the direction the reach ended in (degrees, 0 = right, 90 = up).
 
@@ -226,7 +226,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 
 | | |
 |---|---|
-| Dashboard | Experiments › Cued Reaches › Horizontal |
+| Dashboard | Cued reaching › Cued Reaches › Horizontal |
 | Tabs | **Either end** · Restricted cued · Cued, can correct · Cued, one choice (default in bold). They set `centre_out.target`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_horizontal.yaml`](../../sinthlab_bringup/config/pretrain_move_horizontal.yaml) |
 | Launch file | [`iiwa7_pretrain_move_horizontal.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_horizontal.launch.py) |
@@ -433,7 +433,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 | | |
 |---|---|
-| Dashboard | Experiments › Cued Reaches › Vertical |
+| Dashboard | Cued reaching › Cued Reaches › Vertical |
 | Tabs | **Either end** · Restricted cued · Cued, can correct · Cued, one choice (default in bold). They set `centre_out.target`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_vertical.yaml`](../../sinthlab_bringup/config/pretrain_move_vertical.yaml) |
 | Launch file | [`iiwa7_pretrain_move_vertical.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_vertical.launch.py) |
@@ -640,7 +640,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 | | |
 |---|---|
-| Dashboard | Experiments › Cued Reaches › Rails (switchable) |
+| Dashboard | Cued reaching › Cued Reaches › Rails (switchable) |
 | Tabs | **Either end** · Restricted cued · Cued, can correct · Cued, one choice (default in bold). They set `centre_out.target`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_rails.yaml`](../../sinthlab_bringup/config/pretrain_move_rails.yaml) |
 | Launch file | [`iiwa7_pretrain_move_rails.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_rails.launch.py) |
@@ -849,7 +849,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 | | |
 |---|---|
-| Dashboard | Experiments › Cued Reaches › Free (3-D) |
+| Dashboard | Cued reaching › Cued Reaches › Free (3-D) |
 | Tabs | **Any direction** · Cued (default in bold). They set `free_reach.cue`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_free.yaml`](../../sinthlab_bringup/config/pretrain_move_free.yaml) |
 | Launch file | [`iiwa7_pretrain_move_free.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_free.launch.py) |

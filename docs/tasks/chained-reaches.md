@@ -119,7 +119,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 
 | | |
 |---|---|
-| Dashboard | Experiments › Chained Reaches |
+| Dashboard | Cued reaching › Chained Reaches |
 | Tabs | **Felt L** · Felt T, can correct · Felt T, one choice · Free (default in bold). They set `chain.mode`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`chained_reach.yaml`](../../sinthlab_bringup/config/chained_reach.yaml) |
 | Launch file | [`iiwa7_chained_reach.launch.py`](../../sinthlab_bringup/launch/iiwa7_chained_reach.launch.py) |
