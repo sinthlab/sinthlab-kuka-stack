@@ -1,0 +1,120 @@
+{
+ "reach": {
+  "task": "reach_map",
+  "trials": [
+   {
+    "trial": 1,
+    "events": [
+     [1.0, "trial_start", 1],
+     [4.0, "at_start", null],
+     [4.05, "fixture_active", null],
+     [4.56, "cue_preview", null],
+     [4.565, "cue_visual_ack", 2.0],
+     [4.865, "cue_go", null],
+     [4.87, "cue_audio_start", null],
+     [4.87, "cue_visual_off", 2.0],
+     [4.87, "armed", null],
+     [5.04, "move_start", null],
+     [5.665, "cue_audio_end", 0.8],
+     [5.94, "move_end", "length=0.117;straightness=1.00;duration=1.00;peak_speed=0.239"],
+     [5.94, "new_best", "deg=0;reach=0.118;prev=0.000"],
+     [6.54, "move_start", null],
+     [7.44, "move_end", "length=0.114;straightness=1.00;duration=1.00;peak_speed=0.239"],
+     [8.04, "move_start", null],
+     [8.96, "move_end", "length=0.114;straightness=1.00;duration=1.02;peak_speed=0.239"],
+     [10.87, "session_end", null],
+     [10.87, "trial_end", 1],
+     [10.87, "snatch_wait", 0.5],
+     [11.37, "snatch", null]
+    ],
+    "annotations": {"tare": {"raw_n": [0.0, 0.0, 0.0], "used_n": [0.0, 0.0, 0.0], "usual_n": null, "kept": "own"}},
+    "rewards": [{"output": 4, "ms": 500, "count": 1, "gap_ms": 300, "burst": 1, "event": "new_best"}],
+    "row": {
+     "experiment": "reach_map",
+     "paradigm": "new_best",
+     "trial": 1,
+     "t_start": 1.0,
+     "t_go": 4.865,
+     "t_outcome": 10.87,
+     "t_end": 10.87,
+     "outcome": "session_end",
+     "success": 1,
+     "outcome_latency_s": 6.005,
+     "n_rewards": 1,
+     "reward_ms": 500,
+     "reward_pulses": 1,
+     "reward_bursts": "1/1",
+     "reward_gap_ms": 300,
+     "partial": 0,
+     "min_m": "",
+     "n_movements": 3,
+     "n_long_moves": 1,
+     "n_new_best": 1,
+     "mean_length_m": 0.115,
+     "max_length_m": 0.117
+    },
+    "saved": 12.42
+   },
+   {
+    "trial": 2,
+    "events": [[12.42, "trial_start", 2]],
+    "annotations": {},
+    "rewards": [],
+    "row": {
+     "experiment": "reach_map",
+     "paradigm": "new_best",
+     "trial": 2,
+     "t_start": 12.42,
+     "t_go": "",
+     "t_outcome": "",
+     "t_end": "",
+     "outcome": "",
+     "success": "",
+     "outcome_latency_s": "",
+     "n_rewards": 0,
+     "reward_ms": 0,
+     "reward_pulses": 0,
+     "reward_bursts": "",
+     "reward_gap_ms": "",
+     "partial": 1,
+     "min_m": "",
+     "n_movements": 0,
+     "n_long_moves": 0,
+     "n_new_best": 0,
+     "mean_length_m": "",
+     "max_length_m": ""
+    },
+    "saved": null
+   }
+  ],
+  "moves": [
+   [0.0, "park.first", null],
+   [1.0, "park.hold", 2.0],
+   [3.0, "move_to_start", null],
+   [4.0, "switch", "clik"],
+   [11.37, "switch", "joint"],
+   [11.42, "park", "retreat"],
+   [12.42, "park.hold", 2.0]
+  ],
+  "cues": [
+   [3.0, "ring_off", "/off"],
+   [4.56, "go_1_preview", "/segments?factor=4&colors=0,255,0,0.0,255,0,0.0,255,0,0.0,255,0,0"],
+   [4.865, "go_1_release", "/off"],
+   [4.865, "tone", "audio_cue_play"],
+   [5.94, "tone", "audio_cue_reward"],
+   [5.94, "ring_reward", "/segments?factor=4&colors=0,0,0,255.0,0,0,255.0,0,0,255.0,0,0,255"],
+   [6.94, "ring_off", "/off"],
+   [10.87, "ring_off", "/off"],
+   [11.37, "ring_off", "/off"]
+  ],
+  "pulses": [
+   [0.0, 3, 500, "experiment_start"],
+   [1.0, 1, 500, "trial_start"],
+   [5.94, 4, 500, "reward on new_best"],
+   [10.87, 2, 500, "trial_end"],
+   [12.42, 1, 500, "trial_start"]
+  ],
+  "experiment_start": {"tare_calibration": {"source": "off"}},
+  "end": {"t": 12.42, "phase": "trial_start", "held": false, "paused": false}
+ }
+}
