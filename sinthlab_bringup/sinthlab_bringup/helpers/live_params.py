@@ -74,7 +74,7 @@ _FREE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     "response_timeout_sec",        # not moved in time -> the session ends, park
     # After the outcome the arm holds this long, then parks, taking the apple from the hand (the snatch).
     "force_release.snatch_after_sec",
-    # The feel of the admittance -- see pretrain_free_move.yaml.
+    # The feel of the admittance -- see free_move.yaml.
     "free_move.damping_ns_per_m",
     "free_move.deadband_n",
     "free_move.max_speed_mps",

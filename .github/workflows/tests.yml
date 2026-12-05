@@ -43,3 +43,6 @@ jobs:
 
       - name: Every task has a current page in docs/tasks
         run: python experiment_ctrl_gui/task_docs.py --check
+
+      - name: The task settings files are what config_source/ builds
+        run: python sinthlab_bringup/config_source/build.py --check

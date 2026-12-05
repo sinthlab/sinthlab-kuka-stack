@@ -1,0 +1,123 @@
+/**:
+  ros__parameters:
+    # ---- THE SMARTPAD APP (per-run) ----
+    # LbrImpedanceControlServer's settings for this task. The dashboard sends them to the app (UDP 30003) for
+    # the task running, else the one selected, and the app shows them in one dialog to confirm instead of
+    # six questions (these and the park). Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
+    # "SmartPad settings from the dashboard".
+    smartpad:  # the SmartPad app's settings for this task
+      send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
+      remote_ip: 172.31.1.148  # where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100
+      stiffness_profile: "Z lock 2500, X/Y 1000, rot 120"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
+      damping: 0.7  # Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0
+      nullspace_stiffness: 30.0  # elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5
+    # @shared floor..quiet_ramp
+
+    # REACH MAP: how far THIS MONKEY reaches in each direction, measured while he moves the arm freely in the
+    # FRONTAL PLANE (left, right, up, down; no movement toward or away from him -- the plane every task's
+    # choices lie in). Run once or twice per animal; the dashboard's Reach Map view turns the recording into
+    # his reach per direction and saves it to his profile, which sets the rail ends of the other tasks.
+    #
+    # Free Move, with two rewards (the card's tabs, switchable mid-session -- long_move.reward):
+    #   Long moves  every movement of at least long_move.min_m pays as it ends: start here while he learns
+    #               the arm
+    #   New best    a movement pays when it takes the hand farther from the start, in its direction, than any
+    #               before it this run (reach_map below): pushes him to the edge of his reach. The bests last
+    #               the whole run, so the rewards thin out as the edges stop moving: switch back to Long moves
+    #               to keep him working, then New best again.
+    # One session until Stop (session_sec 0): the map reads the recording as it is written, live.
+    #
+    # START: the vertical tasks' start (5 cm below the maze start, the middle of the arm's vertical span), so
+    # both up and down can be mapped. The horizontal tasks start 5 cm higher: the dashboard reads their left /
+    # right reach at that height.
+    #
+    # THE BOX is the arm's limit, not the monkey's: a reach that ends against it is flagged ARM-LIMITED
+    # (he would have gone farther). Up is the arm's tight direction (~7 cm from this start).
+    #
+    # HOW: the free-move admittance (actions/admittance_move.py) on the frontal plane (free_move.rail_axis
+    # frontal), its box, and the long-movement monitor (actions/long_move.py, helpers/reach_map.py).
+    #
+    # >>> SmartPad: "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30 -- as the rail tasks.
+    #
+    # NO BOUNDARY means the arm can be pushed to the edge of its reach, a joint limit or a singular
+    # pose -- where the CLIK stops and the arm simply stops moving -- and into anything near it (the
+    # table, the chair, its own base). Keep the area around it clear.
+    #
+    # START: the maze start (tool along +X toward the subject), shared with the rail tasks.
+    experiment: "reach_map"  # the same node as Free Move and the rail tasks, set by this YAML
+    # @shared state_topic..end_effector_link
+
+    session_sec: 0.0  # Session length [s]. Use 0 to run until Stop. With a timed session, the next session starts automatically.
+    # THE REWARD (actions/long_move.py): each long movement (Long moves) or each new best reach (New best),
+    # with the reward tone. A movement runs from rest to rest; it counts once it has gone confirm_m (a resting
+    # hand's bob never does). All live.
+    long_move:  # the movements, and which of them pay
+      reward: "each_move"  # each_move = every movement of at least min_m pays (Long moves) | new_best = a movement farther than any before it in its direction pays (New best)
+      min_m: 0.06  # Long moves: shortest rewarded movement: straight-line distance from where it started to where it ended [m]
+      # @shared long_move.min_straightness..confirm_m
+
+    # NEW BEST (helpers/reach_map.py): the plane is split into `sectors` directions, centred on right, up,
+    # left, down and the ones between (12 = every 30 deg). A movement's REACH is the farthest it got from the
+    # start; it pays when that beats its direction's best this run by margin_m. The dashboard's estimate
+    # takes, per direction, the percentile of the movements' reaches: his comfortable reach, not his longest
+    # lunge.
+    reach_map:  # the reach per direction: the New-best reward and the dashboard's estimate
+      sectors: 12  # directions, a multiple of 4 so right, up, left and down each have their own
+      margin_m: 0.01  # a new best must beat the direction's last best by at least this [m]
+      min_m: 0.03  # reaches closer than this to the start never count [m]
+      percentile: 80.0  # dashboard: a direction's reach = this percentile of its movements' reaches (comfortable reach) [%]
+
+    move_to_start:  # joint-space move to the trial start pose (the vertical tasks' start)
+      update_rate: 200  # Action loop rate [Hz]
+      # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
+      # +X toward the subject.
+      # The CLIK's redundancy posture is built from it at launch.
+      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
+      # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
+    # @shared move_to_park
+
+    # ---- THE FEEL (live: change between trials from the dashboard) ----
+    free_move:  # admittance: the equilibrium moves at force / damping
+      # @shared free_move.damping_ns_per_m..smartpad_stiffness_n_per_m
+      rail_axis: frontal  # frontal = free in the plane facing the monkey (base Y and Z); fixed in this task
+      # THE BOX: the equilibrium stays inside it -- a soft wall, like the floor. ITS ORIGIN IS THE START POSITION (the end effector at the start pose):
+      # every bound is an offset from the start, base frame -- X toward the subject, Y sideways, Z up. The dashboard and the experiment at start-up refuse a box
+      # whose corners, edge middles or face centres would bend the elbow (A4) under 30 deg, come within 10 deg of a joint limit or near a singular posture (docs/tasks/free-move.md, "The box").
+      box:  # the box the equilibrium stays in; origin = the start position
+        # standard = X -0.05/+0.03, Y +-0.18, Z -0.12/+0.01 | more_x = X -0.08/+0.06, Y +-0.14, Z -0.08/+0.01 | most_x = X -0.10/+0.08, Y +-0.10, Z -0.04/0
+        # | centred = X +-0.04, Y +-0.12, Z +-0.02 | custom = the six values below. The arm reaches only ~3 cm up from this start but 12 cm down, and a longer X costs Y or Z.
+        # The Reach Map's own box, from the vertical tasks' start: as wide as Free Move's, 8 cm down, 6 cm up. The
+        # dashboard and the node check it at Start (posture, floor); a reach against it is flagged arm-limited.
+        preset: "custom"  # standard | more_x | most_x | centred | custom (the six values below)
+        x_min_m: -0.05  # (custom) back: how far toward -X from the start [m], <= 0
+        x_max_m: 0.03  # (custom) forward: how far toward +X, toward the subject, from the start [m], >= 0
+        y_min_m: -0.18  # (custom) how far toward -Y from the start [m], <= 0
+        y_max_m: 0.18  # (custom) how far toward +Y from the start [m], >= 0
+        z_min_m: -0.08  # (custom) down: how far below the start [m], <= 0
+        z_max_m: 0.06  # (custom) up: how far above the start [m], >= 0
+      debug_log_enabled: false  # print force, speed and position twice a second while moving
+      debug_log_rate_hz: 2.0  # how often that line prints [Hz]
+
+    # Runaway stop: the speed, and a distance well past the box's farthest corner (this box's is 0.20 m from
+    # the start: 5 cm back, 18 cm sideways, 8 cm down).
+    free_move_safety:  # Runaway motion limits
+      # @shared free_move_safety.update_rate..ee_frame
+      max_displacement_m: 0.32  # abort if the EE is dragged this far from the start: 12 cm past this box's farthest corner, against the spring (~120 N at 1000 N/m) [m]
+      # @shared free_move_safety.max_speed_mps..debug_log_rate_hz
+    # @shared tare_calibration..quiet_window_sec
+    response_timeout_sec: 30.0  # the arm not moved more than quiet_gate.move_m within this long after the go cue -> the session ends (event response_timeout), park [s]
+    # @shared audio_cue..audio_cue_reward
+    # @shared nsp_sync
+
+    reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
+      enabled: true  # send the reward pulse for every rewarded movement (Long moves or New best); no response, early touch, safety trip and Stop get none
+      # @shared reward_pulse.output..gap_ms
+    # @shared end_effector
+    # @shared visual_cue
+    # The ring is GREEN while the arm is free to move, dark otherwise. A reward lights the whole ring white (the reward cue, the same in every task).
+    ring_cue:  # which quarters light, and in what colour
+      off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
+      quarters: [0, 1, 2, 3]  # all four quarters (ring quarters 0-3 = pixels 0-14, 15-29, 30-44, 45-59)
+      colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
+        go: [0, 255, 0, 0]  # free to move -- green
+        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

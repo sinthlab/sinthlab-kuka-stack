@@ -51,7 +51,7 @@ angle, depth rule, block, cue delay) and `free_reach_result` (delivered perturba
 and error). It only watches, reports and displaces: the motion is the admittance's.
 
 Parameters (all live, from the next trial; the box and rail_axis are per-run): free_reach.*, perturb.*,
-grip.* -- see config/pretrain_move_free.yaml.
+grip.* -- see config/move_free.yaml.
 """
 from __future__ import annotations
 

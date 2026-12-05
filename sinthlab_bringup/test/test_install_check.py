@@ -19,7 +19,7 @@ import pytest  # noqa: E402
 import experiments as ex  # noqa: E402
 import install_check as ic  # noqa: E402
 
-TASK_YAML = "config/pretrain_move_horizontal.yaml"
+TASK_YAML = "config/move_horizontal.yaml"
 POSTURE_YAML = "config/clik_nullspace_default.yaml"
 
 
@@ -105,8 +105,8 @@ def test_a_symlink_install_follows_checkout_yaml_edits(tmp_path, monkeypatch):
 def test_editor_files_in_config_are_ignored_without_git(tmp_path, monkeypatch):
     repo, prefix = make(tmp_path, "link")
     monkeypatch.setenv("AMENT_PREFIX_PATH", str(prefix))
-    (repo / "sinthlab_bringup/config/.pretrain_move_horizontal.yaml.swp").write_text("x")
-    (repo / "sinthlab_bringup/config/pretrain_move_horizontal.yaml~").write_text("x")
+    (repo / "sinthlab_bringup/config/.move_horizontal.yaml.swp").write_text("x")
+    (repo / "sinthlab_bringup/config/move_horizontal.yaml~").write_text("x")
     assert ic.problem(repo) is None
 
 
@@ -138,8 +138,8 @@ def test_only_git_tracked_config_files_are_compared(tmp_path, monkeypatch):
     subprocess.run([*git, "add", "."], env=env, check=True)
     subprocess.run([*git, "commit", "-qm", "fixture"], env=env, check=True)
     config = repo / "sinthlab_bringup/config"
-    for stray in ("pretrain_move_horizontal.yaml.orig", "#pretrain_move_horizontal.yaml#",
-                  "pretrain_move_horizontal.yaml.save", "pretrain_move_horizontal.yaml:Zone.Identifier"):
+    for stray in ("move_horizontal.yaml.orig", "#move_horizontal.yaml#",
+                  "move_horizontal.yaml.save", "move_horizontal.yaml:Zone.Identifier"):
         (config / stray).write_text("response_timeout_sec: 99.0\n")
     assert ic.problem(repo) is None
     (config / "forage.yaml").write_text("new: 1\n")

@@ -56,23 +56,23 @@ def test_each_end_must_lie_beyond_its_tolerance_on_its_own():
     assert rt.end_thresholds(-0.15, 0.15, 0.0) == (-0.15, 0.15)
 
 
-@pytest.mark.parametrize("yaml_name", ["pretrain_move_horizontal.yaml", "pretrain_move_vertical.yaml",
-                                       "pretrain_move_rails.yaml", "colour_rule.yaml"])
+@pytest.mark.parametrize("yaml_name", ["move_horizontal.yaml", "move_vertical.yaml",
+                                       "move_rails.yaml", "colour_rule.yaml"])
 def test_the_shipped_tasks_pass(yaml_name):
     assert live_params.choice_geometry_problem(task(yaml_name)) is None
 
 
 @pytest.mark.parametrize("yaml_name,over,end", [
-    ("pretrain_move_horizontal.yaml", {"free_move.rail_min_m": -0.01}, "left"),
-    ("pretrain_move_horizontal.yaml", {"free_move.rail_max_m": 0.02}, "right"),
-    ("pretrain_move_vertical.yaml", {"free_move.rail_min_m": -0.02}, "down"),
-    ("pretrain_move_vertical.yaml", {"free_move.rail_max_m": 0.01}, "up"),
+    ("move_horizontal.yaml", {"free_move.rail_min_m": -0.01}, "left"),
+    ("move_horizontal.yaml", {"free_move.rail_max_m": 0.02}, "right"),
+    ("move_vertical.yaml", {"free_move.rail_min_m": -0.02}, "down"),
+    ("move_vertical.yaml", {"free_move.rail_max_m": 0.01}, "up"),
     ("colour_rule.yaml", {"free_move.rail_min_m": -0.02}, "left"),
     # Rails (switchable): all four ends, whichever rail is in force (rails.axis is live).
-    ("pretrain_move_rails.yaml", {"rails.left_m": 0.02}, "horizontal rail's left"),
-    ("pretrain_move_rails.yaml", {"rails.right_m": 0.02}, "horizontal rail's right"),
-    ("pretrain_move_rails.yaml", {"rails.down_m": 0.02, "rails.axis": "horizontal"}, "vertical rail's down"),
-    ("pretrain_move_rails.yaml", {"rails.up_m": 0.02}, "vertical rail's up"),
+    ("move_rails.yaml", {"rails.left_m": 0.02}, "horizontal rail's left"),
+    ("move_rails.yaml", {"rails.right_m": 0.02}, "horizontal rail's right"),
+    ("move_rails.yaml", {"rails.down_m": 0.02, "rails.axis": "horizontal"}, "vertical rail's down"),
+    ("move_rails.yaml", {"rails.up_m": 0.02}, "vertical rail's up"),
 ])
 def test_an_asymmetric_short_end_is_refused(yaml_name, over, end):
     p = {**task(yaml_name), **over}
@@ -85,7 +85,7 @@ def test_an_asymmetric_short_end_is_refused(yaml_name, over, end):
 
 
 def test_off_or_without_a_rail_nothing_is_checked():
-    p = {**task("pretrain_move_horizontal.yaml"), "free_move.rail_min_m": -0.01}
+    p = {**task("move_horizontal.yaml"), "free_move.rail_min_m": -0.01}
     assert live_params.choice_geometry_problem({**p, "centre_out.enabled": False}) is None
     rule = task("colour_rule.yaml")
     assert live_params.choice_geometry_problem({**rule, "free_move.rail_axis": "frontal",
@@ -94,7 +94,7 @@ def test_off_or_without_a_rail_nothing_is_checked():
 
 # ---------------------------------------------------------------- edits and live edits
 def test_an_edit_is_checked_against_the_other_values():
-    p = task("pretrain_move_horizontal.yaml")
+    p = task("move_horizontal.yaml")
     assert live_params.check_value(TOL, 0.02, p) is None
     short = {**p, "free_move.rail_min_m": -0.012}
     assert "left end" in live_params.check_value(TOL, 0.02, short)                    # the tolerance, live
@@ -102,7 +102,7 @@ def test_an_edit_is_checked_against_the_other_values():
     assert "left end" in live_params.check_value("free_move.rail_min_m", -0.012, p)  # the rail, per run
     off = {**short, "centre_out.enabled": False}
     assert "left end" in live_params.check_value("centre_out.enabled", True, off)    # turning the reach on
-    rails = task("pretrain_move_rails.yaml")
+    rails = task("move_rails.yaml")
     assert "vertical rail's up" in live_params.check_value("rails.up_m", 0.02, rails)
 
 
@@ -111,7 +111,7 @@ def test_the_node_refuses_a_live_tolerance_its_rail_cannot_take(monkeypatch):
     import test_reward_burst as burst
     from sinthlab_bringup.helpers import experiment_control as ec
     monkeypatch.setattr(ec, "SetParametersResult", SimpleNamespace)
-    node = stubs.FakeNode({**task("pretrain_move_horizontal.yaml"), "free_move.rail_min_m": -0.012,
+    node = stubs.FakeNode({**task("move_horizontal.yaml"), "free_move.rail_min_m": -0.012,
                            TOL: 0.005})
     ctl = burst.control(None)
     ctl._experiment, ctl._node, ctl._smartpad = "move_horizontal", node, Mock()
@@ -190,8 +190,8 @@ def test_the_node_refuses_to_start_with_a_tolerance_its_rail_cannot_take(monkeyp
         pass
 
     monkeypatch.setattr(module, "AdmittanceMoveAction", Mock(side_effect=Built))
-    for yaml_name, short in [("pretrain_move_horizontal.yaml", {"free_move.rail_max_m": 0.012}),
-                             ("pretrain_move_rails.yaml", {"rails.down_m": 0.012})]:
+    for yaml_name, short in [("move_horizontal.yaml", {"free_move.rail_max_m": 0.012}),
+                             ("move_rails.yaml", {"rails.down_m": 0.012})]:
         values.clear()
         values.update({**task(yaml_name), **short})
         with pytest.raises(ValueError, match="end_tol_m"):

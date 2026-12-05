@@ -86,7 +86,7 @@ def test_calibration_rejects_gaps_late_starts_repeats_and_nonfinite_input():
 def admittance(monkeypatch, clock):
     from sinthlab_bringup.actions import admittance_move as am
     from test_switch_rails import flat
-    params = flat(yaml.safe_load((ROOT / "sinthlab_bringup/config/pretrain_move_horizontal.yaml").read_text())
+    params = flat(yaml.safe_load((ROOT / "sinthlab_bringup/config/move_horizontal.yaml").read_text())
                   ["/**"]["ros__parameters"])
     monkeypatch.setattr(am.time, "monotonic", lambda: clock.t)
     adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
