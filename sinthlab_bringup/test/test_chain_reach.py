@@ -379,7 +379,10 @@ def test_columns_and_session(tmp_path):
                      {"corner": 1, "wrong_ends": 0, "t_corner_s": 1.0, "t_end_s": 2.0}),
              sidecar(2, plan, ("reach", "left"), [("corner", 4, "left"), ("wrong_end", 4.5, "right")],
                      {"corner": 1, "wrong_ends": 1, "t_corner_s": 1.0, "t_end_s": 4.0}),
-             sidecar(3, plan, ("response_timeout", None), [], {"corner": 0, "wrong_ends": 0})]
+             sidecar(3, plan, ("response_timeout", None), [], {"corner": 0, "wrong_ends": 0}),
+             # Felt L, switched live: its goals never count toward pct_clean
+             sidecar(4, {**plan, "mode": "felt_l"}, ("reach", "left"), [("corner", 4, "left")],
+                     {"corner": 1, "wrong_ends": 0, "t_corner_s": 1.0, "t_end_s": 3.0}, mode="felt_l")]
     row = ot.trial_row(metas[1])
     assert (row["paradigm"], row["target"], row["corner"], row["went"], row["correct"], row["wrong_ends"]) == \
         ("felt_t_retry", "down-left", 1, "left", 1, 1)
@@ -391,7 +394,7 @@ def test_columns_and_session(tmp_path):
         ot.append_trial(run, m)
     s = ot.session_row(run)
     assert (s["n_chains"], s["pct_correct"], s["pct_corner"], s["pct_clean"], s["median_end_s"]) == \
-        (2, 100.0, 66.7, 50.0, 3.0)
+        (3, 100.0, 75.0, 50.0, 3.0)
 
 
 # ---------------------------------------------------------------- the card and the live settings

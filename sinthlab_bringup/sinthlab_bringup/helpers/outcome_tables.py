@@ -1128,11 +1128,11 @@ class ChainReachTables(TaskTables):
         goals = [r for r in done if r["correct"] == "1"]
         pct = lambda n, d: round(100.0 * n / d, 1) if d else ""   # noqa: E731
         times = sorted(float(r["end_s"]) for r in goals if r.get("end_s") not in ("", None))
-        retry = [r for r in goals if r.get("wrong_ends") not in ("", None)]
+        # Only Felt T, can correct, offers a wrong end: the other tabs (switched live) always record 0.
+        retry = [r for r in goals if r.get("paradigm") == "felt_t_retry" and r.get("wrong_ends") not in ("", None)]
         return {"n_chains": len(done), "pct_correct": pct(len(goals), len(done)),
                 "pct_corner": pct(sum(r["corner"] == "1" for r in started), len(started)),
-                "pct_clean": pct(sum(str(r["wrong_ends"]) == "0" for r in retry), len(retry)) if any(
-                    r.get("paradigm") == "felt_t_retry" for r in retry) else "",
+                "pct_clean": pct(sum(str(r["wrong_ends"]) == "0" for r in retry), len(retry)) if retry else "",
                 "median_end_s": (round((times[(len(times) - 1) // 2] + times[len(times) // 2]) / 2, 3) if times else "")}
 
 
