@@ -17,12 +17,12 @@ Move within a virtual fixture. The default is a sinusoidal rail.
 ## The trial
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec` (2 s), moves to the start pose on the joint controller (`at_start`), then hands over to the CLIK.
-2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch tone (220 Hz, 800 ms), yellow flashes, no juice, a quick park and a penalty wait of `quiet_gate.penalty_sec` (5 s).
-3. **The go.** The whole ring lights green for about 0.3 s (`cue_preview`), then goes dark as the go tone plays (1500 Hz, 800 ms; `cue_go`). Once the tone and the light-off are confirmed, `armed`. The cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)).
+2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root README, [The quiet window](../../../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch tone (220 Hz, 800 ms), yellow flashes, no juice, a quick park and a penalty wait of `quiet_gate.penalty_sec` (5 s).
+3. **The go.** The whole ring lights green for about 0.3 s (`cue_preview`), then goes dark as the go tone plays (1500 Hz, 800 ms; `cue_go`). Once the tone and the light-off are confirmed, `armed`. The cues are the same in every task (root README, [The cues](../../../../README.md#the-cues-the-same-in-every-task)).
 4. **The fixture goes live at `armed`.** It is anchored on the start pose as commanded, and the pull's baseline is locked at the same moment. The response clock starts.
-5. **The pull.** With `sine_wave` the apple is free along the vertical and held on the rail sideways: the rail reaches 4 cm to his left about 5 cm down, comes back to the centre about 10.5 cm down and is 2 cm to his right at 12 cm. Pushing off it stretches the cabinet spring (Uniform 1000: 10 N per cm). In and out is pinned. The [floor](../../README.md#the-floor--a-height-the-end-effector-never-goes-below) (0.88 m, apple bottom) is 14 cm below the start.
+5. **The pull.** With `sine_wave` the apple is free along the vertical and held on the rail sideways: the rail reaches 4 cm to his left about 5 cm down, comes back to the centre about 10.5 cm down and is 2 cm to his right at 12 cm. Pushing off it stretches the cabinet spring (Uniform 1000: 10 N per cm). In and out is pinned. The [floor](../../../../README.md#the-floor--a-height-the-end-effector-never-goes-below) (0.88 m, apple bottom) is 14 cm below the start.
 6. **The snap.** At 0.12 m from the baseline: `snap`, `trial_end`, the reward pulse, and with it the reward cue: the reward tone (800 Hz, 800 ms) and the whole ring solid white for 1 s. The fixture stops and the arm holds where it is for `force_release_shutdown_delay_sec` (0.8 s), then hands back to the joint controller (`recover_start`) and parks at the normal speed. It does not wait for him to let go, and there is no quick retreat: unlike Apple Pluck's snatch, this task keeps its 0.8 s hold.
-7. **No snap** within `response_timeout_sec` (30 s) of `armed` ends the trial as `response_timeout` ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)): silent, ring dark, and the arm parks at once.
+7. **No snap** within `response_timeout_sec` (30 s) of `armed` ends the trial as `response_timeout` ([The response time-out](../../../../README.md#the-response-time-out--no-response-no-reward)): silent, ring dark, and the arm parks at once.
 8. **The runaway stop** (`plane_safety`): farther than 0.3 m from the trial's start, faster than 1.8 m/s for 5 samples in a row, below the floor by `floor.trip_margin_m`, or no robot state for 0.5 s ends the trial as `safety_trip` and parks at once, with no cue.
 
 ## Outcomes and reward
@@ -62,7 +62,7 @@ Apple Pluck runs on the same SmartPad app and the same cabinet impedance, but st
 **Before the first session**
 
 - **Fixture** and its geometry (per run). For `sine_wave`, `amplitude` sets the force: pulling straight down leaves him at most `amplitude` off the rail, 40 N at Uniform 1000. `spatial_freq` sets the wavelength (2π / `spatial_freq`). The rail reads as a wave only if the pull covers about one wavelength; at the 0.12 m threshold the default covers just over half of one. Keep the slope (`amplitude` × `spatial_freq`, 1.2 now) moderate: the YAML notes explain why.
-- If the pull feels heavy while moving, rather than at the rail, that is tracking lag, not stiffness: raise `kuka_clik_controller.max_linear_velocity` ([How the fixture works](#how-the-fixture-works); root README, [Scenario quick reference](../../README.md#scenario-quick-reference)).
+- If the pull feels heavy while moving, rather than at the rail, that is tracking lag, not stiffness: raise `kuka_clik_controller.max_linear_velocity` ([How the fixture works](#how-the-fixture-works); root README, [Scenario quick reference](../../../../README.md#scenario-quick-reference)).
 
 **Between sessions, as he learns**
 
@@ -105,7 +105,7 @@ Do these without a monkey, from `kuka test`:
 - **The status card** follows `trial_start`, `at_start`, `cue_go`, `armed`, `snap`, `trial_end`, `recover_start`.
 - **Go cue not confirmed** (`go_cue_failed`): the log says so and the arm stays at the start. Press **Stop**.
 - **"No valid robot state"** during the quiet window: the window needs fresh, valid joint readings and waits until they return (`quiet_state_wait`, then `quiet_state_ok`). Check FRI; **Stop** or **Pause** ends the trial.
-- **Pause** or **Stop** (root README, [Running an experiment](../../README.md#running-an-experiment)): nothing carries over between trials in this task, so a Pause only saves the restart.
+- **Pause** or **Stop** (root README, [Running an experiment](../../../../README.md#running-an-experiment)): nothing carries over between trials in this task, so a Pause only saves the restart.
 
 No problems recorded yet with a monkey.
 
@@ -113,7 +113,7 @@ No problems recorded yet with a monkey.
 
 **Events:** `trial_start`, `at_start`, the go cue's events (`cue_preview`, `cue_go` and their confirmations), `armed`, then `snap` or another outcome, `trial_end`, `recover_start`. `quiet_state_wait` and `quiet_state_ok` appear when the quiet window waited for robot state.
 
-**Per sample:** `disp_m`, the distance along Z from the baseline locked at `armed` (`nan` before it and after the hold that follows the snap); see the root README, [Apple pluck / perturb only](../../README.md#apple-pluck--perturb-only). The apple's force sensor columns are recorded too (`end_effector.fsr_rate_hz` 100).
+**Per sample:** `disp_m`, the distance along Z from the baseline locked at `armed` (`nan` before it and after the hold that follows the snap); see the root README, [Apple pluck / perturb only](../../../../README.md#apple-pluck--perturb-only). The apple's force sensor columns are recorded too (`end_effector.fsr_rate_hz` 100).
 
 **Sidecar:** `threshold_m` and `fixture` (the profile and its geometry), with the full parameter dump. Each entry of `rewards` has a `burst` id; when **Stop** cuts a burst short, the trial that earned it gains `issued` and `cancelled`.
 
@@ -124,9 +124,9 @@ No problems recorded yet with a monkey.
 - [`orchestrators/restricted_plane_orchestrator.py`](../../sinthlab_bringup/orchestrators/restricted_plane_orchestrator.py): the trial.
 - [`actions/move_restricted_on_a_plane.py`](../../sinthlab_bringup/sinthlab_bringup/actions/move_restricted_on_a_plane.py): the fixtures (also the base of the Maze's fixed rails).
 - [`actions/cartesian_impedance_displacement_monitor.py`](../../sinthlab_bringup/sinthlab_bringup/actions/cartesian_impedance_displacement_monitor.py): the pull and the snap, shared with Apple Pluck.
-- [`actions/safety_stop_monitor.py`](../../sinthlab_bringup/sinthlab_bringup/actions/safety_stop_monitor.py): the runaway stop (`plane_safety`).
-- [`actions/park_move.py`](../../sinthlab_bringup/sinthlab_bringup/actions/park_move.py): the park move and the first move's elbow check; [`helpers/standard_cues.py`](../../sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py): the cues every task shares.
-- No tests of the trial; the fixture needs ROS and optas. [`test_standard_cues.py`](../../sinthlab_bringup/test/test_standard_cues.py) checks its cues and that its snap sends the white reward ring.
+- [`actions/safety_stop_monitor.py`](../../../../sinthlab_bringup/sinthlab_bringup/actions/safety_stop_monitor.py): the runaway stop (`plane_safety`).
+- [`actions/park_move.py`](../../../../sinthlab_bringup/sinthlab_bringup/actions/park_move.py): the park move and the first move's elbow check; [`helpers/standard_cues.py`](../../../../sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py): the cues every task shares.
+- No tests of the trial; the fixture needs ROS and optas. [`test_standard_cues.py`](../../../../sinthlab_bringup/test/test_standard_cues.py) checks its cues and that its snap sends the white reward ring.
 
 ## Open questions and history
 

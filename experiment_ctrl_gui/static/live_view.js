@@ -26,7 +26,6 @@ class LiveView {
     this.trialSeen = null;
     this.target = null;                // centre-out: this trial's goal end ("either" or a name)
     this.reached = null;               // the end reached this trial
-    this.visited = new Set();          // maze: checkpoints passed this trial
     for (const cv of Object.values(canvases)) new ResizeObserver(() => this.draw()).observe(cv);
     setInterval(() => this.draw(), 500);
   }
@@ -37,7 +36,7 @@ class LiveView {
     if (!l) return;
     if (l.trial !== this.trialSeen) { this.trialSeen = l.trial; this.trail = []; }
     // the trial so far, as the server followed it (live_view.py)
-    this.target = l.target ?? null; this.reached = l.reached ?? null; this.visited = new Set(l.visited || []);
+    this.target = l.target ?? null; this.reached = l.reached ?? null;
     const now = performance.now() / 1000;
     if (l.ee) {
       this.trail.push([l.ee, now]);
@@ -77,7 +76,6 @@ class LiveView {
     if (l) parts.push(`trial ${l.trial ?? "–"} · ${String(l.phase ?? "–").replace(/_/g, " ")}`);
     if (this.target) parts.push(`goal: ${this.target}`);
     if (this.reached) parts.push(`reached: ${this.reached}`);
-    if (g.experiment === "maze") parts.push(`forks passed: ${this.visited.size}`);
     return parts.join(" · ");
   }
 
@@ -116,7 +114,7 @@ class LiveView {
 
     const colour = { rail: css("--info"), wall: css("--warn"), threshold: css("--accent"), floor: css("--err"),
       trip: css("--err"), start: css("--muted"), option: css("--muted"), perturbed: css("--live"),
-      guide: css("--muted"), checkpoint: css("--live"), goal: css("--ok"), end: css("--ok") };
+      guide: css("--muted"), goal: css("--ok"), end: css("--ok") };
     const stroke = (s, width = 2, dash = []) => { ctx.strokeStyle = colour[s.role] || css("--ink"); ctx.lineWidth = width; ctx.setLineDash(dash); };
     // Labels: skip one that would overlap a label already drawn (points stacked in this view).
     const placed = [];
@@ -165,7 +163,6 @@ class LiveView {
       } else if (s.kind === "marker") {
         const r = Math.max(4, s.r * k), x = X(s.p), y = Y(s.p);
         let fill = null;
-        if (s.role === "checkpoint" && this.visited.has(Number(s.id.split(":")[1]))) fill = colour.checkpoint;
         if (s.role === "end") {
           const name = s.id.split(":")[1];
           if (this.reached === name) fill = css("--err");                      // as the ring: red at the reach

@@ -99,7 +99,7 @@ Do these without a monkey, from `kuka test`:
 
 ## Running a session
 
-- **Before Start**, start the SmartPad app with N-Choice selected on the dashboard: the app puts the arm at this task's park (elbow positive) before ROS takes over. If the app was started for Apple Pluck or Restricted Plane (elbow negative), or the arm's elbow is near straight, the run refuses its first move and does not move the arm: the phase shows **First move refused**. Press **Stop**, restart the app with this task selected, then **Start** again.
+- **Before Start**, start the SmartPad app with N-Choice selected on the dashboard: the app puts the arm at this task's park (elbow positive) before ROS takes over. If the app handed over at the elbow-negative park (an older app, or the park chosen by hand), or the arm's elbow is near straight, the run refuses its first move and does not move the arm: the phase shows **First move refused**. Press **Stop**, restart the app with this task selected, then **Start** again.
 - **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the pre-task calibration; see [Free Move](free-move.md)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
 - **The Run pane** shows **Options** (the number of rails) and **Chose best · last 20**, with the shared tiles. In the session summary, **Switched** shows "–" until there are two choices.
 - **Pause**, not **Stop**, for a break: the probabilities survive a Pause, and a reward already earned finishes while the arm parks. **Stop** cancels every reward pulse not yet sent. A **Stop** and a new **Start** begin again from `n_choice.start`.

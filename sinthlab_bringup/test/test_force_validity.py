@@ -443,8 +443,7 @@ def test_stop_ends_a_waiting_quiet_window(monkeypatch):
     broken.assert_not_called()
 
 
-ORCHESTRATORS = ("free_move_orchestrator.py", "apple_pluck_orchestrator.py", "maze_orchestrator.py",
-                 "restricted_plane_orchestrator.py")
+ORCHESTRATORS = sorted(p.name for p in (ROOT / "sinthlab_bringup/orchestrators").glob("*_orchestrator.py"))
 
 
 @pytest.mark.parametrize("name", ORCHESTRATORS)

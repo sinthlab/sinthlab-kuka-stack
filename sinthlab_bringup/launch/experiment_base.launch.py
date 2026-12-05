@@ -1,12 +1,12 @@
 """Shared base launch for all sinthlab experiments.
 
 Brings up the KUKA hardware (FRI position mode + controllers via iiwa7_hardware.launch.py) and
-starts the experiment's orchestrator node. The three experiment launches are thin wrappers that
-include this and pass:
+starts the experiment's orchestrator node. Each task's launch file (iiwa7_<task>.launch.py) is a thin
+wrapper that includes this and passes:
 
   * params_file  - the experiment parameter YAML (loaded onto the orchestrator)
-  * orchestrator - the orchestrator executable (e.g. apple_pluck_orchestrator.py)
-  * ctrl         - the controller spawned via FRI (joint-position for apple/perturb, clik for restricted)
+  * orchestrator - the orchestrator executable (e.g. free_move_orchestrator.py)
+  * ctrl         - the controller spawned ACTIVE via FRI (the joint-position one, for the start and park moves)
   * startup_delay- optional seconds to hold the orchestrator back so the controller is active first
 
 Not meant to be run directly (params_file and orchestrator are required).
@@ -29,7 +29,7 @@ def generate_launch_description():
     )
     orchestrator = DeclareLaunchArgument(
         "orchestrator",
-        description="Orchestrator executable to run (e.g. apple_pluck_orchestrator.py).",
+        description="Orchestrator executable to run (e.g. free_move_orchestrator.py).",
     )
 
     # --- common hardware/robot args (defaults; override on the CLI if needed) ---
@@ -40,8 +40,8 @@ def generate_launch_description():
         default_value="lbr_joint_position_command_controller",
         description="Controller spawned ACTIVE for hardware commands.",
     )
-    # Optional second controller spawned INACTIVE (the restricted-plane/maze experiments set this to
-    # the CLIK; their orchestrator switches to it for the fixture phase and back for the moves).
+    # Optional second controller spawned INACTIVE (every task sets this to the CLIK; the orchestrator
+    # switches to it for the admittance and back for the moves).
     extra_inactive_ctrl = DeclareLaunchArgument(
         "extra_inactive_ctrl",
         default_value="",
@@ -58,11 +58,11 @@ def generate_launch_description():
     # Seconds to wait before starting the orchestrator, so the hardware + controller are fully
     # ACTIVE before the first move streams setpoints (the CLIK resets its target to the current
     # pose on activation). Joint-position experiments can leave it 0.
-    # Optional experiment variant (apple pluck: pluck | perturb). Empty = whatever the params YAML says.
+    # Optional experiment paradigm (`paradigm_override`). Empty = whatever the params YAML says.
     paradigm = DeclareLaunchArgument(
         "paradigm",
         default_value="",
-        description="Experiment paradigm, overriding the YAML's `paradigm` (apple pluck: pluck | perturb).",
+        description="Experiment paradigm, overriding the YAML's `paradigm`.",
     )
     # Who is being run: recorded in every trial's sidecar and in trials.csv / sessions.csv. The
     # dashboard asks for it at Start. Empty = not recorded.

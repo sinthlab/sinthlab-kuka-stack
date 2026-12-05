@@ -28,9 +28,6 @@ RUNS_DIR = Path(__file__).resolve().parent / "runs"
 # not left to block Start. Name -> why it went.
 RETIRED_SETTINGS = {
     "force_release.snatch": "the snatch is the standard in every task (no release option)",
-    # Apple Pluck's hold after the snap; Restricted Plane still has it, so it is not dropped there.
-    "apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec":
-        "Apple Pluck has no hold after the snap any more: the snatch parks the arm",
 }
 
 
@@ -294,7 +291,7 @@ class ExperimentParams:
         rows = []
         for name, yaml_default in self.defaults.items():
             default = base[name]
-            lim = ex.live_params.limits_for(name, cur)      # some ranges follow other values (resistance)
+            lim = ex.live_params.limits_for(name, cur)
             rows.append({
                 "name": name,
                 "group": name.split(".")[0] if "." in name else "general",
@@ -321,7 +318,7 @@ class ExperimentParams:
                 "limits": list(lim) if lim else None,
                 "step": ex.live_params.step_for(name),     # set -> the dashboard draws a slider
                 "immediate": ex.live_params.is_immediate(name),  # live and applied at once (next move), not next trial
-                # Paradigm experiments (apple pluck, the rails' centre-out target): the paradigm is chosen with the card's nested tabs,
+                # Paradigm experiments (the rails' centre-out target, Cued Reaches Free's cue): the paradigm is chosen with the card's nested tabs,
                 # and parameters of one paradigm only are shown only under it.
                 # The go, reward and wrong-choice cues are the same in every task (standard_cues): not settings.
                 "hidden": ((bool(self.exp.paradigms) and name == self.exp.paradigm_param) or name in self.exp.hidden
@@ -382,12 +379,6 @@ class ExperimentParams:
             # runs before they are sent to the app and at Start). A problem that was there before this
             # edit and is about another setting does not block it; Start still refuses it.
             problem = ex.sp.edit_problem(self.exp.key, name, self.current(), context)
-        if problem is None and isinstance(default, list) and len(value) != len(default) and (
-                ".corridor_" in name or ".checkpoint_" in name):
-            # Rails and checkpoints are parallel arrays: one entry per rail / checkpoint across
-            # several parameters. Changing one array's length alone breaks the set.
-            problem = (f"{name} must keep {len(default)} entries -- it is one of several parallel "
-                       f"arrays. To add or remove a rail or checkpoint, edit the YAML.")
         if problem:
             raise ValueError(problem)
         # Editing a saved value replaces it on disk. Reverting the row removes it from both layers.

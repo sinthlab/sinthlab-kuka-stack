@@ -33,7 +33,7 @@ folder's experiment_start.json and every sidecar),
 The send never blocks or raises; the cabinet's replies are read on a background thread, and a
 refusal or silence is logged (see reward_and_sync_box/README.md, "Sync: TTL pulses to the NSP").
 
-REWARD. With `reward_pulse.enabled`, a successful trial's outcome (REWARD_EVENTS: the snap, the maze
+REWARD. With `reward_pulse.enabled`, a successful trial's outcome (REWARD_EVENTS: the maze
 goal, a pre-training session that ran its full session_sec, or -- in the centre-out version of Move
 Vertical / Horizontal, which calls set_reward_events(("reach",)) -- each rewarded reach) sends "PULSE <reward_pulse.output> <reward_pulse.pulse_ms>" the same way; that output's jack (SYNC 4)
 is cabled to the reward box's NSP jack, so the pulse holds the juice valve open for pulse_ms. With
@@ -88,7 +88,7 @@ NSP_OUTPUTS: Dict[str, str] = {
     "trial_end": "nsp_sync.trial_end_output",
 }
 # The outcome tokens that mean success: each sends the reward pulse.
-REWARD_EVENTS = ("snap", "goal", "session_end")    # the default; set_reward_events() replaces it
+REWARD_EVENTS = ("goal", "session_end")    # the default; set_reward_events() replaces it
 # Must equal TtlPulser.DEFAULT_PORT in sunrise_controller_code/TtlPulser.java.
 PULSE_PORT = 30002
 
@@ -497,17 +497,13 @@ class ExperimentControl:
 
     def _gate(self, params) -> SetParametersResult:
         # Values in force once this request lands -- the node's current ones, overridden by the request
-        # -- so parameters that are only valid together (the perturbation's r and plane, N-Choice's p_min
+        # -- so parameters that are only valid together (the start and park poses, N-Choice's p_min
         # and p_max) are checked together, whether they arrive one at a time or in the same call. The
         # node's parameters already hold changes accepted for the next trial (rclpy stores an accepted set
         # at once; _pending only tracks when the actions take them), so a change is checked against those.
         context = {n: _plain(self._node.get_parameter(n).value) for n in PAIRED
                    if self._node.has_parameter(n)}
         context.update({p.name: _plain(p.value) for p in params})
-        # The resistance base is what the SmartPad app reports (resistance_softener.py), not the YAML.
-        reported = self._smartpad.translational_stiffness()
-        if reported is not None and "resistance.base_stiffness_n_per_m" in context:
-            context["resistance.base_stiffness_n_per_m"] = reported
         for p in params:
             if not self._node.has_parameter(p.name):
                 continue            # a first declaration, not a change
