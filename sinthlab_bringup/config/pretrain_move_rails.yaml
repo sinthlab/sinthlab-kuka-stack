@@ -261,7 +261,7 @@
       enabled: true  # off = no buzz
       min_pct: 30  # strength as the goal comes within ramp_start_m [%] -- a coin ERM needs some drive to spin at all
       max_pct: 100  # strength at ramp_full_m and closer [%]
-      ramp_start_m: 0.05  # the buzz starts this far from the goal [m]; one value for both rails, so the vertical rail's (Horizontal alone uses 0.1)
+      ramp_start_m: 0.05  # the buzz starts this far from the goal [m]; one value for both rails: 0.1 (Horizontal's) would buzz from the centre of the 7 cm vertical rail
       ramp_full_m: 0.02  # full strength this close to the goal [m]
 
     visual_cue:  # NeoPixel ring
