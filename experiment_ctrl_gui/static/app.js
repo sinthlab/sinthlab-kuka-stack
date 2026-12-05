@@ -244,13 +244,30 @@ function cardsOf(group) {
   }
   return cards;
 }
+function renderSetupTasks(rk, sel) {
+  // The Set-up step's tasks (experiments.SETUP: the Reach Map), each a button that selects it; not in the task menu.
+  const box = $("#setup-tasks"), setup = S.groups.filter((g) => !g.menu).map((g) => g.key);
+  box.innerHTML = "";
+  for (const e of S.experiments.filter((x) => setup.includes(x.group))) {
+    const b = document.createElement("button"), on = sel && sel.key === e.key;
+    b.className = `btn small${on ? " on" : ""}`; b.textContent = e.label + (e.key === rk ? " ●" : on ? "" : "…");
+    b.disabled = !!rk && rk !== e.key;
+    b.title = b.disabled ? `Stop ${expLabel(rk)} to run ${e.label}` : on ? `${e.label} is selected: press Start` : `${e.summary} Selects ${e.label}; Start runs it.`;
+    b.onclick = () => { if (!on && !b.disabled) select(e.key); };
+    box.appendChild(b);
+  }
+}
 function renderExperiments() {
-  // The run bar's task picker: one drop-down of cards, grouped by training stage (GROUPS), then chips for the
-  // card's variant (Rail: Horizontal / Vertical) and the selected experiment's paradigm.
+  // The run bar's task picker: one drop-down of cards, grouped by training stage (the GROUPS in the menu), then
+  // chips for the card's variant (Rail: Horizontal / Vertical) and the selected experiment's paradigm. A set-up
+  // task (the Reach Map) is selected from the Set-up step: the drop-down then shows its name but does not list it.
   const box = $("#task-picker"), rk = runningKey(), sel = exp(S.selected);
   const selCard = sel ? (sel.card || sel.key) : null;
+  renderSetupTasks(rk, sel);
   const cards = S.groups.map((g) => ({ g, cs: cardsOf(g.key) }));
-  box.innerHTML = `<select id="task-select" aria-label="Task"${rk ? ` disabled title="Stop ${esc(expLabel(rk))} to change the task"` : ""}>` + cards.map(({ g, cs }) =>
+  const menu = cards.filter(({ g }) => g.menu), setupSel = cards.some(({ g, cs }) => !g.menu && cs.some((c) => c.key === selCard));
+  box.innerHTML = `<select id="task-select" aria-label="Task"${rk ? ` disabled title="Stop ${esc(expLabel(rk))} to change the task"` : ""}>` +
+    (setupSel ? `<option value="${esc(selCard)}" hidden selected>${esc(sel.label)}</option>` : "") + menu.map(({ g, cs }) =>
     `<optgroup label="${esc(g.label)}">` + cs.map((c) => `<option value="${esc(c.key)}"${c.key === selCard ? " selected" : ""}>` +
       `${esc(c.label)}${c.members.some((m) => m.key === rk) ? " ● running" : ""}</option>`).join("") + `</optgroup>`).join("") + `</select>`;
   $("#task-select").onchange = (ev) => {
@@ -836,7 +853,7 @@ function renderRewardBar() {
   const off = pv && (Number(pv.ms) !== Number(nx ?? ms) || Number(pv.n) !== n);
   const volTxt = vol.ml == null ? `<span class="muted small" title="${esc(vol.note)}">Volume unavailable</span>`
     : `<span class="ml ${vol.status}" title="${esc(`${vol.status}${vol.note ? `: ${vol.note}` : ""}${S.cal ? ` · calibration ${S.cal.set}` : ""}`)}">≈ ${fmtMl(vol.ml)}${vol.status === "extrapolated" || vol.note ? " ⚠" : ""}</span>`;
-  box.innerHTML = `<div class="rb-lab">Reward${running ? " · live" : ""}</div>
+  box.innerHTML = `<div class="rb-lab"><span class="step-num">4</span>Reward${running ? " · live" : ""}</div>
     <div class="rw"><span class="big">${esc(fmt(ms, n))}</span>${volTxt}${nx !== undefined ? `<span class="nxt">→ ${esc(nx)} ms next trial</span>` : ""}
       <button class="btn small step" data-d="-${REWARD_STEP_MS}" title="Decrease valve time by ${REWARD_STEP_MS} ms${running ? ", from the next trial" : ", for the next run"}">−${REWARD_STEP_MS}</button>
       <button class="btn small step" data-d="${REWARD_STEP_MS}" title="Increase valve time by ${REWARD_STEP_MS} ms${running ? ", from the next trial" : ", for the next run"}">+${REWARD_STEP_MS}</button>
@@ -959,6 +976,7 @@ function renderMonkey() {
   sel.innerHTML = opts.join(""); sel.value = cur;
   sel.disabled = !!(S.app && S.app.runner.state !== "idle");
   sel.title = sel.disabled ? "Fixed while an experiment runs" : "";
+  $("#num-monkey").classList.toggle("done", !!cur); $("#num-monkey").textContent = cur ? "✓" : "1";
   const info = $("#monkey-info");
   const p = pr.profile;
   info.title = "";

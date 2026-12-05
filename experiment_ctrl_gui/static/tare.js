@@ -1,7 +1,8 @@
 // The standalone tare calibration (experiment_ctrl_gui/tare.py): the selected task's saved calibration, its age,
 // and Calibrate, which runs the task's own launch alone with the chair empty, and Calibrate all, which does that once
-// per start pose and stiffness profile the tasks use. Shown only between runs, for the
-// tasks that have the calibration (the free-move tasks). Uses app.js's S, $, esc, api, act and statusLive.
+// per start pose and stiffness profile the tasks use. Shown only between runs, in the run bar's Set-up step, for the
+// tasks that have the calibration (the free-move tasks). The step is ticked while the tare needs nothing before
+// Start (valid, off, measured at Start, or not used), and during a run. Uses app.js's S, $, esc, api, act and statusLive.
 const TARE = { key: null, data: null, busy: false };
 
 function tareIdle() {
@@ -12,6 +13,11 @@ function tareIdle() {
 function renderTare() {
   const card = $("#tare-card"), d = TARE.data;
   const show = !!(d && d.applies && TARE.key === S.selected && tareIdle());
+  const num = $("#num-setup"), running = !!(S.app && S.app.runner.state !== "idle");
+  if (running || (d && TARE.key === S.selected)) {   // a run under way got past the set-up
+    const done = running || !d.applies || !d.enabled || d.valid || d.source === "here";
+    num.classList.toggle("done", done); num.textContent = done ? "✓" : "2";
+  }
   card.classList.toggle("hidden", !show);
   if (!show) return;
   const rec = d.record;
@@ -30,7 +36,7 @@ function renderTare() {
   $("#btn-calibrate").disabled = TARE.busy || !d.enabled;
   const all = $("#btn-calibrate-all");
   all.disabled = TARE.busy || d.all_running || !d.all.length;
-  all.title = d.all.length ? `One launch per start pose: ${d.all.join("; ")}`
+  all.title = d.all.length ? `Calibrate all, one launch per start pose: ${d.all.join("; ")}`
     : `Every start pose was calibrated in the last ${d.fresh_min} min`;
 }
 

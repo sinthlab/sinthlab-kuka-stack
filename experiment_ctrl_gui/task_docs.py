@@ -187,7 +187,7 @@ def _experiment_reference(exp: ex.Experiment, several: bool) -> List[str]:
     out = [f"### {head} (`{exp.key}`)" if several else f"### `{exp.key}`", ""]
 
     # Facts.
-    group = dict(ex.GROUPS)[exp.group]
+    group = "Top bar › Set-up" if exp.group == ex.SETUP else dict(ex.GROUPS)[exp.group]   # SETUP: not in the task menu
     card_label = card_info(exp)[0]
     where = f"{group} › {card_label}" + (f" › {exp.variant}" if exp.variant else "")
     out += ["| | |", "|---|---|", f"| Dashboard | {where} |"]

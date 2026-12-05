@@ -69,7 +69,7 @@ flowchart LR
 | `runner.py` | runs one `ros2 launch` in its own process group, pumps its output into the log ring buffer (5000 lines) and `logs/`, and stops it: SIGINT → 20 s → SIGTERM → 5 s → SIGKILL |
 | `ros_bridge.py` | `RosBridge`: an rclpy node on a background executor that subscribes to `experiment_status`, `lbr_state` and the CLIK's `target_frame` (the live view's pull point) and calls `set_parameters_atomically` / `stop`. `UnavailableBridge` when ROS is not sourced. `DemoBridge` for `--demo` |
 | `kinematics.py` | solves the start pose from a requested height: 6-D IK straight up or down from the current start, checked against reach, joint limits, the elbow and the floor. Builds the iiwa7 URDF with xacro, so it needs ROS sourced; without it the field says why |
-| `experiments.py` | the experiments (launch file, YAML, orchestrator node, SmartPad profile, controllers, run name, `group`): definitions grouped by training stage (`GROUPS`: Handling, Cued reaching, Routes, Choices, Search); an experiment's `paradigms` appear as nested tabs on its card and set its `paradigm_param` for the next Start (Free Move: Session / Long moves, `long_move.reward`; Move Vertical / Horizontal: either / cued end, `centre_out.target`), and parameters of some paradigms only (`live_params.PARADIGM_ONLY`) are shown only under those; cautions and linked parameters |
+| `experiments.py` | the experiments (launch file, YAML, orchestrator node, SmartPad profile, controllers, run name, `group`): definitions grouped by training stage (`GROUPS`: Handling, Cued reaching, Routes, Choices, Search), and `SETUP` (the Reach Map: a button in the top bar's Set-up step, not in the task menu); an experiment's `paradigms` appear as nested tabs on its card and set its `paradigm_param` for the next Start (Free Move: Session / Long moves, `long_move.reward`; Move Vertical / Horizontal: either / cued end, `centre_out.target`), and parameters of some paradigms only (`live_params.PARADIGM_ONLY`) are shown only under those; cautions and linked parameters |
 | `params.py` | YAML → flat dotted names; descriptions and notes; type coercion; per-run edits; the edited YAML and CLIK posture files; the Fixed tab's sections |
 | `board.py` | the Diagnostics page's Visual cue tab: sends each board command over the board's Wi-Fi or, as `GET /<cmd>`, over the serial link through the StarTech adapter; `FakeBoard` for `--demo` |
 | `ttl.py` | the Diagnostics page's TTL sync tab: relays `STATUS` / `ALLOFF` / `PULSE` to the cabinet's UDP 30002; `FakeCabinet` for `--demo` |
@@ -304,7 +304,7 @@ POSTs need the header `X-Experiment-Ctrl: 1`; errors return 409 with `{"ok": fal
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/experiments` | every experiment, its tab (`group`) and its SmartPad selections |
-| GET | `/api/groups` | the task menu's groups, in training order: `handling`, `cued_reaching`, `routes`, `choices`, `search` |
+| GET | `/api/groups` | the groups, in training order, each with `menu` (in the task menu): `setup` (not in the menu: the top bar's Set-up step), `handling`, `cued_reaching`, `routes`, `choices`, `search` |
 | GET | `/api/params/<exp>` | `params` (typed rows with tier, value, default, description, notes, caution, links, limits, choices, step), `groups` (block docs), `fixed` (Fixed tab sections) |
 | GET | `/api/state` | runner state, ROS availability, status, robot, data folder, edit counts |
 | GET | `/api/logs` | the log ring buffer |
