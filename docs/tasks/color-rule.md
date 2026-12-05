@@ -102,7 +102,7 @@ Do these without a monkey, from `kuka test`:
 
 ## Running a session
 
-- **Before Start**, select the task on the dashboard, then start the SmartPad app, so it hands over at this task's park (elbow positive; root README, [Start-up posture](../../README.md#start-up-posture)). If the app was started for Apple Pluck or Restricted Plane, the dashboard says **First move refused** and the arm does not move: press **Stop**, restart the app with this task selected, then **Start** again.
+- **Before Start**, the SmartPad app must be running: start it once per session, with this task selected on the dashboard (root README, [The app stays alive across runs](../../README.md#smartpad-app-stays-alive)). If it holds the other park (it last served a task of the other park family), **Start** waits for **Use** on the SmartPad, which moves the arm to this task's park (elbow positive) high over the base; then the run starts by itself. If the dashboard shows **First move refused** anyway (an older app, or one the dashboard cannot hear), nothing moves: press **Stop**, restart the app with this task selected, then **Start** again.
 - **Before Start**, with the chair empty: **Calibrate** in the top bar (under the monkey) measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Run pane** shows the tab (**Mode**), the **Block**, the **Mapping** in force and the **Criterion window** (% correct over the window, as of the last trial).
 - **Pause**, not **Stop**, for a break: the block and its window survive a Pause. A Stop and a new Start begin again at block 1 with `rule.red_end`. **Stop** also cancels any reward pulses still to come; **Pause** lets an earned burst finish.
@@ -127,6 +127,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#25): the snatch is the standard in every task and `force_release.snatch` is gone (Zach). This task used to wait for his hand to let go; it now holds 0.5 s after every outcome, time-outs included, then parks at the quick-retreat speed.
 - 2026-12-04 (#37): the standard cues (Zach). The old confirmation tone for either choice (800 Hz, 350 ms) is gone: a correct end plays the reward tone (800 Hz, 800 ms), a wrong end the new wrong-choice tone (400 Hz, 800 ms). The go tone is 800 ms (was 500 ms). A reversal still changes no cue: the outcome of his choices is the only sign.
 - 2026-12-04 (#29, #30, #32, #34, #39): every rail end at least 5 mm beyond `centre_out.end_tol_m`; force guards need valid, fresh readings; the Z-lock profile enforced on the Per-run tab; **Stop** cancels pending reward pulses, **Pause** does not; the SmartPad app hands over at this task's park, and a first move across the straight elbow is refused.

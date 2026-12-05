@@ -96,7 +96,7 @@ Do these without a monkey, from `kuka test`, with a hand on the E-stop:
 
 ## Running a session
 
-- **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**. **First move refused**: the SmartPad app was started for another task; **Stop**, restart it with Reach Map selected, **Start**.
+- **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**. If the SmartPad app holds the other park, **Start** first waits for **Use** on the SmartPad, which moves the arm here. **First move refused** (an older app, or one the dashboard cannot hear): **Stop**, restart it with Reach Map selected, **Start**.
 - **The Run pane is the map,** read from the run's trajectory files as they are written and refreshed about every 5 s: where the hand went, the farthest point of each outward movement, the comfortable reach (the percentile) and the farthest reach per direction, and the box. Tiles: **Monkey**, **Movements**, **Mapped** (minutes), **Directions** (with at least 5 movements).
 - **Arm-limited:** a direction whose comfortable reach is within 1 cm of the box is flagged: the arm, not the monkey, stopped him, and he would have gone farther. Such a value is unticked by default.
 - **Save.** The table compares his current profile with the proposed reach for **Left**, **Right**, **Down** and **Up** (the comfortable reach of the right, up, left and down directions). Tick the values to keep and press **Save selected values to ...'s profile**. Each value must be 0.01 to 0.30 m. The profile keeps a record of the map it came from; the rail tasks use the values from their next run.
@@ -126,6 +126,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#25, Zach): no session waits for release; a timed session's end holds 0.5 s, then the snatch (`snatch_wait`, `snatch`).
 - 2026-12-04 (#37, Zach): the standard cues. Each reward plays the 800 Hz, 0.8 s reward tone (it was 1800 Hz, 0.3 s) with the white ring, only when the reward is given; the unpaid session end has no tone (it played the 800 Hz end tone).
 - 2026-12-04 (#30): the calibration and the quiet window need valid, fresh readings ([Free Move](free-move.md#the-pre-task-calibration)).

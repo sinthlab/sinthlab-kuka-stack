@@ -61,6 +61,7 @@ STATIC = HERE / "static"
 STATUS_STALE_SEC = 3.0         # the orchestrator heartbeats every 1 s
 LIVE_VIEW_HZ = 15.0            # the live view's position updates
 STOP_PARK_TIMEOUT_SEC = 60.0   # Stop: end the launch anyway if the arm has not parked by then
+PENDING_POLL_SEC = 0.25       # a Start waiting for the SmartPad app checks its report this often
 CSRF_HEADER = "X-Experiment-Ctrl"   # a cross-site page cannot send a custom header without CORS
 CALIBRATION_SUBJECT = "calibration"   # Calibrate's launch: no monkey (tare.py)
 
@@ -142,8 +143,14 @@ class App:
         self.selected: Optional[str] = None
         self._run_smartpad: Optional[Tuple[str, str, Dict[str, object]]] = None
         self._smartpad_problem: Optional[str] = None
+        # A Start waiting for the app to take its settings (smartpad_sender.start_gate), and the app's report.
+        self._pending: Optional[dict] = None
+        self._pending_lock = threading.Lock()
+        self._run_token: Optional[str] = None
+        self.app_status = None if demo else smartpad_sender.AppStatus(self.runner.emit)
         self.smartpad = (None if demo else
-                         smartpad_sender.SmartPadSender(self.smartpad_target, self.runner.emit))
+                         smartpad_sender.SmartPadSender(self.smartpad_target, self.runner.emit,
+                                                        token=self._start_token))
         threading.Thread(target=self._ticker, daemon=True).start()
         threading.Thread(target=self._live_ticker, daemon=True).start()
 
@@ -177,6 +184,7 @@ class App:
     def smartpad_target(self, quiet: bool = False) -> Optional[Tuple[str, str, Dict[str, object]]]:
         """What the dashboard sends the SmartPad app (smartpad_sender.py), from whatever owns the rig:
 
+          a Start waiting for the app                its own task's settings, with its id (_start_token)
           our launch (running or stopping, and its   the settings it started with, checked at Start
             nodes' heartbeats until they go stale)
           a run started outside the dashboard        nothing: its settings were never checked here (its
@@ -187,6 +195,9 @@ class App:
         None if there is nothing to send (no task selected yet, a run outside the dashboard, or the selected
         task's smartpad.* values fail stiffness_profiles.task_settings_problem); the reason is said once in
         the log, unless `quiet`."""
+        pending = self._pending
+        if pending:
+            return pending["key"], pending["label"], pending["values"]
         if (self.runner.running() or self.runner.state != "idle") and self._run_smartpad:
             return self._run_smartpad
         key, message = self.selected, None
@@ -214,6 +225,14 @@ class App:
             return None
         values = self.params[key].current()
         return key, ex.BY_KEY[key].label, {k: values[k] for k in stiffness_profiles.SETTINGS}
+
+    def _start_token(self) -> Optional[str]:
+        """The id sent as start=<id> (the Start's start_id): a Start waiting for the app, else the run's own
+        Start while its launch runs or ends."""
+        pending = self._pending
+        if pending:
+            return pending["launch"].start_id
+        return self._run_token if (self.runner.running() or self.runner.state != "idle") else None
 
     def _own_heartbeat(self, status: dict) -> bool:
         """True if `status` comes from our own launch, which has ended: same task, received before its nodes
@@ -317,7 +336,24 @@ class App:
             "profile": ({"version": self.profile["version"], "updated": self.profile["updated"]}
                         if self.profile else None),
             "smartpad_sending": self._smartpad_sending(),
+            "smartpad_app": self._smartpad_app(),
+            "pending_start": self._pending_state(),
         }
+
+    def _pending_state(self) -> Optional[dict]:
+        pending = self._pending
+        return {"key": pending["key"], "task": pending["label"], "message": pending["message"]} if pending else None
+
+    def _smartpad_app(self) -> Optional[dict]:
+        """For the checklist: what the SmartPad app last reported on smartpad_sender.STATUS_PORT. None in demo."""
+        if self.app_status is None:
+            return None
+        report, age = self.app_status.latest()
+        if report is None:
+            return {"alive": False}
+        return {"alive": age <= smartpad_sender.REPORT_FRESH_SEC, "keep_alive": bool(report.get("keep_alive")),
+                "state": report.get("state"), "profile": report.get("stiffness_profile"), "park": report.get("park"),
+                "task": report.get("task"), "runs": report.get("runs"), "age": round(age, 1)}
 
     def _smartpad_sending(self) -> Optional[dict]:
         """For the checklist: which task's settings go to the SmartPad app now, and where."""
@@ -335,6 +371,10 @@ class App:
     def select_subject(self, subject: str, clear_edits: bool = False) -> dict:
         """Load the monkey's profile and saved live edits. Clear only transferable session edits."""
         subject = check_subject(subject)
+        pending = self._pending
+        if pending and not pending["launch"].calibration and subject != pending["subject"]:
+            raise RuntimeError(f"{pending['label']} is waiting for the SmartPad app for {pending['subject']}: "
+                               f"Cancel start before changing the monkey")
         busy = self.runner.running() and self.runner.experiment
         if busy and subject != self.subject:
             raise RuntimeError(f"{busy} is running for {self.subject or 'another subject'}: stop it before changing the monkey")
@@ -661,9 +701,10 @@ class App:
     def calibrate_all(self) -> dict:
         """Calibrate all: one calibration launch per start pose and stiffness profile the tasks use (tare.plan),
         one after another, each started as soon as the one before has saved its calibration and ended. Each is a
-        Calibrate (all of Start's checks). Until the SmartPad app stays alive across launches (#26), the app
-        ends with each launch: start it again for the next one; the dashboard sends that launch's settings. A
-        start pose measured in the last tare.FRESH_MIN minutes is skipped, so pressing it again after a stop
+        Calibrate (all of Start's checks). The SmartPad app stays alive between them: a launch whose stiffness
+        profile the app does not hold waits for Use on the SmartPad (the Free Move group is Uniform 1000, the
+        others the Z lock; all are elbow-positive, so Use moves nothing), and a launch dropped while it waits
+        (Keep current, Cancel start, Stop) ends the sequence. A start pose measured in the last tare.FRESH_MIN minutes is skipped, so pressing it again after a stop
         or a failure measures what is left. Stop ends the sequence."""
         if self.tare_all is not None:
             raise RuntimeError("Calibrate all is already under way: Stop ends it")
@@ -677,7 +718,8 @@ class App:
         self.tare_all = {"todo": todo, "done": [], "total": len(todo)}
         self.runner.emit(f"Calibrate all: {len(todo)} start poses, one launch each: "
                          + "; ".join(_group_text(g) for g in todo)
-                         + ". Keep the chair empty. Start the SmartPad app for each launch.", "gui")
+                         + ". Keep the chair empty. The SmartPad app stays alive between launches: tap Use when it asks for "
+                         "another stiffness profile.", "gui")
         try:
             self._calibrate_next()
         except BaseException:
@@ -689,7 +731,7 @@ class App:
         q = self.tare_all
         g = q["todo"].pop(0)
         self.runner.emit(f"Calibrate all, {len(q['done']) + 1} of {q['total']}: {g['label']} "
-                         f"({g['profile']}). Start the SmartPad app (Use).", "gui")
+                         f"({g['profile']}). If the SmartPad asks for this profile, tap Use.", "gui")
         self.start(g["key"], calibrate=True)
 
     def _calibrate_all_after(self, launch: RunLaunch) -> None:
@@ -720,7 +762,23 @@ class App:
             self.broadcast("state", self.state())
         threading.Thread(target=next_launch, daemon=True).start()
 
+    def _end_calibrate_all(self, launch: RunLaunch, why: str) -> None:
+        """A Calibrate all launch that waited for the SmartPad app was dropped (Keep current, Cancel start, the
+        app stopped hearing or reporting, a re-check refused it): no launch ends, so _calibrate_all_after never
+        runs. End the sequence here, with the reason."""
+        q = self.tare_all
+        if not launch.calibration or q is None:
+            return
+        self.tare_all = None
+        left = len(q["todo"]) + 1
+        self.runner.emit(f"Calibrate all stopped ({why}): {left} of {q['total']} start poses not measured. Press "
+                         f"Calibrate all again for those.", "warn")
+
     def start(self, key: str, subject: str = "", calibrate: bool = False) -> dict:
+        pending = self._pending
+        if pending:
+            raise RuntimeError(f"{pending['label']} is waiting for the SmartPad app ({pending['message']}) "
+                               f"Press Cancel start first.")
         exp = ex.BY_KEY[key]
         subject = CALIBRATION_SUBJECT if calibrate else check_subject(subject or self.subject)
         if not calibrate and subject != self.subject:
@@ -729,23 +787,45 @@ class App:
                 raise RuntimeError(f"Monkey set to {subject}. Check the settings, then press Start again.")
         if self.runner.state != "idle" or self.runner.running():
             raise RuntimeError(f"{self.runner.experiment} is already running; stop it first")
-        # The valve is ours from here (a calibration job cannot start during the checks below), and is given
-        # back if any of them refuses, or when the launch ends.
+        # The valve is ours from here (a calibration job cannot start during the checks below, nor while this
+        # Start waits for the SmartPad app), and is given back if any of them refuses, or when the launch ends.
         launch = self._reserve(key, subject)
         launch.calibration = calibrate
         try:
-            self._start_checked(launch, exp, key, subject)
+            plan = self._prepare(launch, key, subject)
+            # Every Start sends "start=<id>" (its start_id; the app answers each id once) and keeps it for the
+            # run. The SmartPad app stays alive across runs: launch once it holds these settings and park.
+            if self.app_status is not None:
+                report, age = self.app_status.latest()
+                verdict, msg = smartpad_sender.start_gate(report, age, plan["values"], launch.start_id)
+                if verdict == "declined":           # e.g. an app that cannot hear the dashboard: no dialog would come
+                    raise RuntimeError(msg)
+                if verdict != "launch":
+                    pending = {"key": key, "label": exp.label, "subject": subject, "values": plan["values"],
+                               "launch": launch, "message": msg}
+                    with self._pending_lock:
+                        self._pending = pending
+                    self._send_now()
+                    self.runner.emit(f"{exp.label}: {msg} The run starts by itself; Cancel start to drop it.", "gui")
+                    threading.Thread(target=self._watch_pending, args=(pending,), name="pending-start",
+                                     daemon=True).start()
+                    return {"ok": True, "pending": True, "message": msg}
+            self._launch(launch, plan)
         except BaseException as exc:
-            if not self._drop_launch(launch):
-                self._after_launch_error(exc)    # it runs: report the error, keep the claim, do not fail Start
-            else:
+            if self._drop_launch(launch):
+                with self._pending_lock:
+                    if self._pending and self._pending["launch"] is launch:
+                        self._pending = None
                 raise
+            self._after_launch_error(exc)        # it runs: report the error, keep the claim, do not fail Start
         if launch.proc is not None and launch.proc.poll() is not None and self.runner.state == "idle":
             self._on_runner_state()          # it ended at once, before the launch was bound to it
         return {"ok": True}
 
-    def _start_checked(self, launch: RunLaunch, exp: "ex.Experiment", key: str, subject: str) -> None:
-        """Start's checks and the launch, with the valve claimed (start)."""
+    def _prepare(self, launch: RunLaunch, key: str, subject: str) -> dict:
+        """Start's checks and what it launches, with the valve claimed (start): at Start, and again when a Start
+        that waited for the SmartPad app launches. Raises with the reason if it may not start."""
+        exp = ex.BY_KEY[key]
         s = self.status()
         if s and not s["stale"] and not self._own_heartbeat(s):
             raise RuntimeError(f"{s.get('experiment')} is already running outside the dashboard "
@@ -802,13 +882,23 @@ class App:
             cmd += [f"start_id:={launch.start_id}"]   # written into the run folder: how this run's folder is found
             if launch.calibration:
                 cmd += ["tare_calibration_only:=true"]
+        values = {k: current[k] for k in stiffness_profiles.SETTINGS}
+        return {"exp": exp, "key": key, "subject": subject, "p": p, "current": current, "values": values,
+                "cmd": cmd, "params_file": params_file, "overrides": overrides}
+
+    def _launch(self, launch: RunLaunch, plan: dict) -> None:
+        """Launch a Start that _prepare accepted, with its valve claim (`launch`)."""
+        exp, key, subject, p = plan["exp"], plan["key"], plan["subject"], plan["p"]
+        params_file, overrides = plan["params_file"], plan["overrides"]
         self.stopping = False
         self._run_subject = None if launch.calibration else subject
         self.selected = key
-        self._run_smartpad = (key, exp.label, {k: current[k] for k in stiffness_profiles.SETTINGS})
+        self._run_smartpad = (key, exp.label, plan["values"])
+        self._run_token = launch.start_id
         launch.profile = dict(self.profile) if p.profile_tag() and not launch.calibration else None
         launch.started_at = time.time()
-        self._run_process(launch, key, cmd, params_file)
+        self._run_process(launch, key, plan["cmd"], params_file)
+        self._send_now()
         if launch.calibration:
             self.runner.emit(f"Calibrate: {exp.label}'s start pose, chair empty. The arm goes to the start pose, holds "
                              f"untouched, parks; the calibration is saved and the launch ends.", "gui")
@@ -820,8 +910,60 @@ class App:
             self.runner.emit(f"CLIK posture follows the edited start pose -> "
                              f"{overrides['clik_nullspace_cfg']}", "gui")
         if isinstance(self.bridge, DemoBridge):
-            self.bridge.launch_started(exp, current, subject, calibrate_only=launch.calibration,
+            self.bridge.launch_started(exp, plan["current"], subject, calibrate_only=launch.calibration,
                                        start_id=launch.start_id)
+
+    def _send_now(self) -> None:
+        """The new line to the app at once, not at the next second (smartpad_sender)."""
+        if self.smartpad is not None:
+            try:
+                self.smartpad.send_once()
+            except Exception:       # the sender's own thread retries every second
+                pass
+
+    def _watch_pending(self, pending: dict) -> None:
+        """Launch a pending Start once the app holds its settings and waits for ROS; drop it (and its valve
+        claim) if the app declines (Keep current), stops reporting, a re-check refuses, or Cancel start is
+        pressed."""
+        launch = pending["launch"]
+        while True:
+            time.sleep(PENDING_POLL_SEC)
+            if self._pending is not pending:
+                return                                  # cancelled (cancel_start dropped the launch)
+            report, age = self.app_status.latest()
+            verdict, msg = smartpad_sender.start_gate(report, age, pending["values"], launch.start_id, waiting=True)
+            if verdict == "wait":
+                if msg != pending["message"]:
+                    pending["message"] = msg
+                    self.runner.emit(f"{pending['label']}: {msg}", "gui")
+                continue
+            with self.settings_lock:
+                with self._pending_lock:
+                    if self._pending is not pending:
+                        return
+                    self._pending = None
+                if verdict == "declined":
+                    self._drop_launch(launch)
+                    self.runner.emit(f"{pending['label']}: {msg}", "warn")
+                    self._end_calibrate_all(launch, "its launch was not started")
+                    return
+                try:                                    # Start's checks again: much can change meanwhile
+                    if self.runner.state != "idle" or self.runner.running():
+                        raise RuntimeError(f"{self.runner.experiment} is running")
+                    plan = self._prepare(launch, pending["key"], pending["subject"])
+                    if plan["values"] != pending["values"]:
+                        raise RuntimeError("its SmartPad settings changed while it waited; press Start again")
+                    self.runner.emit(f"{pending['label']}: {msg} Starting.", "gui")
+                    self._launch(launch, plan)
+                except BaseException as exc:            # the thread must say why, not die silently
+                    if self._drop_launch(launch):
+                        self.runner.emit(f"{pending['label']} not started: {exc}", "warn")
+                        self._end_calibrate_all(launch, "its launch was not started")
+                    else:
+                        self._after_launch_error(exc)
+            if launch.proc is not None and launch.proc.poll() is not None and self.runner.state == "idle":
+                self._on_runner_state()                 # it ended at once, before the launch was bound to it
+            return
 
     def pause(self, resume: bool = False) -> dict:
         """Pause: end the trial now, park, and hold until Resume -- the launch, FRI and the SmartPad app keep
@@ -837,11 +979,25 @@ class App:
             raise RuntimeError(msg)
         return {"ok": True, "message": msg}
 
+    def cancel_start(self) -> dict:
+        """Cancel start: drop a Start waiting for the SmartPad app. Refused if none waits (it may have just
+        launched: that run is stopped with Stop, with its confirmation)."""
+        with self._pending_lock:
+            pending, self._pending = self._pending, None
+        if not pending:
+            raise RuntimeError("No Start is waiting for the SmartPad app (it may have just started: use Stop).")
+        self._drop_launch(pending["launch"])     # the valve back; nothing was launched
+        self.runner.emit(f"Start of {pending['label']} cancelled; nothing was launched.", "gui")
+        self._end_calibrate_all(pending["launch"], "its launch was cancelled")
+        return {"ok": True, "message": "nothing was launched"}
+
     def stop(self) -> dict:
         if self.tare_all is not None:            # Stop also ends Calibrate all: the next launch never starts
             self.tare_all = None
             self.runner.emit("Calibrate all ended by Stop: the start poses not yet measured keep no calibration.",
                              "warn")
+        if self._pending:           # nothing runs yet: Stop drops the waiting Start too
+            return self.cancel_start()
         exp = self.running_experiment()
         if not self.runner.running():
             if exp and not self._own_heartbeat(self.status() or {}):
@@ -1159,6 +1315,8 @@ def make_handler(app: App):
                 return _calib(app.calib, path[len("/api/calib/"):], body)
             if path == "/api/stop":
                 return app.stop()
+            if path == "/api/cancel_start":
+                return app.cancel_start()
             if path in ("/api/pause", "/api/resume"):
                 return app.pause(resume=path == "/api/resume")
             if path == "/api/select":           # the task selected on the page (the SmartPad settings sent)

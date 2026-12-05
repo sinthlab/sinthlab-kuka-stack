@@ -1,0 +1,1 @@
+package com.kuka.connectivity.fastRobotInterface; public class FRIChannelInformation { public Object getFRISessionState(){return "";} public Object getQuality(){return "";} public double getJitter(){return 0;} public double getLatency(){return 0;} }

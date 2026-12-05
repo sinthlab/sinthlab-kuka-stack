@@ -56,7 +56,7 @@ $("#btn-calibrate-all").onclick = async () => {
   const all = (TARE.data && TARE.data.all) || [];
   if (!confirm(`Calibrate all: ${all.length} launch${all.length === 1 ? "" : "es"}, one per start pose.\n\n`
     + all.map((t, i) => `${i + 1}. ${t}`).join("\n")
-    + `\n\nThe chair must be empty throughout. Start the SmartPad app for each launch (the app ends with each one). `
+    + `\n\nThe chair must be empty throughout. The SmartPad app stays alive between launches: tap Use when it asks for another stiffness profile. `
     + `Each launch moves the arm to its start pose, holds about 4 s untouched, parks and ends; the next starts by itself. `
     + `Stop ends the sequence.`)) return;
   TARE.busy = true; renderTare();
