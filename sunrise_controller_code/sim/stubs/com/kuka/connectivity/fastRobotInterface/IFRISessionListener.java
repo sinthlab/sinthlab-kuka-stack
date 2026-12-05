@@ -1,0 +1,1 @@
+package com.kuka.connectivity.fastRobotInterface; public interface IFRISessionListener { void onFRISessionStateChanged(FRIChannelInformation i); void onFRIConnectionQualityChanged(FRIChannelInformation i); }

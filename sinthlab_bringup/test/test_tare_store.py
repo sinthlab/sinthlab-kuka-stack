@@ -379,3 +379,77 @@ def test_calibrate_all_ends_at_a_launch_that_saved_nothing_and_at_stop(dash, mon
     with pytest.raises(RuntimeError, match="already under way"):
         app.tare_all = {"todo": [], "done": [], "total": 0}
         app.calibrate_all()
+
+
+def _app_report(app, key, **kw):
+    """The kept-alive SmartPad app's report, holding `key`'s settings and park, waiting for ROS (#26)."""
+    import smartpad_sender
+    v = app.params[key].current()
+    r = {"stiffness_profile": v["smartpad.stiffness_profile"], "damping": v["smartpad.damping"],
+         "nullspace_stiffness": v["smartpad.nullspace_stiffness"], "send_period_ms": v["smartpad.send_period_ms"],
+         "remote_ip": v["smartpad.remote_ip"], "park": "elbow_pos", "keep_alive": True, "listening": True,
+         "state": "waiting", "runs": 1, "answered": "", "answer": ""}
+    r.update(kw)
+    assert kw or smartpad_sender.settings_difference(r, {k: v[k] for k in server_settings()}) == []
+    return r
+
+
+def server_settings():
+    import server
+    return server.stiffness_profiles.SETTINGS
+
+
+def test_calibrate_all_with_the_app_kept_alive_asks_once_for_the_other_profile(dash, monkeypatch):
+    """#26 x #41: the app stays alive across Calibrate all's launches. The Z-lock launches start at once; the
+    Free Move one (Uniform 1000) waits for Use on the SmartPad, then starts by itself. All are elbow-positive."""
+    import server
+    import test_launch_identity as tli
+    monkeypatch.setattr(server, "PENDING_POLL_SEC", 0.01)
+    app = dash
+    app.selected = "colour_rule"
+    monkeypatch.setattr(app.runner, "stop", Mock())
+    app.app_status.receive(_app_report(app, "colour_rule"))
+    app.post("/api/tare/calibrate_all")
+    for n in range(2):                                                  # colour_rule, move_vertical: Z lock
+        tli.wait_until(lambda: len(app.launched) == n + 1)
+        launch = app._run_launch
+        _save_for(app, launch)
+        app._on_status({"held": True, "phase": "tare_saved", "experiment": launch.key})
+        tli.finish(app)
+    tli.wait_until(lambda: app._pending is not None)                    # free_move: the app holds the Z lock
+    assert len(app.launched) == 2 and app._pending["key"] == "free_move" and "Tap Use" in app._pending["message"]
+    assert app.tare_all is not None
+    app.post("/api/subject", subject="M2")                             # a calibration has no monkey: allowed
+    token = app._start_token()
+    app.app_status.receive(_app_report(app, "free_move", answered=token, answer="use"))   # Use: nothing moves
+    tli.wait_until(lambda: len(app.launched) == 3)
+    launch = app._run_launch
+    assert launch.key == "free_move" and "tare_calibration_only:=true" in app.launched[-1]
+    _save_for(app, launch)
+    app._on_status({"held": True, "phase": "tare_saved", "experiment": launch.key})
+    tli.finish(app)
+    assert app.tare_all is None and any("Calibrate all done" in e["text"] for e in app.runner.lines)
+
+
+@pytest.mark.parametrize("drop", ["keep", "cancel"])
+def test_calibrate_all_ends_when_a_launch_waiting_for_the_app_is_dropped(dash, monkeypatch, drop):
+    """No launch ends when one is dropped while it waits for the SmartPad app, so the sequence must end there,
+    not wait forever with nothing running."""
+    import server
+    import test_launch_identity as tli
+    monkeypatch.setattr(server, "PENDING_POLL_SEC", 0.01)
+    app = dash
+    app.selected = "free_move"
+    app.app_status.receive(_app_report(app, "colour_rule"))            # the app holds the Z lock
+    app.post("/api/tare/calibrate_all")
+    tli.wait_until(lambda: app._pending is not None)
+    if drop == "keep":
+        token = app._start_token()
+        app.app_status.receive(_app_report(app, "colour_rule", answered=token, answer="keep"))
+        tli.wait_until(lambda: app.tare_all is None)
+        why = "its launch was not started"
+    else:
+        app.post("/api/cancel_start")
+        why = "its launch was cancelled"
+    assert app.tare_all is None and app._pending is None and app._run_launch is None and app.launched == []
+    assert any(f"Calibrate all stopped ({why}): 3 of 3" in e["text"] for e in app.runner.lines)

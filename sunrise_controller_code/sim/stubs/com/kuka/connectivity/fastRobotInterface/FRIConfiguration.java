@@ -1,0 +1,1 @@
+package com.kuka.connectivity.fastRobotInterface; public class FRIConfiguration { public static FRIConfiguration createRemoteConfiguration(Object l, String h){return new FRIConfiguration();} public void setSendPeriodMilliSec(int p){} public String getHostName(){return "";} }
