@@ -31,6 +31,8 @@ TASKS = [
         # is per-run: it must not change within the session.
         live=("forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.*", "probe.*"),
         check=_check,
+        outcomes=("forage_done", "probe_end"), steps=("zone", "forage_done"), plan="forage", plan_fields=("zones",),
+        live_view="arena",
         stats=(
             Total("zones_found", "Zones found", "Zones found, of all zones, over the searches", _zones_found,
                   column="pct_zones_found", unit="%"),

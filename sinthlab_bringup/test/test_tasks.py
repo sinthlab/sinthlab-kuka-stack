@@ -4,11 +4,14 @@ import sys
 from fnmatch import fnmatch
 from pathlib import Path
 
+import numpy as np
+
 import experiments as ex
 from params import ExperimentParams
-from sinthlab_bringup.helpers import live_params, tasks
+from sinthlab_bringup.helpers import live_params, outcome_tables as ot, tasks
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "analysis"))
 
 
 def task_params(key):
@@ -98,3 +101,48 @@ def test_loading_the_declarations_loads_no_task_logic():
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True,
                          cwd=ROOT / "sinthlab_bringup").stdout
     assert out.strip() == "[]"
+
+
+# ---------------------------------------------------------------- what a trial marks, and the live view (3.4d)
+def test_the_step_strip_and_the_validator_read_the_declarations():
+    import validate_recording as vr                       # analysis/ (conftest puts it on the path below)
+    for t in tasks.TASKS:
+        assert ex.BY_KEY[t.key].steps == t.trial_steps
+        assert t.key in vr.ADMITTANCE_TASKS
+        assert set(t.outcomes) <= set(ot.OUTCOMES), t.key            # trials.csv knows how it ended
+        assert set(t.outcomes) & set(t.steps), t.key                  # the strip shows the outcome
+    app = (ROOT / "experiment_ctrl_gui" / "static" / "app.js").read_text()
+    assert "STEPS." not in app                                        # no list of its own
+
+
+def test_the_validator_checks_a_task_by_its_declaration():
+    import validate_recording as vr
+    events = ["trial_start", "at_start", "fixture_active", "target", "cue_go", "armed", "reach", "trial_end"]
+    plan = {"free_reach": {"cue": "cued", "direction": "up"}}
+    ok = vr.Report("ok")
+    vr.check_admittance_events(ok, "move_free", events, plan)
+    assert not ok.bad
+    no_plan = vr.Report("no plan")
+    vr.check_admittance_events(no_plan, "move_free", events, {"free_reach": {"cue": ""}})
+    assert no_plan.bad
+    wrong_end = vr.Report("a session end on a rail")
+    vr.check_admittance_events(wrong_end, "move_horizontal", events[:3] + ["cue_go", "armed", "session_end",
+                                                                           "trial_end"], {})
+    assert wrong_end.bad
+
+
+def test_the_validator_expects_the_track_columns_from_the_shape_the_run_used():
+    import validate_recording as vr
+    assert vr.expected_columns("maze_gen", {"params": {"free_move.rail_axis": "maze"}})[-2:] == vr.TRACK
+    assert vr.expected_columns("chained_reach", {})[-2:] == vr.TRACK            # no parameters: the task's YAML
+    assert vr.expected_columns("free_move", {"params": {"free_move.rail_axis": "none"}}) == vr.EXTRA["free_move"]
+    assert vr.expected_columns("nonsense", {}) is None
+
+
+def test_every_task_names_a_drawing_the_live_view_has():
+    import live_view
+    assert set(live_view.DRAWINGS) == set(tasks.LIVE_VIEWS)
+    for t in tasks.TASKS:
+        shapes = []
+        live_view.draw(t.live_view, ExperimentParams(ex.BY_KEY[t.key]).current(), np.zeros(3), shapes.append)
+        assert t.key == "free_move" or shapes, t.key                  # Free Move's open space has no bounds drawn

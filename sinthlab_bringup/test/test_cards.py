@@ -80,12 +80,14 @@ def test_validator_and_live_view_know_every_free_move_task():
 def test_live_view_draws_the_new_shapes():
     import numpy as np
     import live_view
-    cls = next(v for v in vars(live_view).values() if isinstance(v, type) and hasattr(v, "_free_move"))
     a = np.array([0.38, 0.01, 0.98])
     shapes = []
-    cls._free_move(None, {"free_move.rail_axis": "rays", "free_move.ray_layout": "3", "free_move.ray_length_m": 0.07},
+    live_view.draw("rays", {"free_move.rail_axis": "rays", "free_move.ray_layout": "3", "free_move.ray_length_m": 0.07},
                    a, shapes.append)
     assert [s["label"] for s in shapes if s["kind"] == "marker"] == ["down end", "30deg end", "150deg end"]
     shapes = []
-    cls._free_move(None, {"free_move.rail_axis": "frontal", "centre_out.free_reach_m": 0.12}, a, shapes.append)
+    live_view.draw("rule", {"free_move.rail_axis": "frontal", "centre_out.free_reach_m": 0.12}, a, shapes.append)
     assert [s["id"] for s in shapes if s["kind"] == "marker"] == ["end:left", "end:right"]
+    shapes = []                 # the Reach Map is free in the same plane, with no choice to make (it drew one once)
+    live_view.draw("free", {"free_move.rail_axis": "frontal", "centre_out.free_reach_m": 0.12}, a, shapes.append)
+    assert not [s for s in shapes if s["kind"] == "marker"]

@@ -79,6 +79,7 @@ class Experiment:
     # monkey's own settings (feel, reach, pacing, reward) come from its profile (profiles.py); everything
     # else is under All settings. Empty (Navin's experiments): the card opens on All settings.
     task_settings: Tuple[str, ...] = ()
+    steps: Tuple[str, ...] = ()        # a trial's steps, for the step strip (TaskSpec.trial_steps)
 
     @property
     def task(self) -> str:
@@ -119,7 +120,7 @@ def _experiment(t: tasks.TaskSpec) -> Experiment:
         stiffness_profile=required_profile(t.key), ros_controller="kuka_clik_controller",
         launch_args=dict(_MAZE_LAUNCH), group=t.group, unit=t.unit, paradigms=list(t.paradigms),
         paradigm_param=t.paradigm_param, hidden=t.hidden, card=t.card, variant=t.variant,
-        task_settings=t.task_settings)
+        task_settings=t.task_settings, steps=t.trial_steps)
 
 
 # The tasks, each declared in its file in sinthlab_bringup/helpers/tasks/ (in the dashboard's order there).
