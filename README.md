@@ -104,7 +104,7 @@ Open a new terminal (Ubuntu puts `~/bin` on the path at login), then `kuka main`
 
 ### Dashboard layout
 
-- **Top bar.** Select a monkey and task, adjust the reward, and start or stop a run. The status indicators report the ROS connection, the robot's FRI state, and the run state.
+- **Top bar.** The steps of a session, in order, each ticked when done: **1 Monkey** (and its profile); **2 Set-up** (the tare calibration and **Calibrate**, and the **Reach Map**, which fills the monkey's profile); **3 Task**; **4 Reward**. Then **Start**, **Pause** and **Stop**. The second row has the status indicators (the ROS connection, the robot's FRI state, the run state) and the other pages.
 - **Left column.** Follow the current trial, arm position, and trial events. **Run** shows the current or latest run, including trial outcomes and task-specific measures. **Session history** compares the next run’s settings with the last three sessions for the selected subject and task. Before a run, expand **Before you start** for the SmartPad checklist.
 - **Right column.** **Task** shows frequently adjusted settings. **Monkey** shows profile settings used by the selected task. **All settings** contains the **Live**, **Per-run**, and **Fixed** tabs.
 - **Log.** The bottom bar shows the latest message and the warning count. Select **Open log** to see more.
@@ -133,7 +133,7 @@ Select **Post-processing** to export a session to NWB. Select the robot run and,
 With an NSP recording, export aligns the robot data to the NSP clock using the trial start and end pulses (`ainp2` and `ainp3` by default). The experiment start pulse (`ainp4` by default) is stored separately. An input renamed in Central is still found as `ainpN`. Export requires `pynwb` and `neo`. See the [post-processing reference](experiment_ctrl_gui/README.md#post-processing-page) for installation and file details.
 
 ### Running an experiment
-1. **Select a task.** The task menu groups the [tasks](docs/tasks/README.md#the-tasks) by training stage: Handling, Cued reaching, Routes, Choices, Search. Use the tabs beside the task name to choose a mode or rail, if offered.
+1. **Select a task.** The task menu groups the [tasks](docs/tasks/README.md#the-tasks) by training stage: Handling, Cued reaching, Routes, Choices, Search. Use the tabs beside the task name to choose a mode or rail, if offered. The Reach Map is not in the menu: select it with **Reach Map…** in the top bar's Set-up step.
 2. **Prepare the SmartPad (once per session).** If `LbrImpedanceControlServer` is not running yet, start it; *Before you start* shows whether it is reporting and what it holds. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness, park), so it shows them in one dialog: check the task name and values and tap **Use**. If it says no settings arrived, check the dashboard is open with the task selected and tap **Try again**; to choose by hand, tap **Choose manually** and make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app then puts the arm at **this task's park**, out of reach, in position control: if it is already at a park pose (where every run leaves it) it goes straight there (across to the other park if need be, high over the base); otherwise it goes to mechanical zero and on to the park (no prompt; hold the enabling switch while it moves; see [Start-up posture](#start-up-posture)). It then waits for ROS, and stays alive across runs: each Start just reconnects, a Start while it holds the other park (the elbow-negative one, which no current task uses) first asks on the SmartPad and moves the arm to the task's park, and the app ends after 30 min with no run ([The app stays alive across runs](#smartpad-app-stays-alive)).
    - **Cue over the serial link** (`visual_cue.trigger: serial`): the StarTech adapter must be
      attached to WSL — `ls /dev/ttyUSB*` shows `/dev/ttyUSB0`. After any WSL restart or crash, or a
@@ -647,7 +647,7 @@ parameter copy; every task's launch also accepts `clik_nullspace_cfg:=`.
 | 4 | N-Choice (asterisk of rails) | `iiwa7_n_choice.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [N-Choice](docs/tasks/n-choice.md) |
 | 5 | Foraging (Plane / 3-D) | `iiwa7_forage.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Foraging](docs/tasks/foraging.md) |
 | 6 | Chained Reaches (Felt L, Felt T, Free) | `iiwa7_chained_reach.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Chained Reaches](docs/tasks/chained-reaches.md) |
-| P | Handling: Free Move, Reach Map | `iiwa7_pretrain_free_move.launch.py`, `iiwa7_reach_map.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md) |
+| P | Handling: Free Move; Set-up: Reach Map | `iiwa7_pretrain_free_move.launch.py`, `iiwa7_reach_map.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md) |
 
 **One control paradigm.** Every scenario uses FRI **POSITION** command mode with the **cabinet**
 (`LbrImpedanceControlServer`) running the Cartesian impedance spring at 1000 Hz, and the same

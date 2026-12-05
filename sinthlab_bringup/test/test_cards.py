@@ -36,8 +36,10 @@ def test_the_task_menu_is_grouped_by_training_stage():
     for e in experiments.EXPERIMENTS:
         if (e.card or e.key) not in groups.get(e.group, []):
             groups.setdefault(e.group, []).append(e.card or e.key)
-    assert [g for g, _ in experiments.GROUPS] == ["handling", "cued_reaching", "routes", "choices", "search"]
-    assert groups == {"handling": ["free_move", "reach_map"], "cued_reaching": ["cued_reach", "chained_reach"], "routes": ["maze_gen"],
+    # The Reach Map is a set-up task: a button in the top bar's Set-up step, not in the task menu (Zach, 2026-12-05).
+    assert [g for g, _ in experiments.GROUPS] == ["setup", "handling", "cued_reaching", "routes", "choices", "search"]
+    assert experiments.SETUP == "setup"
+    assert groups == {"setup": ["reach_map"], "handling": ["free_move"], "cued_reaching": ["cued_reach", "chained_reach"], "routes": ["maze_gen"],
                       "choices": ["colour_rule", "n_choice"], "search": ["forage"]}
     assert [e.key for e in experiments.EXPERIMENTS if e.card == "cued_reach"] == ["move_horizontal", "move_vertical",
                                                                                    "move_rails", "move_free"]
