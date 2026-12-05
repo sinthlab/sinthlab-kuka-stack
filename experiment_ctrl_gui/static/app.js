@@ -150,7 +150,7 @@ const store = {
 
 const S = {
   experiments: [], groups: [], group: "experiments", selected: new URLSearchParams(location.search).get("exp") || store.get("exp", "free_move"),
-  tab: new URLSearchParams(location.search).get("tab") || store.get("tab", "live"),   // ?exp=maze&tab=run
+  tab: new URLSearchParams(location.search).get("tab") || store.get("tab", "live"),   // ?exp=maze_gen&tab=run
   // The settings view: task (today's few), monkey (the profile's, as this task uses them) or all (Live / Per-run / Fixed).
   pview: new URLSearchParams(location.search).get("view") || store.get("pview", "task"),
   prof: null, profSig: null,      // /api/profile: the monkey, its profile, the layout, the change log
@@ -601,7 +601,7 @@ function renderParams(force = false) {
   const mode = paramMode(), s = statusLive();
   const liveVals = mode === "running" && s ? s.live : null, pending = mode === "running" && s ? s.pending : null;
   const layered = data.params.some((p) => p.layer !== "other");      // has a Task view
-  const profiled = data.params.some((p) => p.layer === "profile");   // the monkey's profile applies (not Navin's tasks)
+  const profiled = data.params.some((p) => p.layer === "profile");   // the monkey's profile applies to this task
   const view = !layered ? "all" : S.pview === "monkey" && !profiled ? "task" : S.pview;
   const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, data.params.map((p) => [p.value, p.edited, p.saved_live])]);
   if (!force && sig === S.renderSig) return;

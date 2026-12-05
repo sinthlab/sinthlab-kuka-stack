@@ -124,10 +124,7 @@ monitor and task actions and updates the quiet-window and timeout durations. The
 `live_params.py` has no ROS import, so the dashboard loads it from the source tree whether or not
 ROS is sourced; the orchestrators import the same module, so the two cannot disagree. It also holds
 the checks, which `check_value()` applies on both sides:
-- `LIMITS` (ranges), `CHOICES` (enums) and `STEPS` (a step makes the dashboard draw a **slider**
-  next to the text box, e.g. the maze's turns, in steps of 1; the text box still takes any value in range).
-  `limits_for(name, context)` looks the range up in `LIMITS`; it accepts the other values in effect
-  (`context`) for a range that would depend on another value, but no range does now;
+- `LIMITS` (ranges), `CHOICES` (enums) and `STEPS` (a step makes the dashboard draw a **slider** next to the text box, e.g. the maze's turns, in steps of 1; the text box still takes any value in range). `limits_for(name, context)` looks the range up in `LIMITS`; it accepts the other values in effect (`context`) for a range that would depend on another value, but no range does now;
 - **poses** (`check_pose`): 7 values, within `IIWA7_LIMITS_DEG`, and not a straight arm
   (max(|A2|, |A4|, |A6|) ≥ `STRAIGHT_BELOW_DEG`, 12°: below that the arm is singular);
 - **pairs**, checked against the other values in force (`context`): the start pose against the park pose, whose elbows (A4) must bend the same way (`check_same_elbow`); a rail's ends and the choice geometry against their tolerances (`CHOICE_GEOMETRY`); N-Choice's `p_min` against `p_max`; the sync and reward outputs, which must all differ; and the haptic ranges.

@@ -45,7 +45,7 @@ class StartGrid:
 
     def offset_xyz(self, plane: str, ab) -> np.ndarray:
         if plane not in PLANES:
-            raise ValueError(f"random_start.plane must be one of {list(PLANES)}, got {plane!r}")
+            raise ValueError(f"plane must be one of {list(PLANES)}, got {plane!r}")
         a, b = (float(v) for v in ab)
         off = np.zeros(3)
         ia, ib = PLANES[plane]

@@ -49,7 +49,7 @@ _COMMON = [
 _REWARD = ["reward_pulse.enabled", "reward_pulse.output", "reward_pulse.pulse_ms",
            "reward_pulse.count", "reward_pulse.gap_ms"]
 
-# Move speed of every joint-space move (start, park, the perturbation): one scale per move that
+# Move speed of every joint-space move (to the start, to park): one scale per move that
 # time-stretches it -- 0.5 = twice as long, 2 = half as long. It scales that move's v/a/j limits
 # (move_to_pos_*, per-run) by s, s^2, s^3, so it changes every move, however short. The raw limits
 # barely do: on these few-degree moves v never binds and a/j act through square / cube roots.

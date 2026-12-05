@@ -33,7 +33,7 @@ The files sit at the paths they had in the repository, under this folder:
 | `analysis/` | `maze_drag.py` and its figure |
 | `docs/tasks/` | the three task pages |
 
-The files are those of `main` at 79ed71b (2026-12-05), the last commit where the three tasks ran from the dashboard.
+The files are those of `main` at 79ed71b (2026-12-05), the last commit where the three tasks ran from the dashboard. The task pages' links to the root README point at its version at that commit, which still has these tasks' sections.
 
 ## Reading old recordings
 

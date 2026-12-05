@@ -1,19 +1,8 @@
 # Sinthlab KUKA Stack
 
-A ROS 2 (Jazzy) control stack for running **compliant free-movement experiments** on a KUKA
-LBR iiwa7: the monkey moves the apple at the end of the arm, and the arm follows his push through an
-admittance. It is built as an *overlay* on top of the [`lbr_fri_ros2_stack`][^1], adding the
-high‑level experiment orchestration, motion actions, and the KUKA Sunrise (FRI) applications
-needed to drive the arm.
+A ROS 2 (Jazzy) control stack for running **compliant free-movement experiments** on a KUKA LBR iiwa7: the monkey moves the apple at the end of the arm, and the arm follows his push through an admittance. It is built as an *overlay* on top of the [`lbr_fri_ros2_stack`][^1], adding the high‑level experiment orchestration, motion actions, and the KUKA Sunrise (FRI) applications needed to drive the arm.
 
-All experiments run in FRI **position** mode, with the **cabinet** (`LbrImpedanceControlServer`)
-providing the Cartesian spring at 1000 Hz. Every task runs on one node, `free_move_orchestrator`. The
-moves to the start and to park stream **joint** setpoints via `LBRJointPositionCommandController`;
-during the trial the admittance moves the spring's **Cartesian equilibrium** at the hand's force ÷
-damping, streamed via `kuka_clik_controller`. Python state machines sequence each trial
-(park → start → go cue → movement → outcome → park → repeat). Three earlier tasks (Apple Pluck,
-Restricted Plane and the fixed-rail Maze) are retired; their code and pages are in
-[archive/legacy_tasks](archive/legacy_tasks/README.md).
+All experiments run in FRI **position** mode, with the **cabinet** (`LbrImpedanceControlServer`) providing the Cartesian spring at 1000 Hz. Every task runs on one node, `free_move_orchestrator`. The moves to the start and to park stream **joint** setpoints via `LBRJointPositionCommandController`; during the trial the admittance moves the spring's **Cartesian equilibrium** at the hand's force ÷ damping, streamed via `kuka_clik_controller`. Python state machines sequence each trial (park → start → go cue → movement → outcome → park → repeat). Three earlier tasks (Apple Pluck, Restricted Plane and the fixed-rail Maze) are retired; their code and pages are in [archive/legacy_tasks](archive/legacy_tasks/README.md).
 
 The repo also carries the physical end of the rig: the parametric
 [end‑effector design](end_effector_design/README.md) and the

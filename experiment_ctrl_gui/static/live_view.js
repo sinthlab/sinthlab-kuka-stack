@@ -112,8 +112,8 @@ class LiveView {
     ctx.beginPath(); ctx.moveTo(w - 12 - 0.05 * k, h - 12); ctx.lineTo(w - 12, h - 12); ctx.stroke();
     ctx.fillStyle = css("--muted"); ctx.fillText("5 cm", w - 12 - 0.05 * k, h - 18);
 
-    const colour = { rail: css("--info"), wall: css("--warn"), threshold: css("--accent"), floor: css("--err"),
-      trip: css("--err"), start: css("--muted"), option: css("--muted"), perturbed: css("--live"),
+    const colour = { rail: css("--info"), wall: css("--warn"), floor: css("--err"),
+      trip: css("--err"), start: css("--muted"), option: css("--muted"),
       guide: css("--muted"), goal: css("--ok"), end: css("--ok") };
     const stroke = (s, width = 2, dash = []) => { ctx.strokeStyle = colour[s.role] || css("--ink"); ctx.lineWidth = width; ctx.setLineDash(dash); };
     // Labels: skip one that would overlap a label already drawn (points stacked in this view).
@@ -147,7 +147,7 @@ class LiveView {
         stroke(s, 2); ctx.arc(xAt(s.c[1]), yAt(s.c[0]), s.r * k, 0, 2 * Math.PI); ctx.stroke();
       } else if (s.kind === "box") {
         // Each finite side is a wall line in this view; an open side is not drawn.
-        stroke(s, s.role === "threshold" ? 2 : 2.5, s.role === "threshold" ? [6, 4] : []);
+        stroke(s, 2.5);
         const h0 = s.min[view.h], h1 = s.max[view.h], v0 = s.min[view.v], v1 = s.max[view.v];
         const L = h0 === null ? 0 : xAt(h0), Rr = h1 === null ? w : xAt(h1);
         const T = v0 === null ? (view.vSign < 0 ? h : 0) : yAt(v0), B = v1 === null ? (view.vSign < 0 ? 0 : h) : yAt(v1);
