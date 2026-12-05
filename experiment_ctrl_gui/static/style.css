@@ -477,7 +477,7 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 /* Fixed widths, so the dividers stay put whether idle, running or paused: only Task stretches, taking the room
    left, its chips wrapping inside it. */
 .rb-monkey { flex: none; }
-.rb-monkey .monkey-row select { padding: 4px 8px; flex: none; width: 170px; }
+.rb-monkey .monkey-row select { padding: 4px 8px; flex: none; width: 190px; }
 .rb-setup { flex: none; width: 214px; }
 .rb-task { min-width: 0; flex: 1 1 340px; }
 .rb-reward { flex: none; width: 350px; }
@@ -509,6 +509,8 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .rb-run { display: flex; flex-direction: column; gap: 6px; width: 270px; }
 .rb-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: var(--step-h); }
 .rb-btns #btn-start { grid-column: 1 / -1; }
+.rb-btns #btn-pause { grid-column: 1; }
+.rb-btns #btn-stop { grid-column: 2; }      /* Stop's place even when it shows alone (Cancel start) */
 .rb-btns .btn { height: 100%; font-size: 15px; padding: 0 10px; border-radius: 10px; white-space: normal; line-height: 1.2; }
 .rb-btns .btn.primary { font-size: 17px; }
 .run-stats { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 13px; white-space: nowrap; text-align: center;
