@@ -7,7 +7,8 @@
     # the arm reaches the right tool pose in a wrong-looking (or self-colliding) shape.
     #
     # This overlay is loaded AFTER iiwa7_hardware_controllers.yaml and overrides it, so each experiment
-    # can carry its own posture instead of sharing one. This is only the launch files' DEFAULT, for a launch
-    # that names none: every task's launch file names its own (clik_nullspace_pretrain*.yaml). It was the
-    # archived Restricted Plane's posture (archive/legacy_tasks/).
+    # can carry its own posture instead of sharing one. This is only the DEFAULT, for a launch that names
+    # none (iiwa7_hardware.launch.py run alone): free_move.launch.py builds every task's posture from its
+    # settings file's start pose (helpers/clik_posture.py). It was the archived Restricted Plane's posture
+    # (archive/legacy_tasks/).
     nullspace_desired_configuration: [0.0, -4.16, 0.15, -49.23, 3.88, 41.27, 0.0]  # preferred arm posture A1..A7 [deg]

@@ -147,7 +147,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Dashboard | Choices › Color Rule |
 | Tabs | **Rail** · No rail (default in bold). They set `free_move.rail_axis`, per-run: chosen before Start. |
 | Parameter file | [`colour_rule.yaml`](../../sinthlab_bringup/config/colour_rule.yaml) |
-| Launch file | [`iiwa7_colour_rule.launch.py`](../../sinthlab_bringup/launch/iiwa7_colour_rule.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=colour_rule` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |

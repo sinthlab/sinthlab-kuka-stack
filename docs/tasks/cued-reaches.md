@@ -72,7 +72,7 @@ The ends are named by where they are, seen from the front of the arm: left / rig
 
 ### The rails and the ring
 
-**Reach.** Holding the tool's orientation from the maze start, sideways to ±0.15 m and down to −0.12 m are fine (every joint at least 17 deg from its limit; at −0.12 m the apple bottom is at 0.90 m, above the 0.88 m floor). Up is the limit: the arm nears a singular pose above +0.02 m, and +0.08 m is out of reach. So the vertical span is −0.12 to +0.02 m, and **Vertical** starts in its middle, 5 cm below the maze start (A1 to A7 `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]`, CLIK posture `config/clik_nullspace_pretrain_vertical.yaml`). Its rail is ±0.07 m: the apple bottom at 0.90 to 1.04 m, every 1 cm of it solved with every joint 17 to 31 deg from its limit. **Horizontal** starts at the maze start, with the maze's CLIK posture (`config/clik_nullspace_pretrain.yaml`).
+**Reach.** Holding the tool's orientation from the maze start, sideways to ±0.15 m and down to −0.12 m are fine (every joint at least 17 deg from its limit; at −0.12 m the apple bottom is at 0.90 m, above the 0.88 m floor). Up is the limit: the arm nears a singular pose above +0.02 m, and +0.08 m is out of reach. So the vertical span is −0.12 to +0.02 m, and **Vertical** starts in its middle, 5 cm below the maze start (A1 to A7 `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]`; the CLIK posture is built from it at launch). Its rail is ±0.07 m: the apple bottom at 0.90 to 1.04 m, every 1 cm of it solved with every joint 17 to 31 deg from its limit. **Horizontal** starts at the maze start, the CLIK posture likewise built from it.
 
 **The ring.** The 60 LEDs are addressed in data order from the ring's `DIN`, so quarter q is pixels 15q to 15q + 14 (the board's `/segments`, or `SEG` with `factor=4`; [ring addressing](../../end_effector_metro_code/README.md#ring-addressing-on-the-arm)). At the start poses, seen from the front of the arm:
 
@@ -229,7 +229,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Dashboard | Cued reaching › Cued Reaches › Horizontal |
 | Tabs | **Either end** · Restricted cued · Cued, can correct · Cued, one choice (default in bold). They set `centre_out.target`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_horizontal.yaml`](../../sinthlab_bringup/config/pretrain_move_horizontal.yaml) |
-| Launch file | [`iiwa7_pretrain_move_horizontal.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_horizontal.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=pretrain_move_horizontal` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
@@ -436,7 +436,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Dashboard | Cued reaching › Cued Reaches › Vertical |
 | Tabs | **Either end** · Restricted cued · Cued, can correct · Cued, one choice (default in bold). They set `centre_out.target`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_vertical.yaml`](../../sinthlab_bringup/config/pretrain_move_vertical.yaml) |
-| Launch file | [`iiwa7_pretrain_move_vertical.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_vertical.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=pretrain_move_vertical` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
@@ -643,7 +643,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Dashboard | Cued reaching › Cued Reaches › Rails (switchable) |
 | Tabs | **Either end** · Restricted cued · Cued, can correct · Cued, one choice (default in bold). They set `centre_out.target`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_rails.yaml`](../../sinthlab_bringup/config/pretrain_move_rails.yaml) |
-| Launch file | [`iiwa7_pretrain_move_rails.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_rails.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=pretrain_move_rails` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
@@ -858,7 +858,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Dashboard | Cued reaching › Cued Reaches › Free (3-D) |
 | Tabs | **Any direction** · Cued (default in bold). They set `free_reach.cue`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`pretrain_move_free.yaml`](../../sinthlab_bringup/config/pretrain_move_free.yaml) |
-| Launch file | [`iiwa7_pretrain_move_free.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_move_free.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=pretrain_move_free` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |

@@ -36,7 +36,7 @@ flowchart LR
         PAR["params.py · experiments.py<br/>YAML → typed, tiered params"]
     end
     subgraph R["ROS 2 (namespace /lbr)"]
-        L["ros2 launch sinthlab_bringup<br/>iiwa7_*.launch.py<br/>[params_file:=runs/…yaml]<br/>[clik_nullspace_cfg:=runs/…yaml]"]
+        L["ros2 launch sinthlab_bringup<br/>free_move.launch.py task:=…<br/>[params_file:=runs/…yaml]"]
         O["orchestrator<br/>+ ExperimentControl"]
         HW["lbr_state_broadcaster"]
     end
@@ -138,9 +138,8 @@ Live motion parameters: every move's `speed_scale` is live in every experiment, 
 
 **Launch overrides** (`ExperimentParams.launch_overrides()`):
 - With any edit, the YAML is written to `runs/<exp>_<time>.yaml` and passed as `params_file:=`.
-- If a CLIK experiment's start pose was edited, a matching `runs/<exp>_<time>_clik_nullspace.yaml` is
-  passed as `clik_nullspace_cfg:=`. `iiwa7_hardware.launch.py` joins that argument onto the package
-  directory, and an absolute path replaces the package part, so the generated file is used as is.
+- Every Start passes `task:=` (the YAML's name, `Experiment.task`). The launch builds the CLIK posture from the
+  start pose of the file it runs, so an edited start pose needs nothing more.
 
 ---
 

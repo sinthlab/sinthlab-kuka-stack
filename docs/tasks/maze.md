@@ -172,7 +172,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 |---|---|
 | Dashboard | Routes › Maze |
 | Parameter file | [`maze_gen.yaml`](../../sinthlab_bringup/config/maze_gen.yaml) |
-| Launch file | [`iiwa7_maze_gen.launch.py`](../../sinthlab_bringup/launch/iiwa7_maze_gen.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=maze_gen` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |

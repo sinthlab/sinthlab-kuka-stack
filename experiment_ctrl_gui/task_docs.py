@@ -201,7 +201,7 @@ def _experiment_reference(exp: ex.Experiment, several: bool) -> List[str]:
     sp = exp.smartpad(p.defaults)
     out += [
         f"| Parameter file | {_link('sinthlab_bringup/config/' + exp.params_yaml)} |",
-        f"| Launch file | {_link('sinthlab_bringup/launch/' + exp.launch_file)} |",
+        f"| Launch | {_link('sinthlab_bringup/launch/' + exp.launch_file)} `task:={exp.task}` |",
         f"| Orchestrator node | `{exp.node}` |",
         f"| ROS controller | `{exp.ros_controller}` |",
         f"| SmartPad | {_esc(sp['Cartesian stiffness (K diagonal)'])}; damping {_esc(sp['Damping ratio (D0)'])}; "
