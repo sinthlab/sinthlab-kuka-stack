@@ -249,30 +249,16 @@ function cardsOf(group) {
   }
   return cards;
 }
-function renderSetupTasks(rk, sel) {
-  // The Set-up step's tasks (experiments.SETUP: the Reach Map), each a button that selects it; not in the task menu.
-  const box = $("#setup-tasks"), setup = S.groups.filter((g) => !g.menu).map((g) => g.key);
-  box.innerHTML = "";
-  for (const e of S.experiments.filter((x) => setup.includes(x.group))) {
-    const b = document.createElement("button"), on = sel && sel.key === e.key;
-    b.className = `btn small${on ? " on" : ""}`; b.textContent = e.label + (e.key === rk ? " ●" : on ? "" : "…");
-    b.disabled = !!rk && rk !== e.key;
-    b.title = b.disabled ? `Stop ${expLabel(rk)} to run ${e.label}` : on ? `${e.label} is selected: press Start` : `${e.summary} Selects ${e.label}; Start runs it.`;
-    b.onclick = () => { if (!on && !b.disabled) select(e.key); };
-    box.appendChild(b);
-  }
-}
 function renderExperiments() {
   // The run bar's task picker: one drop-down of cards, grouped by training stage (the GROUPS in the menu), then
-  // chips for the card's variant (Rail: Horizontal / Vertical) and the selected experiment's paradigm. A set-up
-  // task (the Reach Map) is selected from the Set-up step: the drop-down then shows its name but does not list it.
+  // chips for the card's variant (Rail: Horizontal / Vertical) and the selected experiment's paradigm. A profile
+  // task (the Reach Map) is selected from Profile…: the drop-down then shows its name but does not list it.
   const box = $("#task-picker"), rk = runningKey(), sel = exp(S.selected);
   const selCard = sel ? (sel.card || sel.key) : null;
-  renderSetupTasks(rk, sel);
   const cards = S.groups.map((g) => ({ g, cs: cardsOf(g.key) }));
-  const menu = cards.filter(({ g }) => g.menu), setupSel = cards.some(({ g, cs }) => !g.menu && cs.some((c) => c.key === selCard));
+  const menu = cards.filter(({ g }) => g.menu), profileSel = cards.some(({ g, cs }) => !g.menu && cs.some((c) => c.key === selCard));
   box.innerHTML = `<select id="task-select" aria-label="Task"${rk ? ` disabled title="Stop ${esc(expLabel(rk))} to change the task"` : ""}>` +
-    (setupSel ? `<option value="${esc(selCard)}" hidden selected>${esc(sel.label)}</option>` : "") + menu.map(({ g, cs }) =>
+    (profileSel ? `<option value="${esc(selCard)}" hidden selected>${esc(sel.label)}${sel.key === rk ? " ● running" : ""}</option>` : "") + menu.map(({ g, cs }) =>
     `<optgroup label="${esc(g.label)}">` + cs.map((c) => `<option value="${esc(c.key)}"${c.key === selCard ? " selected" : ""}>` +
       `${esc(c.label)}${c.members.some((m) => m.key === rk) ? " ● running" : ""}</option>`).join("") + `</optgroup>`).join("") + `</select>`;
   $("#task-select").onchange = (ev) => {
@@ -1099,6 +1085,25 @@ async function openSaveDialog(rewardOnly = false) {
   };
   $("#save-dlg").showModal();
 }
+// The profile tasks (experiments.PROFILE: the Reach Map, run once or twice per animal), under the profile's Reach
+// section rather than in the task menu: when it last set the reach, and a button that selects it (Start runs it).
+function profileTasks(pr) {
+  const leg = [...document.querySelectorAll("#profile-fields legend")].find((l) => l.textContent === "Reach");
+  if (!leg) return;
+  const groups = S.groups.filter((g) => !g.menu).map((g) => g.key), rk = runningKey(), map = pr.profile && pr.profile.reach_map;
+  for (const e of S.experiments.filter((x) => groups.includes(x.group))) {
+    const row = document.createElement("div"); row.className = "pf-tasks";
+    const b = document.createElement("button"); b.type = "button"; b.className = "btn small";
+    b.textContent = `Run the ${e.label}…`; b.disabled = !!rk;
+    b.title = rk ? `Stop ${expLabel(rk)} first` : `${e.summary} Selects ${e.label}; press Start to run it.`;
+    b.onclick = () => { $("#profile-dlg").close(); select(e.key); };
+    const when = document.createElement("span");
+    when.textContent = e.key !== "reach_map" ? "" : map ? `Last set from the ${e.label} on ${map.saved || "?"} (${map.n_movements ?? "?"} movements).`
+      : `Not yet measured with the ${e.label}.`;
+    row.append(b, when);
+    leg.parentElement.querySelector(".pf-help").after(row);
+  }
+}
 async function openProfileDialog() {
   await loadProfile();
   const pr = S.prof, cur = curSubject(); if (!pr || !cur || cur === "test") return;
@@ -1115,6 +1120,7 @@ async function openProfileDialog() {
         : `<input type="number" id="${id}" data-field="${esc(f.name)}" step="any" value="${esc(v ?? "")}"${f.limits.length ? ` min="${f.limits[0]}" max="${f.limits[1]}"` : ""}>`;
       return `<div class="pf"><label for="${id}">${esc(f.label)}</label>${ctl}<div class="pf-sub">${esc(f.help)}${f.limits.length ? ` (${f.limits[0]}–${f.limits[1]})` : ""}</div></div>`;
     }).join("") + `</fieldset>`).join("");
+  profileTasks(pr);
   document.querySelectorAll("#profile-fields [data-field]").forEach((inp) => inp.oninput = inp.onchange = () => {
     const v = vals[inp.dataset.field];
     const now = inp.type === "checkbox" ? inp.checked : Number(inp.value);

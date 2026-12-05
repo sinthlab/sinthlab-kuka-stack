@@ -55,7 +55,7 @@ class Experiment:
     ros_controller: str
     launch_args: Dict[str, str] = field(default_factory=dict)
     clik_nullspace: Optional[str] = None
-    group: str = ""                # the training stage it is listed under in the task menu (GROUPS), or SETUP
+    group: str = ""                # the training stage it is listed under in the task menu (GROUPS), or PROFILE
     # What one trial is: "trial" (a trial with an outcome) or "session" (one free-movement session per trial,
     # ended by session_sec or Stop). Live changes wait for the next one; the run view and the demo follow it.
     unit: str = "trial"
@@ -135,10 +135,10 @@ EXPERIMENTS += [
         launch_args=dict(_MAZE_LAUNCH), clik_nullspace="clik_nullspace_pretrain.yaml",
     ),
     # Reach Map: Free Move in the frontal plane, mapping how far this monkey reaches in each direction; the
-    # Reach Map view turns the run into his profile's reach. Run once or twice per animal, from the run bar's
-    # Set-up step rather than the task menu.
+    # Reach Map view turns the run into his profile's reach. Run once or twice per animal (he sits in the same
+    # place every day), from his profile rather than the task menu.
     Experiment(
-        key="reach_map", label="Reach Map", group="setup", unit="session",
+        key="reach_map", label="Reach Map", group="profile", unit="session",
         summary="Measure reach in each direction and save the results to the monkey’s profile.",
         launch_file="iiwa7_reach_map.launch.py",
         params_yaml="reach_map.yaml", node="free_move_orchestrator",
@@ -304,13 +304,13 @@ EXPERIMENTS.insert(0, Experiment(
 BY_KEY = {e.key: e for e in EXPERIMENTS}
 for _e in EXPERIMENTS:
     assert _e.stiffness_profile in SMARTPAD_PROFILES, f"{_e.key}: unknown SmartPad profile {_e.stiffness_profile!r}"
-# The groups, in training order (Zach, 2026-12-05). SETUP comes first: a task run to set up a monkey (the Reach
-# Map, which fills his profile), opened from the run bar's Set-up step and left out of the task menu. Then the
-# task menu: handling the arm, cued reaches, and the tasks built on them. Within a group, tasks keep their order
-# in EXPERIMENTS.
-SETUP = "setup"
-GROUPS = [(SETUP, "Set-up"), ("handling", "Handling"), ("cued_reaching", "Cued reaching"), ("routes", "Routes"),
-          ("choices", "Choices"), ("search", "Search")]
+# The groups, in training order (Zach, 2026-12-05). PROFILE comes first: a task that measures a monkey for his
+# profile (the Reach Map), run once or twice per animal, opened from the profile (Profile…) and left out of the
+# task menu. Then the task menu: handling the arm, cued reaches, and the tasks built on them. Within a group,
+# tasks keep their order in EXPERIMENTS.
+PROFILE = "profile"
+GROUPS = [(PROFILE, "Monkey profile"), ("handling", "Handling"), ("cued_reaching", "Cued reaching"),
+          ("routes", "Routes"), ("choices", "Choices"), ("search", "Search")]
 for _e in EXPERIMENTS:
     assert _e.group in dict(GROUPS), f"{_e.key}: unknown group {_e.group!r}"
 

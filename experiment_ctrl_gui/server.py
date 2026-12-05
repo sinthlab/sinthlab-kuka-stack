@@ -1179,7 +1179,7 @@ def make_handler(app: App):
                     "card_summary": ex.CARDS.get(e.card, ("", ""))[1] if e.card else "", "variant": e.variant,
                 } for e in ex.EXPERIMENTS])
             if path == "/api/groups":
-                return self._json([{"key": k, "label": v, "menu": k != ex.SETUP} for k, v in ex.GROUPS])
+                return self._json([{"key": k, "label": v, "menu": k != ex.PROFILE} for k, v in ex.GROUPS])
             if path == "/api/live_view":
                 app.live_update()
                 s = app.status()

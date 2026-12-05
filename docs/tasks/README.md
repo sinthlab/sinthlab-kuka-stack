@@ -7,7 +7,7 @@ What every task shares (installing the stack, starting the dashboard, the quiet 
 ## The tasks
 
 <!-- BEGIN GENERATED: index (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
-**Set-up**
+**Monkey profile**
 
 | Task | Variants (experiment key) | Status | Page |
 |---|---|---|---|

@@ -22,15 +22,15 @@ function renderTare() {
   if (!show) return;
   const rec = d.record;
   let text, hint = "";
-  if (!d.enabled) text = `Tare <span class="muted">off</span>`, hint = "Off: each trial's quiet window measures it. ";
-  else if (d.valid) text = `Tare <span class="ok">${esc(rec.age)} old</span>`;
-  else if (d.source === "here") text = `Tare <span class="muted">measured at Start</span>`;
+  if (!d.enabled) text = `<span class="muted">Calibration off</span>`, hint = "Off: each trial's quiet window measures the tare. ";
+  else if (d.valid) text = `Last calibrated <span class="ok">${esc(rec.age)} ago</span>`;
+  else if (d.source === "here") text = `<span class="muted">Calibrates at Start</span>`;
   else {
-    text = `Tare <span class="warn">${rec ? `too old (${esc(rec.age)})` : "none for this pose"}</span>`;
+    text = `<span class="warn">${rec ? `Last calibrated ${esc(rec.age)} ago: too old` : "Not calibrated at this pose"}</span>`;
     hint = d.source === "saved" ? "Calibrate with the chair empty before Start. " : "Start will calibrate in the run. ";
   }
   $("#tare-text").innerHTML = text;
-  card.title = hint + (rec ? `Measured ${rec.measured_at} by ${rec.by}: tare ${rec.tare_n.join(", ")} N. ` : "")
+  card.title = "The tare: the force the sensor reads with nothing touching the apple. " + hint + (rec ? `Measured ${rec.measured_at} by ${rec.by}: tare ${rec.tare_n.join(", ")} N. ` : "")
     + `Valid ${d.max_age_h} h, under ${d.profile}.`
     + (d.shared_with.length ? ` Also serves ${d.shared_with.join(", ")}.` : "");
   $("#btn-calibrate").disabled = TARE.busy || !d.enabled;
