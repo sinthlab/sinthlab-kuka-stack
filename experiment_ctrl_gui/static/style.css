@@ -621,7 +621,7 @@ table.hist tr.sel td { background: color-mix(in srgb, var(--accent) 8%, transpar
 .mz-lab { font-size: 0.0065px; fill: var(--muted); text-anchor: middle; font-family: var(--sans); }
 
 /* The selected task's saved tare calibration, in the run bar's Set-up step (tare.js). */
-.rb-tare { display: flex; align-items: center; gap: 6px; font-size: 12px; white-space: nowrap; }
+.rb-tare .tare-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; }   /* as .rb-sub, never cut */
 .rb-tare .ok { color: var(--ok); font-weight: 650; }
 .rb-tare .warn { color: var(--warn); font-weight: 650; }
 .rb-tare .muted { color: var(--muted); }

@@ -36,7 +36,7 @@ function renderTare() {
   $("#btn-calibrate").disabled = TARE.busy || !d.enabled;
   const all = $("#btn-calibrate-all");
   all.disabled = TARE.busy || d.all_running || !d.all.length;
-  all.title = d.all.length ? `Calibrate all, one launch per start pose: ${d.all.join("; ")}`
+  all.title = d.all.length ? `One launch per start pose: ${d.all.join("; ")}`
     : `Every start pose was calibrated in the last ${d.fresh_min} min`;
 }
 
