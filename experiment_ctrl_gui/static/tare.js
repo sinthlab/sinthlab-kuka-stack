@@ -1,7 +1,7 @@
 // The standalone tare calibration (experiment_ctrl_gui/tare.py): the selected task's saved calibration, its age,
 // and Calibrate, which runs the task's own launch alone with the chair empty, and Calibrate all, which does that once
-// per start pose and stiffness profile the tasks use. Shown only between runs, in the run bar's Set-up step, for the
-// tasks that have the calibration (the free-move tasks). The step is ticked while the tare needs nothing before
+// per start pose and stiffness profile the tasks use. In the run bar's Set-up step, for the tasks that have the
+// calibration (the free-move tasks); during a run the buttons stay, greyed, so the bar keeps its shape. The step is ticked while the tare needs nothing before
 // Start (valid, off, measured at Start, or not used), and during a run. Uses app.js's S, $, esc, api, act and statusLive.
 const TARE = { key: null, data: null, busy: false };
 
@@ -18,8 +18,17 @@ function renderTare() {
     const done = running || !d.applies || !d.enabled || d.valid || d.source === "here";
     num.classList.toggle("done", done); num.textContent = done ? "✓" : "2";
   }
-  card.classList.toggle("hidden", !show);
-  if (!show) return;
+  const busyRun = !!S.app && !tareIdle();
+  card.classList.toggle("hidden", !show && !busyRun);
+  if (!show) {
+    if (busyRun) {
+      const cal = TARE.busy || (statusLive() && statusLive().phase === "tare_calibration");
+      $("#tare-text").innerHTML = `<span class="muted">${cal ? "Calibrating…" : "Fixed during the run"}</span>`;
+      card.title = "The tare in use was set at Start; Calibrate works again once the run has stopped.";
+      $("#btn-calibrate").disabled = $("#btn-calibrate-all").disabled = true;
+    }
+    return;
+  }
   const rec = d.record;
   let text, hint = "";
   if (!d.enabled) text = `<span class="muted">Calibration off</span>`, hint = "Off: each trial's quiet window measures the tare. ";

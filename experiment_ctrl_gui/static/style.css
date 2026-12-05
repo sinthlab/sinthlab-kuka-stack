@@ -474,10 +474,15 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .rb-lab { font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
 .rb-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .rb-sub .btn { padding: 1px 7px; font-size: 11px; }
-.rb-monkey .monkey-row select { padding: 4px 8px; }
-.rb-task { min-width: 0; flex: 1 1 340px; }   /* takes the room left, its chips wrapping inside it */
+/* Fixed widths, so the dividers stay put whether idle, running or paused: only Task stretches, taking the room
+   left, its chips wrapping inside it. */
+.rb-monkey { flex: none; }
+.rb-monkey .monkey-row select { padding: 4px 8px; flex: none; width: 170px; }
+.rb-setup { flex: none; width: 214px; }
+.rb-task { min-width: 0; flex: 1 1 340px; }
+.rb-reward { flex: none; width: 350px; }
 .task-picker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.task-picker select { font-weight: 650; padding: 4px 8px; max-width: 220px; }
+.task-picker select { font-weight: 650; padding: 4px 8px; width: 200px; }
 .chips { display: inline-flex; gap: 3px; flex-wrap: wrap; align-items: center; }
 .chips .chips-lab { font-size: 10.5px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin-right: 2px; }
 .chip { font: inherit; font-size: 12.5px; font-weight: 650; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line);
@@ -493,17 +498,21 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .rb-reward .big { font-weight: 750; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .rb-reward .ml { color: var(--info); font-weight: 650; white-space: nowrap; }
 .rb-reward .ml.extrapolated { color: var(--warn); }
-.rb-reward .nxt { color: var(--live); font-weight: 650; font-size: 12px; white-space: nowrap; }
+.rb-reward .rb-sub.nxt { color: var(--live); font-weight: 650; }
 .rb-reward .btn.step { padding: 2px 7px; font-family: var(--mono); }
 .rb-reward .pop { position: absolute; right: 0; top: calc(100% + 6px); z-index: 8; background: var(--panel); border: 1px solid var(--line);
   border-radius: 9px; padding: 10px 12px; box-shadow: 0 10px 30px rgba(0,0,0,.2); width: 300px; font-size: 12.5px; }
 .rb-reward .pop input { width: 80px; font-family: var(--mono); }
 .rb-reward .pop .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
-.rb-run { display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
-.rb-btns { display: flex; gap: 8px; align-items: center; height: var(--step-h); }
-.rb-btns .btn { height: 100%; font-size: 15px; padding: 0 16px; border-radius: 10px; }
-.rb-btns .btn.primary { font-size: 17px; padding: 0 26px; }
-.run-stats { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 13px; white-space: nowrap; }
+/* The run buttons, in one fixed block: Start fills it; while running, Pause (or Resume) and Stop share it in the
+   same two places; the clock sits under them. */
+.rb-run { display: flex; flex-direction: column; gap: 6px; width: 270px; }
+.rb-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: var(--step-h); }
+.rb-btns #btn-start { grid-column: 1 / -1; }
+.rb-btns .btn { height: 100%; font-size: 15px; padding: 0 10px; border-radius: 10px; white-space: normal; line-height: 1.2; }
+.rb-btns .btn.primary { font-size: 17px; }
+.run-stats { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 13px; white-space: nowrap; text-align: center;
+  overflow: hidden; text-overflow: ellipsis; }
 .run-stats .k { color: var(--muted); font-weight: 500; font-size: 11px; margin-right: 3px; }
 /* The slim second row: status pills (indicators, a dot before the text, never clickable), then the buttons to
    the other pages (squared, raised, behind a divider). */
