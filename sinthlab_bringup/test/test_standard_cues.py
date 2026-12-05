@@ -179,8 +179,9 @@ def _orchestrator(monkeypatch, name):
 
 @pytest.mark.parametrize("paid", [True, False])
 def test_navins_tasks_play_the_reward_cue_only_with_the_juice(monkeypatch, paid):
-    """Apple Pluck's and Restricted Plane's snap, the fixed maze's checkpoints and goal: the reward tone and the
-    white ring only when the reward is given (reward_pulse.enabled, reward_pulse.maze_checkpoints)."""
+    """Apple Pluck's and Restricted Plane's snap, the fixed maze's checkpoints and goal: the white ring only when the
+    reward is given (reward_pulse.enabled, reward_pulse.maze_checkpoints). The reward tone is never started here:
+    the reward starts it with its pulse (test_reward_tone_with_pulse.py)."""
     from unittest.mock import Mock
     for name in ("apple_pluck", "restricted_plane"):
         cls = _orchestrator(monkeypatch, name)
@@ -188,20 +189,20 @@ def test_navins_tasks_play_the_reward_cue_only_with_the_juice(monkeypatch, paid)
         node.control.pays.side_effect = lambda token: paid and token == "snap"
         node.monitor.current_disp.return_value = 0.1
         cls.on_monitor_snap(node)
-        assert node.audio_cue_snap.start.call_count == node.visual_cue_snap.show_reward.call_count == int(paid), name
+        assert node.visual_cue_snap.show_reward.call_count == int(paid), name
+        node.audio_cue_snap.start.assert_not_called()
         node.visual_cue_snap.start.assert_not_called()           # never the board's saved pattern
     cls = _orchestrator(monkeypatch, "maze")
     node = Mock(_trial_ending=False)
     node.control.pays.side_effect = lambda token: paid and token in ("checkpoint", "goal")
     cls.on_checkpoint_reward(node, 0)
-    assert node.reward_cue.start.call_count == node.reward_cue_visual.show_reward.call_count == int(paid)
+    assert node.reward_cue_visual.show_reward.call_count == int(paid)
     cls._end_trial(node, "goal")
-    assert node.reward_cue.start.call_count == 2 * int(paid)
     assert node.goal_cue_visual.show_reward.call_count == int(paid)
     node.reward_cue_visual.start.assert_not_called(), node.goal_cue_visual.start.assert_not_called()
     node._trial_ending = False
     cls._end_trial(node, "response_timeout")                 # a time-out: no tone, ever
-    assert node.reward_cue.start.call_count == 2 * int(paid)
+    node.reward_cue.start.assert_not_called()
 
 
 class _Timer:
