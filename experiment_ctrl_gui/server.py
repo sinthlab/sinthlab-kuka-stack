@@ -38,6 +38,7 @@ import run_summary  # noqa: E402
 import kinematics  # noqa: E402
 import install_check  # noqa: E402
 from sinthlab_bringup.helpers import free_reach  # noqa: E402  (on the path via experiments)
+from sinthlab_bringup.helpers import chain_reach  # noqa: E402
 from sinthlab_bringup.helpers import forage  # noqa: E402
 from sinthlab_bringup.helpers import maze_gen  # noqa: E402
 import profiles  # noqa: E402
@@ -407,7 +408,7 @@ class App:
         value = p.set_edit(name, raw)
         current = p.current()
         problem = ((kinematics.floor_problem(current) if name.startswith(kinematics.FLOOR_RELEVANT) else None)
-                   or free_reach.params_problem(current)
+                   or free_reach.params_problem(current) or chain_reach.params_problem(current)
                    or maze_gen.params_problem(current, self.maze_subject()))
         if not problem and p.live_edits != before_live:
             problem = self._save_live_edits(p)
@@ -776,7 +777,8 @@ class App:
         problem = kinematics.floor_problem(current)
         if problem:                              # refuse here, with the reason, before anything launches
             raise ValueError(f"Not starting: {problem}. Change the floor or the pose on the Per-run tab.")
-        problem = forage.params_problem(current, subject) or free_reach.params_problem(current)
+        problem = (forage.params_problem(current, subject) or free_reach.params_problem(current)
+                   or chain_reach.params_problem(current))
         if problem:
             raise ValueError(f"Not starting: {problem}.")
         problem = maze_gen.params_problem(current, subject)  # the generated maze: its layout must fit the area
@@ -1202,7 +1204,8 @@ def make_handler(app: App):
                 # The generated maze: the layout must still fit the area. A reach's end tolerance is left to the
                 # node's gate: it needs the running rail's ends, not the next run's in p.current().
                 merged = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {}), **values}
-                problem = free_reach.params_problem(merged) or maze_gen.params_problem(merged, app.maze_subject())
+                problem = (free_reach.params_problem(merged) or chain_reach.params_problem(merged)
+                           or maze_gen.params_problem(merged, app.maze_subject()))
                 if problem:
                     raise ValueError(problem)
                 ok, msg = app.bridge.set_params(exp, values)

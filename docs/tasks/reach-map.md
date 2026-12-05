@@ -299,7 +299,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_max_n` | `10.0` |  | a resting force above this means someone touched it: keep the previous tare [N] |
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
-| `free_move.rail_axis` | `"frontal"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` | frontal = free in the plane facing the monkey (base Y and Z); fixed in this task |
+| `free_move.rail_axis` | `"frontal"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | frontal = free in the plane facing the monkey (base Y and Z); fixed in this task |
 | `free_move.box.preset` | `"custom"` | `standard` · `more_x` · `most_x` · `centred` · `custom` | standard \| more_x \| most_x \| centred \| custom (the six values below) |
 | `free_move.box.x_min_m` | `-0.05` |  | (custom) back: how far toward -X from the start [m], &lt;= 0 |
 | `free_move.box.x_max_m` | `0.03` |  | (custom) forward: how far toward +X, toward the subject, from the start [m], >= 0 |

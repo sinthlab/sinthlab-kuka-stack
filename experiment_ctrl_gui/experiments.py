@@ -279,6 +279,25 @@ EXPERIMENTS += [
         clik_nullspace="clik_nullspace_pretrain_vertical.yaml",
     ),
 ]
+# Chained Reaches: two cued reaches per trial, linked at a right angle, the second cue lit at the corner (helpers/
+# chain_reach.py). The step between Cued Reaches and the Maze: the tabs go from a felt L, through a felt T (the maze's
+# T junction, cued), to free in the plane. It starts where Cued Reaches Free does.
+EXPERIMENTS += [
+    Experiment(
+        key="chained_reach", label="Chained Reaches", group="experiments",
+        summary="Two cued reaches per trial at a right angle: the second cue lights at the corner.",
+        launch_file="iiwa7_chained_reach.launch.py",
+        params_yaml="chained_reach.yaml", node="free_move_orchestrator",
+        stiffness_profile=required_profile("chained_reach"),
+        ros_controller="kuka_clik_controller",
+        paradigms=[("felt_l", "Felt L"), ("felt_t_retry", "Felt T, can correct"), ("felt_t", "Felt T, one choice"),
+                   ("free", "Free")], paradigm_param="chain.mode",
+        task_settings=("chain.first", "chain.leg_m", "chain.corner_radius_m", "chain.end_tol_m", "chain.cone_deg",
+                       "ring_cue.off_at", "force_release.snatch_after_sec"),
+        launch_args={**_MAZE_LAUNCH, "clik_nullspace_cfg": "config/clik_nullspace_pretrain_vertical.yaml"},
+        clik_nullspace="clik_nullspace_pretrain_vertical.yaml",
+    ),
+]
 # The Color Rule with unsignaled reversals: a task of its own, on the free-move node. Rail
 # or No rail is the run's option (free_move.rail_axis, per-run), with the same criterion.
 EXPERIMENTS += [
@@ -376,7 +395,7 @@ CAUTION: Dict[str, str] = {
     "checkpoint_monitor.relative_to_start": "Must match the rails' corridor_frame (relative = true).",
     "virtual_fixtures.*.type": "Geometry class of this profile. Normally chosen with virtual_fixture_profile instead.",
     "visual_cue.remote_board": "The board's own access point always serves at 192.168.4.1.",
-    "free_move.rail_axis": "Workspace geometry. Use y for a horizontal rail, z for a vertical rail, none for the Free Move box, frontal for the no-rail plane, or rays for N-Choice.",
+    "free_move.rail_axis": "Workspace geometry. Use y for a horizontal rail, z for a vertical rail, none for the Free Move box, frontal for the no-rail plane, rays for N-Choice, maze for the generated maze, or chain for Chained Reaches.",
     "free_move.rail_m??_m": "Rail endpoint relative to the start. A selected monkey’s profile sets the left and right endpoints for a horizontal rail or the lower and upper endpoints for a vertical rail. Upward travel is limited.",
     "resistance.base_stiffness_n_per_m": ("Used only until the SmartPad app reports its profile; from then on the base "
                                           "is the reported stiffness (Uniform 100 = 100, Uniform 400 = 400), and the "
@@ -442,6 +461,12 @@ LABELS: Dict[str, str] = {
     "warm.shrink_trials": "Trials to shrink",
     "warm.fade_trials": "Trials to fade",
     "probe.probability": "Probe trials [fraction]",
+    "chain.mode": "Track (tab)",
+    "chain.first": "First-leg directions",
+    "chain.leg_m": "Leg length [m]",
+    "chain.corner_radius_m": "Corner radius [m]",
+    "chain.end_tol_m": "Goal tolerance [m]",
+    "chain.cone_deg": "Target cone [deg]",
     "free_reach.distance_m": "Reach length [m]",
     "free_reach.cone_deg": "Target cone [deg]",
     "free_reach.directions": "Cued directions",

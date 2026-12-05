@@ -675,6 +675,7 @@ parameter copy; the maze, restricted-plane and pre-training launches also accept
 | 7 | Cued Reaches: Horizontal, Vertical, Rails (switchable), Free (3-D; jumps and bumps) | `iiwa7_pretrain_move_<variant>.launch.py` (`horizontal`, `vertical`, `rails`, `free`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Cued Reaches](docs/tasks/cued-reaches.md) |
 | 8 | Foraging (Plane / 3-D) | `iiwa7_forage.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Foraging](docs/tasks/foraging.md) |
 | 9 | Maze, generated (a new maze each day) | `iiwa7_maze_gen.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Maze](docs/tasks/maze.md#variants) |
+| 10 | Chained Reaches (Felt L, Felt T, Free) | `iiwa7_chained_reach.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Chained Reaches](docs/tasks/chained-reaches.md) |
 | P | Pre-training: Free Move, Reach Map, Restricted Move (Horizontal / Vertical) | `iiwa7_pretrain_free_move.launch.py`, `iiwa7_reach_map.launch.py`, `iiwa7_pretrain_restricted_move_<rail>.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md), [Restricted Move](docs/tasks/restricted-move.md) |
 
 **One control paradigm.** Every scenario uses FRI **POSITION** command mode with the **cabinet**

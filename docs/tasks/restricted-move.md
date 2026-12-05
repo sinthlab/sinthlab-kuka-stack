@@ -280,7 +280,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_max_n` | `10.0` |  | a resting force above this means someone touched it: keep the previous tare [N] |
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
-| `free_move.rail_axis` | `"y"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` | quoted: a bare y is read as true. The rail: the base Y axis through the start (none = free in every direction, as Free Move) |
+| `free_move.rail_axis` | `"y"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | quoted: a bare y is read as true. The rail: the base Y axis through the start (none = free in every direction, as Free Move) |
 | `free_move.rail_min_m` | `-0.15` | -0.3 – 0 | the rail's -Y end, from the start [m]: the equilibrium stops there |
 | `free_move.rail_max_m` | `0.15` | 0 – 0.3 | the rail's +Y end, from the start [m] |
 | `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
@@ -448,7 +448,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_max_n` | `10.0` |  | a resting force above this means someone touched it: keep the previous tare [N] |
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
-| `free_move.rail_axis` | `"z"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` | the rail: the base Z axis through the start (none = free in every direction, as Free Move) |
+| `free_move.rail_axis` | `"z"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | the rail: the base Z axis through the start (none = free in every direction, as Free Move) |
 | `free_move.rail_min_m` | `-0.07` | -0.3 – 0 | the rail's lower end, from the start [m]: the equilibrium stops there (apple bottom 0.90 m) |
 | `free_move.rail_max_m` | `0.07` | 0 – 0.3 | the rail's upper end, from the start [m]: the arm's reach ends just above |
 | `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |

@@ -31,6 +31,8 @@ STEPS.maze_gen = ["trial_start", "at_start", "fixture_active", "cue_go", "armed"
                   "trial_end", "snatch_wait", "snatch"];
 STEPS.move_free = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "grip", "reach",
                    "trial_end", "snatch_wait", "snatch"];
+STEPS.chained_reach = ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "corner", "reach",
+                       "trial_end", "snatch_wait", "snatch"];
 STEPS.move_vertical = STEPS.move_horizontal = STEPS.move_rails = STEPS.colour_rule =
   ["trial_start", "at_start", "fixture_active", "cue_go", "armed", "reach",
    "trial_end", "snatch_wait", "snatch"];
@@ -40,7 +42,7 @@ const STEP_LABEL = {
   perturb_applied: "perturbed", fixture_active: "fixture", maze_armed: "maze active", checkpoint: "checkpoint",
   goal: "goal / timeout", release_wait: "hold", released: "to park", snatch_wait: "hold", snatch: "to park", threshold: "threshold",
   session_end: "session ended", grasp_wait: "wait for grasp", grasp: "grasped", reach: "reach", choice: "choice",
-  grip: "grip", zone: "zone", forage_done: "all found", maze_branch: "dead end",
+  grip: "grip", zone: "zone", forage_done: "all found", maze_branch: "dead end", corner: "corner",
 };
 const PHASE_TEXT = {
   starting: "Starting", trial_start: "At park, before moving to start", at_start: "Quiet window", quiet_end: "Go cue",
@@ -102,6 +104,9 @@ const PHASE_TEXT_BY_EXP = {
   move_free: { target: "Cue lit", armed: "Waiting for a reach", grip: "Reaching", jump: "Apple jumped",
                jump_end: "Waiting for a reach", jump_skipped: null, bump: "Bump", bump_end: "Reaching",
                reach: "Reach rewarded", reach_wrong: "Reach outside the target. No reward" },
+  chained_reach: { target: "First cue lit", armed: "Waiting for the first leg", corner: "At the corner. Second cue lit",
+                   wrong_end: "Wrong arm. Waiting for the cued arm",
+                   reach: "Goal reached and rewarded", reach_wrong: "Wrong way. No reward" },
   reach_map: { armed: "Mapping reach in the frontal plane", session_end: "Session ended",
                move_start: "moving", move_end: "Mapping reach in the frontal plane",
                long_move: "Long movement rewarded", new_best: "New longest reach in this direction rewarded" },
@@ -122,7 +127,7 @@ const GROUP_LABEL = { general: "Session", centre_out: "Choice", rule: "Color Rul
                       reach_map: "Reach map", free_move: "Geometry", reward_pulse: "Reward",
                       apple_pluck_impedance_control_displacement: "Pull", resistance: "Pull", perturb_start: "Perturbation",
                       grasp: "Grasp", virtual_fixtures: "Fixture", free_reach: "Reach", perturb: "Perturbations", grip: "Grip",
-                      forage: "Environment", warm: "Warm-zone cue", probe: "Probe trials",
+                      forage: "Environment", warm: "Warm-zone cue", probe: "Probe trials", chain: "Chain",
                       ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
 // mL per reward from the valve calibration (experiment_ctrl_gui/reward_volume.py does the same sums):
 // interpolated within a profile's calibrated widths, its straight-line fit outside them (marked).
@@ -1523,6 +1528,14 @@ function renderMonitor() {
     row2.push(["Time to all · last 5", fmtS(median(searched.slice(-5).map((r) => num(r.t_all_s))))]);
     row2.push(["Warm-zone cue", last.warm_brightness === "" || last.warm_brightness == null ? "–"
       : num(last.warm_brightness) > 0 ? `${Math.round(100 * num(last.warm_brightness))}%` : "off"]);
+  } else if (key === "chained_reach") {
+    // The two things to watch: getting round the corner, and taking the cued way there. The tab as now only:
+    // Felt L cannot fail, so trials from it would inflate the figures after a switch to Felt T or Free.
+    const tab = rows.filter((r) => r.paradigm === last.paradigm);
+    const past = tab.filter((r) => ["0", "1"].includes(String(r.corner))).slice(-LAST_N);
+    row2.push(["Corner reached · last 20", pct(past.filter((r) => String(r.corner) === "1").length, past.length)]);
+    const done = tab.filter((r) => ["0", "1"].includes(String(r.correct))).slice(-LAST_N);
+    row2.push(["Goal · last 20", pct(done.filter((r) => String(r.correct) === "1").length, done.length)]);
   } else if (key === "move_free") {
     // Cued: accuracy on standard and perturbed trials apart, the comparison the perturbations are for.
     if (last.paradigm === "cued") {

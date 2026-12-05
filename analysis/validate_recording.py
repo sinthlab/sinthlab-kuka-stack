@@ -49,6 +49,9 @@ EXTRA.update({k: _ADMITTANCE for k in ADMITTANCE_TASKS})
 # end k) and how far along it [m].
 ADMITTANCE_TASKS += ("maze_gen",)
 EXTRA["maze_gen"] = _ADMITTANCE + ["maze_path", "maze_s"]
+# Chained Reaches: the same two columns on a felt trial's track (blank when free).
+ADMITTANCE_TASKS += ("chained_reach",)
+EXTRA["chained_reach"] = _ADMITTANCE + ["maze_path", "maze_s"]
 
 # Tokens that must appear exactly once, in this order. Anything not listed (checkpoint, the three
 # maze endings, restricted plane's snap or safety_trip) is optional or repeatable.
@@ -130,19 +133,21 @@ def check_admittance_events(report, exp, got, meta):
     report.check(len(outcomes) == 1, f"one trial outcome (found {outcomes})")
     task_outcomes = {"free_move": ("session_end",), "n_choice": ("choice", "choice_unrewarded"),
                      "colour_rule": ("reach", "reach_wrong"), "move_free": ("reach", "reach_wrong"),
-                     "forage": ("forage_done", "probe_end"), "maze_gen": ("goal",)}
+                     "forage": ("forage_done", "probe_end"), "maze_gen": ("goal",),
+                     "chained_reach": ("reach", "reach_wrong")}
     allowed = pre_cue + ("response_timeout", "safety_trip") + task_outcomes.get(
         exp, ("session_end", "reach", "reach_wrong"))
     report.check(all(event in allowed for event in outcomes), f"outcome is valid for {exp}")
     required = ["trial_start", "at_start", "fixture_active"]
     if not any(event in pre_cue for event in outcomes):
         choice_cue = (["cue_colour", "target"] if exp == "colour_rule" else
-                      ["target"] if exp == "move_free" else [])
-        # Older recordings marked cue_go before presenting the cue color.
-        if choice_cue and "cue_colour" in got and "cue_go" in got and got.index("cue_colour") < got.index("cue_go"):
-            required.extend(choice_cue + ["cue_go"])
-        else:
+                      ["target"] if exp in ("move_free", "chained_reach") else [])
+        # The target is marked at the end of the quiet window, before the go cue. Older colour-rule recordings
+        # marked cue_go before presenting the cue colour.
+        if exp == "colour_rule" and "cue_colour" in got and "cue_go" in got and got.index("cue_colour") > got.index("cue_go"):
             required.extend(["cue_go"] + choice_cue)
+        else:
+            required.extend(choice_cue + ["cue_go"])
         required.append("armed")
         if exp == "forage":
             plan = (meta or {}).get("forage")
@@ -152,6 +157,10 @@ def check_admittance_events(report, exp, got, meta):
             plan = (meta or {}).get("free_reach")
             report.check(isinstance(plan, dict) and plan.get("cue") in ("either", "cued"),
                          "the trial's plan (cue, direction, perturbation) recorded")
+        if exp == "chained_reach":
+            plan = (meta or {}).get("chain")
+            report.check(isinstance(plan, dict) and plan.get("first") and plan.get("second") and plan.get("mode"),
+                         "the trial's pair and mode recorded")
         if exp == "maze_gen":
             layout = (meta or {}).get("maze")
             report.check(isinstance(layout, dict) and layout.get("route_cells") and "seed" in layout,
