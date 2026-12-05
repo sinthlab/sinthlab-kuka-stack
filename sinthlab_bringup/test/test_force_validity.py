@@ -213,7 +213,7 @@ def test_orchestrator_pauses_for_retry_after_an_invalid_calibration(monkeypatch)
     cls = tg._free_move_node_class(monkeypatch)
     clock = SimpleNamespace(t=100.0)
     node = Mock()
-    node._stopping = node._calibrating = False
+    node._stopping = node._calibrating = node._cal_only = False
     node._cal_rec = None
     params = {"tare_calibration.enabled": True, "tare_calibration.hold_sec": 4.0, "tare_calibration.settle_sec": 1.0,
               "tare_calibration.steady_n": 1.5, "tare_calibration.wait_for_resume": True}
@@ -223,7 +223,6 @@ def test_orchestrator_pauses_for_retry_after_an_invalid_calibration(monkeypatch)
                  "on_move_complete", "on_switched_to_fixture", "on_park_complete", "on_switched_to_joint"):
         setattr(node, name, getattr(cls, name).__get__(node))
     node.admittance = admittance(monkeypatch, clock)
-    node._end_tone_pending = False
 
     def run_calibration(tau_at):
         node._start_calibration()

@@ -64,6 +64,8 @@ const PHASE_TEXT = {
   tare_calibration: "Calibrating at the start pose. Keep clear of the apple",
   paused_calibrated: "Calibrated. Bring the monkey in, then press Resume",
   paused_calibration_failed: "Calibration failed. Keep clear of the apple, then press Resume to retry",
+  // Calibrate (tare.js): the standalone calibration, saved or not, then the launch ends.
+  tare_saved: "Calibration saved. Ending the launch", tare_not_saved: "Calibration not saved (see the log). Press Stop",
   // The quiet window's guard (actions/quiet_gate.py) has no valid robot state: the window waits for it.
   quiet_state_wait: "No valid robot state. Quiet window waiting (check FRI); Stop or Pause ends the trial",
   quiet_state_ok: "Robot state back. Quiet window",
@@ -482,7 +484,7 @@ function renderStatus() {
   renderRunStats();
   const s = statusLive();
   $("#st-trial").textContent = s ? s.trial || "–" : "–";
-  const phaseName = s ? (s.held && s.phase !== "park_mismatch" ? (s.paused ? (s.pause_note ? `paused_${s.pause_note}` : "paused_held") : "stopped") : s.phase) : null;
+  const phaseName = s ? (s.held && !["park_mismatch", "tare_saved", "tare_not_saved"].includes(s.phase) ? (s.paused ? (s.pause_note ? `paused_${s.pause_note}` : "paused_held") : "stopped") : s.phase) : null;
   const text = s ? ((PHASE_TEXT_BY_EXP[s.experiment] || {})[phaseName] ?? PHASE_TEXT[phaseName] ?? phaseName) : "Not running";
   $("#st-phase").textContent = text;
   $("#st-phase-t").textContent = s ? `${Math.max(0, (Date.now() / 1000 - s.phase_t)).toFixed(0)} s` : "–";

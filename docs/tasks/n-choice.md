@@ -100,7 +100,7 @@ Do these without a monkey, from `kuka test`:
 ## Running a session
 
 - **Before Start**, start the SmartPad app with N-Choice selected on the dashboard: the app puts the arm at this task's park (elbow positive) before ROS takes over. If the app was started for Apple Pluck or Restricted Plane (elbow negative), or the arm's elbow is near straight, the run refuses its first move and does not move the arm: the phase shows **First move refused**. Press **Stop**, restart the app with this task selected, then **Start** again.
-- **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the pre-task calibration; see [Free Move](free-move.md)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
+- **Before Start**, with the chair empty: **Calibrate** in the top bar (under the monkey) measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Run pane** shows **Options** (the number of rails) and **Chose best · last 20**, with the shared tiles. In the session summary, **Switched** shows "–" until there are two choices.
 - **Pause**, not **Stop**, for a break: the probabilities survive a Pause, and a reward already earned finishes while the arm parks. **Stop** cancels every reward pulse not yet sent. A **Stop** and a new **Start** begin again from `n_choice.start`.
 
@@ -160,7 +160,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 53 live, 59 per-run |
+| Settings | 53 live, 61 per-run |
 
 #### On the front page (Task tab)
 
@@ -258,7 +258,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (59)</summary>
+<summary>All per-run settings (61)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -314,10 +314,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
+| `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
-| `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
+| `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |

@@ -506,6 +506,18 @@ class AdmittanceMoveAction:
         rec["rest_offset_mm"] = [round(float(v) * 1000, 1) for v in self._rest_offset]
         return rec
 
+    def use_calibration(self, tare_n, rest_offset_mm) -> None:
+        """A saved standalone calibration (helpers/tare_store.py) instead of one measured in this run: its tare
+        and resting sag for every trial, exactly as finish_calibration would have set them."""
+        tare = np.asarray(tare_n, dtype=float)
+        off = np.asarray(rest_offset_mm, dtype=float) / 1000.0
+        if tare.shape != (3,) or off.shape != (3,) or not (np.all(np.isfinite(tare)) and np.all(np.isfinite(off))):
+            raise ValueError(f"a saved calibration needs a finite 3-vector tare and sag, got {tare_n!r}, {rest_offset_mm!r}")
+        n = float(np.linalg.norm(off))
+        self._cal_tare = tare
+        self._tare = tare.copy()
+        self._rest_offset = off if n <= self._leash else off * (self._leash / n)
+
     def calibrated(self) -> bool:
         return self._cal_tare is not None
 

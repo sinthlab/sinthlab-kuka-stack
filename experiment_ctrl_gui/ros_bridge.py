@@ -38,6 +38,7 @@ from sinthlab_bringup.helpers import chain_reach
 from sinthlab_bringup.helpers import forage
 from sinthlab_bringup.helpers import maze_gen
 from sinthlab_bringup.helpers import switch_rails
+from sinthlab_bringup.helpers import tare_store
 
 SESSION_STATES = {0: "IDLE", 1: "MONITORING_WAIT", 2: "MONITORING_READY",
                   3: "COMMANDING_WAIT", 4: "COMMANDING_ACTIVE"}
@@ -228,9 +229,11 @@ class DemoBridge:
         self._emit = emit
 
     # -- the runner calls these when the (fake) launch starts and ends
-    def launch_started(self, exp: ex.Experiment, params: Dict[str, object], subject: str = "") -> None:
+    def launch_started(self, exp: ex.Experiment, params: Dict[str, object], subject: str = "",
+                       calibrate_only: bool = False, start_id: str = "") -> None:
         with self._lock:
             self._run_id += 1
+            self._cal_only, self._start_id = calibrate_only, start_id
             # The behavioural tables, as the recorder would write them: one trials.csv row per trial
             # (outcome_tables.trial_row on a sidecar-like record), and a sessions.csv row at the end.
             self._subject = subject
@@ -353,7 +356,20 @@ class DemoBridge:
         self._phase_to("parking", None, "First move: to the park pose at speed scale 0.25, from wherever the arm is.")
         if not self._sleep(run_id, 3.0):
             return
-        if self._params.get("tare_calibration.enabled"):
+        if self._cal_only:
+            self._calibrate_only(run_id)
+            return
+        saved = None
+        if self._params.get("tare_calibration.enabled") and self._params.get("tare_calibration.source") != "here":
+            saved, why = tare_store.choose(tare_store.load_all(ex.DATA), self._params.get(ex.START_POSE),
+                                           str(self._params.get("smartpad.stiffness_profile")),
+                                           float(self._params.get("tare_calibration.max_age_h", 12.0)))
+            if saved is not None:
+                self._log(f"Tare: the saved calibration {saved['id']} ({tare_store.age_text(time.time() - saved['created'])} "
+                          f"old, measured by {saved.get('experiment')}): tare {saved['tare_n']} N.")
+            else:
+                self._log(f"Tare: {why}; calibrating in this run instead. Keep clear of the apple.")
+        if self._params.get("tare_calibration.enabled") and saved is None:
             # The pre-task calibration: to the start pose, hold untouched, park; then wait for Resume.
             self._phase_to("tare_calibration", None, "Pre-task calibration: moving to the start pose to measure the "
                            "force reading at rest. Keep clear of the apple.")
@@ -387,6 +403,31 @@ class DemoBridge:
                 while self._sleep(run_id, 0.2):
                     pass
                 return
+
+    def _calibrate_only(self, run_id: int) -> None:
+        """The dashboard's Calibrate (tare_calibration_only): measure, save a demo calibration where the dashboard
+        reads them (helpers/tare_store.py, under the demo's data folder), park, hold; the dashboard ends it."""
+        self._phase_to("tare_calibration", None, "Calibration only: moving to the start pose to measure the force "
+                       "reading at rest with the chair empty. Keep clear of the apple.")
+        if not self._sleep(run_id, 2.0 + float(self._params.get("tare_calibration.hold_sec", 4.0)) + 2.0):
+            return
+        if self._stopped:
+            self._held = True
+            self._phase_to("stopped", None, "Stopped: holding at park.")
+            return
+        cal = {"ok": True, "tare_n": [0.41, -1.18, 4.83], "spread_n": 0.2, "rest_offset_mm": [0.3, -1.1, 1.9],
+               "n": 300, "invalid": 0, "max_gap_s": 0.01}
+        folder = tare_store.folder(ex.DATA) / ex.outcome_tables.run_folder_name("calibration", self._exp.key,
+                                                                                 dt.datetime.now())
+        rec = tare_store.make_record(
+            cal, experiment=self._exp.key, start_pose_deg=self._params.get(ex.START_POSE),
+            stiffness_profile=str(self._params.get("smartpad.stiffness_profile")), park=self._park(),
+            smartpad={"stiffness_profile": self._params.get("smartpad.stiffness_profile"), "tool": "demo"},
+            settings={k: self._params.get(f"tare_calibration.{k}") for k in ("hold_sec", "settle_sec", "steady_n")},
+            start_id=self._start_id or None)
+        path = tare_store.save(rec, folder)
+        self._held, self._stopped = True, True
+        self._phase_to("tare_saved", path.parent.name, f"Calibration saved: tare {cal['tare_n']} N -> {path}.")
 
     def _trial_once(self, run_id: int) -> bool:
         """One demo trial, ending at park; False if the run was stopped."""

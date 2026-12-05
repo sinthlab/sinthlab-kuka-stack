@@ -348,6 +348,7 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "tare_calibration.hold_sec": (1.0, 30.0),
     "tare_calibration.settle_sec": (0.0, 10.0),
     "tare_calibration.steady_n": (0.3, 10.0),
+    "tare_calibration.max_age_h": (0.1, 24.0),      # a saved calibration's life (helpers/tare_store.py)
     "force_release.snatch_after_sec": (0.0, 5.0),
     "free_move.trail_m": (0.0, 0.03),               # at most the leash
     "free_move.low_force_n": (0.0, 30.0),
@@ -466,6 +467,7 @@ CHOICES: Dict[str, List[str]] = {
     "free_move.ray_layout": ["2", "3", "4", "5", "6", "7", "8"],   # helpers/rail_shapes.LAYOUT_COUNTS
     "visual_cue.trigger": ["serial", "wifi"],                 # actions/visual_cue.TRIGGERS
     "ring_cue.off_at": ["go", "move", "end"],                 # free_move_orchestrator: when the go cue's light goes out
+    "tare_calibration.source": ["saved", "saved_or_here", "here"],   # helpers/tare_store.SOURCES
 }
 
 

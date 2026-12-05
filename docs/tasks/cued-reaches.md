@@ -28,7 +28,7 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
 5. **The reach.**
    - **Rails:** the arm within `centre_out.end_tol_m` (2 cm) of an end. It is the arm's own position along the rail, not the equilibrium, so a reach counts only when the arm is really there. An end never counts within 5 mm of the centre, so a hand that has not moved cannot score. In **Cued, can correct**, reaching the wrong end marks `wrong_end` and nothing else happens, with no tone: he can go on to the cued end. He must back off that end by twice the tolerance (on a short rail, back past the centre) before another arrival there counts.
    - **Free:** the part of the movement in the plane facing him (sideways and up / down) has gone `free_reach.distance_m` (5 cm) from where it started. Depth (toward or away from him) is free and not scored. In **Cued**, the reach is correct if it ends within `free_reach.cone_deg` (15°) of the cued direction, judged where it ends, so a curved path that corrects after a bump counts. With a perturbation planned, the apple jumps before he grips it (`jump`) or is bumped once he is on his way (`bump`); see [Variants](#free-3-d).
-6. **The outcome.** A goal reach is `reach`: the reward pulse, the reward tone (800 Hz, 800 ms) and the whole ring white. A wrong one is `reach_wrong`: no juice, the wrong-choice tone (400 Hz, 800 ms), the ring dark.
+6. **The outcome.** A goal reach is `reach`: the reward pulse, the reward tone (800 Hz, 800 ms), which starts with the pulse, and the whole ring white. A wrong one is `reach_wrong`: no juice, the wrong-choice tone (400 Hz, 800 ms), the ring dark.
 7. **Back to park.** The arm holds where it is for `force_release.snatch_after_sec` (0.5 s), then parks at the quick retreat's speed whether or not he still holds the apple (`snatch_wait`, `snatch`); the ring goes dark as it leaves, and the reward tone plays on as it goes. No trial waits for his hand to let go. One exception: a wrong end in **Cued, one choice** parks at once, with no hold, then waits `centre_out.wrong_timeout_sec` (0 s) at park on top of `move_to_park.hold_sec`.
 8. **No reach** within `response_timeout_sec` (30 s) of `armed` ends the trial as `response_timeout`: no tone, the ring dark. The arm then holds 0.5 s and snatches, as after a reach.
 
@@ -109,7 +109,7 @@ A jump comes before he holds the apple, so it drives the admittance's equilibriu
 
 - The monkey's profile sets the feel, the pacing (quiet window and its guard, time to respond), the reward, and on the rails the ends. Tune the feel in Free Move and save it to the profile first. The posture check refuses a rail end the arm cannot reach safely.
 - `force_release.snatch_after_sec` (0.5 s, front page, live): how long the arm holds after the outcome before it takes the apple back. The snatch itself is no longer a setting: every trial ends with it, so he never has to learn to let go. Longer shows the reward ring longer; the 800 ms reward tone plays on as the arm leaves either way.
-- `tare_calibration.*` (per-run, on): the force zero is measured once at **Start**, with nobody touching the apple. Leave it on: a resting hand in the quiet window made the untouched arm creep along the rail. The calibration also fails if the robot state drops out during the hold ([the pre-task calibration](free-move.md#the-pre-task-calibration)).
+- `tare_calibration.*` (per-run, on): the force zero is measured with nobody touching the apple, by **Calibrate** before the monkey is in (`source` saved, the default) or at **Start** (`source` here). Leave it on: a resting hand in the quiet window made the untouched arm creep along the rail. The calibration also fails if the robot state drops out during the hold ([the pre-task calibration](free-move.md#the-pre-task-calibration)).
 - **SmartPad (Per-run tab):** these tasks run only on "Z lock 2500, X/Y 1000, rot 120" (`required_profile`); the stiffness dropdown offers only that profile, and the edit, the sender and **Start** refuse another. The cabinet's report is still checked before every go (`smartpad_mismatch`).
 - **The cues are fixed.** The go, reward, wrong-choice and early-touch tones and colours are shown read-only under **Fixed** and cannot be edited; `audio_cue.enabled` still mutes every tone.
 - **Free (3-D):** `free_move.rail_axis` (`none` or `frontal`) and the box are per-run.
@@ -157,7 +157,7 @@ Do these without a monkey, from `kuka test`, hand on the E-stop. First do Free M
 - [ ] **Restricted cued.** Pushed toward the closed end, the arm stops at the centre (a soft wall).
 - [ ] **Cued, can correct.** The wrong end does nothing (`wrong_end` in the log); going on to the cued end pays.
 - [ ] **Cued, one choice.** A wrong end plays the low (400 Hz) tone and parks promptly, and `wrong_timeout_sec` is added at park. A cued end plays the 800 Hz tone with the white ring.
-- [ ] **Tones.** Every tone lasts 800 ms: go, reward, wrong choice and early touch. The reward tone plays on as the arm leaves. **Cued, can correct** plays nothing at the wrong end, and a time-out plays nothing.
+- [ ] **Tones.** Every tone lasts 800 ms: go, reward, wrong choice and early touch. The reward tone starts with the valve's click, not after it, and plays on as the arm leaves. **Cued, can correct** plays nothing at the wrong end, and a time-out plays nothing.
 - [ ] **Snatch.** The arm leaves 0.5 s after the reward cue whether or not the apple is held, and is not violent against a firm grip. Letting a choice window run out while holding the apple: the arm holds 0.5 s, then snatches too.
 - [ ] **Stop during a burst.** With `reward_pulse.count` 3, **Stop** right after a rewarded reach: the remaining pulses do not fire, and `trials.csv` shows `1/3` in `reward_bursts`. With **Pause** instead, all three fire.
 - [ ] **End tolerance.** A 1 cm reach with a 2 cm `centre_out.end_tol_m` is refused at **Start** with the reason; with 0.5 cm it runs and the start pose does not score.
@@ -168,7 +168,7 @@ Do these without a monkey, from `kuka test`, hand on the E-stop. First do Free M
 ## Running a session
 
 - **Before Start**, select the task on the dashboard, then start the SmartPad app, so it hands over at this task's park (elbow positive; root README, [Start-up posture](../../README.md#start-up-posture)). If the app was started for a task of the other park family (Apple Pluck, Restricted Plane), the run refuses its first move: the dashboard says **First move refused** and the arm does not move. Press **Stop**, restart the app with this task selected, then **Start** again.
-- **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the [pre-task calibration](free-move.md#the-pre-task-calibration)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
+- **Before Start**, with the chair empty: **Calibrate** in the top bar (under the monkey) measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Run pane** shows **Mode** (the tab), the side bias (**Left reaches · last 20** or **Up reaches · last 20**), **Rail** (Rails, switchable) and, in the cued tabs, **First choice correct · last 20**. In Free: **Standard · last 20**, **Perturbed · last 20** and **Grip time**. **Misses** counts time-outs and early touches.
 - **Pause**, not **Stop**, for a break: it keeps the calibration and costs no restart. A Stop and a new Start repeat the calibration, so do that without the monkey (also to redo the tare in a long session). **Stop** cancels any reward pulses still to come; **Pause** lets an earned burst finish.
 - **"No valid robot state"** on the dashboard means the quiet window is waiting for fresh force readings (`quiet_state_wait`); check FRI. **Stop** or **Pause** ends the trial.
@@ -203,6 +203,7 @@ Seen so far (the first session with a monkey, by 2026-11-25): the arm crept alon
 - Open: Rails (switchable) and Free have no `haptic` or `end_effector` block, so no buzz and no force-sensor columns. Intended?
 - Open: the criterion for moving from one tab to the next, and whether **Either end** comes last (as the rail YAMLs have it) or first.
 - Ideas in the code, not built: trigger the jump from hand proximity once camera tracking is live (the delay after the go stands in for it), and read a touch sensor for the grip.
+- 2026-12-04 (#40, Zach, after a session on this task): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. Before, the valve clicked first and the tone followed.
 - 2026-12-04 (#25): the snatch is the standard in every task and `force_release.snatch` is gone (Zach, after a rig test of Apple Pluck): every trial holds `force_release.snatch_after_sec` (0.5 s), then parks at the quick-retreat speed, missed choices included. #30 had made a missed choice wait for release; #25 removed the release wait.
 - 2026-12-04 (#37): the standard cues, the same in every task (Zach): go 1500 Hz, 800 ms (was 500 ms); reward 800 Hz, 800 ms, with the white ring; a new wrong-choice tone, 400 Hz, 800 ms, on `reach_wrong`; early touch 220 Hz, 800 ms. The old end tone for any reach (800 Hz, 350 ms) is gone. **Cued, can correct** stays silent at the wrong end.
 - 2026-12-04 (#29): Rails (switchable) starts (the constructor ran the fixed-rail check with the axis `switch` and raised). Every end must lie at least 5 mm beyond `centre_out.end_tol_m`, checked on edits, at **Start**, in the live gate and in the profile; **Cued, can correct** on a short rail counts a second visit to the wrong end once the arm is back past the centre.
@@ -232,7 +233,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 58 live, 61 per-run |
+| Settings | 58 live, 63 per-run |
 
 #### On the front page (Task tab)
 
@@ -335,7 +336,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (61)</summary>
+<summary>All per-run settings (63)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -392,10 +393,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
+| `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
-| `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
+| `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
@@ -437,7 +440,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 58 live, 61 per-run |
+| Settings | 58 live, 63 per-run |
 
 #### On the front page (Task tab)
 
@@ -540,7 +543,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (61)</summary>
+<summary>All per-run settings (63)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -597,10 +600,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
+| `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
-| `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
+| `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
@@ -642,7 +647,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 56 live, 62 per-run |
+| Settings | 56 live, 64 per-run |
 
 #### On the front page (Task tab)
 
@@ -746,7 +751,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (62)</summary>
+<summary>All per-run settings (64)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -805,10 +810,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
+| `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
-| `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
+| `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
@@ -849,7 +856,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 71 live, 65 per-run |
+| Settings | 71 live, 67 per-run |
 
 #### On the front page (Task tab)
 
@@ -977,7 +984,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (65)</summary>
+<summary>All per-run settings (67)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -1039,10 +1046,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
+| `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
-| `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
+| `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
