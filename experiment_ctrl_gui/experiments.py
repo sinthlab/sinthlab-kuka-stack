@@ -1,5 +1,5 @@
-"""The experiments the dashboard can run -- four experiments and three pre-training tasks, shown
-under two tabs -- and how their parameters are classified.
+"""The experiments the dashboard can run, each declared in its file in sinthlab_bringup/helpers/tasks/, and how
+their parameters are classified.
 
 Three tiers, shown as three tabs in the dashboard:
 
@@ -35,6 +35,7 @@ from sinthlab_bringup.helpers.stiffness_profiles import SMARTPAD_PROFILES, requi
 from sinthlab_bringup.helpers import live_params  # noqa: E402
 from sinthlab_bringup.helpers import outcome_tables  # noqa: E402
 from sinthlab_bringup.helpers import standard_cues  # noqa: E402
+from sinthlab_bringup.helpers import tasks  # noqa: E402
 
 # Where the recordings are: the recorder's save folder (outcome_tables.data_dir: $SINTHLAB_DATA_DIR, else
 # ~/lbr-stack/src/sinthlab-kuka-stack/analysis), whichever checkout this dashboard runs from. ANALYSIS
@@ -107,198 +108,30 @@ class Experiment:
         }
 
 
-EXPERIMENTS: List[Experiment] = []
-
 # Every task runs on the CLIK, tool along +X, from free_move.launch.py (what it passes on, for the Fixed tab).
 _MAZE_LAUNCH = {"ctrl": "lbr_joint_position_command_controller",
                 "extra_inactive_ctrl": "kuka_clik_controller"}
-# Move Vertical / Horizontal: the centre-out goal (centre_out.target). It is live, so these tabs also
-# switch it during a run, from the next trial: restricted cued (the cue's direction only) -> cued, can correct
-# (both directions open; the wrong end does nothing, he goes on to the cued end) -> cued, one choice (the wrong
-# end ends the trial and parks at once) -> either end.
-_CENTRE_OUT = [("either", "Either end"), ("restricted", "Restricted cued"), ("retry", "Cued, can correct"),
-               ("cued", "Cued, one choice")]
-# Cards holding several experiments (Experiment.card): key -> (label, summary).
-CARDS = {
-    "cued_reach": ("Cued Reaches", "One reach per trial: along a rail, or free in 3-D with jumps and bumps."),
-}
-_CUED_TASK = ("centre_out.max_repeats", "centre_out.end_tol_m", "centre_out.wrong_timeout_sec",
-              "ring_cue.off_at", "force_release.snatch_after_sec")
-_CENTRE_OUT_VERTICAL = _CENTRE_OUT_HORIZONTAL = _CENTRE_OUT      # the same modes on either rail
-EXPERIMENTS += [
-    Experiment(
-        key="free_move", label="Free Move", group="handling", unit="session",
-        summary="Move freely within the workspace. Reward the session or individual movements.",
-        params_yaml="free_move.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("free_move"),
-        ros_controller="kuka_clik_controller",
-        # The reward: the session's end, or each long movement (long_move.reward, live: switchable mid-run).
-        paradigms=[("session", "Session"), ("each_move", "Long moves")], paradigm_param="long_move.reward",
-        task_settings=("session_sec", "long_move.min_m", "long_move.min_straightness", "long_move.min_gap_sec"),
-        launch_args=dict(_MAZE_LAUNCH),
-    ),
-    # Reach Map: Free Move in the frontal plane, mapping how far this monkey reaches in each direction; the
-    # Reach Map view turns the run into his profile's reach. Run once or twice per animal (he sits in the same
-    # place every day), from his profile rather than the task menu.
-    Experiment(
-        key="reach_map", label="Reach Map", group="profile", unit="session",
-        summary="Measure reach in each direction and save the results to the monkey’s profile.",
-        params_yaml="reach_map.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("reach_map"),
-        ros_controller="kuka_clik_controller",
-        paradigms=[("each_move", "Long moves"), ("new_best", "New best")], paradigm_param="long_move.reward",
-        task_settings=("long_move.min_m", "long_move.min_gap_sec", "reach_map.margin_m", "reach_map.min_m",
-                       "reach_map.percentile"),
-        # It starts where the vertical tasks do (the middle of the arm's vertical span), so it has their posture.
-        launch_args=dict(_MAZE_LAUNCH),
-    ),
-    # Cued Reaches: one reach per trial from the centre of a rail to an end -- either end, restricted cued (the
-    # cue's direction only), or cued end (both directions open, only the cued end pays). The experiment keys stay move_horizontal / move_vertical (the centre-out tasks on main), so
-    # their recordings stay comparable with earlier ones.
-    Experiment(
-        key="move_horizontal", label="Cued Reaches · Horizontal", group="cued_reaching",
-        summary=CARDS["cued_reach"][1], card="cued_reach", variant="Horizontal",
-        params_yaml="move_horizontal.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("move_horizontal"),
-        ros_controller="kuka_clik_controller",
-        paradigms=list(_CENTRE_OUT_HORIZONTAL), paradigm_param="centre_out.target",
-        task_settings=_CUED_TASK,
-        launch_args=dict(_MAZE_LAUNCH),
-    ),
-    Experiment(
-        key="move_vertical", label="Cued Reaches · Vertical", group="cued_reaching",
-        summary=CARDS["cued_reach"][1], card="cued_reach", variant="Vertical",
-        params_yaml="move_vertical.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("move_vertical"),
-        ros_controller="kuka_clik_controller",
-        paradigms=list(_CENTRE_OUT_VERTICAL), paradigm_param="centre_out.target",
-        task_settings=_CUED_TASK,
-        # It starts 5 cm lower, in the middle of its rail, so it has its own CLIK posture.
-        launch_args=dict(_MAZE_LAUNCH),
-    ),
-    # Cued Reaches, Rails (switchable): one rail, horizontal or vertical (rails.axis, live), switched between
-    # trials with no restart. Both run from Move Vertical's start (and its CLIK posture), checked at start-up
-    # (helpers/switch_rails.py). Horizontal and Vertical stay as they are.
-    Experiment(
-        key="move_rails", label="Cued Reaches · Rails (switchable)", group="cued_reaching",
-        summary=CARDS["cued_reach"][1], card="cued_reach", variant="Rails (switchable)",
-        params_yaml="move_rails.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("move_rails"),
-        ros_controller="kuka_clik_controller",
-        paradigms=list(_CENTRE_OUT), paradigm_param="centre_out.target",
-        task_settings=("rails.axis",) + _CUED_TASK,
-        launch_args=dict(_MAZE_LAUNCH),
-    ),
-    # Cued Reaches, free (3-D): the same cue modes, no rail -- free in 3-D inside a box, only the reach's part in
-    # the plane facing him scored -- with jump and bump perturbations (perturb.kind).
-    # It starts where N-Choice and Move Vertical do.
-    Experiment(
-        key="move_free", label="Cued Reaches · Free", group="cued_reaching",
-        summary=CARDS["cued_reach"][1], card="cued_reach", variant="Free (3-D)",
-        params_yaml="move_free.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("move_free"),
-        ros_controller="kuka_clik_controller",
-        paradigms=[("either", "Any direction"), ("cued", "Cued")], paradigm_param="free_reach.cue",
-        task_settings=("free_reach.distance_m", "free_reach.cone_deg", "free_reach.directions",
-                       "free_reach.cue_delay_min_sec", "free_reach.cue_delay_max_sec", "perturb.kind",
-                       "perturb.probability", "perturb.jump_m", "perturb.jump_angles_deg",
-                       "perturb.jump_delay_min_sec", "perturb.jump_delay_max_sec", "perturb.bump_force_n",
-                       "perturb.bump_sec", "perturb.bump_angles_deg", "perturb.bump_at_m", "perturb.bump_depth_force_n",
-                       "perturb.bump_depth_rules", "ring_cue.off_at", "force_release.snatch_after_sec"),
-        launch_args=dict(_MAZE_LAUNCH),
-    ),
-]
-# Chained Reaches: two cued reaches per trial, linked at a right angle, the second cue lit at the corner (helpers/
-# chain_reach.py). The step between Cued Reaches and the Maze: the tabs go from a felt L, through a felt T (the maze's
-# T junction, cued), to free in the plane. It starts where Cued Reaches Free does.
-EXPERIMENTS += [
-    Experiment(
-        key="chained_reach", label="Chained Reaches", group="cued_reaching",
-        summary="Two cued reaches per trial at a right angle: the second cue lights at the corner.",
-        params_yaml="chained_reach.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("chained_reach"),
-        ros_controller="kuka_clik_controller",
-        paradigms=[("felt_l", "Felt L"), ("felt_t_retry", "Felt T, can correct"), ("felt_t", "Felt T, one choice"),
-                   ("free", "Free")], paradigm_param="chain.mode",
-        task_settings=("chain.first", "chain.leg_m", "chain.corner_radius_m", "chain.end_tol_m", "chain.cone_deg",
-                       "ring_cue.off_at", "force_release.snatch_after_sec"),
-        launch_args=dict(_MAZE_LAUNCH),
-    ),
-]
-# The Color Rule with unsignaled reversals: a task of its own, on the free-move node. Rail
-# or No rail is the run's option (free_move.rail_axis, per-run), with the same criterion.
-EXPERIMENTS += [
-    Experiment(
-        key="colour_rule", label="Color Rule", group="choices",
-        summary="Ring color cues left or right. The rule reverses without warning at criterion.",
-        params_yaml="colour_rule.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("colour_rule"),
-        ros_controller="kuka_clik_controller",
-        paradigms=[("y", "Rail"), ("frontal", "No rail")], paradigm_param="free_move.rail_axis",
-        task_settings=("rule.red_end", "rule.window", "rule.criterion_pct", "rule.min_trials", "rule.max_repeats",
-                       "centre_out.end_tol_m", "centre_out.free_reach_m"),
-        hidden=("centre_out.enabled", "centre_out.target",
-                "centre_out.max_repeats", "centre_out.quarter_left", "centre_out.quarter_right"),
-        launch_args=dict(_MAZE_LAUNCH),
-    ),
-]
-# N-choice with depleting rewards on an asterisk of rails: a task of its own, on the free-move node. It
-# starts where Move Vertical does (the middle of the arm's vertical span), so rails can go up and down.
-EXPERIMENTS += [
-    Experiment(
-        key="n_choice", label="N-Choice", group="choices",
-        summary="Reward probability drops for the chosen rail and recovers for the others.",
-        params_yaml="n_choice.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("n_choice"),
-        ros_controller="kuka_clik_controller",
-        # How many choices (free_move.ray_layout, per run), evenly spaced: work up from 2 over sessions.
-        paradigms=[("2", "2 choices"), ("3", "3"), ("4", "4"), ("5", "5"), ("6", "6"), ("7", "7"), ("8", "8")],
-        paradigm_param="free_move.ray_layout",
-        task_settings=("n_choice.p_max", "n_choice.p_min", "n_choice.deplete", "n_choice.recover", "n_choice.start",
-                       "n_choice.end_tol_m", "free_move.ray_length_m"),
-        launch_args=dict(_MAZE_LAUNCH),
-    ),
-]
-# Foraging: search a felt arena for hidden reward zones, one environment per session (a new one each day). The
-# tabs pick the space (the plane facing him, or 3-D); the arena and today's zones are per-run.
-EXPERIMENTS += [
-    Experiment(
-        key="forage", label="Foraging", group="search",
-        summary="Search the arena for hidden rewards. One environment per session, new each day.",
-        params_yaml="forage.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("forage"),
-        ros_controller="kuka_clik_controller",
-        paradigms=[("frontal", "Plane"), ("none", "3-D")], paradigm_param="free_move.rail_axis",
-        task_settings=("forage.n_zones", "forage.zone_radius_m", "free_move.box.shape", "forage.dwell_sec",
-                       "warm.mode", "warm.start_factor", "warm.shrink_trials", "warm.fade_trials",
-                       "probe.probability", "forage.time_limit_sec", "forage.seed"),
-        launch_args=dict(_MAZE_LAUNCH),
-    ),
-]
-# The generated maze (helpers/maze_gen.py): on the free-move node, felt only, one reward at the goal. It starts at
-# the maze start.
-EXPERIMENTS.insert(0, Experiment(
-    key="maze_gen", label="Maze", group="routes",
-    summary="Push the apple along felt rails to the goal. A new maze each day, one reward.",
-    params_yaml="maze_gen.yaml", node="free_move_orchestrator",
-    stiffness_profile=required_profile("maze_gen"),
-    ros_controller="kuka_clik_controller",
-    task_settings=("maze.turns", "maze.forks", "maze.corner_radius_m", "maze.junction_room", "maze.seed", "maze.cell_m",
-                   "maze.branch_cells", "maze.end_tol_m"),
-    launch_args=dict(_MAZE_LAUNCH),
-))
+
+
+def _experiment(t: tasks.TaskSpec) -> Experiment:
+    return Experiment(
+        key=t.key, label=t.label, summary=t.summary, params_yaml=t.params_yaml, node="free_move_orchestrator",
+        stiffness_profile=required_profile(t.key), ros_controller="kuka_clik_controller",
+        launch_args=dict(_MAZE_LAUNCH), group=t.group, unit=t.unit, paradigms=list(t.paradigms),
+        paradigm_param=t.paradigm_param, hidden=t.hidden, card=t.card, variant=t.variant,
+        task_settings=t.task_settings)
+
+
+# The tasks, each declared in its file in sinthlab_bringup/helpers/tasks/ (in the dashboard's order there).
+EXPERIMENTS: List[Experiment] = [_experiment(t) for t in tasks.TASKS]
 BY_KEY = {e.key: e for e in EXPERIMENTS}
 for _e in EXPERIMENTS:
     assert _e.stiffness_profile in SMARTPAD_PROFILES, f"{_e.key}: unknown SmartPad profile {_e.stiffness_profile!r}"
-# The groups, in training order (Zach, 2026-12-05). PROFILE comes first: a task that measures a monkey for his
-# profile (the Reach Map), run once or twice per animal, opened from the profile (Profile…) and left out of the
-# task menu. Then the task menu: handling the arm, cued reaches, and the tasks built on them. Within a group,
-# tasks keep their order in EXPERIMENTS.
-PROFILE = "profile"
-GROUPS = [(PROFILE, "Monkey profile"), ("handling", "Handling"), ("cued_reaching", "Cued reaching"),
-          ("routes", "Routes"), ("choices", "Choices"), ("search", "Search")]
-for _e in EXPERIMENTS:
-    assert _e.group in dict(GROUPS), f"{_e.key}: unknown group {_e.group!r}"
+# Cards holding several experiments (Experiment.card): key -> (label, summary).
+CARDS = {k: (c.label, c.summary) for k, c in tasks.CARDS.items()}
+# The task menu's groups, in training order; PROFILE's tasks open from the monkey's profile (helpers/tasks/base.py).
+PROFILE = tasks.PROFILE
+GROUPS = list(tasks.GROUPS)
 
 # Launch arguments every experiment shares (experiment_base.launch.py defaults).
 COMMON_LAUNCH_ARGS = {"robot_type": "iiwa7", "robot_name": "lbr", "startup_delay": "0.0"}
@@ -330,79 +163,6 @@ CAUTION: Dict[str, str] = {
 # Plain names for the settings on the tasks' front page (the Task view); All settings keeps the YAML names.
 LABELS: Dict[str, str] = {
     "session_sec": "Session length [s]",
-    "long_move.min_m": "Shortest rewarded move [m]",
-    "long_move.min_straightness": "Min straightness (0 = off)",
-    "long_move.min_gap_sec": "Min time between rewards [s]",
-    "centre_out.max_repeats": "Max repeats at the same end",
-    "centre_out.end_tol_m": "End tolerance [m]",
-    "centre_out.wrong_timeout_sec": "Time-out after a wrong choice [s]",
-    "rails.axis": "Rail",
-    "rails.left_m": "Horizontal rail, left end [m]",
-    "rails.right_m": "Horizontal rail, right end [m]",
-    "rails.down_m": "Vertical rail, lower end [m]",
-    "rails.up_m": "Vertical rail, upper end [m]",
-    "centre_out.free_reach_m": "No-rail choice distance [m]",
-    "rule.red_end": "Red target in the first block",
-    "rule.window": "Criterion window [choices]",
-    "rule.criterion_pct": "Criterion [% correct]",
-    "rule.min_trials": "Min choices per block",
-    "rule.max_repeats": "Max repeats of one color",
-    "n_choice.p_max": "Highest reward probability",
-    "n_choice.p_min": "Lowest reward probability",
-    "n_choice.deplete": "Depletion per choice",
-    "n_choice.recover": "Recovery per choice",
-    "n_choice.start": "Initial reward probabilities",
-    "n_choice.end_tol_m": "End tolerance [m]",
-    "free_move.ray_length_m": "Rail length [m]",
-    "forage.n_zones": "Zones",
-    "forage.zone_radius_m": "Zone radius [m]",
-    "free_move.box.shape": "Arena shape",
-    "forage.dwell_sec": "Dwell to pay [s]",
-    "forage.time_limit_sec": "Search time limit [s]",
-    "forage.seed": "Environment (0 = today's)",
-    "maze.turns": "Turns on the route",
-    "maze.forks": "Forks (T junctions)",
-    "maze.junction_room": "Room at the head of each T",
-    "maze.corner_radius_m": "Corner radius [m] (0 = sharp)",
-    "maze.seed": "Maze (0 = today's)",
-    "maze.cell_m": "Grid cell [m]",
-    "maze.branch_cells": "Longest dead end [cells]",
-    "maze.end_tol_m": "Goal tolerance [m]",
-    "maze.left_m": "Area, left [m]",
-    "maze.right_m": "Area, right [m]",
-    "maze.depth_m": "Area, depth [m]",
-    "warm.mode": "Warm-zone cue",
-    "warm.start_factor": "Warm radius at first [x zone]",
-    "warm.shrink_trials": "Trials to shrink",
-    "warm.fade_trials": "Trials to fade",
-    "probe.probability": "Probe trials [fraction]",
-    "chain.mode": "Track (tab)",
-    "chain.first": "First-leg directions",
-    "chain.leg_m": "Leg length [m]",
-    "chain.corner_radius_m": "Corner radius [m]",
-    "chain.end_tol_m": "Goal tolerance [m]",
-    "chain.cone_deg": "Target cone [deg]",
-    "free_reach.distance_m": "Reach length [m]",
-    "free_reach.cone_deg": "Target cone [deg]",
-    "free_reach.directions": "Cued directions",
-    "free_reach.cue_delay_min_sec": "Cue before go, min [s]",
-    "free_reach.cue_delay_max_sec": "Cue before go, max [s]",
-    "perturb.kind": "Perturbation",
-    "perturb.probability": "Perturbed trials [fraction]",
-    "perturb.jump_m": "Jump size [m]",
-    "perturb.jump_angles_deg": "Jump angles from the cue [deg]",
-    "perturb.jump_delay_min_sec": "Jump after go, earliest [s]",
-    "perturb.jump_delay_max_sec": "Jump after go, latest [s]",
-    "perturb.bump_force_n": "Bump force [N]",
-    "perturb.bump_sec": "Bump duration [s]",
-    "perturb.bump_angles_deg": "Bump angles from the cue [deg]",
-    "perturb.bump_at_m": "Bump after pulling [m]",
-    "perturb.bump_depth_force_n": "Bump depth force [N]",
-    "perturb.bump_depth_rules": "Bump depth vs his movement",
-    "perturb.bump_depth_still_mps": "Still in depth below [m/s]",
-    "reach_map.margin_m": "Minimum improvement for a new best [m]",
-    "reach_map.min_m": "Minimum reach to include [m]",
-    "reach_map.percentile": "Comfortable reach percentile",
     "response_timeout_sec": "Time to respond [s]",
     "quiet_window_sec": "Quiet window [s]",
     "quiet_ramp.enabled": "Quiet window staircase",
@@ -418,14 +178,11 @@ LABELS: Dict[str, str] = {
     "quiet_gate.flashes": "Early-touch flashes",
     # The card's tabs (paradigms): named in lists such as today's edits.
     "paradigm": "Paradigm (tab)",
-    "centre_out.target": "Goal end (tab)",
-    "long_move.reward": "Reward mode (tab)",
     "free_move.rail_axis": "Rail / No rail (tab)",
-    "free_move.ray_layout": "Number of choices (tab)",
-    "free_reach.cue": "Cue (tab)",
     "reward_pulse.pulse_ms": "Valve open [ms]",
     "reward_pulse.count": "Pulses per reward",
     "reward_pulse.gap_ms": "Gap between pulses [ms]",
+    **tasks.LABELS,               # each task's own (helpers/tasks/)
 }
 
 # The start pose: for the CLIK experiments the CLIK redundancy posture follows it (see params.py).
