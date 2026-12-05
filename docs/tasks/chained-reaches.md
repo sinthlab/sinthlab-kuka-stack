@@ -122,7 +122,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Dashboard | Cued reaching › Chained Reaches |
 | Tabs | **Felt L** · Felt T, can correct · Felt T, one choice · Free (default in bold). They set `chain.mode`, live: clicking a tab during a run switches from the next trial. |
 | Parameter file | [`chained_reach.yaml`](../../sinthlab_bringup/config/chained_reach.yaml) |
-| Launch file | [`iiwa7_chained_reach.launch.py`](../../sinthlab_bringup/launch/iiwa7_chained_reach.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=chained_reach` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |

@@ -426,7 +426,7 @@ def test_card_and_live_settings():
     e = experiments.BY_KEY["chained_reach"]
     assert e.group == "cued_reaching" and e.paradigm_param == "chain.mode"
     assert [k for k, _ in e.paradigms] == list(cr.MODES)
-    assert e.clik_nullspace == "clik_nullspace_pretrain_vertical.yaml"
+    assert e.launch_file == "free_move.launch.py" and e.task == "chained_reach"
     for name in yaml_params():
         if name.startswith("chain."):
             assert live_params.is_live("chained_reach", name), name

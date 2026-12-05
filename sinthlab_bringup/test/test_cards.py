@@ -1,5 +1,5 @@
 """The dashboard's task menu: the training-stage groups, the cards and their variants (Cued Reaches: horizontal,
-vertical, switchable and free), each experiment with its own config, launch file and settings.
+vertical, switchable and free), each experiment with its own config and settings, all on one launch file.
 
     python3 -m pytest sinthlab_bringup/test
 """
@@ -48,13 +48,13 @@ def test_the_task_menu_is_grouped_by_training_stage():
     assert experiments.BY_KEY["maze_gen"].card == "" and experiments.BY_KEY["maze_gen"].label == "Maze"
 
 
-def test_every_experiment_has_its_own_config_and_launch_file():
+def test_every_experiment_has_its_own_config_and_runs_on_the_one_launch_file():
     yamls = [e.params_yaml for e in experiments.EXPERIMENTS]
     assert len(yamls) == len(set(yamls))                     # nothing shared between experiments
+    assert {p.name for p in LAUNCH.glob("*.launch.py")} == {     # no task has a launch file of its own
+        "free_move.launch.py", "experiment_base.launch.py", "iiwa7_hardware.launch.py", "iiwa7_moveit_apple.launch.py"}
     for e in experiments.EXPERIMENTS:
-        assert (CONFIG / e.params_yaml).exists() and (LAUNCH / e.launch_file).exists(), e.key
-        launch = (LAUNCH / e.launch_file).read_text()
-        assert f'"{e.params_yaml}"' in launch, e.key
+        assert e.launch_file == "free_move.launch.py" and (CONFIG / f"{e.task}.yaml").exists(), e.key
         if e.node == "free_move_orchestrator":
             assert params(e)["experiment"] == e.key, e.key   # the node records the dashboard's key
 

@@ -871,13 +871,13 @@ class App:
             problem = tare.start_problem(current, tare_store.load_all(ex.DATA))
             if problem:
                 raise ValueError(f"Not starting {exp.label}: {problem}.")
-        overrides = p.launch_overrides()          # edited YAML (+ CLIK posture) or nothing
+        overrides = p.launch_overrides()          # the edited YAML, or nothing
         params_file = overrides.get("params_file")
         if self.demo:
             cmd = [sys.executable, "-u", str(HERE / "demo_launch.py"), key]
         else:
-            cmd = ["ros2", "launch", "sinthlab_bringup", exp.launch_file]
-            cmd += [f"{k}:={v}" for k, v in overrides.items()]
+            cmd = ["ros2", "launch", "sinthlab_bringup", exp.launch_file, f"task:={exp.task}"]
+            cmd += [f"{k}:={v}" for k, v in overrides.items()]   # the launch builds the CLIK posture from it
             cmd += [f"subject:={subject}"]          # recorded with every trial (TrialRecorder)
             cmd += [f"start_id:={launch.start_id}"]   # written into the run folder: how this run's folder is found
             if launch.calibration:
@@ -906,9 +906,6 @@ class App:
             self.runner.emit(f"Subject: {subject}" + (f" (profile {p.profile_tag()})" if p.profile_tag() else ""), "gui")
         if p.edits:
             self.runner.emit(f"Per-run edits: {json.dumps(p.edits)} -> {params_file}", "gui")
-        if "clik_nullspace_cfg" in overrides:
-            self.runner.emit(f"CLIK posture follows the edited start pose -> "
-                             f"{overrides['clik_nullspace_cfg']}", "gui")
         if isinstance(self.bridge, DemoBridge):
             self.bridge.launch_started(exp, plan["current"], subject, calibrate_only=launch.calibration,
                                        start_id=launch.start_id)
