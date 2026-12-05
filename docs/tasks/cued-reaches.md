@@ -746,7 +746,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `haptic.enabled` | `true` |  | off = no buzz |
 | `haptic.min_pct` | `30` | 0 – 100 | strength as the goal comes within ramp_start_m [%] -- a coin ERM needs some drive to spin at all |
 | `haptic.max_pct` | `100` | 0 – 100 | strength at ramp_full_m and closer [%] |
-| `haptic.ramp_start_m` | `0.05` | 0.005 – 0.3 | the buzz starts this far from the goal [m]; one value for both rails, so the vertical rail's (Horizontal alone uses 0.1) |
+| `haptic.ramp_start_m` | `0.05` | 0.005 – 0.3 | the buzz starts this far from the goal [m]; one value for both rails: 0.1 (Horizontal's) would buzz from the centre of the 7 cm vertical rail |
 | `haptic.ramp_full_m` | `0.02` | 0 – 0.1 | full strength this close to the goal [m] |
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
