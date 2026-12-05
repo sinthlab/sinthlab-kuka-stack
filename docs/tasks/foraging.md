@@ -11,7 +11,7 @@ Search the arena for hidden rewards. One environment per session, new each day.
 - **Juice:** each zone pays once per trial, when his hand has stayed in it for `forage.dwell_sec` (0 s, on entry, by default), with the reward cue (the 800 Hz reward tone and the whole ring white). Several zones give several rewards in one trial.
 - **Help:** a warm-zone cue lights the ring amber while his hand is near a zone he has not yet emptied. By default it narrows over the first trials of the run, then fades and goes off.
 - **Variants:** **Plane** (the plane facing him; zones are circles) or **3-D** (zones are spheres), chosen per run.
-- **Where it sits:** a task of its own under Experiments, and also a training stage. He should handle the arm in Free Move first.
+- **Where it sits:** under Search in the task menu: a task of its own, and also a training stage. He should handle the arm in Free Move first.
 - **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start, as N-Choice), inside a custom box: about 30 cm side to side, 13 cm up and down, 8 cm in depth. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard offers for this task, and checked before every go cue), damping 0.7, elbow 30, park elbow positive. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
 - **Watch out:** the time limit is `forage.time_limit_sec` (60 s), not the profile's **Time to respond** (`response_timeout_sec` is unused here). A probe has its own length, `forage.probe_sec`. The arm never waits for him to let go: 0.5 s after the trial ends it takes the apple back to park.
 
@@ -162,7 +162,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 
 | | |
 |---|---|
-| Dashboard | Experiments › Foraging |
+| Dashboard | Search › Foraging |
 | Tabs | **Plane** · 3-D (default in bold). They set `free_move.rail_axis`, per-run: chosen before Start. |
 | Parameter file | [`forage.yaml`](../../sinthlab_bringup/config/forage.yaml) |
 | Launch file | [`iiwa7_forage.launch.py`](../../sinthlab_bringup/launch/iiwa7_forage.launch.py) |

@@ -744,7 +744,7 @@ class DemoBridge:
                     self._parks_at_once = mode == "cued"     # cued, one choice: the quick retreat at once, no hold
                     self._phase_to("reach_wrong", end, f"Centre-out: reached the {end} end, the target was {target} -- no reward.")
             elif self._exp.unit == "session":
-                # The session tasks (Free Move, Reach Map, Restricted Move). Runs for session_sec, or (0) until
+                # The session tasks (Free Move, Reach Map). Runs for session_sec, or (0) until
                 # Stop. Long moves (Free Move): a movement every few seconds, rewarded if at least long_move.min_m
                 # (actions/long_move.py).
                 limit = float(self._effective.get("session_sec", 0.0) or 0.0)

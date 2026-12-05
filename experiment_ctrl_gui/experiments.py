@@ -55,7 +55,7 @@ class Experiment:
     ros_controller: str
     launch_args: Dict[str, str] = field(default_factory=dict)
     clik_nullspace: Optional[str] = None
-    group: str = "experiments"     # dashboard tab: "experiments" (organised in trials) or "pretraining"
+    group: str = ""                # the training stage it is listed under in the task menu (GROUPS)
     # What one trial is: "trial" (a trial with an outcome) or "session" (one free-movement session per trial,
     # ended by session_sec or Stop). Live changes wait for the next one; the run view and the demo follow it.
     unit: str = "trial"
@@ -68,8 +68,8 @@ class Experiment:
     # Parameters fixed by the task itself, not shown in the dashboard (the Color Rule: centre_out.target is
     # always "rule"). The YAML holds them; the node refuses another value.
     hidden: Tuple[str, ...] = ()
-    # One CARD can hold several experiments, one per variant (Restricted Move and Cued Reaches: a horizontal
-    # and a vertical rail, each its own YAML, launch file and start pose). The card shows a row of variant
+    # One CARD can hold several experiments, one per variant (Cued Reaches: a horizontal and a vertical rail,
+    # each its own YAML, launch file and start pose, and more). The card shows a row of variant
     # tabs above its paradigm tabs. Empty: the experiment is a card of its own.
     card: str = ""
     variant: str = ""
@@ -103,9 +103,8 @@ class Experiment:
 
 EXPERIMENTS: List[Experiment] = []
 
-# Pre-training: shorter tasks that get a subject used to the arm before the real experiments. They run
-# on the CLIK like the maze, tool along +X. Free Move and Restricted Move Horizontal start at the maze
-# start itself; Reach Map and Restricted Move Vertical start 5 cm below it, where the vertical tasks do.
+# Every task runs on the CLIK, tool along +X. Free Move starts at the maze start itself; Reach Map starts 5 cm
+# below it, where the vertical tasks do.
 _MAZE_LAUNCH = {"ctrl": "lbr_joint_position_command_controller",
                 "extra_inactive_ctrl": "kuka_clik_controller",
                 "clik_nullspace_cfg": "config/clik_nullspace_pretrain.yaml"}
@@ -117,7 +116,6 @@ _CENTRE_OUT = [("either", "Either end"), ("restricted", "Restricted cued"), ("re
                ("cued", "Cued, one choice")]
 # Cards holding several experiments (Experiment.card): key -> (label, summary).
 CARDS = {
-    "restricted_move": ("Restricted Move", "Move freely along one rail. Completing the timed session earns a reward."),
     "cued_reach": ("Cued Reaches", "One reach per trial: along a rail, or free in 3-D with jumps and bumps."),
 }
 _CUED_TASK = ("centre_out.max_repeats", "centre_out.end_tol_m", "centre_out.wrong_timeout_sec",
@@ -125,7 +123,7 @@ _CUED_TASK = ("centre_out.max_repeats", "centre_out.end_tol_m", "centre_out.wron
 _CENTRE_OUT_VERTICAL = _CENTRE_OUT_HORIZONTAL = _CENTRE_OUT      # the same modes on either rail
 EXPERIMENTS += [
     Experiment(
-        key="free_move", label="Free Move", group="pretraining", unit="session",
+        key="free_move", label="Free Move", group="handling", unit="session",
         summary="Move freely within the workspace. Reward the session or individual movements.",
         launch_file="iiwa7_pretrain_free_move.launch.py",
         params_yaml="pretrain_free_move.yaml", node="free_move_orchestrator",
@@ -139,7 +137,7 @@ EXPERIMENTS += [
     # Reach Map: Free Move in the frontal plane, mapping how far this monkey reaches in each direction; the
     # Reach Map view turns the run into his profile's reach. Run once or twice per animal.
     Experiment(
-        key="reach_map", label="Reach Map", group="pretraining", unit="session",
+        key="reach_map", label="Reach Map", group="handling", unit="session",
         summary="Measure reach in each direction and save the results to the monkey’s profile.",
         launch_file="iiwa7_reach_map.launch.py",
         params_yaml="reach_map.yaml", node="free_move_orchestrator",
@@ -152,34 +150,11 @@ EXPERIMENTS += [
         launch_args={**_MAZE_LAUNCH, "clik_nullspace_cfg": "config/clik_nullspace_pretrain_vertical.yaml"},
         clik_nullspace="clik_nullspace_pretrain_vertical.yaml",
     ),
-    # Restricted Move: Free Move held to one rail, a session per trial, rewarded at its end. No target.
-    Experiment(
-        key="restricted_move_horizontal", label="Restricted Move · Horizontal", group="pretraining", unit="session",
-        summary=CARDS["restricted_move"][1], card="restricted_move", variant="Horizontal",
-        launch_file="iiwa7_pretrain_restricted_move_horizontal.launch.py",
-        params_yaml="pretrain_restricted_move_horizontal.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("restricted_move_horizontal"),
-        ros_controller="kuka_clik_controller",
-        task_settings=("session_sec",),
-        launch_args=dict(_MAZE_LAUNCH), clik_nullspace="clik_nullspace_pretrain.yaml",
-    ),
-    Experiment(
-        key="restricted_move_vertical", label="Restricted Move · Vertical", group="pretraining", unit="session",
-        summary=CARDS["restricted_move"][1], card="restricted_move", variant="Vertical",
-        launch_file="iiwa7_pretrain_restricted_move_vertical.launch.py",
-        params_yaml="pretrain_restricted_move_vertical.yaml", node="free_move_orchestrator",
-        stiffness_profile=required_profile("restricted_move_vertical"),
-        ros_controller="kuka_clik_controller",
-        task_settings=("session_sec",),
-        # It starts 5 cm lower, in the middle of its rail, so it has its own CLIK posture.
-        launch_args={**_MAZE_LAUNCH, "clik_nullspace_cfg": "config/clik_nullspace_pretrain_vertical.yaml"},
-        clik_nullspace="clik_nullspace_pretrain_vertical.yaml",
-    ),
-    # Cued Reaches: under Experiments, like every task organised in trials. One reach per trial from the centre of a rail to an end -- either end, restricted cued (the
+    # Cued Reaches: one reach per trial from the centre of a rail to an end -- either end, restricted cued (the
     # cue's direction only), or cued end (both directions open, only the cued end pays). The experiment keys stay move_horizontal / move_vertical (the centre-out tasks on main), so
     # their recordings stay comparable with earlier ones.
     Experiment(
-        key="move_horizontal", label="Cued Reaches · Horizontal", group="experiments",
+        key="move_horizontal", label="Cued Reaches · Horizontal", group="cued_reaching",
         summary=CARDS["cued_reach"][1], card="cued_reach", variant="Horizontal",
         launch_file="iiwa7_pretrain_move_horizontal.launch.py",
         params_yaml="pretrain_move_horizontal.yaml", node="free_move_orchestrator",
@@ -190,7 +165,7 @@ EXPERIMENTS += [
         launch_args=dict(_MAZE_LAUNCH), clik_nullspace="clik_nullspace_pretrain.yaml",
     ),
     Experiment(
-        key="move_vertical", label="Cued Reaches · Vertical", group="experiments",
+        key="move_vertical", label="Cued Reaches · Vertical", group="cued_reaching",
         summary=CARDS["cued_reach"][1], card="cued_reach", variant="Vertical",
         launch_file="iiwa7_pretrain_move_vertical.launch.py",
         params_yaml="pretrain_move_vertical.yaml", node="free_move_orchestrator",
@@ -206,7 +181,7 @@ EXPERIMENTS += [
     # trials with no restart. Both run from Move Vertical's start (and its CLIK posture), checked at start-up
     # (helpers/switch_rails.py). Horizontal and Vertical stay as they are.
     Experiment(
-        key="move_rails", label="Cued Reaches · Rails (switchable)", group="experiments",
+        key="move_rails", label="Cued Reaches · Rails (switchable)", group="cued_reaching",
         summary=CARDS["cued_reach"][1], card="cued_reach", variant="Rails (switchable)",
         launch_file="iiwa7_pretrain_move_rails.launch.py",
         params_yaml="pretrain_move_rails.yaml", node="free_move_orchestrator",
@@ -221,7 +196,7 @@ EXPERIMENTS += [
     # the plane facing him scored -- with jump and bump perturbations (perturb.kind).
     # It starts where N-Choice and Move Vertical do.
     Experiment(
-        key="move_free", label="Cued Reaches · Free", group="experiments",
+        key="move_free", label="Cued Reaches · Free", group="cued_reaching",
         summary=CARDS["cued_reach"][1], card="cued_reach", variant="Free (3-D)",
         launch_file="iiwa7_pretrain_move_free.launch.py",
         params_yaml="pretrain_move_free.yaml", node="free_move_orchestrator",
@@ -242,7 +217,7 @@ EXPERIMENTS += [
 # or No rail is the run's option (free_move.rail_axis, per-run), with the same criterion.
 EXPERIMENTS += [
     Experiment(
-        key="colour_rule", label="Color Rule", group="experiments",
+        key="colour_rule", label="Color Rule", group="choices",
         summary="Ring color cues left or right. The rule reverses without warning at criterion.",
         launch_file="iiwa7_colour_rule.launch.py",
         params_yaml="colour_rule.yaml", node="free_move_orchestrator",
@@ -260,7 +235,7 @@ EXPERIMENTS += [
 # starts where Move Vertical does (the middle of the arm's vertical span), so rails can go up and down.
 EXPERIMENTS += [
     Experiment(
-        key="n_choice", label="N-Choice", group="experiments",
+        key="n_choice", label="N-Choice", group="choices",
         summary="Reward probability drops for the chosen rail and recovers for the others.",
         launch_file="iiwa7_n_choice.launch.py",
         params_yaml="n_choice.yaml", node="free_move_orchestrator",
@@ -279,7 +254,7 @@ EXPERIMENTS += [
 # tabs pick the space (the plane facing him, or 3-D); the arena and today's zones are per-run.
 EXPERIMENTS += [
     Experiment(
-        key="forage", label="Foraging", group="experiments",
+        key="forage", label="Foraging", group="search",
         summary="Search the arena for hidden rewards. One environment per session, new each day.",
         launch_file="iiwa7_forage.launch.py",
         params_yaml="forage.yaml", node="free_move_orchestrator",
@@ -293,10 +268,10 @@ EXPERIMENTS += [
         clik_nullspace="clik_nullspace_pretrain_vertical.yaml",
     ),
 ]
-# The generated maze (helpers/maze_gen.py): on the free-move node, felt only, one reward at the goal; first in the
-# list. It starts at the maze start.
+# The generated maze (helpers/maze_gen.py): on the free-move node, felt only, one reward at the goal. It starts at
+# the maze start.
 EXPERIMENTS.insert(0, Experiment(
-    key="maze_gen", label="Maze", group="experiments",
+    key="maze_gen", label="Maze", group="routes",
     summary="Push the apple along felt rails to the goal. A new maze each day, one reward.",
     launch_file="iiwa7_maze_gen.launch.py",
     params_yaml="maze_gen.yaml", node="free_move_orchestrator",
@@ -309,7 +284,12 @@ EXPERIMENTS.insert(0, Experiment(
 BY_KEY = {e.key: e for e in EXPERIMENTS}
 for _e in EXPERIMENTS:
     assert _e.stiffness_profile in SMARTPAD_PROFILES, f"{_e.key}: unknown SmartPad profile {_e.stiffness_profile!r}"
-GROUPS = [("experiments", "Experiments"), ("pretraining", "Pre-training")]
+# The task menu's groups, in training order (Zach, 2026-12-05): handling the arm, then cued reaches, then the
+# tasks built on them. Within a group, tasks keep their order in EXPERIMENTS.
+GROUPS = [("handling", "Handling"), ("cued_reaching", "Cued reaching"), ("routes", "Routes"), ("choices", "Choices"),
+          ("search", "Search")]
+for _e in EXPERIMENTS:
+    assert _e.group in dict(GROUPS), f"{_e.key}: unknown group {_e.group!r}"
 
 # Launch arguments every experiment shares (experiment_base.launch.py defaults).
 COMMON_LAUNCH_ARGS = {"robot_type": "iiwa7", "robot_name": "lbr", "startup_delay": "0.0"}

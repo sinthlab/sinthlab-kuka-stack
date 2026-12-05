@@ -144,7 +144,7 @@ def test_the_dashboard_shows_age_and_the_tasks_that_share_it(tmp_path):
     saved(tmp_path, age_h=0.25)
     st = tare.status("move_horizontal", vals["move_horizontal"], ts.load_all(tmp_path), vals, now=NOW)
     assert st["valid"] and st["record"]["age"] == "15 min" and st["record"]["by"] == "Cued Reaches · Horizontal"
-    assert set(st["shared_with"]) == {"Restricted Move · Horizontal", "Color Rule", "Maze"}
+    assert set(st["shared_with"]) == {"Color Rule", "Maze"}
     stale = tare.status("move_horizontal", vals["move_horizontal"], ts.load_all(tmp_path), vals, now=NOW + 13 * 3600)
     assert not stale["valid"] and stale["record"]["age"] == "13.2 h" and "max_age_h 12 h" in stale["why"]
     # a calibration from room set-up lasts the work day

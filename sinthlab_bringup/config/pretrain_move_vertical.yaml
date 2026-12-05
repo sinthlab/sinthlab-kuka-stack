@@ -50,8 +50,7 @@
     # PRE-TRAINING: CUED REACHES, VERTICAL (the Cued Reaches card, Vertical; experiment key
     # move_vertical, as on main). Free Move on one VERTICAL rail through the start, ONE CENTRE-OUT REACH PER
     # TRIAL (up or down): either end, a cued end, or one end only -- the card's mode tabs, switchable
-    # mid-session (the centre_out block below). Free movement on the rail without a target is the
-    # Restricted Move card.
+    # mid-session (the centre_out block below).
     #
     # HOW: as Free Move (actions/admittance_move.py) with free_move.rail_axis z: only the hand's force
     # along the rail moves the equilibrium, only along the rail, and never past its ends.

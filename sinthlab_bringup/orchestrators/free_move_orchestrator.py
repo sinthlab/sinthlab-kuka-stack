@@ -37,14 +37,13 @@ OFF_AT = ("go", "move", "end")
 
 
 class FreeMoveOrchestratorNode(rclpyNode):
-    """Pre-training: the arm in admittance -- it goes wherever it is pushed and stays where it is let go.
-    No threshold. A trial is one free-movement SESSION that runs for session_sec, or, with session_sec
-    0, until Stop.
+    """The node every task runs on: the arm in admittance -- it goes wherever it is pushed and stays where it
+    is let go. In Free Move and the Reach Map a trial is one free-movement SESSION that runs for
+    session_sec, or, with session_sec 0, until Stop.
 
     One node, several tasks, set by the YAML's `experiment`: free_move (in a box around the start);
-    restricted_move_horizontal / _vertical (the same admittance on one rail through the start,
-    free_move.rail_axis, a session per trial); move_horizontal / move_vertical (the Cued Reaches card: that
-    rail with one centre-out reach per trial); colour_rule; n_choice; reach_map (Free Move in the frontal
+    move_horizontal / move_vertical / move_rails (the Cued Reaches card: the same admittance on one rail through
+    the start, free_move.rail_axis, with one centre-out reach per trial); colour_rule; n_choice; reach_map (Free Move in the frontal
     plane, rewarding long movements or each new best reach per direction: maps how far the monkey reaches);
     move_free (the Cued Reaches card's free variant: one reach per trial, free in 3-D, with jump and bump
     perturbations: actions/free_reach.py); forage (search a felt arena for hidden reward zones, one
