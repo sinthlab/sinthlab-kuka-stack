@@ -137,6 +137,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04 ([#40](https://github.com/sinthlab/sinthlab-kuka-stack/pull/40)): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. A zone found while the previous zone's reward is still running gets its tone when its own pulse goes, no longer on entry.
 - 2026-12-04 ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): a probe runs on its own clock, `forage.probe_sec`, whatever `forage.time_limit_sec` is, and ends as `probe_end`. Before, a shorter search limit cut it short as `response_timeout`. Scoring leaves probes out: the run summary, `success_pct` in `sessions.csv` and `success` in `trials.csv` (blank for a probe), older probes included.
 - 2026-12-04 ([#34](https://github.com/sinthlab/sinthlab-kuka-stack/pull/34)): a zone plays the reward tone and flashes the white ring only when its reward was actually sent, and the last zone's white ring at the trial's end needs `last_paid()`. Before, with `reward_pulse.enabled` false, zones still gave the cue. **Stop** cancels every reward pulse not yet sent, queued zone rewards included; **Pause** does not (Zach, 2026-12-03). New: `forage_result.paid`, and the common `trials.csv` columns `reward_bursts` and `reward_gap_ms`.
@@ -150,7 +151,6 @@ No problems recorded yet; this task has not been run on the rig.
 - 2026-11-24: designed with Zach and built the same day: one environment per session, Plane or 3-D, rectangle or ellipse, zones placed from a seed of the date and the monkey, a fixed start, a dwell that rises over training, a warm-zone cue that narrows then fades (on throughout in the training version), probes off by default. No context cue: one environment per session needs none.
 - Open: the warm cue's schedule and `probe.after_trial` count every trial of the run, early touches included. With the defaults, trial 10 is still the last fade step, so probes can start one trial before the cue is off. Should they count searches only?
 - Open: whether the zones fit is found by placing them from the seed, so a setting near the limit fits on some days and is refused on others (3 zones of 3 cm in **Plane** fitted on 1 day in 40, checked offline). Should Start then try another placement, or should the limit be stated per arena?
-- Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `forage.yaml`).
 - Not built yet: random starts, an L-shaped arena, zones that deplete within a session (patch depletion).
 
 ## Settings reference
@@ -170,7 +170,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 56 live, 73 per-run |
+| Settings | 56 live, 74 per-run |
 
 #### On the front page (Task tab)
 
@@ -275,7 +275,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (73)</summary>
+<summary>All per-run settings (74)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -350,6 +350,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
 | `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
+| `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
 
