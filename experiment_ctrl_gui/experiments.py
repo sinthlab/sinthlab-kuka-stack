@@ -129,7 +129,7 @@ EXPERIMENTS += [
     Experiment(
         key="free_move", label="Free Move", group="handling", unit="session",
         summary="Move freely within the workspace. Reward the session or individual movements.",
-        params_yaml="pretrain_free_move.yaml", node="free_move_orchestrator",
+        params_yaml="free_move.yaml", node="free_move_orchestrator",
         stiffness_profile=required_profile("free_move"),
         ros_controller="kuka_clik_controller",
         # The reward: the session's end, or each long movement (long_move.reward, live: switchable mid-run).
@@ -158,7 +158,7 @@ EXPERIMENTS += [
     Experiment(
         key="move_horizontal", label="Cued Reaches · Horizontal", group="cued_reaching",
         summary=CARDS["cued_reach"][1], card="cued_reach", variant="Horizontal",
-        params_yaml="pretrain_move_horizontal.yaml", node="free_move_orchestrator",
+        params_yaml="move_horizontal.yaml", node="free_move_orchestrator",
         stiffness_profile=required_profile("move_horizontal"),
         ros_controller="kuka_clik_controller",
         paradigms=list(_CENTRE_OUT_HORIZONTAL), paradigm_param="centre_out.target",
@@ -168,7 +168,7 @@ EXPERIMENTS += [
     Experiment(
         key="move_vertical", label="Cued Reaches · Vertical", group="cued_reaching",
         summary=CARDS["cued_reach"][1], card="cued_reach", variant="Vertical",
-        params_yaml="pretrain_move_vertical.yaml", node="free_move_orchestrator",
+        params_yaml="move_vertical.yaml", node="free_move_orchestrator",
         stiffness_profile=required_profile("move_vertical"),
         ros_controller="kuka_clik_controller",
         paradigms=list(_CENTRE_OUT_VERTICAL), paradigm_param="centre_out.target",
@@ -182,7 +182,7 @@ EXPERIMENTS += [
     Experiment(
         key="move_rails", label="Cued Reaches · Rails (switchable)", group="cued_reaching",
         summary=CARDS["cued_reach"][1], card="cued_reach", variant="Rails (switchable)",
-        params_yaml="pretrain_move_rails.yaml", node="free_move_orchestrator",
+        params_yaml="move_rails.yaml", node="free_move_orchestrator",
         stiffness_profile=required_profile("move_rails"),
         ros_controller="kuka_clik_controller",
         paradigms=list(_CENTRE_OUT), paradigm_param="centre_out.target",
@@ -195,7 +195,7 @@ EXPERIMENTS += [
     Experiment(
         key="move_free", label="Cued Reaches · Free", group="cued_reaching",
         summary=CARDS["cued_reach"][1], card="cued_reach", variant="Free (3-D)",
-        params_yaml="pretrain_move_free.yaml", node="free_move_orchestrator",
+        params_yaml="move_free.yaml", node="free_move_orchestrator",
         stiffness_profile=required_profile("move_free"),
         ros_controller="kuka_clik_controller",
         paradigms=[("either", "Any direction"), ("cued", "Cued")], paradigm_param="free_reach.cue",

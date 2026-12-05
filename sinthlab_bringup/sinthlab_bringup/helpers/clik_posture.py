@@ -29,7 +29,7 @@ def tasks(config_dir: Path) -> List[str]:
     for f in sorted(Path(config_dir).glob("*.yaml")):
         try:
             start_pose(yaml.safe_load(f.read_text()))
-        except (ValueError, yaml.YAMLError, AttributeError):
+        except (OSError, ValueError, yaml.YAMLError, AttributeError):   # OSError: a stale link after a rename
             continue
         out.append(f.stem)
     return out

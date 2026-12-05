@@ -194,7 +194,7 @@ def test_colour_rule_config_and_training_configs():
     assert d["experiment"] == "colour_rule" and d["centre_out"]["target"] == "rule"
     assert set(d["rule"]) == {"red_end", "window", "criterion_pct", "min_trials", "max_repeats"}
     assert {"rule_red", "rule_blue"} <= set(d["ring_cue"]["colours"])
-    for f in ("pretrain_move_horizontal.yaml", "pretrain_move_vertical.yaml"):
+    for f in ("move_horizontal.yaml", "move_vertical.yaml"):
         assert "rule" not in yaml.safe_load((cfg / f).read_text())["/**"]["ros__parameters"]
 
 

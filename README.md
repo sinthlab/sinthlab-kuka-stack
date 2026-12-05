@@ -213,7 +213,7 @@ from the page; stop it with Ctrl-C in its own terminal.
 | `quiet_ramp.*` | the [quiet-window staircase](#the-quiet-window--hands-off-until-the-go-cue), off by default |
 | `quiet_gate.enabled`, `quiet_gate.move_m`, `quiet_gate.force_n`, `quiet_gate.penalty_sec` | the [guarded quiet window](#the-quiet-window--hands-off-until-the-go-cue): touching the apple before the go cue ends the trial with no reward and a penalty wait (on, 3 cm, 5 N, 5 s) |
 | `move_to_park.hold_sec` | wait at park before each trial's move to the start [s] (default 2.0) |
-| `move_to_park.target_joint_position` | the park pose, A1..A7 [deg]; first used when the next trial ends. Checked against the limits, and A4 must keep the start's sign |
+| `move_to_park.target_joint_position` | the park pose, A1..A7 [deg]; first used at the next park. Checked against the limits, and A4 must keep the start's sign |
 | `audio_cue.enabled` | master switch for every beep; off, the trial runs the same but silent. The tones themselves are [the same in every task](#the-cues-the-same-in-every-task) and not settings |
 | `visual_cue.enabled` | master switch for the NeoPixel ring |
 | `visual_cue.trigger` | how cues reach the ring: `serial` (the RS-422 link) or `wifi` (the board's access point); the experiment is the same either way |
@@ -280,7 +280,7 @@ orchestrator node, `free_move_orchestrator`, from the one launch file, `free_mov
 its YAML: `task:=` names it (each task's name is in the [quick reference](#scenario-quick-reference)).
 
 ```bash
-ros2 launch sinthlab_bringup free_move.launch.py task:=pretrain_free_move                   # start; Ctrl-C stops
+ros2 launch sinthlab_bringup free_move.launch.py task:=free_move                   # start; Ctrl-C stops
 ros2 launch sinthlab_bringup free_move.launch.py params_file:=/path/edited.yaml               # an edited copy
 
 ros2 topic echo /lbr/experiment_status                                                     # where the run is
@@ -643,12 +643,12 @@ what the dashboard does for you. Every task is `ros2 launch sinthlab_bringup fre
 | # | Scenario | `free_move.launch.py task:=` | SmartPad app (FRI) | ROS controller | Page |
 |---|----------|-------------|--------------------|----------------|------|
 | 1 | Maze (generated, a new maze each day) | `maze_gen` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Maze](docs/tasks/maze.md) |
-| 2 | Cued Reaches: Horizontal, Vertical, Rails (switchable), Free (3-D; jumps and bumps) | `pretrain_move_<variant>` (`horizontal`, `vertical`, `rails`, `free`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Cued Reaches](docs/tasks/cued-reaches.md) |
+| 2 | Cued Reaches: Horizontal, Vertical, Rails (switchable), Free (3-D; jumps and bumps) | `move_<variant>` (`horizontal`, `vertical`, `rails`, `free`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Cued Reaches](docs/tasks/cued-reaches.md) |
 | 3 | Color Rule (Rail / No rail) | `colour_rule` (`free_move.rail_axis` `y` / `frontal`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Color Rule](docs/tasks/color-rule.md) |
 | 4 | N-Choice (asterisk of rails) | `n_choice` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [N-Choice](docs/tasks/n-choice.md) |
 | 5 | Foraging (Plane / 3-D) | `forage` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Foraging](docs/tasks/foraging.md) |
 | 6 | Chained Reaches (Felt L, Felt T, Free) | `chained_reach` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Chained Reaches](docs/tasks/chained-reaches.md) |
-| P | Handling: Free Move; Monkey profile: Reach Map | `pretrain_free_move`, `reach_map` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md) |
+| P | Handling: Free Move; Monkey profile: Reach Map | `free_move`, `reach_map` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md) |
 
 **One control paradigm.** Every scenario uses FRI **POSITION** command mode with the **cabinet**
 (`LbrImpedanceControlServer`) running the Cartesian impedance spring at 1000 Hz, and the same
@@ -2071,7 +2071,7 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
-Four offline checks run without hardware and are worth using before a deploy:
+Five offline checks run without hardware and are worth using before a deploy:
 ```bash
 # cue ring firmware: the real code.py against stubbed CircuitPython, on a virtual clock
 python3 sinthlab-kuka-stack/end_effector_metro_code/test_code.py
@@ -2082,15 +2082,32 @@ python3 sinthlab-kuka-stack/experiment_ctrl_gui/check_param_docs.py
 # every dashboard task has a page in docs/tasks, with a current settings reference
 python3 sinthlab-kuka-stack/experiment_ctrl_gui/task_docs.py --check
 
+# the task settings files in config/ are what config_source/ builds
+python3 sinthlab-kuka-stack/sinthlab_bringup/config_source/build.py --check
+
 # the dashboard, against a simulated experiment (no ROS needed)
 python3 sinthlab-kuka-stack/experiment_ctrl_gui/server.py --demo
 ```
 
-**Documenting a parameter.** Every key in `sinthlab_bringup/config/*.yaml` carries a one-line
+**Documenting a parameter.** Every key in the task settings files carries a one-line
 description on its own line: what it is, with units, e.g. `jump_m: 0.015  # how far the apple jumps before the grip [m]`. Longer reasoning goes in comment lines directly above the key. The dashboard
-shows both, under each parameter and in its hover help. Add a new parameter the same way.
+shows both, under each parameter and in its hover help. Add a new parameter the same way, in `config_source/` ([Task settings files](#task-settings-files)).
 
 **A new task uses the standard cues.** The same go, reward, wrong-choice and early-touch cues as every other task ([The cues](#the-cues-the-same-in-every-task)); `sinthlab_bringup/test/test_standard_cues.py` fails until it does.
+
+### Task settings files
+
+Each task runs with one settings file, `sinthlab_bringup/config/<task>.yaml` (`free_move.launch.py task:=<task>` and the dashboard read it as a whole). Most of each file is the same in every task: the floor, the quiet gate, the park pose, the admittance gains, the NSP sync, the cues. So the files in `config/` are generated, and their sources are in `sinthlab_bringup/config_source/`:
+
+- `shared.yaml`: the shared sections, each between `# @section <name>` and `# @end`, with the tasks that use it.
+- `<task>.yaml`: the task's own lines, with a `# @shared <name>` line where a shared section goes.
+
+A section is shared only when every task that has those lines has them word for word, so a shared value (the park pose, the cabinet's address) is edited in one place. Two ways to change a setting:
+
+- **In `config_source/`, then `python3 sinthlab_bringup/config_source/build.py`.** For a shared value, edit it in `shared.yaml`; every task that uses the section changes. For a task's own value, edit `config_source/<task>.yaml`.
+- **In `config/`, then `python3 sinthlab_bringup/config_source/build.py --from-config`.** It rewrites `config_source/` from the files in `config/`. Use it to give one task its own value of a shared line (the section splits, and its lines move into each task's own file), to add a task (add its full file to `config/`), and after a merge that touched `config/`. Run `build.py` first if `config_source/` has edits not yet built: `--from-config` replaces them.
+
+CI runs `build.py --check` (also `sinthlab_bringup/test/test_config_source.py`), which fails when `config/` is not what `config_source/` builds. Nothing changes at run time: the launch and the dashboard read the full files in `config/`, and `config_source/` is not installed.
 
 ---
 

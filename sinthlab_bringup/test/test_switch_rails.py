@@ -18,7 +18,7 @@ import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
 from sinthlab_bringup.helpers import switch_rails as sr, live_params  # noqa: E402
 from sinthlab_bringup.actions.centre_out import CentreOutMonitor  # noqa: E402
 
-CFG = ROOT / "sinthlab_bringup" / "config" / "pretrain_move_rails.yaml"
+CFG = ROOT / "sinthlab_bringup" / "config" / "move_rails.yaml"
 
 
 def flat(d, prefix=""):
@@ -56,7 +56,7 @@ def test_the_switch_is_live_and_the_ends_per_run():
     assert live_params.check_value("rails.axis", "vertical") is None
     assert live_params.check_value("rails.axis", "diagonal")
     # Same start pose and CLIK posture as Move Vertical: nothing else changes with the rail.
-    v = flat(next(iter(yaml.safe_load((CFG.parent / "pretrain_move_vertical.yaml").read_text()).values()))["ros__parameters"])
+    v = flat(next(iter(yaml.safe_load((CFG.parent / "move_vertical.yaml").read_text()).values()))["ros__parameters"])
     assert params()["move_to_start.target_joint_position"] == v["move_to_start.target_joint_position"]
 
 
@@ -108,7 +108,7 @@ def test_rails_has_everything_the_fixed_rails_have():
     one value serves both rails here, the vertical rail's, since 10 cm would buzz from the centre of a 7 cm rail.
     The Color Rule never gets haptics: the buzz would point at the rule's answer."""
     rails = params()
-    h, v = _cfg("pretrain_move_horizontal.yaml"), _cfg("pretrain_move_vertical.yaml")
+    h, v = _cfg("move_horizontal.yaml"), _cfg("move_vertical.yaml")
     for name, fixed in (("horizontal", h), ("vertical", v)):
         missing = set(fixed) - set(rails) - {"free_move.rail_min_m", "free_move.rail_max_m"}
         assert not missing, (name, sorted(missing))
@@ -234,8 +234,8 @@ def test_the_switchable_rails_still_refuse_an_unsafe_rail(monkeypatch, unsafe, n
         _construct(monkeypatch, params(), lambda axis: "out of reach" if axis == unsafe else None)
 
 
-@pytest.mark.parametrize("task,axis,ends", [("pretrain_move_horizontal.yaml", "y", (-0.15, 0.15)),
-                                            ("pretrain_move_vertical.yaml", "z", None)])
+@pytest.mark.parametrize("task,axis,ends", [("move_horizontal.yaml", "y", (-0.15, 0.15)),
+                                            ("move_vertical.yaml", "z", None)])
 def test_a_fixed_rail_is_still_checked_once_on_its_own_axis(monkeypatch, task, axis, ends):
     p = flat(next(iter(yaml.safe_load((CFG.parent / task).read_text()).values()))["ros__parameters"])
     adm, _, checked = _construct(monkeypatch, p)

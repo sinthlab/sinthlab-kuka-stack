@@ -38,7 +38,7 @@ TASK_YAMLS = sorted(p for p in CONFIG.glob("*.yaml") if sc.is_task(flat(p)))
 
 def test_there_are_task_yamls_to_check():
     names = {p.name for p in TASK_YAMLS}
-    assert {"colour_rule.yaml", "n_choice.yaml", "forage.yaml", "maze_gen.yaml", "pretrain_free_move.yaml"} <= names
+    assert {"colour_rule.yaml", "n_choice.yaml", "forage.yaml", "maze_gen.yaml", "free_move.yaml"} <= names
     others = {p.name for p in CONFIG.glob("*.yaml")} - names        # the controllers and the CLIK postures
     assert others and all(n.startswith(("clik_nullspace", "iiwa7_hardware")) for n in others), others
 
@@ -69,9 +69,9 @@ def test_every_dashboard_task_has_the_standard_cues():
 
 
 @pytest.mark.parametrize("name, choices", [
-    ("colour_rule.yaml", True), ("n_choice.yaml", True), ("pretrain_move_free.yaml", True),
-    ("pretrain_move_horizontal.yaml", True), ("pretrain_move_rails.yaml", True),
-    ("forage.yaml", False), ("maze_gen.yaml", False), ("pretrain_free_move.yaml", False),
+    ("colour_rule.yaml", True), ("n_choice.yaml", True), ("move_free.yaml", True),
+    ("move_horizontal.yaml", True), ("move_rails.yaml", True),
+    ("forage.yaml", False), ("maze_gen.yaml", False), ("free_move.yaml", False),
 ])
 def test_the_tasks_with_choices_have_the_wrong_choice_tone(name, choices):
     f = flat(CONFIG / name)
