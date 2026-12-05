@@ -1527,10 +1527,12 @@ function renderMonitor() {
     row2.push(["Warm-zone cue", last.warm_brightness === "" || last.warm_brightness == null ? "–"
       : num(last.warm_brightness) > 0 ? `${Math.round(100 * num(last.warm_brightness))}%` : "off"]);
   } else if (key === "chained_reach") {
-    // The two things to watch: getting round the corner, and taking the cued way there.
-    const past = rows.filter((r) => ["0", "1"].includes(String(r.corner))).slice(-LAST_N);
+    // The two things to watch: getting round the corner, and taking the cued way there. The tab as now only:
+    // Felt L cannot fail, so trials from it would inflate the figures after a switch to Felt T or Free.
+    const tab = rows.filter((r) => r.paradigm === last.paradigm);
+    const past = tab.filter((r) => ["0", "1"].includes(String(r.corner))).slice(-LAST_N);
     row2.push(["Corner reached · last 20", pct(past.filter((r) => String(r.corner) === "1").length, past.length)]);
-    const done = rows.filter((r) => ["0", "1"].includes(String(r.correct))).slice(-LAST_N);
+    const done = tab.filter((r) => ["0", "1"].includes(String(r.correct))).slice(-LAST_N);
     row2.push(["Goal · last 20", pct(done.filter((r) => String(r.correct) === "1").length, done.length)]);
   } else if (key === "move_free") {
     // Cued: accuracy on standard and perturbed trials apart, the comparison the perturbations are for.

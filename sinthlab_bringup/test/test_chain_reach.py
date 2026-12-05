@@ -212,12 +212,25 @@ def test_free_both_legs_in_their_cones():
     assert r["corner"] == 1 and abs(r["first_error_deg"]) <= s.cone_deg and abs(r["second_error_deg"]) <= s.cone_deg
 
 
-def test_free_leg_two_is_measured_from_where_leg_one_ended():
+def test_free_leg_two_is_measured_from_the_ideal_corner():
     s, plan = cr.ChainSettings(mode="free"), cr.ChainPlan("right", "down")
-    out, _ = free_run(plan, s, [(0.051, 0.0), (0.09, 0.0)])     # 4 cm more to the right: not yet 5 cm from the corner
+    out, _ = free_run(plan, s, [(0.051, 0.0), (0.09, 0.0)])     # 4 cm past the corner: not yet 5 cm from it
     assert out == [("corner", "down")]
     out, _ = free_run(plan, s, [(0.051, 0.0), (0.105, 0.0)])     # straight on past 5 cm: the wrong way
     assert out == [("corner", "down"), ("reach_wrong", "right")]
+
+
+def test_free_goal_is_the_same_point_whatever_leg_one_error():
+    """Leg 1 ending 18 deg high leaves the goal where box_problem checked it: inside the shipped box, not 1.5 cm
+    above it as it would be if leg 2 were measured from where leg 1 ended."""
+    s, plan = cr.ChainSettings(mode="free"), cr.ChainPlan("right", "up")
+    corner = (0.05 * np.cos(np.radians(18)), 0.05 * np.sin(np.radians(18)))      # (0.0476, 0.0155)
+    goal = (0.05, 0.0505)
+    lo, hi = cr.frontal(yaml_box()[0]), cr.frontal(yaml_box()[1])
+    assert hi[1] - cr.BOX_MARGIN_M >= goal[1]                    # the goal fits the box
+    out, judge = free_run(plan, s, [corner, goal])
+    assert out == [("corner", "up"), ("reach", "up")]
+    assert abs(judge.result()["first_error_deg"] - 18.0) < 0.5
 
 
 def test_free_wrong_first_leg_ends_the_trial():
@@ -228,6 +241,8 @@ def test_free_wrong_first_leg_ends_the_trial():
 
 def test_nearest_direction():
     assert cr.nearest_direction((1, 0.9)) == "right" and cr.nearest_direction((-0.2, -1)) == "down"
+    # a wrong leg 25 deg off its cue is named by the side it went to, never by the cue itself
+    assert cr.nearest_direction((np.sin(np.radians(25)), np.cos(np.radians(25))), exclude="up") == "right"
 
 
 # ---------------------------------------------------------------- the monitor on a fake arm
@@ -363,9 +378,10 @@ def test_corner_lights_the_second_cue_and_the_goal_pays(monkeypatch):
 
 
 # ---------------------------------------------------------------- trials.csv / sessions.csv
-def sidecar(k, plan, outcome, events=(), res=None, mode="felt_t_retry"):
+def sidecar(k, plan, outcome, events=(), res=None, mode="felt_t_retry", armed=True):
     ev = lambda n, dt, a=None: {"event": n, "arg": a, "t_wall": 1e9 + 10 * k + dt}   # noqa: E731
-    evs = [ev("trial_start", 0, k), ev("cue_go", 3)] + [ev(n, dt, a) for n, dt, a in events]
+    evs = [ev("trial_start", 0, k)] + ([ev("cue_go", 3), ev("armed", 3.1)] if armed else []) + \
+        [ev(n, dt, a) for n, dt, a in events]
     if outcome:
         evs.append(ev(outcome[0], 5, outcome[1]))
     evs.append(ev("trial_end", 5.1, k))
@@ -387,6 +403,9 @@ def test_columns_and_session(tmp_path):
     assert (row["paradigm"], row["target"], row["corner"], row["went"], row["correct"], row["wrong_ends"]) == \
         ("felt_t_retry", "down-left", 1, "left", 1, 1)
     assert ot.trial_row(metas[2])["corner"] == 0 and ot.trial_row(metas[2])["correct"] == ""
+    # a trial that never got past the go (here a failed go cue) has no corner to reach
+    unarmed = sidecar(9, plan, ("go_cue_failed", None), [], {}, armed=False)
+    assert ot.trial_row(unarmed)["corner"] == ""
     run = tmp_path / "expt_c"
     run.mkdir()
     for m in metas:

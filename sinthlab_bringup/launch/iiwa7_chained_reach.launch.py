@@ -47,8 +47,8 @@ def generate_launch_description():
                     # inactive and switched in by the orchestrator for the trial.
                     "ctrl": "lbr_joint_position_command_controller",
                     "extra_inactive_ctrl": "kuka_clik_controller",
-                    # Starts at the maze start (tool along +X), so the CLIK resolves the arm's
-                    # redundancy toward that posture, as in the maze.
+                    # Starts at Cued Reaches Free's start, 5 cm below the maze start (tool along +X), so the
+                    # CLIK resolves the arm's redundancy toward that posture (the vertical one).
                     "clik_nullspace_cfg": LaunchConfiguration("clik_nullspace_cfg"),
                 }.items(),
             ),

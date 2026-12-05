@@ -110,6 +110,23 @@ def test_n_choice_recording_endings(ending, valid, monkeypatch):
     assert (not report.bad) == valid
 
 
+@pytest.mark.parametrize("exp,meta", [
+    ("move_free", {"free_reach": {"cue": "cued", "direction": "up"}}),
+    ("chained_reach", {"chain": {"first": "right", "second": "up", "mode": "felt_l"}})])
+def test_cued_tasks_mark_the_target_before_the_go(exp, meta, monkeypatch):
+    """The orchestrator marks `target` at the end of the quiet window, before go.start() records cue_go."""
+    monkeypatch.syspath_prepend(str(ROOT / "analysis"))
+    import validate_recording as validator
+    events = ["trial_start", "at_start", "fixture_active", "target", "cue_go", "armed", "reach", "trial_end"]
+    report = validator.Report("sample")
+    validator.check_admittance_events(report, exp, events, meta)
+    assert not report.bad
+    late = ["trial_start", "at_start", "fixture_active", "cue_go", "target", "armed", "reach", "trial_end"]
+    report = validator.Report("sample")
+    validator.check_admittance_events(report, exp, late, meta)
+    assert report.bad
+
+
 def _free_move_node_class(monkeypatch):
     """The Free Move orchestrator's class, its hardware actions substituted."""
     import importlib.util

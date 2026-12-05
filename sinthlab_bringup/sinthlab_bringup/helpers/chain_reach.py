@@ -244,10 +244,12 @@ def track_record(maze: maze_gen.Maze) -> dict:
             "goal": [round(float(v), 4) for v in maze.node_xy[1]]}
 
 
-def nearest_direction(d: Sequence[float]) -> str:
-    """The named direction (right, up, left, down) a frontal-plane vector points nearest to."""
+def nearest_direction(d: Sequence[float], exclude: Optional[str] = None) -> str:
+    """The named direction (right, up, left, down) a frontal-plane vector points nearest to, leaving out `exclude`:
+    for a wrong leg, the cued direction, so a leg 20-45 deg off its cue is named by the side it went to."""
     a = angle_of(d)
-    return min(DIRECTIONS, key=lambda n: abs((a - angle_of(unit(n)) + 180.0) % 360.0 - 180.0))
+    return min((n for n in DIRECTIONS if n != exclude),
+               key=lambda n: abs((a - angle_of(unit(n)) + 180.0) % 360.0 - 180.0))
 
 
 # ---------------------------------------------------------------- one trial
@@ -260,7 +262,11 @@ class ChainJudge:
         ("wrong_end", side)      felt T, can correct: the other arm's end, reached (once per visit)
         ("reach", second)        the goal: the trial's outcome, the reward
         ("reach_wrong", where)   felt T, one choice: the other arm's end; free: a leg outside its cone (`where`:
-                                 the direction it went, nearest of the four). The trial's outcome.
+                                 the direction it went, nearest of the three other than its cue). The trial's
+                                 outcome.
+
+    In Free, leg 2 is measured from the ideal corner (chain.leg_m along the first direction), not from where leg 1
+    ended: the goal is the same point whatever leg 1's error, so the box check (box_problem) covers every trial.
 
     Nothing more is returned once an outcome has been."""
 
@@ -271,7 +277,6 @@ class ChainJudge:
         self.leg = 1                       # the leg he is on: 1, then 2 after the corner
         self.done = False
         self._path, self._entry, self._at_end = 0, 0.0, False
-        self._corner_at: Optional[np.ndarray] = None       # free: where leg 1 ended (leg 2 is measured from it)
         self._result = {"corner": 0, "first_deg": None, "first_error_deg": None, "second_deg": None,
                         "second_error_deg": None, "wrong_ends": 0, "other_arm_entered": 0}
 
@@ -326,15 +331,14 @@ class ChainJudge:
             self._result.update(first_deg=ang, first_error_deg=err)
             if not ok:
                 self.done = True
-                return [("reach_wrong", nearest_direction(d))]
-            self._corner_at = d.copy()
+                return [("reach_wrong", nearest_direction(d, self.plan.first))]
             return self._corner()
-        rel = d - self._corner_at
+        rel = d - self._s.leg_m * unit(self.plan.first)           # from the ideal corner
         got = crossing(rel, self._s.leg_m, self.plan.second, self._s.cone_deg)
         if got is None:
             return []
         ok, ang, err = got
         self._result.update(second_deg=ang, second_error_deg=err)
         self.done = True
-        return [("reach", self.plan.second)] if ok else [("reach_wrong", nearest_direction(rel))]
+        return [("reach", self.plan.second)] if ok else [("reach_wrong", nearest_direction(rel, self.plan.second))]
 

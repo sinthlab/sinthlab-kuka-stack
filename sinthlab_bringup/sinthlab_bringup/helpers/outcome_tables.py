@@ -1088,7 +1088,7 @@ class ChainReachTables(TaskTables):
         "target": "the trial's pair, first-second (e.g. up-right)",
         "first": "the first leg's cued direction",
         "second": "the second leg's cued direction, a quarter turn from the first",
-        "corner": "1 = leg 1 done and the second cue lit, 0 = not reached",
+        "corner": "1 = leg 1 done and the second cue lit, 0 = not reached, blank = the trial never got past the go cue",
         "went": "where the trial ended: the second direction at the goal, else the wrong arm or the direction a free leg went",
         "correct": "1 = the goal (rewarded), 0 = a wrong arm (felt T, one choice) or a leg outside its cone (free), blank = no outcome",
         "wrong_ends": "felt T, can correct: times the other arm's end was reached before the goal",
@@ -1114,7 +1114,8 @@ class ChainReachTables(TaskTables):
         went = tr.arg("reach") if tr.has("reach") else tr.arg("reach_wrong") if tr.has("reach_wrong") else None
         return {"target": f"{plan['first']}-{plan['second']}" if plan.get("first") else "",
                 "first": plan.get("first", ""), "second": plan.get("second", ""),
-                "corner": (1 if tr.has("corner") else 0) if plan else "",
+                # blank unless the trial got past the go cue (a failed go cue, Stop or Pause before it, an early touch)
+                "corner": (1 if tr.has("corner") else 0) if plan and tr.has("armed") else "",
                 "went": "" if went is None else went,
                 "correct": 1 if tr.has("reach") else 0 if tr.has("reach_wrong") else "",
                 "wrong_ends": val("wrong_ends"), "other_arm_entered": val("other_arm_entered"),

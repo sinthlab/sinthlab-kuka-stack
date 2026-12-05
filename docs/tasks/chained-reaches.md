@@ -22,7 +22,7 @@ Two cued reaches per trial at a right angle: the second cue lights at the corner
 4. **The go.** The first direction's quarter lights green with the go tone (`cue_go`, then `armed`). With `ring_cue.off_at: move` (the default) it stays lit until the arm has moved 1 cm (`cue_off`).
 5. **Leg 1.** Felt: he pushes along the rail. Free: the apple goes `chain.leg_m` (5 cm) from the start; inside `chain.cone_deg` (20°) of the first direction it counts, outside it the trial ends as `reach_wrong`.
 6. **The corner.** The second direction's quarter lights green (`corner`, its name), and stays lit until the outcome. Felt: this comes 5 mm before the end of leg 1's straight, so in a T he has the cue before he reaches the head. Free: this comes as leg 1 ends.
-7. **Leg 2.** Felt L: round the rounded corner and along to the goal. Felt T: the head of the T is open both ways (the Maze's T with its room); he pushes into one arm. Free: leg 2 is measured from where leg 1 ended, the same way as leg 1.
+7. **Leg 2.** Felt L: round the rounded corner and along to the goal. Felt T: the head of the T is open both ways (the Maze's T with its room); he pushes into one arm. Free: leg 2 is measured from the ideal corner (`chain.leg_m` along the first direction), not from where leg 1 ended, so the goal is the same point whatever leg 1's error and always inside the box.
 8. **The outcome.** The goal (felt: within `chain.end_tol_m`, 1 cm, of the rail's end; free: leg 2 inside its cone) is `reach`: the reward pulse, the reward tone and the whole ring white. **Felt T, one choice:** the other arm's end is `reach_wrong`. **Felt T, can correct:** the other arm's end is `wrong_end` and nothing else; he can come back along the T's bar and go on to the goal.
 9. **Back to park.** The snatch, as every free-move task: the arm holds `force_release.snatch_after_sec` (0.5 s), then parks.
 10. **No goal** within `response_timeout_sec` (30 s) of `armed` is `response_timeout`: no tone, the ring dark, then the snatch.
@@ -37,7 +37,7 @@ Two cued reaches per trial at a right angle: the second cue lights at the corner
 | `early_touch` | Hand on the apple in the quiet window or during the cue | No | Early-touch tone and flashes; quick park, then `quiet_gate.penalty_sec` | Failure |
 | `smartpad_mismatch`, `go_cue_failed`, `safety_trip`, `stop_requested`, `paused` | As in every free-move task ([cued-reaches.md](cued-reaches.md#outcomes-and-reward)) | No | Ring dark; the arm parks | Aborted |
 
-`corner` and `wrong_end` are marks, not outcomes: the trial goes on. The argument of `reach` and `reach_wrong` is where the trial ended: the second direction at the goal, the other arm's name in a T, or in Free the direction (of the four) the wrong leg went.
+`corner` and `wrong_end` are marks, not outcomes: the trial goes on. The argument of `reach` and `reach_wrong` is where the trial ended: the second direction at the goal, the other arm's name in a T, or in Free the direction the wrong leg went: the nearest of the three other than its cue, so a leg 25° off an up cue toward the right is `right`.
 
 ## Variants
 
@@ -65,7 +65,7 @@ The ring quarters are Cued Reaches' (0 up, 1 right, 2 down, 3 left at the start 
 - `chain.first` (all four): the first-leg directions. Each is followed by both quarter turns, balanced in shuffled blocks (every allowed pair once per block). Fewer first directions make shorter blocks; `["down"]` gives a maze-like descend-then-turn only.
 - `chain.leg_m` (5 cm, live): longer legs make each reach clearer, within the box.
 - `chain.corner_radius_m` (1.5 cm, felt tabs): the corner's arc, as the Maze's `maze.corner_radius_m`. The second cue lights 5 mm before the arc starts, so a larger radius lights it earlier; the leg must keep at least 2 cm of straight before the cue.
-- `chain.cone_deg` (20°, Free): how far off its direction a leg may end and still count. Wider than Cued Reaches Free's 15°, since leg 2 starts from wherever leg 1 ended.
+- `chain.cone_deg` (20°, Free): how far off its direction a leg may end and still count. Wider than Cued Reaches Free's 15°, since leg 1's error carries into where leg 2 starts.
 
 ## Training
 
@@ -90,7 +90,7 @@ Do these without a monkey, from `kuka test`, hand on the E-stop, after Cued Reac
 
 ## Running a session
 
-The Run pane shows **Corner reached · last 20** and **Goal · last 20**. A felt trial where he stops at the corner and does not go on, trial after trial, may mean the second cue is not seen (check the quarter from the chair) or comes too late (a larger `chain.corner_radius_m` lights it earlier). Use Pause, not Stop, to change tabs or settings: everything in `chain.*` is live.
+The Run pane shows **Corner reached · last 20** and **Goal · last 20**, over the current tab's trials only (Felt L cannot fail, so it would inflate them after a switch). A felt trial where he stops at the corner and does not go on, trial after trial, may mean the second cue is not seen (check the quarter from the chair) or comes too late (a larger `chain.corner_radius_m` lights it earlier). Use Pause, not Stop, to change tabs or settings: everything in `chain.*` is live.
 
 ## Data
 
@@ -304,7 +304,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 - `target`: the trial's pair, first-second (e.g. up-right)
 - `first`: the first leg's cued direction
 - `second`: the second leg's cued direction, a quarter turn from the first
-- `corner`: 1 = leg 1 done and the second cue lit, 0 = not reached
+- `corner`: 1 = leg 1 done and the second cue lit, 0 = not reached, blank = the trial never got past the go cue
 - `went`: where the trial ended: the second direction at the goal, else the wrong arm or the direction a free leg went
 - `correct`: 1 = the goal (rewarded), 0 = a wrong arm (felt T, one choice) or a leg outside its cone (free), blank = no outcome
 - `wrong_ends`: felt T, can correct: times the other arm's end was reached before the goal

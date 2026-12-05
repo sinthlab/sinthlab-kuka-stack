@@ -142,11 +142,12 @@ def check_admittance_events(report, exp, got, meta):
     if not any(event in pre_cue for event in outcomes):
         choice_cue = (["cue_colour", "target"] if exp == "colour_rule" else
                       ["target"] if exp in ("move_free", "chained_reach") else [])
-        # Older recordings marked cue_go before presenting the cue color.
-        if choice_cue and "cue_colour" in got and "cue_go" in got and got.index("cue_colour") < got.index("cue_go"):
-            required.extend(choice_cue + ["cue_go"])
-        else:
+        # The target is marked at the end of the quiet window, before the go cue. Older colour-rule recordings
+        # marked cue_go before presenting the cue colour.
+        if exp == "colour_rule" and "cue_colour" in got and "cue_go" in got and got.index("cue_colour") > got.index("cue_go"):
             required.extend(["cue_go"] + choice_cue)
+        else:
+            required.extend(choice_cue + ["cue_go"])
         required.append("armed")
         if exp == "forage":
             plan = (meta or {}).get("forage")

@@ -609,7 +609,8 @@ class DemoBridge:
                     if self._meta is not None:
                         self._meta["chain_result"] = {"corner": 0, "t_end_s": round(time.time() - t_go, 3),
                                                       "first_error_deg": round(random.uniform(25.0, 60.0), 1)}
-                    self._phase_to("reach_wrong", plan.other(), "Chained Reaches: leg 1 outside its cone -- no reward.")
+                    went = random.choice([d for d in chain_reach.DIRECTIONS if d != plan.first])
+                    self._phase_to("reach_wrong", went, "Chained Reaches: leg 1 outside its cone -- no reward.")
                 else:
                     t_corner = round(time.time() - t_go, 3)
                     self._phase_to("corner", plan.second, f"Chained Reaches: at the corner; now {plan.second}.")
