@@ -153,6 +153,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
         # Dashboard / CLI control: status topic, Stop, live parameters, NSP sync pulses.
         # See helpers/experiment_control.py; which parameters are live is in helpers/live_params.py.
         self.control = ExperimentControl(self, "apple_pluck")
+        self.control.set_reward_tone(self.audio_cue_snap)   # the reward tone starts with the reward's pulse
         # A live start / park pose whose move would take the end effector below the floor is refused.
         self.control.add_validator(lambda n, v, c: self.move_park.check_live(n, v, c))
         self.control.on_reload(self._reload_live)
@@ -342,7 +343,7 @@ class ApplePluckOrchestratorNode(rclpyNode):
         self.response_timeout.stop()
         self._trial_over("snap", round(self.monitor.current_disp(), 6))
         if self.control.pays("snap"):       # the reward cue only with the juice (helpers/standard_cues.py)
-            self.audio_cue_snap.start()
+            # (its tone started with the pulse, in the snap's mark: ExperimentControl.set_reward_tone)
             self.visual_cue_snap.show_reward()   # the white ring, solid, REWARD_FLASH_SEC: as in every task
         self.recorder.mark("cue_snap")
         # The snatch: the resistance holds as during the pull for snatch_after_sec, then the arm leaves.

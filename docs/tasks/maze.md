@@ -44,7 +44,7 @@ Before trial 1, the SmartPad app has left the arm at the maze's park (elbow posi
    ```
 
    S is the start, G the goal, 1 and 2 the forks. The choice is where to go down: at fork 1 (the short route, 0.49 m) or at the far left (0.64 m). There are no dead ends.
-6. **A fork** reached for the first time this trial (within 2 cm): `checkpoint` k (0 = fork 1, 1 = fork 2). With `reward_pulse.maze_checkpoints` (on by default) and the reward pulse on, the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s; with either off, the fork is only marked. Fork and goal rewards are queued so their pulses never overlap, and a reward tone is never dropped: a fork then the goal soon after play two tones, one after the other. From the go, the apple buzzes harder as it nears a fork not yet passed or the goal (`haptic.*`, from 6 cm).
+6. **A fork** reached for the first time this trial (within 2 cm): `checkpoint` k (0 = fork 1, 1 = fork 2). With `reward_pulse.maze_checkpoints` (on by default) and the reward pulse on, the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s; with either off, the fork is only marked. Fork and goal rewards are queued so their pulses never overlap, and each reward tone starts with its own pulse: a fork then the goal soon after play two tones, one after the other, each with its drop. From the go, the apple buzzes harder as it nears a fork not yet passed or the goal (`haptic.*`, from 6 cm).
 7. **The goal**, within 1.5 cm of G: `goal`. With the reward pulse on, the reward pulse, the reward tone and the whole ring white for 1 s. The fixture stops, the arm holds, and it parks once the hand force stays below 3 N for 1 s (`release_wait`, `released`).
 8. **No goal** within `response_timeout_sec` (30 s) of `maze_armed`: `response_timeout`, no tone, ring dark; then the same release wait and park.
 
@@ -141,7 +141,7 @@ Do these without a monkey, from `kuka test`, with the chair empty.
 
 **Generated**
 
-- [ ] At **Start**, the area passes the start-up check and the pre-task calibration completes (keep clear of the apple while the arm holds at the start).
+- [ ] **Calibrate** (chair empty) completes and is saved, then at **Start** the area passes the start-up check and session 1 starts with that calibration (the log names it).
 - [ ] With `maze.turns` 1 to 2, try `maze.corner_radius_m` 0, 0.01, 0.02 and 0.03 (live, between trials) and compare how the corners feel.
 - [ ] At a fork, the head of the T is felt and both sides are easy to take, with `maze.junction_room` off and on.
 - [ ] With `maze.forks` 1 and the room on, push along the T's bar into the dead end: `maze_branch` is marked on entry and `dead_end` only near its end.
@@ -162,7 +162,7 @@ Do these without a monkey, from `kuka test`, with the chair empty.
 
 **Generated**
 
-- **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the [pre-task calibration](free-move.md#the-pre-task-calibration)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
+- **Before Start**, with the chair empty: **Calibrate** in the top bar (under the monkey) measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Task view** draws the maze in force, as he faces it, with its route length, turns, forks, corners and maze number, and any change queued for the next trial. The Arm view draws it with the arm in it.
 - **The status card** reads **In the maze**, **In a dead end**, **At the end of a dead end**, then **Goal reached and rewarded** or **Time up**, then **Outcome cue. The arm leaves in a moment** and **Moving to park (snatch)**.
 - **SmartPad profile wrong** (`smartpad_mismatch`): the arm holds at park with the reason in the log. Press **Stop**, select the profile on the SmartPad, and start again.
@@ -282,10 +282,11 @@ To make it harder, add rails (junctions, dead ends, loops), not width. Length is
 
 - Open (Navin): in **Fixed rails** the rails come on at the go and anchor 3 s later. Until then the fixture follows the arm, so a monkey who pushes at once is not on rails, and the maze anchors wherever he has moved the apple. Earlier documentation described the settle as coming before the go cue. Which is intended?
 - Open: should **Fixed rails** snatch too? It is now the only task that waits for the hand to let go (`ForceReleaseWaiter`); #25 kept it and asked.
-- Open: the handover at the maze's park. On 2026-12-02, ROS taking over at the elbow-positive park read 2.2 Nm on A2, over the StateGuard's 2 Nm external-torque limit, and was refused. Since #39 every maze run hands over there. The root README keeps the limit at 2 Nm and asks for correct tool load data (#32), while #39's rig steps raise the test workspace to 4 Nm. Until the tool's load data are checked (asked of Navin in #39), the maze's handover may be refused.
+- Open: the tool's load data. On 2026-12-02, ROS taking over at the elbow-positive park read 2.2 Nm on A2 at rest, over the StateGuard's external-torque limit of 2 Nm at the time, and was refused. Since #39 every maze run hands over there, and since 2026-12-04 both stacks run the limit at 4.0 Nm ([install step](../../README.md#fri-torque-limit)), so the handover passes. Whether the tool's load data explain the 2.2 Nm at rest is for Navin to check.
 - Open: **Fixed rails** has no `trials.csv` columns of its own (forks passed, path length); they are only in the trial files.
 - Open: where the maze sits in training, and the criterion for adding turns and forks.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
+- 2026-12-04, #40: the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together (Zach). In **Fixed rails** a goal reached while a fork's reward is still running gets its tone when its own pulse goes.
 - 2026-12-04: page updated for the merges below.
 - 2026-12-04, #25: the snatch in every free-move task (Zach). **Generated** no longer waits for release: it holds `force_release.snatch_after_sec` (0.5 s) after the outcome, then parks at the quick-retreat speed, a time-out included. `snatch_wait` and `snatch` replace `release_wait` and `released`; `force_release.snatch` and the release settings are gone. **Fixed rails** still waits for release.
 - 2026-12-04, #37: the standard cues in every task (Zach): go 1500 Hz, 0.8 s, green (it was 0.5 s in **Generated**, 1.5 s in **Fixed rails**); reward 800 Hz, 0.8 s, the whole ring white; early touch 220 Hz, 0.8 s, yellow flashes. In **Fixed rails** the reward tone and a 1 s white ring replace the fork tone (1800 Hz) and the goal tone (2200 Hz), and play only when the reward is given; the time-out tone (800 Hz) is gone, so a time-out is silent in both. This settles the earlier question of 800 Hz being the goal tone in one variant and the time-out tone in the other. Reward tones are never dropped.
@@ -322,7 +323,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 55 live, 62 per-run |
+| Settings | 55 live, 64 per-run |
 
 #### On the front page (Task tab)
 
@@ -388,7 +389,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
+| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
 | `free_move.damping_ns_per_m` | `50.0` | 3 – 200 | Damping [N s/m]. Lower values make the arm easier to move. Below about 40 N s/m, it can oscillate. |
 | `free_move.deadband_n` | `2.5` | 0 – 15 | Forces below this threshold are ignored [N]. Use 0 to disable the threshold. |
@@ -402,7 +403,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
-| `response_timeout_sec` | `30.0` | 2 – 600 | the trial's time limit from the go cue [s] (the monkey's profile sets it); no goal by then: no reward, then the release wait and park |
+| `response_timeout_sec` | `30.0` | 2 – 600 | the trial's time limit from the go cue [s] (the monkey's profile sets it); no goal by then: no reward, then the snatch to park (force_release.snatch_after_sec) |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | Cabinet address for pulse commands (UDP port 30002) |
@@ -423,7 +424,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (62)</summary>
+<summary>All per-run settings (64)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -435,7 +436,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `floor.height_m` | `0.88` | 0 – 1.3 | Floor height above ground [m] |
 | `floor.reference` | `"apple_bottom"` | `apple_bottom` · `base_edge` | Point kept above the floor (apple_bottom or base_edge, the lowest edge of the Ø188 base) |
 | `floor.trip_margin_m` | `0.03` | 0 – 0.2 | Distance below the floor that triggers a trial abort and park [m] |
-| `experiment` | `"maze_gen"` |  | free_move \| move_vertical \| move_horizontal \| colour_rule \| n_choice \| maze_gen: the same node, set by this YAML |
+| `experiment` | `"maze_gen"` |  | Maze, generated: the experiment this YAML runs, on the free-move node |
 | `state_topic` | `"lbr_state"` |  | LBRState topic, relative to the robot namespace |
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
@@ -481,11 +482,13 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
+| `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
-| `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
-| `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once, the moment Start is pressed on the dashboard |
+| `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
+| `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |

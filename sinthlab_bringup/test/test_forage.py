@@ -265,8 +265,8 @@ def test_without_rewards_a_zone_is_counted_with_no_reward_cue(monkeypatch):
 
 def test_the_last_zones_reward_cue_follows_its_reward(monkeypatch):
     """The trial's end (_end_trial, forage_done): the whole ring white only if the last zone paid. Zone and
-    outcome events are the same either way, and no tone: the last zone played the reward tone when it paid
-    (helpers/standard_cues.py)."""
+    outcome events are the same either way, and no tone: the last zone's reward tone went with its pulse
+    (test_reward_tone_with_pulse.py)."""
     import test_trial_guards as guards
     from unittest.mock import Mock
     cls = guards._free_move_node_class(monkeypatch)

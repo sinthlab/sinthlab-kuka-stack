@@ -1,0 +1,33 @@
+"""Shared test set-up.
+
+Start refuses a free-move task with no saved tare calibration (experiment_ctrl_gui/tare.py, the default
+tare_calibration.source saved). The dashboard tests that press Start are about other things, so by default
+the check passes; a test about it is marked `tare_check` and gets the real one (test_tare_store.py).
+"""
+import sys
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+for p in (ROOT / "sinthlab_bringup", ROOT / "experiment_ctrl_gui"):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))
+
+
+def pytest_configure(config):
+    config.addinivalue_line("markers", "tare_check: run Start's real saved-tare-calibration check")
+
+
+@pytest.fixture(autouse=True)
+def _no_tare_start_check(request, monkeypatch):
+    if request.node.get_closest_marker("tare_check"):
+        yield
+        return
+    try:
+        import tare
+    except Exception:          # a test without the dashboard on its path
+        yield
+        return
+    monkeypatch.setattr(tare, "start_problem", lambda *a, **k: None)
+    yield

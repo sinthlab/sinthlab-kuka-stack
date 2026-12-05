@@ -26,22 +26,43 @@ A trial is one session. A "trial" row in `trials.csv` is one session, from the w
 4. **The go cue.** The whole ring lights green for 0.3 s (`cue_preview`), then goes dark with the go tone (1500 Hz, 0.8 s; `cue_go`). From `armed` the arm follows his hand. With `ring_cue.off_at: move` the green stays on until he has moved the arm 1 cm (`cue_off`); with `end`, until the session ends.
 5. **The session.** He moves the arm anywhere in [the box](#the-box). On **Long moves**, every movement of at least `long_move.min_m` earns the reward cue as it ends (`long_move`): the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s. Each movement is logged (`move_start`, `move_end`).
 6. **No movement.** If he has not moved the arm more than `quiet_gate.move_m` (3 cm) from where it was at the go within `response_timeout_sec` (30 s), the session ends as `response_timeout`, in silence, the ring dark, and the arm parks at once, with no hold ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)). Once he has moved it, the session runs on.
-7. **The end.** With `session_sec` above 0, the session ends as `session_end` when it runs out. The arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`, 1.25), taking the apple from his hand whether or not he has let go (`snatch`). On **Session** the reward pulse fires and the whole ring turns white at the end; the ring goes dark as the arm leaves, and the reward tone (800 Hz, 0.8 s) plays as it leaves. On **Long moves** the end pays nothing: the ring goes dark and there is no tone. With `session_sec` 0 the session runs until **Pause** or **Stop**.
+7. **The end.** With `session_sec` above 0, the session ends as `session_end` when it runs out. The arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`, 1.25), taking the apple from his hand whether or not he has let go (`snatch`). On **Session** the reward pulse fires at the end, the reward tone (800 Hz, 0.8 s) starts with it and the whole ring turns white; the ring goes dark as the arm leaves, and the tone plays on. On **Long moves** the end pays nothing: the ring goes dark and there is no tone. With `session_sec` 0 the session runs until **Pause** or **Stop**.
 8. **The next session** starts at park, from step 2.
 
 **Pause** and **Stop** end the session at once, with no cue and no hold, and park the arm (root README, [Running an experiment](../../README.md#running-an-experiment)). **Stop** also cancels any reward pulses not yet sent (the rest of a burst, with `reward_pulse.count` above 1); **Pause** lets a reward already earned finish.
 
 ### The pre-task calibration
 
-Every free-move task subtracts a resting force (the tare) from the arm's force reading. At **Start**, before the monkey is there, the arm goes to the start pose and holds there untouched for `tare_calibration.hold_sec` (4 s). The mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the whole run. It must be the start pose, not park: the error in the reading depends on the arm's posture.
+Every free-move task subtracts a resting force (the tare) from the arm's force reading. It is measured with nobody touching the apple: the arm goes to the start pose and holds there untouched for `tare_calibration.hold_sec` (4 s). The mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the whole run. It must be the start pose, not park: the error in the reading depends on the arm's posture.
+
+**Calibrate, then switch tasks freely.** With the chair empty, select the task, have the SmartPad app running (started as for a run, once per session; if it asks for this task's settings, tap **Use**), and press **Calibrate** in the top bar (under the monkey). The selected task's own launch runs alone: the first move, the hold at the start pose, park; the calibration is saved and the launch ends. Every later run whose start pose and stiffness profile match uses it for `tare_calibration.max_age_h` (12 h: calibrate once a day at room set-up, and it lasts the work day), so the monkey can be brought in once and tasks switched as often as needed. The top bar shows the calibration's age; hovering it shows the tasks that share it. With today's settings three calibrations cover every free-move task:
+
+| Start pose | Profile | Tasks |
+|---|---|---|
+| The maze start | Z lock | Cued Reaches Horizontal, Restricted Move Horizontal, Color Rule, Generated Maze |
+| 5 cm lower | Z lock | Cued Reaches Vertical, Rails and Free, N-Choice, Foraging, Reach Map, Restricted Move Vertical |
+| The maze start | Uniform 1000 | Free Move |
+
+**Calibrate all** (beside **Calibrate**, in the top bar) measures them all in one go, for room set-up: one calibration launch per start pose and profile, one after another, each started as soon as the one before has saved and ended. The selected task's group goes first and measures with that task; the others measure with Cued Reaches Horizontal or Vertical (the plainest launch) and Free Move. The SmartPad app stays alive between the launches: when the next one needs another stiffness profile (the Free Move group is "Uniform 1000", the others the Z lock), it waits for **Use** on the SmartPad; all of them use the elbow-positive park, so **Use** moves nothing. **Keep current** or **Cancel start** at that point ends the sequence. A start pose measured in the last 30 min is skipped, so pressing it again after a failure or **Stop** measures only what is left. **Stop** ends the sequence; a launch that saves nothing ends it too. Its button's tooltip lists the launches it would run.
+
+Why it is keyed this way: the tare is the cabinet model's error at rest, which changes with posture, so it belongs to a start pose. The cabinet's stiffness does not change the tare, but the resting sag is the error divided by the stiffness, so the profile counts too. The park does not enter it (every free-move task parks at the elbow-positive park anyway). A calibration is also refused if the cabinet reported another tool than it did at the calibration.
+
+`tare_calibration.source` (per-run) says where the tare comes from:
+
+- `saved` (the default): the newest valid **Calibrate**. Without one, **Start** refuses with "Calibrate first", before anything moves. This is the safe default: calibrating at **Start** with the monkey in the room is what the standalone calibration avoids, since a hand resting still on the apple can pass the steadiness check and become the "zero" (the arm then creeps off when he lets go).
+- `saved_or_here`: the saved one if valid; otherwise the run calibrates at **Start**, as below. For days without a monkey.
+- `here`: always calibrate at **Start**: the arm goes to the start pose before the first trial, then the run pauses at park ("Calibrated, waiting") until **Resume** (`tare_calibration.wait_for_resume`).
+
+The same checks apply to every calibration, standalone or at **Start**:
 
 - Only valid readings count (a missing torque estimate is not a zero force), each one once (a reading repeated with the same cabinet time stamp counts once). They must cover the whole stretch from `settle_sec` to the end of the hold with no gap over 0.15 s, timed by the cabinet's stamps, so a slow callback on the ROS computer is not a gap but a dropout of the robot state is.
 - The reading must be steady (every 0.25 s within `tare_calibration.steady_n`, 1.5 N, of the mean) and under `free_move.tare_max_n` (10 N).
 - If any of this fails, the run pauses at park ("Calibration failed"), and the log gives the reason (for example "no valid reading for 0.30 s, from 2.10 to 2.40 s of the hold"). Keep clear and press **Resume** to redo it.
-- Once done, the run pauses at park ("Calibrated, waiting") until **Resume** (`tare_calibration.wait_for_resume`). So **Start** can be pressed before the monkey arrives.
+- **Calibrate** saves only if the cabinet reports the task's stiffness profile ("Calibration NOT saved" otherwise).
 - **Pause** during the calibration parks the arm, and **Resume** redoes it.
 - Each session still measures the reading in its quiet window and records how far it was from the calibration (`tare.off_n`, `hand_likely` in the sidecar): a record of early grabs, never used for the tare.
-- A run has one calibration. To redo it (a long run in which the arm has warmed up), **Stop**, then **Start** again without the monkey.
+
+**Where it is kept, and what a run records.** Each calibration is a folder under `tare_calibrations/` in the recordings folder (`$SINTHLAB_DATA_DIR`, so `kuka test` and `kuka main` keep their own), holding `tare_calibration.json` (tare, spread, sag, start pose, profile, tool, park, time) beside the launch's `smartpad_params.json` and `run_launch.json`. A run's `experiment_start.json` and every trial sidecar (`tare.calibration`) name the calibration it used (`source` saved and its `id`, or `this_run`, or `off`).
 
 With `tare_calibration.enabled: false`, each session's quiet window measures the tare instead, checked against the median of the run's last 9 (`free_move.tare_tol_n`, 2 N): a hand resting on the apple would otherwise become the "zero", and the arm would creep off when he lets go. The quiet-window reading, in either mode, also takes valid, distinct readings only; with none, the previous tare stays.
 
@@ -49,7 +70,7 @@ With `tare_calibration.enabled: false`, each session's quiet window measures the
 
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
-| `session_end` | `session_sec` runs out | **Session**: yes. **Long moves**: no (it paid during the session) | **Session**: whole ring white for the 0.5 s hold, dark as the arm leaves; the reward tone (800 Hz) as it leaves. **Long moves**: ring dark, no tone. Then the snatch | Success |
+| `session_end` | `session_sec` runs out | **Session**: yes. **Long moves**: no (it paid during the session) | **Session**: the reward tone (800 Hz) with the pulse; whole ring white for the 0.5 s hold, dark as the arm leaves. **Long moves**: ring dark, no tone. Then the snatch | Success |
 | `response_timeout` | Arm not moved more than `quiet_gate.move_m` within `response_timeout_sec` of the go | No | Silent; ring dark; parks at once, no hold | Failure |
 | `early_touch` | Hand on the apple in the quiet window or the go cue's preview | No | Early-touch tone (220 Hz); yellow flashes; quick park | Failure |
 | `smartpad_mismatch` | The SmartPad app's report at the end of the quiet window is not the full "Uniform 1000" profile, or is missing or stale | No | No go cue; the arm parks and the run holds until **Stop** | Aborted |
@@ -140,10 +161,11 @@ Do these without a monkey, from `kuka test`, with a hand on the E-stop:
 - [ ] **Sign check (T1).** With `free_move.debug_log_enabled` on (per-run), push the tool gently sideways: the arm must move with the push. If it moves against it, stop at once: the force frame is wrong.
 - [ ] **No creep.** Leave the arm untouched for 10 s: it must not move. Then move it around the space he will use and tune `damping_ns_per_m` and `deadband_n` live.
 - [ ] **The box.** **Start** passes the box check (the log names the box in metres from the start). Pushing past a face is a soft wall, and the arm comes away from it at once.
-- [ ] **The calibration.** At **Start** the arm goes to the start pose, holds about 4 s and parks; the dashboard says **Calibrated, waiting**, and **Resume** starts session 1. Touching the apple during the hold fails it and pauses; **Resume** redoes it. If an untouched arm fails repeatedly, read the reason in the log: a spread over `steady_n` (the log line "Pre-task calibration done: tare ... (steady within X N)" gives the real spread; raise `tare_calibration.steady_n` or `settle_sec`), or "no valid reading for ... s" (the robot state dropped out: check FRI, not the settings).
+- [ ] **The calibration.** With the chair empty, **Calibrate**: the arm goes to the start pose, holds about 4 s and parks, the log says "Calibration saved", the launch ends by itself, and the top bar shows its age. **Start** then begins session 1 with no hold at the start pose (the log names the saved calibration). With `tare_calibration.source` here, **Start** calibrates instead and the dashboard says **Calibrated, waiting**; **Resume** starts session 1. Touching the apple during the hold fails it and pauses; **Resume** redoes it. If an untouched arm fails repeatedly, read the reason in the log: a spread over `steady_n` (the log line "Pre-task calibration done: tare ... (steady within X N)" gives the real spread; raise `tare_calibration.steady_n` or `settle_sec`), or "no valid reading for ... s" (the robot state dropped out: check FRI, not the settings).
+- [ ] **Calibrate all with the app kept alive** (chair empty). Start the SmartPad app once, then **Calibrate all**: every launch runs without restarting the app. Between a Z-lock launch and the Free Move one (or the other way round) the pill reads *Waiting for the SmartPad* and the app asks once; after **Use** the next launch starts by itself, and the arm only settles at the elbow-positive park between launches. All launches save ("Calibrate all done"). Then again with **Keep current** at that dialog: the sequence stops with "Calibrate all stopped (its launch was not started)", nothing moves, and pressing **Calibrate all** again measures only what is left.
 - [ ] **The quiet window under load.** Over a run of normal sessions the quiet window ends on time, and the log has no "Quiet window waiting" and no `quiet_state_wait`: the real `lbr_state` rate and its cabinet time stamps pass the 0.15 s gap and 0.1 s staleness limits.
 - [ ] **Drift.** Over several sessions, the arm stays where it is let go. If it creeps, turn on the debug log, push the arm by hand to a few points, let go and read the force at rest: a reading that changes with position is the cause, not the tare.
-- [ ] **Timed session.** With `session_sec` 60, holding the apple at the end: the ring turns white and the pulse fires, the arm holds 0.5 s, then leaves for park at the quick-retreat speed whether or not the hand lets go; the ring goes dark and the reward tone (800 Hz) plays as it leaves, and the next session starts. On **Long moves** the same end is dark and silent.
+- [ ] **Timed session.** With `session_sec` 60, holding the apple at the end: the ring turns white and the pulse fires with the reward tone (800 Hz), together, before the arm moves; the arm holds 0.5 s, then leaves for park at the quick-retreat speed whether or not the hand lets go; the ring goes dark as it leaves, and the next session starts. On **Long moves** the same end is dark and silent.
 - [ ] **No response.** Leave the arm untouched after the go: at `response_timeout_sec` it parks at once, silent, with no hold.
 - [ ] **Long moves.** With the debug log on, make a few long and short pushes: the log reports one movement per push with about the right length ("Long move n ... reward" or "Movement x cm ... no reward"). A hand resting on the apple reports none. The reward lands as the movement ends, with the 800 Hz tone and the white ring for 1 s.
 - [ ] **Pause and Resume** mid-session: the arm parks and holds; **Resume** starts the next session; the cut-short one is marked `paused`. With `reward_pulse.count` 3, **Stop** just after a reward cuts the rest of the burst (the sidecar shows `issued` and `cancelled`); **Pause** lets it finish.
@@ -191,6 +213,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 ## Open questions and history
 
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
+- 2026-12-04 (#40, Zach): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. A paid `session_end` now plays its tone at the outcome, with the pulse, instead of once the arm leaves (this settles the open question about it).
 - 2026-12-04 (#25, Zach): no session waits for him to let go. After `session_end` the arm holds `force_release.snatch_after_sec` (0.5 s), then parks at the quick-retreat speed (`snatch_wait`, `snatch` replace `release_wait`, `released`); `force_release.snatch` and the release waiter are gone. A session nobody moved in still parks at once on time-out (#30).
 - 2026-12-04 (#37, Zach): the standard cues. The reward tone is 800 Hz, 0.8 s, with every reward given, and only then: it replaces the long-move tone (1800 Hz, 0.3 s) and the timed session's end tone (800 Hz, 0.6 s). An unpaid session end (**Long moves**) has no tone. The go tone is 1500 Hz, 0.8 s; the early-touch tone 220 Hz, 0.8 s. The tones and colours are fixed, no longer settings.
 - 2026-12-04 (#30): the pre-task calibration needs valid, distinct readings covering the hold from `settle_sec` to its end, no gap over 0.15 s; the quiet-window tare skips invalid readings; the quiet window needs fresh, new and valid readings and reports a stall (`quiet_state_wait`).
@@ -211,7 +234,6 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 - Open (Zach): whether the unrewarded tasks get a heading of their own on the dashboard (for example Acclimatization), apart from the rewarded ones, or whether Pre-training is renamed Training with these under it.
 - Open (Zach): live changes (the tab, `long_move.min_m`) apply from the next session, so during an untimed session they need **Pause** and **Resume**. Intended, or should the long-move settings apply within a session?
 - Open: no criterion for moving from **Session** to **Long moves**, or on to the rail tasks.
-- Open (Zach): on a paid `session_end` the pulse and the white ring come at the outcome, but the reward tone starts only once the arm leaves, after the 0.5 s hold and with the ring already dark (`on_switched_to_joint`). In the reach tasks the tone starts with the ring. Intended for the session end, or should its tone start at the outcome too?
 - Not built yet: **Touch and hold**, where the arm holds still and the reward comes for holding the apple (a force above a level for a time). It would teach contact and needs only the force reading.
 
 ## Settings reference
@@ -231,7 +253,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Uniform 1000; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 54 live, 66 per-run |
+| Settings | 54 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -292,7 +314,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the current session ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
+| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
 | `free_move.damping_ns_per_m` | `50.0` | 3 – 200 | Damping [N s/m]. Lower values make the arm easier to move. Below about 40 N s/m, it can oscillate. |
 | `free_move.deadband_n` | `2.5` | 0 – 15 | Forces below this threshold are ignored [N]. Use 0 to disable the threshold. |
@@ -327,7 +349,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (66)</summary>
+<summary>All per-run settings (68)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -339,7 +361,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `floor.height_m` | `0.88` | 0 – 1.3 | Floor height above ground [m] |
 | `floor.reference` | `"apple_bottom"` | `apple_bottom` · `base_edge` | Point kept above the floor (apple_bottom or base_edge, the lowest edge of the Ø188 base) |
 | `floor.trip_margin_m` | `0.03` | 0 – 0.2 | Distance below the floor that triggers a trial abort and park [m] |
-| `experiment` | `"free_move"` |  | free_move \| move_vertical \| move_horizontal: the same node, set by this YAML |
+| `experiment` | `"free_move"` |  | Free Move: the experiment this YAML runs, on the free-move node |
 | `state_topic` | `"lbr_state"` |  | LBRState topic, relative to the robot namespace |
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
@@ -382,17 +404,19 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.update_rate` | `100` |  | Action loop rate [Hz] |
 | `free_move_safety.base_frame` | `"lbr_link_0"` |  | TF frame positions are measured in |
 | `free_move_safety.ee_frame` | `"lbr_link_ee"` |  | TF frame of the end effector being tracked |
-| `free_move_safety.max_displacement_m` | `0.32` |  | abort if the EE is dragged this far from the start: 8 cm past the box's farthest corner, against the spring (~80 N at 1000 N/m) [m] |
+| `free_move_safety.max_displacement_m` | `0.32` |  | abort if the EE is dragged this far from the start: 10 cm past the standard box's farthest corner, against the spring (~100 N at 1000 N/m) [m] |
 | `free_move_safety.max_speed_mps` | `1.5` |  | abort if the EE moves faster than this [m/s]: about twice the fastest hand push recorded (0.79 m/s, 5 samples in a row), so a monkey pushing harder still passes |
 | `free_move_safety.speed_trip_samples` | `5` |  | consecutive over-speed samples needed to trip (filters single-sample noise) |
 | `free_move_safety.state_timeout_sec` | `0.5` |  | Stop if no robot state arrives within this time [s]. Normally lbr_state arrives every 10 ms. Use 0 to disable. |
 | `free_move_safety.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
+| `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
-| `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
+| `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |

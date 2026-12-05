@@ -419,13 +419,29 @@ class TrialRecorder:
         rec["pulse_sent"] = bool(enabled and self._on_event is not None)
         rec["output"] = (int(node.get_parameter("nsp_sync.experiment_start_output").value)
                          if node.has_parameter("nsp_sync.experiment_start_output") else None)
+        self._write_experiment_start(rec)
+        return rec
+
+    def _write_experiment_start(self, rec: dict) -> None:
         try:
             os.makedirs(self._save_dir, exist_ok=True)
             with open(os.path.join(self._save_dir, "experiment_start.json"), "w") as f:
-                json.dump({"experiment": self._experiment, "session_id": self._session_id, **rec}, f, indent=2)
+                json.dump({"experiment": self._experiment, "session_id": self._session_id, **rec}, f, indent=2,
+                          default=str)
         except OSError as exc:
-            node.get_logger().warn(f"TrialRecorder: could not write experiment_start.json: {exc}")
-        return rec
+            self._node.get_logger().warn(f"TrialRecorder: could not write experiment_start.json: {exc}")
+
+    def add_to_experiment_start(self, **fields) -> None:
+        """Something the whole run shares, known only after the recorder started (the tare calibration it
+        uses): added to experiment_start.json, and to every trial sidecar's experiment_start from the next
+        trial on."""
+        self._experiment_start.update(fields)
+        self._write_experiment_start(self._experiment_start)
+
+    @property
+    def run_dir(self) -> str:
+        """This run's folder."""
+        return self._save_dir
 
     def _clock_triple(self) -> dict:
         m = self._last_msg

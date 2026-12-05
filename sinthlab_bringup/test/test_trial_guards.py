@@ -143,7 +143,7 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
         setattr(node, name, getattr(cls, name).__get__(node))
     cls.on_reach(node, "right", True)
     node.ring.reward.assert_called_once()                 # the reward cue shows during the hold
-    node.reward_cue.start.assert_called_once()            # with the reward tone
+    node.reward_cue.start.assert_not_called()             # its tone went with the pulse (test_reward_tone_with_pulse.py)
     node.wrong_cue.start.assert_not_called()
     node.snatch_wait.set_duration.assert_called_once_with(0.5)
     node.snatch_wait.start.assert_called_once()
@@ -232,7 +232,7 @@ def _trial_node(monkeypatch, config="pretrain_move_horizontal.yaml", task="centr
         if hasattr(cls, name):
             setattr(node, name, getattr(cls, name).__get__(node))
     node._read_trial_end()                                # the shipped snatch: on, 0.5 s
-    node._trial_ending = node._stopping = node._ended = node._calibrating = node._end_tone_pending = False
+    node._trial_ending = node._stopping = node._ended = node._calibrating = False
     node.trial_count = 7
     node.centre_out = node.n_choice = node.long_move = node.free_reach = node.forage = node.maze = None
     node.haptic = None
@@ -306,7 +306,7 @@ def test_successful_reach_still_snatches_with_the_shipped_settings(monkeypatch):
     node.on_reach("right", True)
     assert _marks(node) == ["reach", "trial_end", "snatch_wait"]
     node.ring.reward.assert_called_once()
-    node.reward_cue.start.assert_called_once()
+    node.reward_cue.start.assert_not_called()             # the reward starts its tone (test_reward_tone_with_pulse.py)
     node.snatch_wait.set_duration.assert_called_once_with(0.5)
     node.snatch_wait.start.assert_called_once()
     node.force_release.start.assert_not_called()
@@ -432,7 +432,8 @@ def _outcome_node(cls, *, mode="either", n_choice=False, paid=False):
 def test_a_choice_plays_the_reward_or_the_wrong_choice_tone(case, monkeypatch):
     """helpers/standard_cues.py: the reward tone with a reward; the wrong-choice tone for a choice not paid --
     a wrong reach (cued, one choice parks at once; the colour rule holds, then snatches) or an N-Choice ray that
-    did not pay."""
+    did not pay. The reward tone is the reward's own, started with its pulse in the outcome's mark
+    (test_reward_tone_with_pulse.py), so the orchestrator never starts it here."""
     cls = _free_move_node_class(monkeypatch)
     paid = case.endswith("paid") and not case.endswith("unpaid")
     node = _outcome_node(cls, mode={"cued_wrong": "cued", "rule_wrong": "rule"}.get(case, "either"),
@@ -441,7 +442,7 @@ def test_a_choice_plays_the_reward_or_the_wrong_choice_tone(case, monkeypatch):
         cls.on_choice(node, "left", paid)
     else:
         cls.on_reach(node, "left", paid)
-    assert node.reward_cue.start.call_count == (1 if paid else 0)
+    node.reward_cue.start.assert_not_called()
     assert node.wrong_cue.start.call_count == (0 if paid else 1)
     if paid:
         node.ring.reward.assert_called_once()
@@ -454,15 +455,17 @@ def test_a_choice_plays_the_reward_or_the_wrong_choice_tone(case, monkeypatch):
         node.snatch_wait.start.assert_called_once()
 
 
-def test_a_paid_session_end_plays_the_reward_tone_as_the_arm_leaves(monkeypatch):
+def test_a_session_end_leaves_the_reward_tone_to_the_reward(monkeypatch):
+    """A paid session end no longer plays the reward tone as the arm leaves (2026-12-04, Zach): the reward starts it
+    with the pulse, at the outcome (test_reward_tone_with_pulse.py). Nothing here starts it, paid or not."""
     cls = _free_move_node_class(monkeypatch)
     for paid in (True, False):                          # session_sec run out; with Long moves it pays nothing
         node = _outcome_node(cls, paid=paid)
         node.centre_out = None
         node._end_trial("session_end")
-        node.reward_cue.start.assert_not_called()       # not yet: once the arm leaves
         cls.on_switched_to_joint(node)
-        assert node.reward_cue.start.call_count == (1 if paid else 0)
+        node.move_park.start.assert_called_once()
+        node.reward_cue.start.assert_not_called()
         node.wrong_cue.start.assert_not_called()
 
 

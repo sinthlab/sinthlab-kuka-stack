@@ -417,7 +417,7 @@ redeploy from Sunrise Workbench whenever any of them changes.
 
 ### Tool Load Data (payload calibration)
 The cabinet must know the end‑effector's mass, or the compliant control modes (Cartesian / joint
-impedance) refuse to activate. With an uncalibrated tool the experiment launch aborts with:
+impedance) refuse to activate. With an uncalibrated tool the experiment launch aborts with (a log from when the limit was 2 Nm; it is now 4 Nm, see the [install step](#fri-torque-limit)):
 ```
 [lbr_fri_ros2::StateGuard]: External torque not in limits for joint lbr_A2. Measured: 2.4 Nm, limit: 2 Nm
 ... External torque limits exceeded. Perform load data calibration!
@@ -582,15 +582,15 @@ unmaster that axis, move it back, and master it again (manual §7.3):
    vcs import src --input https://raw.githubusercontent.com/sinthlab/sinthlab-kuka-stack/main/sinthlab_lbr_stack.repos
    rosdep install --from-paths src -i -r -y
    ```
-3. <a id="fri-torque-limit"></a>**(Hardware only)** Keep the FRI external-torque limit at **2 Nm** and check it. `lbr_fri_ros2`'s StateGuard checks the *external joint torque at activation of compliant control modes*: every time ROS switches the arm into impedance, each joint must read under the limit. The limit is in the upstream config `src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml`; the pinned version (`jazzy-v2.4.3`, in `sinthlab_lbr_stack.repos`) ships it at 2.0, and this repo does not override it. Leave it there, with the check enabled:
+3. <a id="fri-torque-limit"></a>**(Hardware only)** Set the FRI external-torque limit to **4.0 Nm** in both workspaces and check it. `lbr_fri_ros2`'s StateGuard checks the *external joint torque at activation of compliant control modes*: every time ROS switches the arm into impedance, each joint must read under the limit. The limit is in the upstream config `src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml`; the pinned version (`jazzy-v2.4.3`, in `sinthlab_lbr_stack.repos`) ships it at 2.0, and this repo does not override it, so edit that file in each workspace, with the check enabled:
    ```yaml
    state_guard:
      external_torque_safety_check: true
-     external_torque_limit: 2.0   # upstream default; the start-up handover was tested at this value
+     external_torque_limit: 4.0   # both stacks (2026-12-04): ROS takes over at the elbow + park
    ```
-   Each workspace has its own copy (`~/lbr-stack` for `kuka main`, `~/lbr-test-full` for `kuka test`). Check both with `grep -n external_torque_limit ~/lbr-stack/src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml` (and the same under `~/lbr-test-full`); after an edit, rebuild that workspace. The StateGuard's own error message also prints the limit in force (`limit: 2 Nm`).
+   Each workspace has its own copy (`~/lbr-stack` for `kuka main`, `~/lbr-test-full` for `kuka test`). Check both with `grep -n external_torque_limit ~/lbr-stack/src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml` (and the same under `~/lbr-test-full`); after an edit, rebuild that workspace. The StateGuard's own error message also prints the limit in force (`limit: 4 Nm`).
 
-   Why 2 Nm: the SmartPad app hands the arm to ROS at the Apple Pluck park because of this check. On the rig (2026-12-02) the StateGuard, in the workspace that test ran from, reported a 2 Nm limit; ROS taking over at the maze-family park read 2.2 Nm on A2 and was refused, and taking over at the Apple Pluck park passed ([Start-up posture](#start-up-posture)). That is the only handover evidence, and neither workspace's file has been re-read since: run the check above before relying on it. With a higher limit the maze-family handover would have passed too, so an installation set to 4 Nm neither reproduces that test nor validates it. An earlier version of this guide raised the limit to 4 Nm as a stopgap while the flange was load-free (~2.4 Nm on A2 at the extended apple-pluck start with no payload, a gravity-model and mastering margin). With a mounted tool, calibrate its load data instead (§2 "Tool Load Data") so the residual stays under 2 Nm. If a load-free flange ever needs a raised limit, note it in the run log, set it back to 2.0 before experiments, and repeat the handover check. Skip this for mock/sim.
+   Why 4 Nm (decided 2026-12-04): the SmartPad app hands the arm to ROS at the task's own park (#39), and for every task but Apple Pluck and Restricted Plane that is the elbow + park ([Start-up posture](#start-up-posture)). At rest there A2 reads 2.2 Nm, so with the upstream 2.0 the handover is refused (seen on the rig, 2026-12-02). Production (`~/lbr-stack`) and the test stack (`~/lbr-test-full`) both run 4.0, so a branch tried with `kuka test` meets the same check as `kuka main`. This replaces the earlier advice to keep 2 Nm and to set the limit back to 2.0 before experiments: do not set either workspace to 2.0. Open question: A2 reading 2.2 Nm with nothing touching the arm suggests the tool's load data do not match what is mounted. Navin is to check it (§2 "Tool Load Data"); if recalibrating brings the residual well under 2 Nm, the limit can be revisited. Skip this for mock/sim.
 4. Install the required Python packages (only needed once per WSL session install):
    ```bash
    pip install pyoptas ruckig --break-system-packages
@@ -714,9 +714,9 @@ A monkey moves between tasks over training, so each cue means the same thing in 
 | **Wrong choice** | 400 Hz, 800 ms (`audio_cue_wrong`) | dark | a choice that was not paid: `reach_wrong` (Cued Reaches one choice, Color Rule, Cued Reaches Free) and `choice_unrewarded` (N-Choice). Only tasks with choices have it |
 | **Early touch** | 220 Hz, 800 ms | flashes yellow (`quiet_gate.flash_colour`) | the apple moved in the quiet window |
 
-Every tone lasts 800 ms. With the snatch (a 0.5 s hold), the reward tone plays on as the arm leaves. Every task sends the reward ring's pattern itself, so the board's saved cue pattern (which may spin, and has its own length) never shows a reward. No reward given (the reward pulse off, a maze fork with `reward_pulse.maze_checkpoints` off) means no reward cue either. Nothing else plays a tone: a time-out, a Foraging probe's end and a session end that pays nothing leave the ring dark and silent. Cued, can correct plays nothing at the wrong end (the trial goes on). The cues are not settings: the dashboard shows the tones and the go, reward and early-touch colours read-only under Fixed, refuses an edit, and drops a value saved for a monkey (with a warning in the log). `audio_cue.enabled` (live) mutes every tone; `quiet_gate.flashes` and `flash_sec` stay settings.
+Every tone lasts 800 ms. The reward tone starts with the valve: the reward itself starts it, just before its first pulse is sent ([Reward pulse](#reward-pulse)). With the snatch (a 0.5 s hold), it plays on as the arm leaves. Every task sends the reward ring's pattern itself, so the board's saved cue pattern (which may spin, and has its own length) never shows a reward. No reward given (the reward pulse off, a maze fork with `reward_pulse.maze_checkpoints` off) means no reward cue either. Nothing else plays a tone: a time-out, a Foraging probe's end and a session end that pays nothing leave the ring dark and silent. Cued, can correct plays nothing at the wrong end (the trial goes on). The cues are not settings: the dashboard shows the tones and the go, reward and early-touch colours read-only under Fixed, refuses an edit, and drops a value saved for a monkey (with a warning in the log). `audio_cue.enabled` (live) mutes every tone; `quiet_gate.flashes` and `flash_sec` stay settings.
 
-**A requirement for every task, including new ones.** A task YAML has the go and reward tones, the wrong-choice tone if it has choices (a `centre_out`, `n_choice` or `free_reach` block), the green go, white reward and yellow early-touch colours, and no other `audio_cue_<name>` tone. CI checks every task YAML in `sinthlab_bringup/config` ([`test_standard_cues.py`](sinthlab_bringup/test/test_standard_cues.py)). A new outcome plays its tone through the orchestrator's outcome (in the free-move tasks, `helpers.standard_cues.outcome_tone`), never a tone of its own. To change a cue, change `standard_cues.py` and every YAML in one commit.
+**A requirement for every task, including new ones.** A task YAML has the go and reward tones, the wrong-choice tone if it has choices (a `centre_out`, `n_choice` or `free_reach` block), the green go, white reward and yellow early-touch colours, and no other `audio_cue_<name>` tone. CI checks every task YAML in `sinthlab_bringup/config` ([`test_standard_cues.py`](sinthlab_bringup/test/test_standard_cues.py)). A new outcome plays its tone through the orchestrator's outcome (in the free-move tasks, `helpers.standard_cues.outcome_tone`), never a tone of its own. The reward tone is never started by the outcome: a new task hands it to the reward once, in its constructor (`self.control.set_reward_tone(...)`), and the reward starts it with its pulse. To change a cue, change `standard_cues.py` and every YAML in one commit.
 
 ### The quiet window — hands off until the go cue
 Every experiment waits `quiet_window_sec` at the start before its go cue, and takes its resting
@@ -763,10 +763,7 @@ Every experiment ends a trial in which the animal does not respond in time, with
 `response_timeout_sec`: **30 s** in every YAML, live (2–600 s). When it runs out:
 
 1. the trial **ends without reward** — event `response_timeout`, then `trial_end` (the NSP pulse);
-2. the arm **parks**, and the next trial follows as usual. In the maze the timeout cue plays and the
-   arm waits for release first. Centre-out, Color Rule and N-Choice hold for `force_release.snatch_after_sec`
-   (0.5 s), in silence, then snatch the apple back to park. Their choice window starts at `armed`. Partial
-   movement does not extend it.
+2. the arm **parks**, and the next trial follows as usual. In the fixed-rail Maze the timeout cue shows (the ring dark, no tone) and the arm waits for release first. Every free-move task with a trial outcome (Cued Reaches, Color Rule, N-Choice, Foraging, the generated maze) holds for `force_release.snatch_after_sec` (0.5 s), in silence, then snatches the apple back to park, as after any other outcome. A free-movement session nobody moved in (Free Move, Reach Map, Restricted Move) parks at once, as do Apple Pluck and Restricted Plane. The choice tasks' window starts at `armed`. Partial movement does not extend it.
 
 | Experiment | Counts from | A response is |
 |---|---|---|
@@ -1300,7 +1297,7 @@ stateDiagram-v2
     Maze --> ReleaseWait : goal [goal] or response_timeout_sec (30 s) [response_timeout], then [trial_end]<br/>fixture off, goal / timeout cue [release_wait]
     ReleaseWait --> SwitchToJoint : operator lets go [released]
     Maze --> SwitchToJoint : SAFETY trip — no cue, no wait [safety_trip, trial_end]
-    SwitchToJoint --> Park : reward tone for a paid timed session
+    SwitchToJoint --> Park
     Park --> NextTrial : at park, out of reach
     NextTrial --> MoveToStart : next trial (after Stop: holds, the launch ends)
 ```
@@ -1558,8 +1555,8 @@ centimetre. So for up to 0.3 s after a let-go the equilibrium follows the arm (p
 the tare), then freezes where the arm stopped.
 
 **The tare.** The force at rest, about 5 N from the gravity residual and the tool-load model, is subtracted from
-every reading. By default it is measured once per run, at the start pose and before the monkey is brought in (the
-[pre-task calibration](docs/tasks/free-move.md#the-pre-task-calibration)): the reading's error comes from the arm's
+every reading. By default it is measured with the chair empty by the dashboard's **Calibrate** and reused by every
+run at that start pose for 12 h (the [tare calibration](docs/tasks/free-move.md#the-pre-task-calibration)): the reading's error comes from the arm's
 model and depends on its posture, so it must be the start pose, not park (park bends the elbow about 95 deg, the
 start about 49 deg). Without it, each trial's quiet window measures the tare, checked against the median of the
 run's last 9 (`free_move.tare_tol_n`, [`tare_check.py`](sinthlab_bringup/sinthlab_bringup/helpers/tare_check.py)):
@@ -1890,6 +1887,8 @@ block of every experiment YAML, all live:
 | `reward_pulse.pulse_ms` | `500` | how long the valve stays open, 10–5000 ms |
 | `reward_pulse.count` | `1` | pulses per reward: more than 1 gives a burst of separate drops, each `pulse_ms` long |
 | `reward_pulse.gap_ms` | `300` | closed valve between a burst's pulses, 100–5000 ms (pulses must not touch: the cabinet stretches a pulse that is still high into one long opening) |
+
+**The reward tone goes with the pulse.** Every task hands its reward tone to the reward (`ExperimentControl.set_reward_tone`), which starts it in the same step that sends the reward's first pulse: the tone is queued, then the pulse is sent, well under a millisecond apart, in every task. A reward that waits for the one before it (two Foraging zones or a maze fork then the goal, close together) gets its tone when its pulse goes. A burst plays one tone, with its first pulse. A reward not given (`reward_pulse.enabled` off, or after Stop, which also cancels pulses not yet sent) plays no tone. The tone is queued first because its path (the Windows audio player) is the slower one; the log gives the gap that remains for each reward (*Reward tone on reach: started N ms after its pulse was commanded (the Windows player's START).*), the player's own estimate of when the sound began.
 
 **Calibrating the reward: milliseconds to microlitres.** `pulse_ms` is a time, not a volume.
 [`analysis/reward_calibration.py`](analysis/reward_calibration.py) measures the conversion. It sends the

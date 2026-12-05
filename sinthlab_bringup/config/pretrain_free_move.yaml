@@ -51,7 +51,7 @@
     # is let go, within a box around the start (free_move.box_*). No goal -- for getting used to holding and moving the arm. It
     # runs as one free-movement SESSION, for session_sec or (0) until Stop. The reward: the session's end,
     # or each long movement (long_move below).
-    # At its end the arm holds, waits to be let go, parks, and the next session starts; Stop parks at once.
+    # At its end the arm holds force_release.snatch_after_sec, then parks, taking the apple from the hand (the snatch), and the next session starts; Stop parks at once.
     #
     # HOW: ROS moves the cabinet spring's equilibrium at a speed proportional to the hand's force
     # (speed = force / free_move.damping_ns_per_m) and the cabinet spring pulls the arm after it. See
@@ -71,8 +71,8 @@
     # pose -- where the CLIK stops and the arm simply stops moving -- and into anything near it (the
     # table, the chair, its own base). Keep the area around it clear.
     #
-    # START: the maze start (tool along +X toward the subject), shared with the rail tasks.
-    experiment: "free_move"  # free_move | move_vertical | move_horizontal: the same node, set by this YAML
+    # START: the maze start (tool along +X toward the subject), shared with the horizontal rail tasks; the vertical ones start 5 cm lower.
+    experiment: "free_move"  # Free Move: the experiment this YAML runs, on the free-move node
     state_topic: "lbr_state"  # LBRState topic, relative to the robot namespace
     base_link: "lbr_link_0"  # URDF base link the motion is computed in
     end_effector_link: "lbr_link_ee"  # URDF end-effector link that is moved
@@ -127,7 +127,7 @@
       move_to_pos_a_max: 4.0  # joint acceleration limit [rad/s^2]
       move_to_pos_j_max: 20.0  # joint jerk limit [rad/s^3]
       speed_scale: 1.0  # Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long.
-      early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
+      early_touch_speed_scale: 1.25  # Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale
       first_move_speed_scale: 0.5  # Speed multiplier for the run's first move, to park from where the SmartPad app left the arm (per-run); a first move across the straight elbow is refused, not slowed
       hold_sec: 2.0  # Time at park before moving to the next trial’s start [s]
       debug_log_enabled: false  # Enable periodic debug logging for this action
@@ -191,28 +191,33 @@
       debug_log_enabled: false  # print force, speed and position twice a second while moving
       debug_log_rate_hz: 2.0  # how often that line prints [Hz]
 
-    # Runaway stop: the speed, and a distance well past the box's farthest corner (0.24 m from the start).
+    # Runaway stop: the speed, and a distance well past the box's farthest corner (the standard box's is
+    # 0.22 m from the start: 5 cm back, 18 cm sideways, 12 cm down; the other presets' are nearer).
     free_move_safety:  # Runaway motion limits
       update_rate: 100  # Action loop rate [Hz]
       base_frame: lbr_link_0  # TF frame positions are measured in
       ee_frame: lbr_link_ee  # TF frame of the end effector being tracked
-      max_displacement_m: 0.32  # abort if the EE is dragged this far from the start: 8 cm past the box's farthest corner, against the spring (~80 N at 1000 N/m) [m]
+      max_displacement_m: 0.32  # abort if the EE is dragged this far from the start: 10 cm past the standard box's farthest corner, against the spring (~100 N at 1000 N/m) [m]
       max_speed_mps: 1.5  # abort if the EE moves faster than this [m/s]: about twice the fastest hand push recorded (0.79 m/s, 5 samples in a row), so a monkey pushing harder still passes
       speed_trip_samples: 5  # consecutive over-speed samples needed to trip (filters single-sample noise)
       state_timeout_sec: 0.5  # Stop if no robot state arrives within this time [s]. Normally lbr_state arrives every 10 ms. Use 0 to disable.
       debug_log_enabled: false  # Enable periodic debug logging for this action
       debug_log_rate_hz: 2.0  # Debug log frequency [Hz]
 
-    # THE PRE-TASK CALIBRATION (per-run): at Start, before the monkey is brought in, the arm goes to the start
-    # pose and holds there untouched; that reading is the force "zero" (the tare) for the whole run, instead of
-    # one measured in each quiet window, where an early grab spoils it. It must be the start pose: the
-    # reading's error depends on the arm's posture. helpers/tare_check.py.
-    tare_calibration:  # measure the force reading at rest once, at Start, before the monkey is there
+    # THE TARE CALIBRATION (per-run): with the chair empty, the arm goes to the start pose and holds there
+    # untouched; that reading is the force "zero" (the tare) for the whole run, instead of one measured in each
+    # quiet window, where an early grab spoils it. It must be the start pose: the reading's error depends on the
+    # arm's posture. Measured on its own with the dashboard's Calibrate (top bar) and saved, so later
+    # runs and task switches reuse it with the monkey in the room (source saved), or in each run at Start
+    # (source here). helpers/tare_check.py, helpers/tare_store.py.
+    tare_calibration:  # measure the force reading at rest with nobody touching the apple
       enabled: true  # false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n)
+      source: saved  # saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start
+      max_age_h: 12.0  # a saved calibration counts for this long after it was measured: one per work day [h]
       hold_sec: 4.0  # how long the arm holds at the start pose, untouched [s]
       settle_sec: 1.0  # the first part of the hold, while the arm settles, is not used [s]
       steady_n: 1.5  # every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N]
-      wait_for_resume: true  # true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once
+      wait_for_resume: true  # after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once
     force_release:  # after the outcome: the snatch, in every trial
       snatch_after_sec: 0.5  # how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s]
 
@@ -253,10 +258,11 @@
       trigger: "serial"  # serial (the RS-422 link) or wifi (the board's access point)
       serial_port: "/dev/ttyUSB0"  # the StarTech adapter's port in WSL (serial trigger only)
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
-    # The ring is GREEN while the arm is free to move, dark otherwise. A reward lights the whole ring white (the reward cue, the same in every task).
+    # The ring flashes GREEN for the go cue (about 0.3 s, before the go tone) and, with off_at go (as set here), is dark
+    # from the go tone on, so it is dark while the arm moves. A reward lights the whole ring white (the reward cue, the same in every task).
     ring_cue:  # which quarters light, and in what colour
       off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       quarters: [0, 1, 2, 3]  # all four quarters (ring quarters 0-3 = pixels 0-14, 15-29, 30-44, 45-59)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # free to move -- green
-        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the hand lets go (1 s for a reward mid-session)
+        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

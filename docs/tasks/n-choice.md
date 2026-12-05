@@ -100,7 +100,7 @@ Do these without a monkey, from `kuka test`:
 ## Running a session
 
 - **Before Start**, the SmartPad app must be running: start it once per session, with N-Choice selected on the dashboard (root README, [The app stays alive across runs](../../README.md#smartpad-app-stays-alive)). If it holds the other park (it last served a task of the other park family), **Start** waits for **Use** on the SmartPad, which moves the arm to this task's park (elbow positive) high over the base; then the run starts by itself. If the dashboard shows **First move refused** anyway (an older app, or one the dashboard cannot hear), nothing moves: press **Stop**, restart the app with N-Choice selected, then **Start** again.
-- **At Start**, the arm goes to the start pose and holds still for about 4 s to measure the resting force (the pre-task calibration; see [Free Move](free-move.md)). Keep hands off. It then holds at park: bring the monkey in, then press **Resume**.
+- **Before Start**, with the chair empty: **Calibrate** in the top bar (under the monkey) measures the resting force at this start pose (the arm goes there, holds still about 4 s and parks: the [tare calibration](free-move.md#the-pre-task-calibration)). Keep hands off. One calibration serves every task with the same start pose and stiffness profile for 12 h (the work day), so tasks can then be switched with the monkey in. **Start** refuses without one.
 - **The Run pane** shows **Options** (the number of rails) and **Chose best · last 20**, with the shared tiles. In the session summary, **Switched** shows "–" until there are two choices.
 - **Pause**, not **Stop**, for a break: the probabilities survive a Pause, and a reward already earned finishes while the arm parks. **Stop** cancels every reward pulse not yet sent. A **Stop** and a new **Start** begin again from `n_choice.start`.
 
@@ -140,8 +140,7 @@ No problems recorded yet; this task has not been run on the rig.
 - 2026-11-24: one reward cue in every task, the whole ring white.
 - 2026-11-23: built (Zach chose an asterisk over a fan of rails in the lower half, starting at Move Vertical's start so rails can go up). The same day: the number of choices became the card's tabs, 2 to 8, always evenly spaced, to work up from 2 over sessions (Zach expects no more than 4 or 5); and a layout the arm cannot reach is refused at start-up and on the dashboard.
 - Open: with the defaults, the probabilities depend only on the order of his choices, and taking the directions in a fixed order (left, right, left, ...) always picks a best direction (checked by simulation for 2, 3 and 4 choices from a `full` start). Is `pct_chose_best` then a measure of tracking, or should the schedule differ between directions or carry some noise?
-- Open: recovery is applied after each choice, not each trial (a time-out or early touch changes nothing), although `n_choice.recover` and its dashboard label say "per trial". Which is intended?
-- Open: `session_sec` is shown as a live setting with "the next session starts automatically", but this task never uses it: every trial is one choice.
+- Open: recovery is applied after each choice, not each trial (a time-out or early touch changes nothing); `n_choice.recover`'s help and dashboard label now say so (#36). Should a missed trial let the directions recover too?
 - Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `n_choice.yaml`).
 - Open: with `reward_pulse.enabled` false, a draw that pays gives no cue at all (no tone, ring dark), while an unpaid one still plays the wrong-choice tone. Is that what we want when the pulse is off?
 
@@ -162,7 +161,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 53 live, 59 per-run |
+| Settings | 53 live, 61 per-run |
 
 #### On the front page (Task tab)
 
@@ -171,7 +170,7 @@ Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py
 | Highest reward probability | `n_choice.p_max` | `0.9` | 0 – 1 | Live | the highest reward probability a direction recovers to |
 | Lowest reward probability | `n_choice.p_min` | `0.1` | 0 – 1 | Live | the lowest it depletes to |
 | Depletion per choice | `n_choice.deplete` | `0.3` | 0 – 1 | Live | 0-1: how much of the way to p_min the chosen direction falls, per choice |
-| Recovery per trial | `n_choice.recover` | `0.1` | 0 – 1 | Live | 0-1: how much of the way to p_max every other direction rises, per trial |
+| Recovery per choice | `n_choice.recover` | `0.1` | 0 – 1 | Live | 0-1: how much of the way to p_max every other direction rises, per choice (a time-out or early touch changes nothing) |
 | Initial reward probabilities | `n_choice.start` | `"full"` | `full` · `random` | Live | full = every direction starts at p_max \| random = each starts between p_min and p_max (read at the run's start) |
 | End tolerance [m] | `n_choice.end_tol_m` | `0.015` | 0.005 – 0.03 | Live | this close to a rail's end counts as choosing it [m] |
 | Rail length [m] | `free_move.ray_length_m` | `0.07` | 0.02 – 0.15 | Per-run | every rail's length from the start [m]: the lowest end keeps the apple bottom at 0.90 m. Per-run |
@@ -215,17 +214,17 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `quiet_ramp.back_sec` | `0.1` | 0 – 2 | how much an early touch shortens it [s]; 0 = never shorter |
 | `quiet_ramp.min_sec` | `0.3` | 0 – 60 | never shorter than this [s] |
 | `quiet_ramp.max_sec` | `2.0` | 0.1 – 60 | never longer than this [s] |
-| `session_sec` | `0.0` | 0 – 3600 | Session length [s]. Use 0 to run until Stop. With a timed session, the next session starts automatically. |
+| `session_sec` | `0.0` | 0 – 3600 | Session length [s]. Unused: every trial is one choice |
 | `n_choice.end_tol_m` | `0.015` | 0.005 – 0.03 | this close to a rail's end counts as choosing it [m] |
 | `n_choice.p_max` | `0.9` | 0 – 1 | the highest reward probability a direction recovers to |
 | `n_choice.p_min` | `0.1` | 0 – 1 | the lowest it depletes to |
 | `n_choice.deplete` | `0.3` | 0 – 1 | 0-1: how much of the way to p_min the chosen direction falls, per choice |
-| `n_choice.recover` | `0.1` | 0 – 1 | 0-1: how much of the way to p_max every other direction rises, per trial |
+| `n_choice.recover` | `0.1` | 0 – 1 | 0-1: how much of the way to p_max every other direction rises, per choice (a time-out or early touch changes nothing) |
 | `n_choice.start` | `"full"` | `full` · `random` | full = every direction starts at p_max \| random = each starts between p_min and p_max (read at the run's start) |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the next trial ends) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
+| `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
 | `free_move.damping_ns_per_m` | `50.0` | 3 – 200 | Damping [N s/m]. Lower values make the arm easier to move. Below about 40 N s/m, it can oscillate. |
 | `free_move.deadband_n` | `2.5` | 0 – 15 | Forces below this threshold are ignored [N]. Use 0 to disable the threshold. |
@@ -239,7 +238,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
-| `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; timeout holds for release before park |
+| `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | Cabinet address for pulse commands (UDP port 30002) |
@@ -260,7 +259,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (59)</summary>
+<summary>All per-run settings (61)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -272,7 +271,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `floor.height_m` | `0.88` | 0 – 1.3 | Floor height above ground [m] |
 | `floor.reference` | `"apple_bottom"` | `apple_bottom` · `base_edge` | Point kept above the floor (apple_bottom or base_edge, the lowest edge of the Ø188 base) |
 | `floor.trip_margin_m` | `0.03` | 0 – 0.2 | Distance below the floor that triggers a trial abort and park [m] |
-| `experiment` | `"n_choice"` |  | free_move \| move_vertical \| move_horizontal \| colour_rule \| n_choice: the same node, set by this YAML |
+| `experiment` | `"n_choice"` |  | N-Choice: the experiment this YAML runs, on the free-move node |
 | `state_topic` | `"lbr_state"` |  | LBRState topic, relative to the robot namespace |
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
@@ -316,11 +315,13 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move_safety.debug_log_enabled` | `false` |  | Enable periodic debug logging for this action |
 | `free_move_safety.debug_log_rate_hz` | `2.0` |  | Debug log frequency [Hz] |
 | `tare_calibration.enabled` | `true` |  | false = measure it in each trial's quiet window instead (checked with free_move.tare_tol_n) |
+| `tare_calibration.source` | `"saved"` | `saved` · `saved_or_here` · `here` | saved = the newest Calibrate for this start pose and stiffness profile, and refuse to start without one; saved_or_here = else calibrate at Start; here = always calibrate at Start |
+| `tare_calibration.max_age_h` | `12.0` | 0.1 – 24 | a saved calibration counts for this long after it was measured: one per work day [h] |
 | `tare_calibration.hold_sec` | `4.0` | 1 – 30 | how long the arm holds at the start pose, untouched [s] |
 | `tare_calibration.settle_sec` | `1.0` | 0 – 10 | the first part of the hold, while the arm settles, is not used [s] |
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
-| `tare_calibration.wait_for_resume` | `true` |  | true = then hold at park until Resume (bring the monkey in first); false = start the first trial at once |
-| `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once, the moment Start is pressed on the dashboard |
+| `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
+| `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
 
