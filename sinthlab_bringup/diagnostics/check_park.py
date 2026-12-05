@@ -12,7 +12,7 @@ The arm moves park <-> start in joint space every trial. This checks, for the YA
   * where the apple ends up at park, against where it starts.
 
     export IIWA7_URDF=/tmp/iiwa7.urdf     # xacro .../lbr_description/urdf/iiwa7/iiwa7.xacro > it
-    ros2 run sinthlab_bringup check_park.py --params config/pretrain_move_free.yaml
+    ros2 run sinthlab_bringup check_park.py --params config/move_free.yaml
 """
 from __future__ import annotations
 
@@ -30,7 +30,7 @@ APPLE_M = 0.2155         # apple centre along the tool axis from the flange [m]
 def main() -> int:
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--params", default=os.path.join(here, "..", "config", "pretrain_move_free.yaml"))
+    ap.add_argument("--params", default=os.path.join(here, "..", "config", "move_free.yaml"))
     a = ap.parse_args()
     urdf = os.environ.get("IIWA7_URDF", "")
     if not urdf or not os.path.exists(urdf):

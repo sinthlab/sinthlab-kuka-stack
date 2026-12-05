@@ -11,7 +11,8 @@ One page per dashboard card (docs/tasks/<slug>.md). Each page has two kinds of c
              `<!-- END GENERATED: reference -->`: every setting with its default, range, description and
              whether it is live, read from the same places the dashboard reads them (the task YAML and its
              comments, live_params.py, experiments.py, profiles.py, outcome_tables.py). Never edit it by hand:
-             change the YAML comment or the code, then run this script.
+             change the YAML comment (in sinthlab_bringup/config_source/, then its build.py) or the code,
+             then run this script.
 
 The index of tasks in docs/tasks/README.md is generated the same way.
 """
@@ -165,7 +166,9 @@ def preamble(exps: List[ex.Experiment]) -> str:
     else:
         live = "**Live** settings can change during a run and apply from the next trial"
     return ("Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and "
-            "`outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then "
+            "`outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML's source "
+            "in `sinthlab_bringup/config_source/` and run its `build.py` "
+            "([Task settings files](../../README.md#task-settings-files)), then "
             f"run `python3 experiment_ctrl_gui/task_docs.py`. {live}; *Live, next move* settings apply from the "
             "arm's next move. **Per-run** settings are fixed from Start to Stop.\n")
 
