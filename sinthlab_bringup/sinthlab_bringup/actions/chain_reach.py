@@ -31,6 +31,7 @@ from rclpy.node import Node as rclpyNode
 from sinthlab_bringup.helpers import chain_reach as cr
 from sinthlab_bringup.helpers.free_reach import QUARTER, frontal
 from sinthlab_bringup.helpers.node_utils import get_required_param
+from sinthlab_bringup.helpers.task_settings import TaskSettings
 
 RATE_HZ = 100.0
 
@@ -40,11 +41,10 @@ class ChainReachMonitor:
         if admittance.shape() != "chain" or admittance.box() is None:
             raise ValueError("Chained Reaches needs free_move.rail_axis: chain (the plane facing the monkey, in the box)")
         self._node, self._adm = node, admittance
-        self._settings = self._read()
-        problem = cr.settings_problem(self._settings) or cr.box_problem(self._settings, *admittance.box())
-        if problem:
-            raise ValueError(f"Chained Reaches: {problem}")
-        self._schedule = cr.ChainSchedule(self._settings, rng)
+        self._live = TaskSettings("Chained Reaches", cr.PARAMS, cr.settings_from,
+                                  lambda s: cr.problem(s, *admittance.box()), lambda n: get_required_param(node, n),
+                                  node.get_logger().error)
+        self._schedule = cr.ChainSchedule(self._live.now, rng)
         self.plan: Optional[cr.ChainPlan] = None
         self._maze = None
         self._judge: Optional[cr.ChainJudge] = None
@@ -54,19 +54,13 @@ class ChainReachMonitor:
         node.create_timer(1.0 / RATE_HZ, self._tick)
 
     # ------------------------------------------------------------------ parameters
-    def _read(self, override: Optional[dict] = None) -> cr.ChainSettings:
-        over = override or {}
-        return cr.settings_from(lambda n: over[n] if n in over else get_required_param(self._node, n))
+    @property
+    def _settings(self) -> cr.ChainSettings:
+        return self._live.now
 
     def reload(self) -> None:
-        s = self._read()
-        problem = cr.settings_problem(s) or cr.box_problem(s, *self._adm.box())
-        if problem:          # a live change is checked before it is accepted (check_live); this guards a race
-            self._node.get_logger().error(f"Chained Reaches: {problem}; keeping the previous settings.")
-        else:
-            self._settings = s
-        self._schedule.configure(self._settings)
-        s = self._settings
+        s = self._live.reload()
+        self._schedule.configure(s)
         self._node.get_logger().info(
             f"Chained Reaches: {s.mode}, legs of {s.leg_m * 100:g} cm, first {', '.join(s.first)}"
             + (f", corners of {s.corner_radius_m * 100:g} cm radius" if s.felt() else f", cone {s.cone_deg:g} deg")
@@ -74,10 +68,7 @@ class ChainReachMonitor:
 
     def check_live(self, name: str, value, context: dict) -> Optional[str]:
         """ExperimentControl validator: the settings must make sense together and fit the box."""
-        if name not in cr.PARAMS:
-            return None
-        s = self._read({**{k: v for k, v in context.items() if k in cr.PARAMS}, name: value})
-        return cr.settings_problem(s) or cr.box_problem(s, *self._adm.box())
+        return self._live.check(name, value, context)
 
     # ------------------------------------------------------------------ the trial
     def pick(self) -> cr.ChainPlan:
