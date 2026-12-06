@@ -1433,9 +1433,10 @@ Every guard on the free-move tasks, from the setup to the trial:
 
 The speed trip is about twice the fastest hand push recorded (0.79 m/s sustained), so a strong push passes and a
 runaway does not; the speed is measured between the arm's tf updates, using their own timestamps. None of these
-limits where the arm may go inside the workspace: they stop a runaway or a bad reading. The posture checks use the
-same robot model and limits on the dashboard and in the experiment
-([`start_grid.py`](sinthlab_bringup/sinthlab_bringup/helpers/start_grid.py): `box_problem`, `rail_problem`; a
+limits where the arm may go inside the workspace: they stop a runaway or a bad reading. The posture checks are one
+check, `shape_problem` in [`rail_shapes.py`](sinthlab_bringup/sinthlab_bringup/helpers/rail_shapes.py), run by the
+dashboard and by the experiment at start-up over the whole shape: the rail (both, on the switchable rails), the box,
+the asterisk or the maze's area ([`start_grid.py`](sinthlab_bringup/sinthlab_bringup/helpers/start_grid.py): `box_problem`, `rail_problem`; a
 too-long rail fails like this: `the rail point +0.268 m from the start straightens the elbow to A4 29 deg`). They
 check the workspace against the **start pose**, so changing the start (the start-height field,
 `move_to_start.target_joint_position`) re-checks it.
