@@ -43,8 +43,8 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from sinthlab_bringup.helpers import maze_gen
-from sinthlab_bringup.helpers.free_reach import (BOX_MARGIN_M, DIRECTIONS, QUARTER, angle_of, crossing, frontal,
-                                                 unit)
+from sinthlab_bringup.helpers.free_reach import (BOX_MARGIN_M, DIRECTIONS, QUARTER, angle_of, crossing,  # noqa: F401
+                                                 frontal, frontal_box_problem, unit)
 
 MODES = ("felt_l", "felt_t_retry", "felt_t", "free")
 FELT = ("felt_l", "felt_t_retry", "felt_t")
@@ -135,15 +135,14 @@ def box_problem(s: ChainSettings, lo3: Sequence[float], hi3: Sequence[float]) ->
     """None if every point needed_points() lists is inside the box (offsets from the start, base frame) with
     BOX_MARGIN_M to spare; else which one is not. Checked whatever the mode, so a switch between trials can
     never ask for a leg the box cuts off."""
-    lo, hi = frontal(lo3) + BOX_MARGIN_M, frontal(hi3) - BOX_MARGIN_M
-    for p in needed_points(s):
-        if np.any(p < lo - 1e-9) or np.any(p > hi + 1e-9):
-            where = ", ".join(f"{abs(v) * 100:.1f} cm {name[int(v < 0)]}" for v, name in
-                              ((p[0], ("right", "left")), (p[1], ("up", "down"))) if abs(v) > 1e-6)
-            return (f"a trial needs the apple {where} from the start, outside the box (free_move.box, "
-                    f"{BOX_MARGIN_M * 1000:.0f} mm margin): shorten chain.leg_m or drop a first direction "
-                    f"(chain.first)")
-    return None
+    return frontal_box_problem(needed_points(s), lo3, hi3, "a trial",
+                               "shorten chain.leg_m or drop a first direction (chain.first)")
+
+
+def problem(s: ChainSettings, lo3: Sequence[float], hi3: Sequence[float]) -> Optional[str]:
+    """None if the settings make sense and fit the box; else the reason. What the node checks at start-up and on
+    every live change (actions/chain_reach.py)."""
+    return settings_problem(s) or box_problem(s, lo3, hi3)
 
 
 def params_problem(values: Dict[str, object]) -> Optional[str]:
@@ -151,15 +150,10 @@ def params_problem(values: Dict[str, object]) -> Optional[str]:
     box; else the reason. What the dashboard checks before a run or a live change; the node checks the same."""
     if "chain.mode" not in values:
         return None
-    from sinthlab_bringup.helpers.free_move_box import box_bounds
-    try:
-        s = settings_from(lambda n: values[n])
-        lo, hi = box_bounds(lambda n: values[n])
-    except (KeyError, TypeError, ValueError) as exc:
-        return f"chained reach settings: {exc}"
-    if str(values.get("free_move.rail_axis", "chain")) != "chain":
-        return "Chained Reaches needs free_move.rail_axis chain"
-    return settings_problem(s) or box_problem(s, lo, hi)
+    from sinthlab_bringup.helpers.task_settings import box_params_problem
+    return box_params_problem(values, "chained reach", settings_from, problem,
+                              lambda v: None if str(v.get("free_move.rail_axis", "chain")) == "chain"
+                              else "Chained Reaches needs free_move.rail_axis chain")
 
 
 # ---------------------------------------------------------------- the per-trial plan and the schedule
@@ -276,17 +270,12 @@ class ChainJudge:
         self.plan, self._s, self._maze = plan, s, maze
         self.leg = 1                       # the leg he is on: 1, then 2 after the corner
         self.done = False
-        self._path, self._entry, self._at_end = 0, 0.0, False
+        self._progress = maze_gen.PathProgress(maze, s.end_tol_m) if maze is not None else None
         self._result = {"corner": 0, "first_deg": None, "first_error_deg": None, "second_deg": None,
                         "second_error_deg": None, "wrong_ends": 0, "other_arm_entered": 0}
 
     def result(self) -> dict:
         return dict(self._result)
-
-    def _reached_at(self, length: float, entry: float) -> float:
-        """As actions/maze_monitor.py: end_tol_m short of a path's end, never within MIN_TRAVEL_M of where the arm
-        came on to it."""
-        return max(length - self._s.end_tol_m, min(entry + maze_gen.MIN_TRAVEL_M, length))
 
     def _corner(self) -> List[tuple]:
         self.leg = 2
@@ -301,22 +290,18 @@ class ChainJudge:
             out += self._corner()
         if self.leg == 1:
             return out
-        if path != self._path:                           # on to the other arm, or back on the route
-            self._path, self._entry, self._at_end = path, s, False
-            if path > 0:
+        for token, _ in self._progress.update(path, s):   # the T's other arm is dead end 1
+            if token == "branch":
                 self._result["other_arm_entered"] += 1
-        if path > 0:
-            if not self._at_end and s >= self._reached_at(self._maze.branch_len_m[path - 1], self._entry):
-                self._at_end = True                      # once per visit
+            elif token == "dead_end":
                 if self._s.mode == "felt_t":
                     self.done = True
                     return out + [("reach_wrong", self.plan.other())]
                 self._result["wrong_ends"] += 1
                 out.append(("wrong_end", self.plan.other()))
-            return out
-        if s >= self._reached_at(self._maze.route_len_m, 0.0):
-            self.done = True
-            out.append(("reach", self.plan.second))
+            elif token == "goal":
+                self.done = True
+                out.append(("reach", self.plan.second))
         return out
 
     def free(self, d: Sequence[float]) -> List[tuple]:

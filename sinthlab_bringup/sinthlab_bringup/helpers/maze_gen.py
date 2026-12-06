@@ -708,6 +708,49 @@ class MazeTrack:
         self._committed = self._path[h]
 
 
+# ---------------------------------------------------------------- watching the arm go along it
+class PathProgress:
+    """Where the arm has got to on a maze or a felt track, tick by tick, for the actions that watch it
+    (actions/maze_monitor.py, helpers/chain_reach.ChainJudge). Feed update(path, s) with MazeTrack's position (path
+    0 = the route, k = dead end k, the felt T's other arm being 1; s = how far along it [m]); it returns what happened,
+    in order:
+
+        ("branch", k)      on to dead end k
+        ("route", k)       back on the route, out of dead end k
+        ("dead_end", k)    dead end k's end reached (once per visit)
+        ("goal", None)     the route's end reached (every tick from then on: the caller stops)
+
+    A path's end counts end_tol_m short of it, never within MIN_TRAVEL_M of where the arm came on to it."""
+
+    def __init__(self, maze: Maze, end_tol_m: float) -> None:
+        self._maze, self._end_tol = maze, float(end_tol_m)
+        self.path = 0                      # 0 = the route, k = dead end k
+        self._entry = 0.0                  # how far along the current path [m] the arm came on to it
+        self._at_end = False               # at the end of the dead end it is on
+        self.farthest_m = 0.0              # the farthest along the route it has been
+
+    def reached_at(self, length: float, entry: float) -> float:
+        """How far along a path [m] its end counts as reached: end_tol_m short of it, never within MIN_TRAVEL_M of
+        `entry`, where along it the arm came on (a dead end with a radius can be entered by its arc at 0 or by the
+        T's bar part way along; the settings are checked for both, this guards a race past the check)."""
+        return max(length - self._end_tol, min(entry + MIN_TRAVEL_M, length))
+
+    def update(self, path: int, s: float) -> List[tuple]:
+        out: List[tuple] = []
+        if path != self.path:
+            left, self.path, self._entry, self._at_end = self.path, path, s, False
+            out.append(("branch", path) if path > 0 else ("route", left))
+        if path > 0:
+            if not self._at_end and s >= self.reached_at(self._maze.branch_len_m[path - 1], self._entry):
+                self._at_end = True
+                out.append(("dead_end", path))
+            return out
+        self.farthest_m = max(self.farthest_m, s)
+        if s >= self.reached_at(self._maze.route_len_m, 0.0):
+            out.append(("goal", None))
+        return out
+
+
 # ---------------------------------------------------------------- for the dashboard and the node
 def maze_for(values: Dict[str, object], subject: str = "") -> Maze:
     """The maze a full set of parameter values gives (seed 0 = today's for this monkey); raises ValueError."""

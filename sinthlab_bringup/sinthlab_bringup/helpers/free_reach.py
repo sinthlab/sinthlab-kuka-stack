@@ -212,19 +212,33 @@ def needed_points(s: ReachSettings) -> List[np.ndarray]:
     return pts
 
 
+def frontal_box_problem(points: Sequence[np.ndarray], lo3: Sequence[float], hi3: Sequence[float], who: str,
+                        fix: str) -> Optional[str]:
+    """None if every frontal-plane point (offsets from the start) is inside the box (lo3 / hi3, base frame) with
+    BOX_MARGIN_M to spare; else which one is not, as "<who> needs the apple ... : <fix>". Cued Reaches Free and
+    Chained Reaches check their needed_points with it."""
+    lo, hi = frontal(lo3) + BOX_MARGIN_M, frontal(hi3) - BOX_MARGIN_M
+    for p in points:
+        if np.any(p < lo - 1e-9) or np.any(p > hi + 1e-9):
+            where = ", ".join(f"{abs(v) * 100:.1f} cm {name[int(v < 0)]}" for v, name in
+                              ((p[0], ("right", "left")), (p[1], ("up", "down"))) if abs(v) > 1e-6)
+            return (f"{who} needs the apple {where} from the start, outside the box (free_move.box, "
+                    f"{BOX_MARGIN_M * 1000:.0f} mm margin): {fix}")
+    return None
+
+
 def box_problem(s: ReachSettings, lo3: Sequence[float], hi3: Sequence[float]) -> Optional[str]:
     """None if every point needed_points() lists is inside the box (offsets from the start, base frame),
     with BOX_MARGIN_M to spare; else which one is not. Jumps and bumps are checked whatever is in force, so
     switching mid-run can never ask for a reach the box cuts off."""
-    lo, hi = frontal(lo3) + BOX_MARGIN_M, frontal(hi3) - BOX_MARGIN_M
-    for p in needed_points(s):
-        if np.any(p < lo - 1e-9) or np.any(p > hi + 1e-9):
-            where = ", ".join(f"{abs(v) * 100:.1f} cm {name[int(v < 0)]}" for v, name in
-                              ((p[0], ("right", "left")), (p[1], ("up", "down"))) if abs(v) > 1e-6)
-            return (f"a reach needs the apple {where} from the start, outside the box (free_move.box, "
-                    f"{BOX_MARGIN_M * 1000:.0f} mm margin): shorten free_reach.distance_m or the perturbations, "
-                    f"or drop a direction")
-    return None
+    return frontal_box_problem(needed_points(s), lo3, hi3, "a reach",
+                               "shorten free_reach.distance_m or the perturbations, or drop a direction")
+
+
+def problem(s: ReachSettings, lo3: Sequence[float], hi3: Sequence[float]) -> Optional[str]:
+    """None if the settings make sense and fit the box; else the reason. What the node checks at start-up and on
+    every live change (actions/free_reach.py)."""
+    return settings_problem(s) or box_problem(s, lo3, hi3)
 
 
 # The parameters (config/move_free.yaml) and how they map onto ReachSettings.
@@ -236,6 +250,7 @@ _FLOATS = {"free_reach.distance_m": "distance_m", "free_reach.cone_deg": "cone_d
 _INTS = {"free_reach.block_trials": "block_trials", "perturb.max_in_row": "max_in_row"}
 _FLOATS.update({"perturb.bump_depth_force_n": "bump_depth_force_n", "perturb.bump_depth_still_mps": "bump_depth_still_mps"})
 _LISTS = {"perturb.jump_angles_deg": "jump_angles_deg", "perturb.bump_angles_deg": "bump_angles_deg"}
+DELAYS = ("free_reach.cue_delay_min_sec", "free_reach.cue_delay_max_sec")   # the instructed delay, drawn per trial
 PARAMS = ("free_reach.cue", "perturb.kind", "free_reach.directions", "perturb.bump_depth_rules") + tuple(_FLOATS) + tuple(_INTS) + tuple(_LISTS)
 
 
@@ -283,19 +298,13 @@ def params_problem(values: Dict[str, object]) -> Optional[str]:
     checks the same (actions/free_reach.py)."""
     if "free_reach.cue" not in values:
         return None
-    from sinthlab_bringup.helpers.free_move_box import box_bounds
-    try:
-        s = settings_from(lambda n: values[n])
-        lo, hi = box_bounds(lambda n: values[n])
-    except (KeyError, TypeError, ValueError) as exc:
-        return f"free reach settings: {exc}"
-    if str(values.get("free_move.rail_axis", "none")) not in SHAPES:
-        return f"the free reach needs free_move.rail_axis {' or '.join(SHAPES)}"
-    lo_d = float(values.get("free_reach.cue_delay_min_sec", 0.0))
-    hi_d = float(values.get("free_reach.cue_delay_max_sec", 0.0))
-    if lo_d > hi_d:
-        return "free_reach.cue_delay_min_sec must be <= free_reach.cue_delay_max_sec"
-    return settings_problem(s) or box_problem(s, lo, hi)
+    from sinthlab_bringup.helpers.task_settings import box_params_problem, ordered
+
+    def first(v):
+        if str(v.get("free_move.rail_axis", "none")) not in SHAPES:
+            return f"the free reach needs free_move.rail_axis {' or '.join(SHAPES)}"
+        return ordered(*DELAYS, lambda n: v.get(n, 0.0))
+    return box_params_problem(values, "free reach", settings_from, problem, first)
 
 
 # ---------------------------------------------------------------- the per-trial plan
