@@ -8,7 +8,7 @@ import random
 import sys
 from collections import Counter
 from pathlib import Path
-from unittest.mock import Mock, call
+from unittest.mock import call
 
 import numpy as np
 import pytest
@@ -229,7 +229,7 @@ def test_free_goal_is_the_same_point_whatever_leg_one_error():
     # math.hypot (it failed in CI on Python 3.12)
     corner = (0.051 * np.cos(np.radians(18)), 0.051 * np.sin(np.radians(18)))    # (0.0485, 0.0158)
     goal = (0.05, 0.0505)
-    lo, hi = cr.frontal(yaml_box()[0]), cr.frontal(yaml_box()[1])
+    hi = cr.frontal(yaml_box()[1])
     assert hi[1] - cr.BOX_MARGIN_M >= goal[1]                    # the goal fits the box
     out, judge = free_run(plan, s, [corner, goal])
     assert out == [("corner", "up"), ("reach", "up")]

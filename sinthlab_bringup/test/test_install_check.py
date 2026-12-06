@@ -5,7 +5,6 @@ ones the dashboard shows and sends).
     python3 -m pytest sinthlab_bringup/test
 """
 import os
-import re
 import shutil
 import subprocess
 import sys

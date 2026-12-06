@@ -99,10 +99,6 @@ class GoCue:
                 self._node.get_logger().warn(f"Early-touch flash not sent: {exc}")
                 self._flash = []
 
-    def stop_flash(self):
-        """Drop any early-touch flashes still to come (the ring is about to show something else)."""
-        self._flash = []
-
     def cancel(self):
         if self._stage is not None:
             self._stage = None
