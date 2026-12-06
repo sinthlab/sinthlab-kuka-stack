@@ -21,7 +21,6 @@ from dataclasses import dataclass
 from typing import Callable, Optional, Tuple
 
 PARAMS = ("enabled", "step_sec", "after_trials", "back_sec", "min_sec", "max_sec")
-GUARD_BASELINE_SEC = 0.2      # quiet_gate.BASELINE_SEC: the window's first stretch is the resting reference
 
 
 @dataclass

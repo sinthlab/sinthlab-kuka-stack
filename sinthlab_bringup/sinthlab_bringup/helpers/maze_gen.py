@@ -179,9 +179,6 @@ class Maze:
         legs = [e.pts for e in self.edges if e.path == k]
         return np.concatenate([p if i == 0 else p[1:] for i, p in enumerate(legs)])
 
-    def grid_xy(self, node: Tuple[int, int]) -> np.ndarray:
-        return np.array(node, dtype=float) * self.settings.cell_m
-
     def record(self) -> dict:
         """For the trial's sidecar: what was asked for, the seed, and the layout as drawn (grid and metres)."""
         return {"settings": self.settings.record(), "seed": self.seed,
@@ -260,7 +257,6 @@ def _branches(s: MazeSettings, rng: random.Random, nodes: List[Tuple[int, int]],
     comes DOWN and turns sideways, the dead end goes the other way, so the leg he is on ends in a wall and both
     choices leave it at 90 degrees (rounded by the corner radius, as the route's own corners)."""
     nl, nr, nj = _grid_bounds(s)
-    r, cell = s.corner_radius_m, s.cell_m
     taken = set(nodes)
     out: List[Branch] = []
     cands = [i for i in corners if _dir(nodes[i - 1], nodes[i]) == "D"]

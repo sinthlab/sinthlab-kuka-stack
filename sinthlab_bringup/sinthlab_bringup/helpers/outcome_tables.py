@@ -499,15 +499,6 @@ def _read_sidecars(run_folder) -> Tuple[List[dict], List[str]]:
     return [m for _, _, m in sorted(found, key=lambda f: f[0] or 0)], unreadable
 
 
-def read_sidecars_strict(run_folder) -> List[dict]:
-    """Every sidecar of the run, in trial order, or RebuildRefused: one cannot be read whole (still copying,
-    damaged) or gives no usable trial number, two give the same trial, or they mix experiments or sessions."""
-    metas, unreadable = _read_sidecars(run_folder)
-    if unreadable:
-        raise RebuildRefused("; ".join(f"{u} cannot be read (still copying?)" for u in unreadable))
-    return metas
-
-
 def unreadable_sidecars(run_folder) -> List[str]:
     """Sidecars that cannot be read whole, "<name> (<error>)": usually the last trial of a run stopped while
     the recorder was rewriting its sidecar, or a copy still under way. rebuild_run() leaves them out when no
