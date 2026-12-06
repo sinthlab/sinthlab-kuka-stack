@@ -8,7 +8,8 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-import test_centre_out_monitor as stubs
+import testkit as kit
+from sinthlab_bringup.actions.centre_out import CentreOutMonitor
 from sinthlab_bringup.helpers import live_params, smartpad_link
 from sinthlab_bringup.helpers.start_grid import StartGrid
 from sinthlab_bringup.helpers.stiffness_profiles import SMARTPAD_PROFILES, required_profile
@@ -57,9 +58,9 @@ def test_directed_rail_rejects_shallow_elbow_inside_segment():
 
 
 def test_existing_rail_yaml_keeps_both_halves_open():
-    node, arm, _ = stubs.horizontal(target="cued")
+    node, arm, _ = kit.horizontal(target="cued")
     del node.params["centre_out.max_repeats"]
-    monitor = stubs.CentreOutMonitor(node, arm)
+    monitor = CentreOutMonitor(node, arm)
     monitor.pick_target()
     assert monitor.open_span() is None
     assert monitor._picker.max_repeats == 0
@@ -229,10 +230,7 @@ TRIAL_END = ("_choice_on", "_on_task", "_end_trial", "_trial_over", "_mark_end",
 
 
 def _shipped(name):
-    import yaml
-    from test_switch_rails import flat
-    return flat(next(iter(yaml.safe_load((ROOT / "sinthlab_bringup/config" / name).read_text()).values()))
-                ["ros__parameters"])
+    return kit.task_params(name)
 
 
 def _trial_node(monkeypatch, config="move_horizontal.yaml", task="centre_out", mode="cued"):
@@ -361,7 +359,6 @@ def test_free_session_without_movement_still_parks_at_once(monkeypatch):
                                               ("early_touch", False)])
 def test_the_simulator_snatches_as_the_orchestrator_does(ending, snatched, monkeypatch):
     """Demo mode follows the orchestrator: a missed choice is snatched too; an early touch parks at once."""
-    sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
     import ros_bridge as rb
     bridge = rb.DemoBridge(lambda status: None)            # no run thread: one trial, driven by hand
     bridge._run_id, bridge._trial, bridge._meta, bridge._run, bridge._subject = 1, 1, None, "run", "demo"
@@ -398,7 +395,7 @@ def test_trial_guard_still_checks_the_cabinet_report(monkeypatch):
 
     def guard(experiment, reported, need=1000.0):
         link._settings, link._last_report = {"stiffness": SMARTPAD_PROFILES[reported]}, time.monotonic()
-        node = stubs.FakeNode({GUARD_PARAM: need})
+        node = kit.FakeNode({GUARD_PARAM: need})
         node.experiment, node.control, node._end_trial = experiment, Mock(), Mock()
         node.control.smartpad.return_value = link
         return cls._smartpad_ok(node), node

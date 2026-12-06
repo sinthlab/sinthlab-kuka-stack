@@ -3,15 +3,12 @@ posture, built from that file's start pose so the two always match.
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 from sinthlab_bringup.helpers import clik_posture as cp  # noqa: E402
 

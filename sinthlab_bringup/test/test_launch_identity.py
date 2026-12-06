@@ -19,11 +19,8 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_centre_out_monitor as stubs  # noqa: E402,F401  (ROS stand-ins where ROS is missing)
+import testkit as kit
 import params  # noqa: E402
 import server  # noqa: E402
 import valve  # noqa: E402
@@ -518,7 +515,7 @@ def test_the_recorder_writes_the_launch_identity_first(tmp_path, monkeypatch):
     monkeypatch.setattr(tr.SmartPadLink, "get", classmethod(lambda cls, log: SimpleNamespace(write_to=lambda d: None)))
     monkeypatch.setattr(tr.TrialRecorder, "_clock_triple", lambda self: {})
     sid = run_identity.new_start_id()
-    node = stubs.FakeNode({"subject": "001", "start_id": sid, "robot_description": ""})
+    node = kit.FakeNode({"subject": "001", "start_id": sid, "robot_description": ""})
     node.create_subscription = lambda *a, **k: None
     rec = tr.TrialRecorder(node, experiment=TASK, save_dir=str(tmp_path))
     folder = Path(rec._save_dir)
@@ -528,7 +525,7 @@ def test_the_recorder_writes_the_launch_identity_first(tmp_path, monkeypatch):
     assert run_identity.find(tmp_path, sid, TASK, "001") == [folder]
     assert run_identity.find(tmp_path, sid, TASK, "1") == []
     # A terminal launch: no id, never matched.
-    node = stubs.FakeNode({"subject": "", "robot_description": ""})
+    node = kit.FakeNode({"subject": "", "robot_description": ""})
     node.create_subscription = lambda *a, **k: None
     rec = tr.TrialRecorder(node, experiment=TASK, save_dir=str(tmp_path))
     assert "_unknown_" in Path(rec._save_dir).name and run_identity.read(Path(rec._save_dir))["start_id"] is None

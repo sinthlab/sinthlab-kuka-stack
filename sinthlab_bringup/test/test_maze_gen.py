@@ -3,19 +3,15 @@ few numbers, holding the arm to it, and the trial.
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
+import testkit as kit
 from sinthlab_bringup.helpers import live_params as lp, maze_gen as mg, rail_shapes  # noqa: E402
 from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
 from sinthlab_bringup.actions.maze_monitor import MazeMonitor  # noqa: E402
@@ -25,17 +21,7 @@ CASES = [(t, f, r) for t in (0, 1, 2, 3, 4, 6) for f in (0, 1, 2, 3) for r in (0
          if not (r == 0.03 and t > 2) and f <= (t + 1) // 2 and not (r == 0.03 and f > 1)]
 
 
-def flat(node, prefix=""):
-    out = {}
-    for k, v in node.items():
-        if isinstance(v, dict):
-            out.update(flat(v, prefix + k + "."))
-        else:
-            out[prefix + k] = v
-    return out
-
-
-PARAMS = flat(yaml.safe_load(CONFIG.read_text())["/**"]["ros__parameters"])
+PARAMS = kit.task_params(CONFIG)
 
 
 def maze(turns=3, forks=1, r=0.015, seed=7, **kw):
@@ -233,7 +219,7 @@ def maze_run(monkeypatch, m, plan, force_n=6.0, sec=20.0, rate=100.0, sideways=N
     clock = SimpleNamespace(t=100.0)
     monkeypatch.setattr(am.time, "monotonic", lambda: clock.t)
     adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._node, adm._p = stubs.FakeNode(params), "free_move."
+    adm._node, adm._p = kit.FakeNode(params), "free_move."
     adm.reload()
     adm._leash, adm._tare_max = params["free_move.leash_m"], params["free_move.tare_max_n"]
     adm._rail, adm._shape, adm._rays, adm._box = None, "maze", None, None
@@ -339,7 +325,7 @@ class FakeAdm:
 
 def test_the_monitor_marks_dead_ends_and_ends_the_trial_at_the_goal():
     m, _ = fork_maze()
-    node, marks, goals = stubs.FakeNode(PARAMS), [], []
+    node, marks, goals = kit.FakeNode(PARAMS), [], []
     adm = FakeAdm(m)
     mon = MazeMonitor(node, adm, lambda t, a: marks.append((t, a)))
     tick = node.timers[0]

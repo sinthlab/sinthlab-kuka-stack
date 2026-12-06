@@ -1,11 +1,9 @@
 """settings_check.py: one list of settings checks, run at Start, on an edit for the next run and on a live change."""
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 import experiments as ex  # noqa: E402
 import settings_check as sc  # noqa: E402

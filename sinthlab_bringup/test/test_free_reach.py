@@ -5,19 +5,14 @@ AdmittanceMoveAction.displace(), its trials.csv columns and its card.
 """
 import json
 import random
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
+import testkit as kit
 from sinthlab_bringup.helpers import live_params, outcome_tables as ot, free_reach as pt  # noqa: E402
 from sinthlab_bringup.actions import free_reach as fra  # noqa: E402
 from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
@@ -26,17 +21,7 @@ YAML = ROOT / "sinthlab_bringup/config/move_free.yaml"
 
 
 def yaml_params():
-    d = yaml.safe_load(YAML.read_text())["/**"]["ros__parameters"]
-    out = {}
-
-    def flat(node, prefix=""):
-        for k, v in node.items():
-            if isinstance(v, dict):
-                flat(v, prefix + k + ".")
-            else:
-                out[prefix + k] = v
-    flat(d)
-    return out
+    return kit.task_params(YAML)
 
 
 def yaml_box():
@@ -194,7 +179,7 @@ def monitor(monkeypatch, **over):
     clock = Clock()
     monkeypatch.setattr(fra, "time", clock)
     params = {**yaml_params(), **over}
-    node, arm, marks = stubs.FakeNode(params), FakeArm(), []
+    node, arm, marks = kit.FakeNode(params), FakeArm(), []
     mon = fra.FreeReachMonitor(node, arm, lambda e, a=None: marks.append((e, a)), rng=random.Random(4))
     return node, arm, mon, marks, clock
 
@@ -305,7 +290,7 @@ def test_needs_a_box(monkeypatch):
     arm = FakeArm()
     arm.shape = lambda: "y"
     with pytest.raises(ValueError):
-        fra.FreeReachMonitor(stubs.FakeNode(yaml_params()), arm, lambda *a: None)
+        fra.FreeReachMonitor(kit.FakeNode(yaml_params()), arm, lambda *a: None)
 
 
 # ---------------------------------------------------------------- the admittance's displacement
@@ -391,7 +376,7 @@ def test_card_and_live_settings():
     assert live_params.check_value("free_reach.cue", "cued") is None
     assert live_params.check_value("perturb.jump_sec", 0.01) is not None        # too fast
     start = yaml_params()["move_to_start.target_joint_position"]
-    nchoice = yaml.safe_load((ROOT / "sinthlab_bringup/config/n_choice.yaml").read_text())["/**"]["ros__parameters"]
+    nchoice = kit.ros_params("n_choice")
     assert start == nchoice["move_to_start"]["target_joint_position"]          # N-Choice's start and posture
 
 
@@ -480,7 +465,7 @@ def push_run(monkeypatch, hand_y, push=None, sec=0.6, rate=100.0):
     clock = Clock()
     monkeypatch.setattr(am.time, "monotonic", clock.monotonic)
     adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._node, adm._p = stubs.FakeNode(yaml_params()), "free_move."
+    adm._node, adm._p = kit.FakeNode(yaml_params()), "free_move."
     adm.reload()
     adm._leash = float(adm._node.get_parameter("free_move.leash_m").value)
     adm._rail, adm._open, adm._shape, adm._rays, adm._box = None, None, "none", None, yaml_box()

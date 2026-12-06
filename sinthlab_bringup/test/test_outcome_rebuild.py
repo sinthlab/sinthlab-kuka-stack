@@ -15,8 +15,6 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from sinthlab_bringup.helpers import outcome_tables as ot  # noqa: E402
 from test_outcome_tables import centre_out, ev, good_reach, read, write_run  # noqa: E402
@@ -54,7 +52,6 @@ def test_a_truncated_sidecar_leaves_the_tables_whole(tmp_path):
 
 def test_a_trial_cut_off_mid_write_is_left_out_and_noted(tmp_path, capsys):
     # Stop lands while the recorder rewrites the last sidecar: it is truncated and was never added to trials.csv.
-    sys.path.insert(0, str(ROOT / "analysis"))
     import outcome_tables as cli
     run = recorded(run_dir(tmp_path), [good_reach(1), good_reach(2, 10)])
     cut = run / "robot_trajectory_003.meta.json"
@@ -266,7 +263,6 @@ def test_unit_tables_are_checked_and_replaced_with_the_trials(tmp_path):
 
 # ---------------------------------------------------------------- the bulk command
 def test_bulk_command_rebuilds_what_it_can_and_reports_the_rest(tmp_path, capsys):
-    sys.path.insert(0, str(ROOT / "analysis"))
     import outcome_tables as cli
     good = recorded(tmp_path / "20261123_M1_move-horizontal_100000", [good_reach(1), good_reach(2, 10)])
     copying = recorded(tmp_path / "20261124_M1_move-horizontal_090000",
@@ -294,7 +290,6 @@ def test_bulk_command_rebuilds_what_it_can_and_reports_the_rest(tmp_path, capsys
 
 @pytest.mark.skipif(not hasattr(os, "geteuid") or os.geteuid() == 0, reason="root can write a read-only folder")
 def test_bulk_command_reports_a_read_only_copy_and_goes_on(tmp_path, capsys):
-    sys.path.insert(0, str(ROOT / "analysis"))
     import outcome_tables as cli
     locked = tmp_path / "expt_move_horizontal_20261120_100000"
     write_run(locked, [good_reach(1, -86400)])
@@ -312,7 +307,6 @@ def test_bulk_command_reports_a_read_only_copy_and_goes_on(tmp_path, capsys):
 
 
 def test_bulk_command_notes_recordings_without_sidecars(tmp_path, capsys):
-    sys.path.insert(0, str(ROOT / "analysis"))
     import outcome_tables as cli
     run = recorded(run_dir(tmp_path), [good_reach(1)])
     (run / "robot_trajectory_002.csv").write_text("t_wall\n1\n")

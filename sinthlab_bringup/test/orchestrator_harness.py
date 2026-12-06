@@ -35,16 +35,7 @@ from types import SimpleNamespace
 import numpy as np
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from test_centre_out_monitor import _stub  # noqa: E402  (ROS stand-ins where ROS is missing)
-
-for _name, _attrs in (("rclpy.qos", dict(DurabilityPolicy=object, QoSProfile=object, ReliabilityPolicy=object)),
-                      ("rcl_interfaces", {}), ("rcl_interfaces.msg", dict(SetParametersResult=object)),
-                      ("std_msgs", {}), ("std_msgs.msg", dict(String=object)),
-                      ("std_srvs", {}), ("std_srvs.srv", dict(Trigger=object))):
-    _stub(_name, **_attrs)
 
 import experiments as ex  # noqa: E402
 from params import ExperimentParams  # noqa: E402

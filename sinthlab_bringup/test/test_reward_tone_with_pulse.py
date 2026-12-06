@@ -8,7 +8,6 @@ stopping; a paid session end played it only as the arm left, 0.5 s later.
     python3 -m pytest sinthlab_bringup/test/test_reward_tone_with_pulse.py
 """
 import re
-import sys
 import time
 from pathlib import Path
 from unittest.mock import Mock
@@ -16,8 +15,6 @@ from unittest.mock import Mock
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import test_reward_burst as rb  # noqa: E402  (a real ExperimentControl without ROS; imported before any test
 import test_forage as tf  # noqa: E402       mocks the module out)

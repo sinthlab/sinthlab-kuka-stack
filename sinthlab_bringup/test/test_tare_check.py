@@ -3,7 +3,6 @@ become the zero, or the arm creeps off by itself once he lets go (Cued Reaches, 
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -12,10 +11,8 @@ import pytest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
+import testkit as kit
 from sinthlab_bringup.helpers import live_params as lp, tare_check as tc  # noqa: E402
 from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
 
@@ -101,7 +98,7 @@ def rail_run(monkeypatch, trials, tol=2.0, sec=1.5, rate=100.0, after_go=(0.0, 0
     clock = SimpleNamespace(t=100.0)
     monkeypatch.setattr(am.time, "monotonic", lambda: clock.t)
     adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._node, adm._p = stubs.FakeNode(params), "free_move."
+    adm._node, adm._p = kit.FakeNode(params), "free_move."
     adm.reload()
     adm._leash, adm._tare_max = params["free_move.leash_m"], params["free_move.tare_max_n"]
     adm._rail, adm._shape, adm._rays, adm._box, adm._plane_n = (np.eye(3)[1], -0.15, 0.15), "y", None, None, None

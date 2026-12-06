@@ -5,21 +5,16 @@ fake arm, the admittance's chain shape, the orchestrator's corner cue, its trial
 """
 import json
 import random
-import sys
 from collections import Counter
 from pathlib import Path
 from unittest.mock import call
 
 import numpy as np
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
+import testkit as kit
 from sinthlab_bringup.helpers import chain_reach as cr, live_params, maze_gen, outcome_tables as ot  # noqa: E402
 from sinthlab_bringup.helpers.free_reach import unit  # noqa: E402
 from sinthlab_bringup.actions import chain_reach as cra  # noqa: E402
@@ -30,17 +25,7 @@ YAML = ROOT / "sinthlab_bringup/config/chained_reach.yaml"
 
 
 def yaml_params():
-    d = yaml.safe_load(YAML.read_text())["/**"]["ros__parameters"]
-    out = {}
-
-    def flat(node, prefix=""):
-        for k, v in node.items():
-            if isinstance(v, dict):
-                flat(v, prefix + k + ".")
-            else:
-                out[prefix + k] = v
-    flat(d)
-    return out
+    return kit.task_params(YAML)
 
 
 def yaml_box():
@@ -273,7 +258,7 @@ class FakeArm:
 
 
 def monitor(**over):
-    node, arm = stubs.FakeNode({**yaml_params(), **over}), FakeArm()
+    node, arm = kit.FakeNode({**yaml_params(), **over}), FakeArm()
     return node, arm, cra.ChainReachMonitor(node, arm, rng=random.Random(2))
 
 
@@ -331,7 +316,7 @@ def test_monitor_needs_the_chain_shape():
     arm = FakeArm()
     arm.shape = lambda: "frontal"
     with pytest.raises(ValueError):
-        cra.ChainReachMonitor(stubs.FakeNode(yaml_params()), arm)
+        cra.ChainReachMonitor(kit.FakeNode(yaml_params()), arm)
 
 
 # ---------------------------------------------------------------- the admittance
@@ -441,7 +426,7 @@ def test_card_and_live_settings():
     assert live_params.check_value("chain.mode", "felt_t") is None
     assert live_params.check_value("chain.mode", "maze") is not None
     assert live_params.check_value("free_move.rail_axis", "chain") is None
-    free = yaml.safe_load((ROOT / "sinthlab_bringup/config/move_free.yaml").read_text())["/**"]["ros__parameters"]
+    free = kit.ros_params("move_free")
     p = yaml_params()
     assert p["move_to_start.target_joint_position"] == free["move_to_start"]["target_joint_position"]
     assert all(p[f"free_move.box.{k}"] == free["free_move"]["box"][k] for k in ("y_min_m", "y_max_m", "z_min_m", "z_max_m"))

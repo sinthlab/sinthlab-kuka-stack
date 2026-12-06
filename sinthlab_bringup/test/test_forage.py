@@ -6,19 +6,14 @@ on a fake arm and ring, the admittance's elliptical arena, its trials.csv column
 import datetime as dt
 import json
 import random
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
+import testkit as kit
 from sinthlab_bringup.helpers import forage as fg, live_params, outcome_tables as ot  # noqa: E402
 from sinthlab_bringup.actions import forage as fa  # noqa: E402
 from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
@@ -27,16 +22,7 @@ YAML = ROOT / "sinthlab_bringup/config/forage.yaml"
 
 
 def yaml_params():
-    out = {}
-
-    def flat(node, prefix=""):
-        for k, v in node.items():
-            if isinstance(v, dict):
-                flat(v, prefix + k + ".")
-            else:
-                out[prefix + k] = v
-    flat(yaml.safe_load(YAML.read_text())["/**"]["ros__parameters"])
-    return out
+    return kit.task_params(YAML)
 
 
 def settings(**over):
@@ -198,7 +184,7 @@ def monitor(monkeypatch, **over):
     clock = Clock()
     monkeypatch.setattr(fa, "time", clock)
     params = {**yaml_params(), "subject": "M1", **over}
-    node, arm, ring, marks = stubs.FakeNode(params), FakeArm(), FakeRing(), []
+    node, arm, ring, marks = kit.FakeNode(params), FakeArm(), FakeRing(), []
     node.control = rb.control((4, 120, 1, 300) if params["reward_pulse.enabled"] else None)
     node.control.set_reward_events(("zone",), sequence=True)
 
@@ -305,7 +291,7 @@ def test_a_probe_ends_on_its_clock(monkeypatch):
 def test_needs_the_arena(monkeypatch):
     arm = FakeArm(shape="y")
     with pytest.raises(ValueError):
-        fa.ForageMonitor(stubs.FakeNode({**yaml_params(), "subject": "M1"}), arm, FakeRing(), lambda *a: None)
+        fa.ForageMonitor(kit.FakeNode({**yaml_params(), "subject": "M1"}), arm, FakeRing(), lambda *a: None)
 
 
 # ---------------------------------------------------------------- trials.csv / sessions.csv

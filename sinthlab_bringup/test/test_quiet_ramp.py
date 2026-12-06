@@ -7,14 +7,12 @@ import types
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from sinthlab_bringup.helpers import live_params as lp  # noqa: E402
 from sinthlab_bringup.helpers import quiet_ramp as qr  # noqa: E402
+from testkit import ros_params  # noqa: E402
 
 ON = qr.RampSettings(enabled=True, step_sec=0.1, after_trials=3, back_sec=0.1, min_sec=0.3, max_sec=0.8)
 CONFIGS = sorted(p for p in (ROOT / "sinthlab_bringup" / "config").glob("*.yaml") if "move_to_park:" in p.read_text())
@@ -55,7 +53,7 @@ def test_stays_within_min_and_max():
 
 @pytest.mark.parametrize("path", CONFIGS, ids=lambda p: p.name)
 def test_every_task_starts_short_with_the_staircase_off(path):
-    p = next(iter(yaml.safe_load(path.read_text()).values()))["ros__parameters"]
+    p = ros_params(path)
     assert p["quiet_window_sec"] == 0.5
     s = qr.settings_from(lambda n: p["quiet_ramp"][n.split(".")[1]])
     assert s.enabled is False and s.min_sec <= p["quiet_window_sec"] <= s.max_sec

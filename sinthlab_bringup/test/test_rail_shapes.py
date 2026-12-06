@@ -3,17 +3,11 @@ to them (actions/admittance_move.py).
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_centre_out_monitor as stubs  # noqa: E402,F401  (ROS stand-ins)
 from sinthlab_bringup.helpers import rail_shapes as rs  # noqa: E402
 from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
 

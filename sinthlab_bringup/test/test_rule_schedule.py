@@ -5,16 +5,14 @@
 """
 import json
 import random
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins where ROS is missing)
+import testkit as kit
+from sinthlab_bringup.actions.centre_out import CentreOutMonitor
 from sinthlab_bringup.helpers import live_params, outcome_tables as ot  # noqa: E402
 from sinthlab_bringup.helpers.rule_schedule import ReversalSchedule  # noqa: E402
 
@@ -112,8 +110,8 @@ def rule_params():
                   "rule.red_end": "right", "rule.window": 4, "rule.criterion_pct": 75.0,
                   "rule.min_trials": 4, "rule.max_repeats": 3}
         params.update({"centre_out." + k: v for k, v in over.items()})
-        node, arm = stubs.FakeNode(params), stubs.FakeArm("y", (-0.15, 0.15))
-        return node, arm, stubs.CentreOutMonitor(node, arm)
+        node, arm = kit.FakeNode(params), kit.FakeArm("y", (-0.15, 0.15))
+        return node, arm, CentreOutMonitor(node, arm)
     return make
 
 
@@ -132,7 +130,7 @@ def test_rule_mode_reverses_after_criterion_and_marks_it_once(rule_params):
     node, arm, mon = rule_params(target="rule")
     for _ in range(4):                                     # four correct choices: criterion
         target = mon.pick_target()
-        assert stubs.run_to(node, arm, mon, -0.14 if target == "left" else 0.14)[1] is True
+        assert kit.run_to(node, arm, mon, -0.14 if target == "left" else 0.14)[1] is True
         mon.stop()
     assert mon.take_reversal() == "red=left,blue=right"
     assert mon.take_reversal() is None
@@ -144,7 +142,7 @@ def test_entering_the_rule_restarts_it(rule_params):
     node, arm, mon = rule_params(target="rule")
     for _ in range(4):
         t = mon.pick_target()
-        stubs.run_to(node, arm, mon, -0.14 if t == "left" else 0.14)
+        kit.run_to(node, arm, mon, -0.14 if t == "left" else 0.14)
         mon.stop()
     node.params["centre_out.target"] = "either"
     mon.reload()
@@ -161,7 +159,7 @@ def test_validator_refuses_a_red_end_this_rail_lacks(rule_params):
 
 
 def test_rule_needs_its_block():
-    node, arm, mon = stubs.horizontal()                    # no rule block in this config
+    node, arm, mon = kit.horizontal()                    # no rule block in this config
     assert mon.check_live("centre_out.target", "rule", {}) == "this experiment's YAML has no rule block"
 
 
@@ -190,7 +188,7 @@ def test_colour_rule_is_its_own_task():
 def test_colour_rule_config_and_training_configs():
     import yaml
     cfg = ROOT / "sinthlab_bringup" / "config"
-    d = yaml.safe_load((cfg / "colour_rule.yaml").read_text())["/**"]["ros__parameters"]
+    d = kit.ros_params("colour_rule")
     assert d["experiment"] == "colour_rule" and d["centre_out"]["target"] == "rule"
     assert set(d["rule"]) == {"red_end", "window", "criterion_pct", "min_trials", "max_repeats"}
     assert {"rule_red", "rule_blue"} <= set(d["ring_cue"]["colours"])
@@ -222,7 +220,7 @@ def test_no_rail_choice_is_reaching_far_enough_left_or_right(rule_params):
     node, _, _ = rule_params(target="rule")
     node.params["centre_out.free_reach_m"] = 0.12
     arm = FreeArm()
-    mon = stubs.CentreOutMonitor(node, arm)
+    mon = CentreOutMonitor(node, arm)
     assert mon.enabled and mon.open_span() is None
     target = mon.pick_target()
     got = []

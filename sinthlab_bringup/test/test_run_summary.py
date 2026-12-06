@@ -2,13 +2,9 @@
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 import run_summary as rs  # noqa: E402
 

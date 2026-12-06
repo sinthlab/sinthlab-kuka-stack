@@ -3,28 +3,23 @@
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
 from pathlib import Path
 
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
+import testkit as kit
 from sinthlab_bringup.actions.ring_state_cue import RingStateCue  # noqa: E402
 
 CONFIG = ROOT / "sinthlab_bringup" / "config"
 WHITE = [0, 0, 0, 255]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 import experiments  # noqa: E402
 
 FREE_MOVE = [e.params_yaml[:-len(".yaml")] for e in experiments.EXPERIMENTS]      # every task
 
 
-def params(name):
-    return yaml.safe_load((CONFIG / f"{name}.yaml").read_text())["/**"]["ros__parameters"]
+params = kit.ros_params
 
 
 def test_every_free_move_task_has_the_white_reward_and_no_cue_is_white():
@@ -38,7 +33,7 @@ def test_the_reward_cue_is_the_whole_ring():
     p = params("colour_rule")
     flat = {"visual_cue.enabled": True, "ring_cue.quarters": [1, 3]}
     flat.update({f"ring_cue.colours.{k}": v for k, v in p["ring_cue"]["colours"].items()})
-    node = stubs.FakeNode(flat)
+    node = kit.FakeNode(flat)
     ring = RingStateCue(node)
     assert ring.path_for("reward", [0, 1, 2, 3]) == "/segments?factor=4&colors=" + ".".join(["0,0,0,255"] * 4)
 
@@ -57,7 +52,7 @@ def test_brightness_is_sent_once_per_change():
 
     sender = Sender()
     VisualCue._senders, VisualCue._brightness = {"serial": sender}, None
-    node = stubs.FakeNode({"visual_cue.enabled": True, "visual_cue.trigger": "serial", "visual_cue.brightness": 0.1})
+    node = kit.FakeNode({"visual_cue.enabled": True, "visual_cue.trigger": "serial", "visual_cue.brightness": 0.1})
     VisualCue.apply_brightness(node)
     VisualCue.apply_brightness(node)                     # many cue sites, one send
     node.params["visual_cue.brightness"] = 0.05

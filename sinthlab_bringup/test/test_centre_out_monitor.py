@@ -1,121 +1,15 @@
 """The centre-out monitor (actions/centre_out.py) and the admittance's per-trial rail clamp
-(actions/admittance_move.py), driven by a fake node and a fake arm.
-
-Runs with or without ROS: where rclpy, optas or the message packages are missing (a laptop), minimal
-stand-ins are installed for the import only -- nothing here talks to ROS.
+(actions/admittance_move.py), driven by a fake node and a fake arm (testkit.py).
 
     python3 -m pytest sinthlab_bringup/test
 """
-import importlib
 import random
-import sys
-import types
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-
-
-def _stub(name, **attrs):
-    if name in sys.modules:
-        return
-    try:
-        importlib.import_module(name)
-        return
-    except ImportError:
-        pass
-    mod = types.ModuleType(name)
-    for k, v in attrs.items():
-        setattr(mod, k, v)
-    sys.modules[name] = mod
-
-
-_stub("rclpy")
-_stub("rclpy.node", Node=object)
-_stub("optas")
-_stub("geometry_msgs")
-_stub("geometry_msgs.msg", PoseStamped=object)
-_stub("lbr_fri_idl")
-_stub("lbr_fri_idl.msg", LBRState=object)
-
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
-from sinthlab_bringup.actions.centre_out import CentreOutMonitor  # noqa: E402
-
-
-class _Param:
-    def __init__(self, value):
-        self.value = value
-
-
-class _Log:
-    def __init__(self):
-        self.lines = []
-
-    def info(self, m):
-        self.lines.append(("info", m))
-
-    def warn(self, m):
-        self.lines.append(("warn", m))
-
-    def error(self, m):
-        self.lines.append(("error", m))
-
-
-class FakeNode:
-    def __init__(self, params):
-        self.params = dict(params)
-        self.log = _Log()
-        self.timers = []
-
-    def has_parameter(self, n):
-        return n in self.params
-
-    def get_parameter(self, n):
-        return _Param(self.params[n])
-
-    def get_logger(self):
-        return self.log
-
-    def create_timer(self, period, fn):
-        self.timers.append(fn)
-
-
-class FakeArm:
-    """The admittance as the monitor sees it: a rail and where the arm is along it."""
-
-    def __init__(self, axis, ends):
-        self.axis, self.ends, self.x = axis, ends, 0.0
-
-    def rail_axis(self):
-        return self.axis
-
-    def rail_ends(self):
-        return self.ends
-
-    def rail_position(self):
-        return self.x
-
-
-def horizontal(**over):
-    params = {"centre_out.enabled": True, "centre_out.target": "either",
-              "centre_out.max_repeats": 3, "centre_out.end_tol_m": 0.02,
-              "centre_out.quarter_left": 3, "centre_out.quarter_right": 1}
-    params.update({"centre_out." + k: v for k, v in over.items()})
-    node, arm = FakeNode(params), FakeArm("y", (-0.15, 0.15))
-    return node, arm, CentreOutMonitor(node, arm)
-
-
-def run_to(node, arm, mon, x):
-    """Move the arm to x along the rail and tick the monitor; the outcome, or None."""
-    got = []
-    mon.start(lambda end, rewarded: got.append((end, rewarded)))
-    arm.x = x
-    for tick in node.timers:
-        tick()
-    return got[0] if got else None
+from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction
+from testkit import FakeArm, FakeNode, horizontal, run_to  # noqa: F401  (other test files once took them from here)
 
 
 # ---------------------------------------------------------------- restricted cued and cued end

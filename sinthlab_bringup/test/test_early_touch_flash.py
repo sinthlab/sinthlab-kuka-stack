@@ -6,21 +6,18 @@ import sys
 from pathlib import Path
 
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
 
 from sinthlab_bringup.helpers import early_touch_flash as etf  # noqa: E402
 from sinthlab_bringup.helpers import live_params as lp  # noqa: E402
+from testkit import ros_params  # noqa: E402
 
 CONFIGS = sorted(p for p in (ROOT / "sinthlab_bringup" / "config").glob("*.yaml")
                  if "move_to_park:" in p.read_text())
 
 
-def params(path):
-    doc = yaml.safe_load(path.read_text())
-    return next(iter(doc.values()))["ros__parameters"]
+params = ros_params
 
 
 def test_two_flashes_end_dark():
@@ -65,7 +62,6 @@ def test_the_flash_colour_is_not_another_cue_colour():
 
 def path_key(path):
     """The experiment a config belongs to (its key in helpers/live_params.LIVE_PARAMS)."""
-    sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
     ex = pytest.importorskip("experiments")
     return next(e.key for e in ex.EXPERIMENTS if Path(e.params_yaml).name == path.name)
 

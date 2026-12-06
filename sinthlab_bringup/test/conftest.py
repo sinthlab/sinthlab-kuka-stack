@@ -1,4 +1,5 @@
-"""Shared test set-up.
+"""Shared test set-up: the import paths, the ROS stand-ins (testkit.py, imported here so they are in place before
+any test module), and the fixture below.
 
 Start refuses a free-move task with no saved tare calibration (experiment_ctrl_gui/tare.py, the default
 tare_calibration.source saved). The dashboard tests that press Start are about other things, so by default
@@ -10,9 +11,11 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-for p in (ROOT / "sinthlab_bringup", ROOT / "experiment_ctrl_gui"):
+for p in (ROOT / "sinthlab_bringup", ROOT / "experiment_ctrl_gui", ROOT / "analysis", Path(__file__).parent):
     if str(p) not in sys.path:
         sys.path.insert(0, str(p))
+
+import testkit  # noqa: E402,F401  (the ROS stand-ins)
 
 
 def pytest_configure(config):

@@ -7,11 +7,7 @@ ones the dashboard shows and sends).
 import os
 import shutil
 import subprocess
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 import pytest  # noqa: E402
 

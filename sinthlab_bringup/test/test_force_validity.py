@@ -7,20 +7,16 @@ Fake time, fake robot states, the real admittance / gate / calibration code; no 
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
-import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
+import testkit as kit
 from sinthlab_bringup.helpers import hand_force as hf, tare_check as tc  # noqa: E402
 from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
 
@@ -85,12 +81,10 @@ def test_calibration_rejects_gaps_late_starts_repeats_and_nonfinite_input():
 # ---------------------------------------------------------------- the admittance's calibration hold
 def admittance(monkeypatch, clock):
     from sinthlab_bringup.actions import admittance_move as am
-    from test_switch_rails import flat
-    params = flat(yaml.safe_load((ROOT / "sinthlab_bringup/config/move_horizontal.yaml").read_text())
-                  ["/**"]["ros__parameters"])
+    params = kit.task_params("move_horizontal")
     monkeypatch.setattr(am.time, "monotonic", lambda: clock.t)
     adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._node, adm._p = stubs.FakeNode(params), "free_move."
+    adm._node, adm._p = kit.FakeNode(params), "free_move."
     adm.reload()
     adm._leash, adm._tare_max = params["free_move.leash_m"], params["free_move.tare_max_n"]
     adm._rail, adm._shape, adm._rays, adm._box, adm._plane_n = (np.eye(3)[1], -0.15, 0.15), "y", None, None, None
@@ -265,7 +259,7 @@ def gate(monkeypatch, clock, **params):
     monkeypatch.setattr(qg, "optas", fake_optas, raising=False)
     monkeypatch.setattr(hf, "optas", fake_optas, raising=False)
     monkeypatch.setattr(qg.time, "monotonic", lambda: clock.t)
-    node = stubs.FakeNode({**QUIET, **params})
+    node = kit.FakeNode({**QUIET, **params})
     node.create_subscription = Mock()
     node.create_timer = Mock()
     done, broken, waiting = Mock(), Mock(), Mock()
