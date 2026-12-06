@@ -206,6 +206,17 @@ class Step:
         self.settle_until = 0.0
         self.quiet = self.low_t = 0.0
 
+    def follow_arm(self, p_meas: np.ndarray, dt: float) -> float:
+        """The arm's speed since the last tick [m/s]; updates its smoothed velocity (v_arm). Every tick the arm may
+        move, a jump's (displace) included: a jump's ticks left out, the first tick after it took the whole jump
+        for one tick's movement (about 10x the arm's speed, for the next ~50 ms of v_arm)."""
+        speed = (float(np.linalg.norm(p_meas - self.p_prev)) / dt
+                 if self.p_prev is not None and dt > 0.0 else 0.0)
+        if self.p_prev is not None and dt > 0.0:
+            self.v_arm += min(1.0, dt / ARM_V_TAU_SEC) * ((p_meas - self.p_prev) / dt - self.v_arm)
+        self.p_prev = p_meas.copy()
+        return speed
+
     def threshold(self, f: np.ndarray) -> np.ndarray:
         """At rest: zero below the dead band, the FULL force from twice the dead band, a linear ramp between. Moving:
         the full force, and down to HOLD_FRACTION of the dead band for up to HOLD_SEC at a time."""
@@ -238,11 +249,7 @@ class Step:
             self.hint = self.f_filt[1:3].copy() if np.any(self.f_used) else None
 
         # Let go: glide to a stop, then hold.
-        arm_speed = (float(np.linalg.norm(p_meas - self.p_prev)) / dt
-                     if self.p_prev is not None and dt > 0.0 else 0.0)
-        if self.p_prev is not None and dt > 0.0:
-            self.v_arm += min(1.0, dt / ARM_V_TAU_SEC) * ((p_meas - self.p_prev) / dt - self.v_arm)
-        self.p_prev = p_meas.copy()
+        arm_speed = self.follow_arm(p_meas, dt)
         # Released = the force under the threshold for RELEASE_SEC. (Half the threshold was tried: after a
         # let-go the reading hovers at 1-2.5 N, so it fired late on half the let-gos, after the run-on.)
         self.quiet = self.quiet + dt if self.pushing and not np.any(self.f_used) else 0.0

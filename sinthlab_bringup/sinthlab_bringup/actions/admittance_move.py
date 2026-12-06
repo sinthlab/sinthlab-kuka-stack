@@ -709,7 +709,8 @@ class AdmittanceMoveAction:
                 callback()
         k = 1.0 if self._feel.tau <= 0.0 or dt <= 0.0 else dt / (self._feel.tau + dt)
         self._f_hand += k * ((f_base - self._tare) - self._f_hand)
-        if self._disp is not None:                        # a jump or a bump: the equilibrium is driven
+        if self._disp is not None:                        # a jump: the equilibrium is driven
+            self._step.follow_arm(self._p_meas, dt)       # the arm's speed stays measured tick by tick
             self._displace_tick(now)
             return
         geom, box = self._geom(), self._box_now()

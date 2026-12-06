@@ -212,3 +212,13 @@ def test_the_script_moves_every_shape():
         eq = np.array([r[:3] for r in rows], dtype=float)
         assert np.ptp(eq, axis=0).max() > 5000, name                  # > 5 mm
         assert max(r[3] for r in rows) > 5000, name                   # > 5 N
+
+
+def test_the_arm_s_speed_stays_measured_through_a_jump(monkeypatch):
+    """A jump's ticks used to skip the arm's velocity: it froze for the jump, then the first tick after it took the
+    whole jump for one tick's movement (here 653 mm/s against a real peak of 263)."""
+    rows, _ = run(monkeypatch, "free_move")
+    speed = np.array([np.linalg.norm(r[4:7]) for r in rows])
+    during = speed[round(2.36 / DT):round(2.45 / DT)]
+    after = speed[round(2.45 / DT):round(2.49 / DT)]
+    assert during.max() > 150 and after.max() <= during.max()     # the ticks are 5 ms apart until 2.5 s
