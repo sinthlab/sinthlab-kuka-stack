@@ -19,7 +19,7 @@ retried while ``load_timeout_sec`` lasts, and the states are logged if it still 
 """
 from __future__ import annotations
 
-from typing import Callable, List, Optional
+from typing import Callable, List
 
 from rclpy.duration import Duration
 from rclpy.node import Node as rclpyNode

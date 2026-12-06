@@ -35,7 +35,6 @@ grid cell chain.leg_m, built per trial: offsets (a, b) from the start, a = right
 """
 from __future__ import annotations
 
-import math
 import random
 from dataclasses import dataclass, field
 from typing import Callable, Dict, List, Optional, Sequence, Tuple

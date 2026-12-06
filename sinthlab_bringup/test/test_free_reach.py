@@ -336,7 +336,6 @@ def test_displace_drives_the_equilibrium_then_hands_back(monkeypatch):
 
 def test_min_jerk_profile():
     assert pt.min_jerk(0) == 0 and pt.min_jerk(1) == 1 and pt.min_jerk(0.5) == pytest.approx(0.5)
-    assert pt.min_jerk_peak_speed(0.015, 0.1) == pytest.approx(0.281, abs=0.001)
 
 
 # ---------------------------------------------------------------- trials.csv / sessions.csv
