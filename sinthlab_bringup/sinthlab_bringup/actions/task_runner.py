@@ -289,7 +289,8 @@ class FreeReachRunner(TaskRunner):
         self.free_reach.stop()
 
     def result(self, reason):
-        return {"free_reach_result": self.free_reach.result()} if reason != "response_timeout" else None
+        # The reach as far as it went, at its outcome or a time-out (before 2026-12-05 a time-out recorded none).
+        return {"free_reach_result": self.free_reach.result()}
 
 
 class ForageRunner(TaskRunner):
