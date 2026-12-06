@@ -5,42 +5,26 @@ fake arm, the admittance's chain shape, the orchestrator's corner cue, its trial
 """
 import json
 import random
-import sys
 from collections import Counter
 from pathlib import Path
 from unittest.mock import call
 
 import numpy as np
 import pytest
-import yaml
+
+import testkit as kit
+from sinthlab_bringup.helpers import chain_reach as cr, live_params, maze_gen, outcome_tables as ot
+from sinthlab_bringup.helpers.free_reach import unit
+from sinthlab_bringup.actions import chain_reach as cra
+import test_reward_tone_with_pulse as tone_test  # (a real ExperimentControl; imported before any mocking)
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
-
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
-from sinthlab_bringup.helpers import chain_reach as cr, live_params, maze_gen, outcome_tables as ot  # noqa: E402
-from sinthlab_bringup.helpers.free_reach import unit  # noqa: E402
-from sinthlab_bringup.actions import chain_reach as cra  # noqa: E402
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
-import test_reward_tone_with_pulse as tone_test  # noqa: E402  (a real ExperimentControl; imported before any mocking)
 
 YAML = ROOT / "sinthlab_bringup/config/chained_reach.yaml"
 
 
 def yaml_params():
-    d = yaml.safe_load(YAML.read_text())["/**"]["ros__parameters"]
-    out = {}
-
-    def flat(node, prefix=""):
-        for k, v in node.items():
-            if isinstance(v, dict):
-                flat(v, prefix + k + ".")
-            else:
-                out[prefix + k] = v
-    flat(d)
-    return out
+    return kit.task_params(YAML)
 
 
 def yaml_box():
@@ -273,7 +257,7 @@ class FakeArm:
 
 
 def monitor(**over):
-    node, arm = stubs.FakeNode({**yaml_params(), **over}), FakeArm()
+    node, arm = kit.FakeNode({**yaml_params(), **over}), FakeArm()
     return node, arm, cra.ChainReachMonitor(node, arm, rng=random.Random(2))
 
 
@@ -331,26 +315,23 @@ def test_monitor_needs_the_chain_shape():
     arm = FakeArm()
     arm.shape = lambda: "frontal"
     with pytest.raises(ValueError):
-        cra.ChainReachMonitor(stubs.FakeNode(yaml_params()), arm)
+        cra.ChainReachMonitor(kit.FakeNode(yaml_params()), arm)
 
 
 # ---------------------------------------------------------------- the admittance
-def test_admittance_holds_a_set_track_and_frees_the_plane_without_one():
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._shape, adm._rail, adm._rays, adm._open = "chain", None, None, None
-    from sinthlab_bringup.helpers import rail_shapes
-    adm._plane_n = rail_shapes.FRONTAL_NORMAL
-    adm._anchor = np.eye(4)
+def test_admittance_holds_a_set_track_and_frees_the_plane_without_one(monkeypatch):
+    adm = kit.Rig(monkeypatch, yaml_params()).hold()
+    a = adm._anchor[0:3, 3]
     s, plan = cr.ChainSettings(), cr.ChainPlan("right", "up")
     adm.set_track(cr.track_for(plan, s))
-    q = adm._on_rail(np.array([0.02, 0.015, 0.02]))                           # off the rail: back on leg 1
-    assert q == pytest.approx([0.0, 0.015, 0.0], abs=1e-6)
+    q = adm._on_rail(a + [0.02, 0.015, 0.02])                                  # off the rail: back on leg 1
+    assert q - a == pytest.approx([0.0, 0.015, 0.0], abs=1e-6)
     assert adm.record_extra_header()[-2:] == ["maze_path", "maze_s"]
     adm.set_track(None)
-    assert adm._on_rail(np.array([0.02, 0.03, 0.02])) == pytest.approx([0.0, 0.03, 0.02])   # the plane only
-    adm._shape = "frontal"
+    assert adm._on_rail(a + [0.02, 0.03, 0.02]) - a == pytest.approx([0.0, 0.03, 0.02])   # the plane only
+    frontal = kit.Rig(monkeypatch, kit.task_params("reach_map")).adm
     with pytest.raises(ValueError):
-        adm.set_track(None)
+        frontal.set_track(None)
 
 
 # ---------------------------------------------------------------- the orchestrator
@@ -441,7 +422,7 @@ def test_card_and_live_settings():
     assert live_params.check_value("chain.mode", "felt_t") is None
     assert live_params.check_value("chain.mode", "maze") is not None
     assert live_params.check_value("free_move.rail_axis", "chain") is None
-    free = yaml.safe_load((ROOT / "sinthlab_bringup/config/move_free.yaml").read_text())["/**"]["ros__parameters"]
+    free = kit.ros_params("move_free")
     p = yaml_params()
     assert p["move_to_start.target_joint_position"] == free["move_to_start"]["target_joint_position"]
     assert all(p[f"free_move.box.{k}"] == free["free_move"]["box"][k] for k in ("y_min_m", "y_max_m", "z_min_m", "z_max_m"))

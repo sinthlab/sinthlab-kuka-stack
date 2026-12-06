@@ -34,25 +34,15 @@ from types import SimpleNamespace
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from test_centre_out_monitor import _stub  # noqa: E402  (ROS stand-ins where ROS is missing)
-
-for _name, _attrs in (("rclpy.qos", dict(DurabilityPolicy=object, QoSProfile=object, ReliabilityPolicy=object)),
-                      ("rcl_interfaces", {}), ("rcl_interfaces.msg", dict(SetParametersResult=object)),
-                      ("std_msgs", {}), ("std_msgs.msg", dict(String=object)),
-                      ("std_srvs", {}), ("std_srvs.srv", dict(Trigger=object))):
-    _stub(_name, **_attrs)
-
-import experiments as ex  # noqa: E402
-from params import ExperimentParams  # noqa: E402
-from sinthlab_bringup.actions import (admittance_move, chain_reach, forage as forage_action, free_reach,  # noqa: E402
+import experiments as ex
+from params import ExperimentParams
+from sinthlab_bringup.actions import (admittance_move, chain_reach, forage as forage_action, free_reach,
                                       go_cue, haptic_guidance, long_move, maze_monitor, n_choice, quiet_gate,
                                       ring_state_cue)
-from sinthlab_bringup.helpers import (end_effector, experiment_control, forage as forage_helper, maze_gen,  # noqa: E402
+from sinthlab_bringup.helpers import (end_effector, experiment_control, forage as forage_helper, maze_gen,
                                       outcome_tables)
+
+ROOT = Path(__file__).resolve().parents[2]
 
 STEP_SEC = 0.005            # the robot state's period (200 Hz)
 ARM_TAU_SEC = 0.02          # the arm follows the commanded position with this lag

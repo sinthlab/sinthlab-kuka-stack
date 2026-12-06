@@ -4,15 +4,11 @@ free-move task under today's edits; the reach as rail ends; Save to profile; the
     python3 -m pytest sinthlab_bringup/test
 """
 import json
-import sys
 from pathlib import Path
 
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 experiments = pytest.importorskip("experiments")
 profiles = pytest.importorskip("profiles")

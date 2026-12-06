@@ -873,7 +873,7 @@ class App:
     def _launch(self, launch: RunLaunch, plan: dict) -> None:
         """Launch a Start that _prepare accepted, with its valve claim (`launch`)."""
         exp, key, subject, p = plan["exp"], plan["key"], plan["subject"], plan["p"]
-        params_file, overrides = plan["params_file"], plan["overrides"]
+        params_file = plan["params_file"]
         self.stopping = False
         self._run_subject = None if launch.calibration else subject
         self.selected = key

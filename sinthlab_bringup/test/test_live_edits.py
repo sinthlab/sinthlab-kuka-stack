@@ -1,6 +1,5 @@
 """Carry accepted live settings through the dashboard's next Start and server restart."""
 import json
-import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
@@ -9,8 +8,6 @@ from unittest.mock import Mock
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 import params
 import server

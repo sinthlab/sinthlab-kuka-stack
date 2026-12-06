@@ -3,7 +3,7 @@
 from types import SimpleNamespace
 from unittest.mock import Mock
 
-from test_centre_out_monitor import FakeNode
+from testkit import FakeNode
 
 from sinthlab_bringup.actions import go_cue
 from sinthlab_bringup.actions.ring_state_cue import RingStateCue

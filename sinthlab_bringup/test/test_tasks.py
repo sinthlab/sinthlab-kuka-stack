@@ -11,7 +11,6 @@ from params import ExperimentParams
 from sinthlab_bringup.helpers import live_params, outcome_tables as ot, tasks
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "analysis"))
 
 
 def task_params(key):

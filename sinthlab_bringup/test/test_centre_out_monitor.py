@@ -1,121 +1,13 @@
 """The centre-out monitor (actions/centre_out.py) and the admittance's per-trial rail clamp
-(actions/admittance_move.py), driven by a fake node and a fake arm.
-
-Runs with or without ROS: where rclpy, optas or the message packages are missing (a laptop), minimal
-stand-ins are installed for the import only -- nothing here talks to ROS.
+(actions/admittance_move.py), driven by a fake node and a fake arm (testkit.py).
 
     python3 -m pytest sinthlab_bringup/test
 """
-import importlib
 import random
-import sys
-import types
-from pathlib import Path
 
-import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-
-
-def _stub(name, **attrs):
-    if name in sys.modules:
-        return
-    try:
-        importlib.import_module(name)
-        return
-    except ImportError:
-        pass
-    mod = types.ModuleType(name)
-    for k, v in attrs.items():
-        setattr(mod, k, v)
-    sys.modules[name] = mod
-
-
-_stub("rclpy")
-_stub("rclpy.node", Node=object)
-_stub("optas")
-_stub("geometry_msgs")
-_stub("geometry_msgs.msg", PoseStamped=object)
-_stub("lbr_fri_idl")
-_stub("lbr_fri_idl.msg", LBRState=object)
-
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
-from sinthlab_bringup.actions.centre_out import CentreOutMonitor  # noqa: E402
-
-
-class _Param:
-    def __init__(self, value):
-        self.value = value
-
-
-class _Log:
-    def __init__(self):
-        self.lines = []
-
-    def info(self, m):
-        self.lines.append(("info", m))
-
-    def warn(self, m):
-        self.lines.append(("warn", m))
-
-    def error(self, m):
-        self.lines.append(("error", m))
-
-
-class FakeNode:
-    def __init__(self, params):
-        self.params = dict(params)
-        self.log = _Log()
-        self.timers = []
-
-    def has_parameter(self, n):
-        return n in self.params
-
-    def get_parameter(self, n):
-        return _Param(self.params[n])
-
-    def get_logger(self):
-        return self.log
-
-    def create_timer(self, period, fn):
-        self.timers.append(fn)
-
-
-class FakeArm:
-    """The admittance as the monitor sees it: a rail and where the arm is along it."""
-
-    def __init__(self, axis, ends):
-        self.axis, self.ends, self.x = axis, ends, 0.0
-
-    def rail_axis(self):
-        return self.axis
-
-    def rail_ends(self):
-        return self.ends
-
-    def rail_position(self):
-        return self.x
-
-
-def horizontal(**over):
-    params = {"centre_out.enabled": True, "centre_out.target": "either",
-              "centre_out.max_repeats": 3, "centre_out.end_tol_m": 0.02,
-              "centre_out.quarter_left": 3, "centre_out.quarter_right": 1}
-    params.update({"centre_out." + k: v for k, v in over.items()})
-    node, arm = FakeNode(params), FakeArm("y", (-0.15, 0.15))
-    return node, arm, CentreOutMonitor(node, arm)
-
-
-def run_to(node, arm, mon, x):
-    """Move the arm to x along the rail and tick the monitor; the outcome, or None."""
-    got = []
-    mon.start(lambda end, rewarded: got.append((end, rewarded)))
-    arm.x = x
-    for tick in node.timers:
-        tick()
-    return got[0] if got else None
+from testkit import FakeArm, FakeNode, Rig, horizontal, run_to, task_params  # noqa: F401
 
 
 # ---------------------------------------------------------------- restricted cued and cued end
@@ -233,18 +125,13 @@ def test_bad_value_at_start_up_raises():
 
 
 # ---------------------------------------------------------------- the admittance clamp
-def _admittance_on_rail(lo=-0.15, hi=0.15):
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)    # no ROS: only the rail clamp
-    adm._node = FakeNode({})
-    adm._rail = (np.array([0.0, 1.0, 0.0]), lo, hi)
-    adm._anchor = np.eye(4)
-    adm._anchor[0:3, 3] = [0.38, 0.01, 1.03]
-    adm._open = None
-    return adm
+def _admittance_on_rail(monkeypatch):
+    """The real admittance from Move Horizontal's YAML (a 15 cm rail each way), held at its start."""
+    return Rig(monkeypatch, task_params("move_horizontal")).hold()
 
 
-def test_clamp_closes_the_other_half():
-    adm = _admittance_on_rail()
+def test_clamp_closes_the_other_half(monkeypatch):
+    adm = _admittance_on_rail(monkeypatch)
     a = adm._anchor[0:3, 3]
     adm.set_open_span((-0.15, 0.0))                              # left only
     assert adm._on_rail(a + [0, 0.10, 0])[1] == pytest.approx(a[1])          # a push right goes nowhere
@@ -255,8 +142,8 @@ def test_clamp_closes_the_other_half():
     assert adm._on_rail(a + [0, 0.10, 0])[1] == pytest.approx(a[1] + 0.10)
 
 
-def test_clamp_keeps_within_the_rail():
-    adm = _admittance_on_rail()
+def test_clamp_keeps_within_the_rail(monkeypatch):
+    adm = _admittance_on_rail(monkeypatch)
     adm.set_open_span((-0.5, 0.0))                               # wider than the rail: trimmed to it
     assert adm._open == (-0.15, 0.0)
     with pytest.raises(ValueError):

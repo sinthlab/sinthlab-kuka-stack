@@ -3,19 +3,13 @@ to them (actions/admittance_move.py).
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_centre_out_monitor as stubs  # noqa: E402,F401  (ROS stand-ins)
-from sinthlab_bringup.helpers import rail_shapes as rs  # noqa: E402
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
+from sinthlab_bringup.helpers import rail_shapes as rs
+import testkit as kit
 
 ASTERISK = [0, 45, 90, 135, 180, 225, 270, 315]
 
@@ -52,25 +46,19 @@ def test_the_start_is_on_every_ray():
     assert t == 0 and np.allclose(p, 0)
 
 
-def _admittance(shape, degs=None, length=0.0):
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._rail, adm._open, adm._shape = None, None, shape
-    adm._plane_n = rs.FRONTAL_NORMAL if shape in ("frontal", "rays") else None
-    adm._rays = rs.ray_dirs(degs) if degs else None
-    adm._ray_degs, adm._ray_len = degs or [], length
-    adm._anchor = np.eye(4)
-    adm._anchor[0:3, 3] = [0.38, 0.01, 1.03]
-    return adm
+def _admittance(monkeypatch, task, **over):
+    """The real admittance from a task's YAML, held at its start."""
+    return kit.Rig(monkeypatch, kit.task_params(task, **over)).hold()
 
 
-def test_admittance_clamps_to_the_frontal_plane():
-    adm = _admittance("frontal")
+def test_admittance_clamps_to_the_frontal_plane(monkeypatch):
+    adm = _admittance(monkeypatch, "reach_map")
     a = adm._anchor[0:3, 3]
     assert np.allclose(adm._on_rail(a + [0.04, 0.1, -0.05]), a + [0, 0.1, -0.05])
 
 
-def test_admittance_clamps_to_the_asterisk():
-    adm = _admittance("rays", ASTERISK, 0.07)
+def test_admittance_clamps_to_the_asterisk(monkeypatch):
+    adm = _admittance(monkeypatch, "n_choice", **{"free_move.ray_layout": "8", "free_move.ray_length_m": 0.07})
     a = adm._anchor[0:3, 3]
     out = adm._on_rail(a + [0.03, 0.0, -0.2])                # down, too far, and toward the monkey
     assert np.allclose(out, a + [0, 0, -0.07])
@@ -97,19 +85,17 @@ def test_floor_check_covers_the_asterisks_lowest_end():
     assert floor.setup_problem(params, fk) is None
 
 
-def test_no_rail_is_the_frontal_plane_inside_the_box():
-    adm = _admittance("frontal")
-    adm._box = (np.array([-0.05, -0.18, -0.12]), np.array([0.03, 0.18, 0.01]))     # Navin's standard box
-    adm._floor = type("NoFloor", (), {"clamp_xyz": staticmethod(lambda xyz, R: xyz)})()
+def test_no_rail_is_the_frontal_plane_inside_the_box(monkeypatch):
+    box = dict(zip((f"free_move.box.{a}_{e}_m" for e in ("min", "max") for a in "xyz"),
+                   (-0.05, -0.18, -0.12, 0.03, 0.18, 0.01)))                       # Navin's standard box
+    adm = _admittance(monkeypatch, "reach_map", **{"free_move.box.preset": "custom", **box})
     a = adm._anchor[0:3, 3]
     out = adm._bound(a + [0.02, 0.25, 0.06])          # toward him, too far right, too far up
     assert np.allclose(out, a + [0.0, 0.18, 0.01])    # in the plane, held at the box's right and top faces
 
 
-def test_the_asterisk_has_no_box():
-    adm = _admittance("rays", ASTERISK, 0.07)
-    adm._box = None
-    adm._floor = type("NoFloor", (), {"clamp_xyz": staticmethod(lambda xyz, R: xyz)})()
+def test_the_asterisk_has_no_box(monkeypatch):
+    adm = _admittance(monkeypatch, "n_choice", **{"free_move.ray_layout": "8", "free_move.ray_length_m": 0.07})
     a = adm._anchor[0:3, 3]
     assert np.allclose(adm._bound(a + [0, 0, 0.2]), a + [0, 0, 0.07])
 

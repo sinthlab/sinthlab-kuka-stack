@@ -5,32 +5,19 @@ added later, must carry the standard tones and colours, and a task with choices 
 
     python3 -m pytest sinthlab_bringup/test/test_standard_cues.py
 """
-import sys
 from pathlib import Path
 
 import pytest
-import yaml
+
+from sinthlab_bringup.helpers import live_params, standard_cues as sc
+from testkit import task_params
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
-
-from sinthlab_bringup.helpers import live_params, standard_cues as sc  # noqa: E402
 
 CONFIG = ROOT / "sinthlab_bringup" / "config"
 
 
-def flat(path):
-    doc = yaml.safe_load(path.read_text())
-    root = next(b["ros__parameters"] for b in doc.values() if isinstance(b, dict) and "ros__parameters" in b)
-
-    def walk(d, prefix=""):
-        for k, v in d.items():
-            if isinstance(v, dict):
-                yield from walk(v, f"{prefix}{k}.")
-            else:
-                yield f"{prefix}{k}", v
-    return dict(walk(root))
+flat = task_params             # a YAML's settings, flat
 
 
 TASK_YAMLS = sorted(p for p in CONFIG.glob("*.yaml") if sc.is_task(flat(p)))

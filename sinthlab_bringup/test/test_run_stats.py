@@ -1,16 +1,14 @@
 """helpers/run_stats.py: a run's numbers, defined once, for sessions.csv, the end-of-run summary and the Run view."""
 import csv
-import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
+import run_summary
+from sinthlab_bringup.helpers import outcome_tables as ot, run_stats as rs, tasks
+from sinthlab_bringup.helpers.tasks.base import Average
 
-import run_summary  # noqa: E402
-from sinthlab_bringup.helpers import outcome_tables as ot, run_stats as rs, tasks  # noqa: E402
-from sinthlab_bringup.helpers.tasks.base import Average  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 T0 = 1_795_400_000.0
 

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import datetime as dt
 import json
+import os
 import random
 import threading
 import time
@@ -43,6 +44,7 @@ from sinthlab_bringup.helpers import tare_store
 SESSION_STATES = {0: "IDLE", 1: "MONITORING_WAIT", 2: "MONITORING_READY",
                   3: "COMMANDING_WAIT", 4: "COMMANDING_ACTIVE"}
 CALL_TIMEOUT_SEC = 3.0
+DEMO_SPEED = float(os.environ.get("KUKA_DEMO_SPEED") or 1.0)   # the demo's waits run this much faster (tools/demo_smoke.py)
 
 
 class RosBridge:
@@ -339,7 +341,7 @@ class DemoBridge:
 
     def _sleep(self, run_id: int, sec: float) -> bool:
         """Sleep, heartbeating once a second like the real node; False if the run was stopped."""
-        end = time.time() + sec
+        end = time.time() + sec / DEMO_SPEED
         while time.time() < end:
             if run_id != self._run_id:
                 return False

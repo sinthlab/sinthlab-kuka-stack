@@ -7,16 +7,12 @@ ones the dashboard shows and sends).
 import os
 import shutil
 import subprocess
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
-import pytest  # noqa: E402
+import pytest
 
-import experiments as ex  # noqa: E402
-import install_check as ic  # noqa: E402
+import experiments as ex
+import install_check as ic
 
 TASK_YAML = "config/move_horizontal.yaml"
 POSTURE_YAML = "config/clik_nullspace_default.yaml"
