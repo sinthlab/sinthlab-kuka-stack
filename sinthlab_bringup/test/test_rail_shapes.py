@@ -147,5 +147,66 @@ def test_dashboard_check_refuses_an_unreachable_asterisk():
               "move_to_start.target_joint_position": [0] * 7, "free_move.rail_axis": "rays",
               "free_move.ray_layout": "3", "free_move.ray_length_m": 0.07}
     problem = floor.setup_problem(params, fk, FakeGrid(up_limit=0.02))      # 3 = down, 30 deg, 150 deg: up 3.5 cm
-    assert problem and problem.startswith("N-choice:") and "30deg" in problem
+    assert problem and problem.startswith("The N-choice asterisk is not safe") and "30deg" in problem
     assert floor.setup_problem(params, fk, FakeGrid(up_limit=0.05)) is None
+
+
+# ---------------------------------------------------------------- shape_problem: one posture check, node and dashboard
+class AskedGrid:
+    """Records what it is asked; `bad` names the call that answers a problem."""
+
+    def __init__(self, bad=None):
+        self.asked, self.bad = [], bad
+
+    def _answer(self, what):
+        self.asked.append(what)
+        return "out of reach" if what[0] == self.bad else None
+
+    def rail_problem(self, start, axis, lo, hi):
+        return self._answer(("rail", axis, lo, hi))
+
+    def box_problem(self, start, lo, hi):
+        return self._answer(("box", list(np.round(lo, 3)), list(np.round(hi, 3))))
+
+    def directed_rail_problem(self, start, direction, lo, hi):
+        return self._answer(("ray", rs.direction_name(np.degrees(np.arctan2(direction[2], direction[1]))), hi))
+
+
+BOX = {"free_move.box.preset": "custom", "free_move.box.x_min_m": -0.01, "free_move.box.x_max_m": 0.01,
+       "free_move.box.y_min_m": -0.1, "free_move.box.y_max_m": 0.1, "free_move.box.z_min_m": -0.05,
+       "free_move.box.z_max_m": 0.0}
+
+
+@pytest.mark.parametrize("params,asked", [
+    ({"free_move.rail_axis": "y", "free_move.rail_min_m": -0.15, "free_move.rail_max_m": 0.15}, [("rail", "y", -0.15, 0.15)]),
+    ({"free_move.rail_axis": "switch", "rails.left_m": 0.1, "rails.right_m": 0.12, "rails.down_m": 0.05, "rails.up_m": 0.04},
+     [("rail", "y", -0.1, 0.12), ("rail", "z", -0.05, 0.04)]),
+    ({"free_move.rail_axis": "chain", **BOX}, [("box", [-0.01, -0.1, -0.05], [0.01, 0.1, 0.0])]),
+    ({"free_move.rail_axis": "rays", "free_move.ray_layout": "2", "free_move.ray_length_m": 0.07},
+     [("ray", "right", 0.07), ("ray", "left", 0.07)]),
+    ({"free_move.rail_axis": "maze", "maze.left_m": 0.02, "maze.right_m": 0.1, "maze.depth_m": 0.08},
+     [("box", [0.0, -0.02, -0.08], [0.0, 0.1, 0.0])]),
+])
+def test_shape_problem_checks_the_whole_shape(params, asked):
+    grid = AskedGrid()
+    assert rs.shape_problem(params.__getitem__, grid, [0] * 7) is None
+    assert grid.asked == asked
+
+
+def test_shape_problem_says_what_to_change():
+    p = {"free_move.rail_axis": "switch", "rails.left_m": 0.1, "rails.right_m": 0.12, "rails.down_m": 0.05,
+         "rails.up_m": 0.04}
+    grid = AskedGrid(bad="rail")
+    assert rs.shape_problem(p.__getitem__, grid, [0] * 7) == ("The horizontal rail is not safe at this start pose: "
+                                                              "out of reach. Shorten it (rails.left_m / rails.right_m).")
+    assert "Pick a smaller one" in rs.shape_problem({"free_move.rail_axis": "frontal", **BOX}.__getitem__,
+                                                    AskedGrid(bad="box"), [0] * 7)
+
+
+def test_the_node_and_the_dashboard_run_the_same_posture_check():
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[1] / "sinthlab_bringup"
+    for f in ("actions/admittance_move.py", "helpers/floor.py"):
+        src = (root / f).read_text()
+        assert "shape_problem(" in src, f
+        assert ".rail_problem(" not in src and ".box_problem(" not in src and "rays_problem(" not in src, f

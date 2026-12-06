@@ -185,22 +185,21 @@ class AdmittanceMoveAction:
         if axis not in rail_shapes.SHAPES:
             raise ValueError(f"{self._p}rail_axis must be one of {rail_shapes.SHAPES}, got {axis!r}")
         self._shape = axis
+        # The hard bound: the posture over the whole shape (its rail or rails, box, asterisk or maze area) from this
+        # start, the same check the dashboard runs (helpers/rail_shapes.shape_problem), so a shape that is not safe
+        # never runs -- however the experiment was started (a terminal launch included).
+        start_pose = get_required_param(node, "move_to_start.target_joint_position")
+        problem = rail_shapes.shape_problem(lambda name: get_required_param(node, name), StartGrid(model, self.ee_link),
+                                            start_pose, self._p)
+        if problem:
+            raise ValueError(f"{problem} The experiment does not run (README, 6.8, \"Guards\").")
         self._rail = None if axis not in ("x", "y", "z") else (
             np.eye(3)["xyz".index(axis)],
             float(get_required_param(node, self._p + "rail_min_m")),
             float(get_required_param(node, self._p + "rail_max_m")))
         if axis == switch_rails.SWITCH:
-            # Cued Reaches, Rails (switchable): BOTH rails checked here, once; rails.axis then picks one per
+            # Cued Reaches, Rails (switchable): BOTH rails checked above, once; rails.axis then picks one per
             # trial (reload), with no restart (helpers/switch_rails.py).
-            start = get_required_param(node, "move_to_start.target_joint_position")
-            get = lambda name: get_required_param(node, name)   # noqa: E731
-            for which in ("y", "z"):
-                lo, hi = switch_rails.rail(which, get)
-                problem = StartGrid(model, self.ee_link).rail_problem(start, which, lo, hi)
-                if problem:
-                    raise ValueError(f"The {'horizontal' if which == 'y' else 'vertical'} rail is not safe at this "
-                                     f"start pose, so the experiment does not run: {problem}. Shorten it "
-                                     f"(rails.{'left_m / right_m' if which == 'y' else 'down_m / up_m'}).")
             node.get_logger().info("Both rails, horizontal and vertical, checked safe at the start pose; "
                                    "rails.axis switches between them from the next trial.")
             self._rail = self._switch_rail()
@@ -212,25 +211,13 @@ class AdmittanceMoveAction:
             self._ray_degs = rail_shapes.layout_degs(get_required_param(node, self._p + "ray_layout"))
             self._rays = rail_shapes.ray_dirs(self._ray_degs)
             self._ray_len = float(get_required_param(node, self._p + "ray_length_m"))
-            # Apply the production rail posture check along each ray from this start.
-            start = get_required_param(node, "move_to_start.target_joint_position")
-            problem = rail_shapes.rays_problem(StartGrid(model, self.ee_link), start, self._ray_degs, self._ray_len)
-            if problem:
-                raise ValueError(f"the N-choice asterisk is not safe at this start pose, so the experiment does "
-                                 f"not run: {problem}. Use fewer or shorter rails ({self._p}ray_layout, "
-                                 f"{self._p}ray_length_m).")
-        # The generated maze (helpers/maze_gen.py): its AREA is checked here, once, like Free Move's box -- the
-        # posture over the whole area, and the floor below its lowest row -- so any maze drawn inside it (the
+        # The generated maze (helpers/maze_gen.py): its AREA is checked once, like Free Move's box -- the posture over
+        # the whole area (above), and the floor below its lowest row (here) -- so any maze drawn inside it (the
         # layout is live: reload) is safe without solving it again.
         if axis == "maze":
             self._subject = str(get_launch_param(node, "subject", "") or "")
             s = self._maze_settings()
-            area_min, area_max = np.array([0.0, -s.left_m, -s.depth_m]), np.array([0.0, s.right_m, 0.0])
             start = get_required_param(node, "move_to_start.target_joint_position")
-            problem = StartGrid(model, self.ee_link).box_problem(start, area_min, area_max)
-            if problem:
-                raise ValueError(f"The maze's area is not safe at this start pose, so the experiment does not run: "
-                                 f"{problem}. Make it smaller (maze.left_m / right_m / depth_m).")
             T0 = self._fk(np.radians(np.asarray(start, dtype=float)))
             low = T0[0:3, 3] + np.array([0.0, 0.0, -s.depth_m])
             if np.linalg.norm(Floor.from_node(node).clamp_xyz(low, T0[0:3, 0:3]) - low) > 1e-6:
@@ -244,25 +231,11 @@ class AdmittanceMoveAction:
         # helpers/forage.py). Only tasks with free_move.box.shape have the choice.
         self._box_shape = (str(get_required_param(node, self._p + "box.shape")).strip().lower()
                            if node.has_parameter(self._p + "box.shape") else "rectangle")
-        start_pose = get_required_param(node, "move_to_start.target_joint_position")
-        if self._rail is not None and axis != switch_rails.SWITCH:   # both switchable rails were checked above
-            # The hard bound on a rail: the posture check along the whole rail, as the dashboard runs it.
-            problem = StartGrid(model, self.ee_link).rail_problem(start_pose, axis, self._rail[1], self._rail[2])
-            if problem:
-                raise ValueError(f"The {axis} rail is not safe at this start pose, so the experiment does not "
-                                 f"run: {problem}. Shorten it ({self._p}rail_min_m / rail_max_m; README, "
-                                 f"6.8, \"Guards\").")
+        if self._rail is not None and axis != switch_rails.SWITCH:   # (both switchable rails: logged above)
             node.get_logger().info(f"The {axis} rail {self._rail[1]:+.3f} to {self._rail[2]:+.3f} m from the start: "
                                    "checked safe at the start pose.")
         elif axis in ("none", "frontal", "chain"):
             self._box = box_bounds(lambda name: get_required_param(node, name), self._p + "box.")
-            # The hard bound: the same posture check the dashboard runs, here too, so a box that is not safe
-            # at this start never runs -- however the experiment was started (a terminal launch included).
-            problem = StartGrid(model, self.ee_link).box_problem(start_pose, *self._box)
-            if problem:
-                raise ValueError(f"Free Move's box is not safe at this start pose, so the experiment does not "
-                                 f"run: {problem}. Pick a smaller one ({self._p}box.preset, or custom and its "
-                                 f"x/y/z_min_m / _max_m; README, 6.8, \"Guards\").")
             node.get_logger().info(f"Free Move box {self._box[0].tolist()} to {self._box[1].tolist()} m from the "
                                    "start: checked safe at the start pose.")
         self._open: Optional[tuple] = None      # this trial's open part of the rail (lo, hi), None = all of it
