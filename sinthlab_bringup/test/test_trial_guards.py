@@ -116,6 +116,40 @@ def _free_move_node_class(monkeypatch):
     return module.FreeMoveOrchestratorNode
 
 
+def _runner(node, task, mode="either", monitor=None):
+    """The task's real runner (actions/task_runner.py) around a Mock monitor (or `monitor`), as the orchestrator
+    holds it: node.task. task None: Free Move's plain session."""
+    from sinthlab_bringup.actions import task_runner as tr
+    if task is None:
+        return tr.TaskRunner(node, node.admittance, node.recorder, node.ring)
+    cls, attr = {"centre_out": (tr.CentreOutRunner, "centre_out"), "n_choice": (tr.NChoiceRunner, "n_choice"),
+                 "free_reach": (tr.FreeReachRunner, "free_reach"), "forage": (tr.ForageRunner, "forage"),
+                 "chain": (tr.ChainRunner, "chain"), "maze": (tr.MazeRunner, "maze")}[task]
+    r = object.__new__(cls)
+    r._node, r._adm, r._rec, r._ring = node, node.admittance, node.recorder, node.ring
+    if monitor is None:
+        monitor = Mock(enabled=True, plan=None)
+        monitor.mode.return_value = mode
+        monitor.result.return_value = {}
+    setattr(r, attr, monitor)
+    if task == "centre_out":
+        r.haptic = None
+    return r
+
+
+def reach(node, end, rewarded):
+    """What a reach monitor reports at the outcome (CentreOutRunner, FreeReachRunner, ChainRunner)."""
+    node._on_task("reach" if rewarded else "reach_wrong", end)
+
+
+def choose(node, direction, rewarded):
+    """What N-Choice reports at the outcome (NChoiceRunner)."""
+    node._on_task("choice" if rewarded else "choice_unrewarded", direction)
+
+
+TASK_METHODS = ("_choice_on", "_on_task", "_end_trial", "_trial_over", "_mark_end", "_play_outcome_tone")
+
+
 def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypatch):
     """force_release.snatch: the reward and its cue, snatch_after_sec, then the quick retreat to park."""
     from unittest.mock import call
@@ -124,14 +158,11 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
     node._trial_ending = node._stopping = node._ended = False
     node._snatch_sec = 0.5
     node.trial_count = 4
-    node.centre_out = Mock(enabled=True)
-    node.centre_out.mode.return_value = "either"
-    node.n_choice = node.long_move = node.free_reach = node.forage = None
+    node.task = _runner(node, "centre_out", "either")
     node.control.pays.return_value = True
-    for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end",
-                 "_play_outcome_tone"):
+    for name in TASK_METHODS:
         setattr(node, name, getattr(cls, name).__get__(node))
-    cls.on_reach(node, "right", True)
+    reach(node, "right", True)
     node.ring.reward.assert_called_once()                 # the reward cue shows during the hold
     node.reward_cue.start.assert_not_called()             # its tone went with the pulse (test_reward_tone_with_pulse.py)
     node.wrong_cue.start.assert_not_called()
@@ -169,15 +200,11 @@ def test_choice_deadline_holds_then_snatches(task, monkeypatch):
     node._trial_ending = node._stopping = node._ended = False
     node._snatch_sec = 0.5                   # the snatch: the hold, then park (no release wait any more)
     node.trial_count = 2
-    node.centre_out = None if task == "n_choice" else Mock(enabled=True)
-    node.n_choice = Mock() if task == "n_choice" else None
-    node.long_move = None
+    node.task = _runner(node, "n_choice" if task == "n_choice" else "centre_out")
     node.response_timeout.duration_sec.return_value = 30
     node.control.pays.return_value = False   # a time-out pays nothing
-    for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end",
-                 "_play_outcome_tone"):
+    for name in TASK_METHODS:
         setattr(node, name, getattr(cls, name).__get__(node))
-    node._probe_on = lambda: False           # not a Foraging probe (its own clock: test_forage.py)
     cls.on_response_timeout(node)
     cls.on_response_timeout(node)  # duplicate notification
     assert node.recorder.mark.call_args_list == [
@@ -196,11 +223,9 @@ def test_choice_deadline_holds_then_snatches(task, monkeypatch):
 # ---------------------------------------------------------------- missed choice with the shipped snatch on
 CUED_CONFIGS = ("move_horizontal.yaml", "move_vertical.yaml", "move_rails.yaml",
                 "move_free.yaml")
-TRIAL_END = ("_choice_on", "_centre_out_on", "_n_choice_on", "_free_reach_on", "_forage_on", "_maze_on", "_chain_on",
-             "_end_trial", "_trial_over", "_mark_end", "_read_trial_end", "on_response_timeout", "on_reach",
-             "on_free_reach", "on_forage_done", "on_snatch", "on_force_released", "on_switched_to_joint",
-             "on_park_complete", "_stop_now", "on_session_over", "_play_outcome_tone")
-OPTIONAL = ("_probe_on",)    # the real method where the orchestrator has it: a Mock's would be truthy
+TRIAL_END = ("_choice_on", "_on_task", "_end_trial", "_trial_over", "_mark_end", "_read_trial_end",
+             "on_response_timeout", "on_snatch", "on_switched_to_joint", "on_park_complete", "_stop_now",
+             "on_session_over", "_play_outcome_tone")
 
 
 def _shipped(name):
@@ -218,21 +243,12 @@ def _trial_node(monkeypatch, config="move_horizontal.yaml", task="centre_out", m
     node = Mock()
     node.has_parameter = lambda n: n in params
     node.get_parameter = lambda n: SimpleNamespace(value=params[n])
-    for name in TRIAL_END + OPTIONAL:
-        if hasattr(cls, name):
-            setattr(node, name, getattr(cls, name).__get__(node))
+    for name in TRIAL_END:
+        setattr(node, name, getattr(cls, name).__get__(node))
     node._read_trial_end()                                # the shipped snatch: on, 0.5 s
     node._trial_ending = node._stopping = node._ended = node._calibrating = False
     node.trial_count = 7
-    node.centre_out = node.n_choice = node.long_move = node.free_reach = node.forage = node.maze = None
-    node.chain = node.haptic = None
-    if task == "centre_out":
-        node.centre_out = Mock(enabled=True)
-        node.centre_out.mode.return_value = mode
-    elif task == "free_reach":
-        node.free_reach = Mock()
-    elif task == "forage":
-        node.forage = Mock(plan=None)
+    node.task = _runner(node, None if task == "none" else task, mode)
     node.response_timeout.duration_sec.return_value = params.get("response_timeout_sec", 30.0)
     node.control.pays.side_effect = lambda token: token in ("reach", "choice", "goal", "zone")
     node.control.stop_token.return_value = "stop_requested"
@@ -263,7 +279,7 @@ def test_a_missed_choice_is_snatched_too(config, monkeypatch):
     node.reward_cue.start.assert_not_called()             # a time-out is silent (helpers/standard_cues.py)
     node.wrong_cue.start.assert_not_called()
     node.ring.show.assert_called_with("off")
-    node.on_reach("left", True)                           # a reach reported after the time-out: ignored
+    reach(node, "left", True)                             # a reach reported after the time-out: ignored
     assert node.recorder.mark.call_count == 3
     node.on_snatch()                                      # the hold is over: leave, apple or not
     node.move_park.retreat.assert_called_once()
@@ -293,7 +309,7 @@ def test_stop_or_pause_during_a_missed_choice_snatch_hold(token, monkeypatch):
 
 def test_successful_reach_still_snatches_with_the_shipped_settings(monkeypatch):
     node = _trial_node(monkeypatch, mode="either")
-    node.on_reach("right", True)
+    reach(node, "right", True)
     assert _marks(node) == ["reach", "trial_end", "snatch_wait"]
     node.ring.reward.assert_called_once()
     node.reward_cue.start.assert_not_called()             # the reward starts its tone (test_reward_tone_with_pulse.py)
@@ -309,7 +325,7 @@ def test_successful_reach_still_snatches_with_the_shipped_settings(monkeypatch):
 
 def test_wrong_single_choice_still_parks_at_once(monkeypatch):
     node = _trial_node(monkeypatch, mode="cued")
-    node.on_reach("left", False)
+    reach(node, "left", False)
     assert _marks(node) == ["reach_wrong", "trial_end"]
     node.move_park.penalize.assert_called_once_with(0.0)  # the quick retreat, centre_out.wrong_timeout_sec 0
     node.switch_to_joint.start.assert_called_once()
@@ -319,9 +335,9 @@ def test_wrong_single_choice_still_parks_at_once(monkeypatch):
 
 def test_foraging_probe_end_is_snatched_too(monkeypatch):
     node = _trial_node(monkeypatch, "move_horizontal.yaml", task="forage")
-    node.on_forage_done("probe_end")
+    node._on_task("probe_end")
     node.snatch_wait.start.assert_called_once()
-    node.on_forage_done("forage_done")                    # nothing after the outcome
+    node._on_task("forage_done")                          # nothing after the outcome
     node.snatch_wait.start.assert_called_once()
 
 
@@ -405,15 +421,10 @@ def _outcome_node(cls, *, mode="either", n_choice=False, paid=False):
     node._trial_ending = node._stopping = node._ended = False
     node._snatch_sec = 0.5
     node.trial_count = 3
-    node.centre_out = None if n_choice else Mock(enabled=True)
-    if node.centre_out is not None:
-        node.centre_out.mode.return_value = mode
-    node.n_choice = Mock() if n_choice else None
-    node.long_move = node.free_reach = node.forage = node.maze = None
+    node.task = _runner(node, "n_choice" if n_choice else "centre_out", mode)
     node.control.pays.return_value = paid
     node.has_parameter.return_value = False   # centre_out.wrong_timeout_sec absent: no time-out at park
-    for name in ("_choice_on", "_centre_out_on", "_n_choice_on", "_end_trial", "_trial_over", "_mark_end",
-                 "_play_outcome_tone"):
+    for name in TASK_METHODS:
         setattr(node, name, getattr(cls, name).__get__(node))
     return node
 
@@ -428,10 +439,10 @@ def test_a_choice_plays_the_reward_or_the_wrong_choice_tone(case, monkeypatch):
     paid = case.endswith("paid") and not case.endswith("unpaid")
     node = _outcome_node(cls, mode={"cued_wrong": "cued", "rule_wrong": "rule"}.get(case, "either"),
                          n_choice=case.startswith("n_choice"), paid=paid)
-    if node.n_choice is not None:
-        cls.on_choice(node, "left", paid)
+    if case.startswith("n_choice"):
+        choose(node, "left", paid)
     else:
-        cls.on_reach(node, "left", paid)
+        reach(node, "left", paid)
     node.reward_cue.start.assert_not_called()
     assert node.wrong_cue.start.call_count == (0 if paid else 1)
     if paid:
@@ -451,7 +462,7 @@ def test_a_session_end_leaves_the_reward_tone_to_the_reward(monkeypatch):
     cls = _free_move_node_class(monkeypatch)
     for paid in (True, False):                          # session_sec run out; with Long moves it pays nothing
         node = _outcome_node(cls, paid=paid)
-        node.centre_out = None
+        node.task = _runner(node, None)
         node._end_trial("session_end")
         cls.on_switched_to_joint(node)
         node.move_park.start.assert_called_once()

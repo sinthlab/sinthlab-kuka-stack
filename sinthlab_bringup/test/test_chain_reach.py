@@ -355,32 +355,33 @@ def test_admittance_holds_a_set_track_and_frees_the_plane_without_one():
 
 # ---------------------------------------------------------------- the orchestrator
 def test_corner_lights_the_second_cue_and_the_goal_pays(monkeypatch):
-    from test_trial_guards import _trial_node
-    from test_trial_guards import _free_move_node_class
+    from test_trial_guards import _trial_node, _free_move_node_class, _runner
     node = _trial_node(monkeypatch, config="chained_reach.yaml", task=None)
     cls = _free_move_node_class(monkeypatch)
-    node.chain = Mock()
-    node.chain.second_quarters.return_value = [1]
-    node.chain.result.return_value = {"corner": 1}
-    for name in ("on_chain_corner", "on_chain_outcome", "_cue_out"):
-        setattr(node, name, getattr(cls, name).__get__(node))
-    node.on_chain_corner("right")
+    node.task = _runner(node, "chain")
+    chain = node.task.chain
+    chain.second_quarters.return_value = [1]
+    chain.result.return_value = {"corner": 1}
+    node.task.start(node._on_task)                        # the runner's callbacks into the orchestrator
+    on_corner, on_wrong_end, on_outcome = chain.start.call_args.args
+    setattr(node, "_cue_out", cls._cue_out.__get__(node))
+    on_corner("right")
     node.ring.show.assert_called_with("go", [1])
     node._session_live = True
-    node.chain.past_corner.return_value = True
+    chain.past_corner.return_value = True
     node._off_at = "move"
     shown = node.ring.show.call_count
     node._cue_out()                                       # the first cue's "moved" switch-off: not the second cue
     assert node.ring.show.call_count == shown
     c, tone, tl = tone_test.wired()                       # the reward tone starts with the pulse (#40)
     tone_test.free_move(monkeypatch, node, c, tone, tl)
-    node.on_chain_outcome(True, "right")
+    on_outcome(True, "right")
     assert call("reach", "right") in node.recorder.mark.call_args_list
     node.recorder.annotate.assert_called_with(chain_result={"corner": 1})
     node.ring.reward.assert_called_once()
     assert tl.names()[:3] == ["mark reach", "tone", "pulse"]
     tone_test.assert_tone_then_pulse(tl, "reward on reach")
-    node.chain.stop.assert_called()
+    chain.stop.assert_called()
 
 
 # ---------------------------------------------------------------- trials.csv / sessions.csv

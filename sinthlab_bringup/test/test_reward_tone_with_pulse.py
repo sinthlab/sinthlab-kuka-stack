@@ -111,7 +111,7 @@ def test_a_reach_starts_the_tone_just_before_its_pulse(monkeypatch):
     node = guards._trial_node(monkeypatch, mode="either")
     c, tone, tl = wired()
     free_move(monkeypatch, node, c, tone, tl)
-    node.on_reach("right", True)
+    guards.reach(node, "right", True)
     assert tl.names() == ["mark reach", "tone", "pulse", "mark trial_end", "mark snatch_wait"]
     assert_tone_then_pulse(tl, "reward on reach")
     node.ring.reward.assert_called_once()
@@ -122,7 +122,7 @@ def test_a_wrong_reach_plays_the_wrong_tone_and_no_reward_tone(monkeypatch):
     node = guards._trial_node(monkeypatch, mode="either")
     c, tone, tl = wired()
     free_move(monkeypatch, node, c, tone, tl)
-    node.on_reach("left", False)
+    guards.reach(node, "left", False)
     assert "tone" not in tl.names() and c._nsp.sent == []
     node.wrong_cue.start.assert_called_once()
 
@@ -151,14 +151,14 @@ def test_an_n_choice_paid_choice_starts_the_tone_with_its_pulse(monkeypatch):
     node = guards._outcome_node(cls, n_choice=True, paid=True)
     c, tone, tl = wired(events=("choice",))
     free_move(monkeypatch, node, c, tone, tl)
-    cls.on_choice(node, "left", True)
+    guards.choose(node, "left", True)
     assert tl.names()[:3] == ["mark choice", "tone", "pulse"]
     assert_tone_then_pulse(tl, "reward on choice")
     node.wrong_cue.start.assert_not_called()
     node2 = guards._outcome_node(cls, n_choice=True, paid=False)  # a ray that did not pay: the wrong tone only
     c2, tone2, tl2 = wired(events=("choice",))
     free_move(monkeypatch, node2, c2, tone2, tl2)
-    cls.on_choice(node2, "right", False)
+    guards.choose(node2, "right", False)
     assert "tone" not in tl2.names() and c2._nsp.sent == []
     node2.wrong_cue.start.assert_called_once()
 
