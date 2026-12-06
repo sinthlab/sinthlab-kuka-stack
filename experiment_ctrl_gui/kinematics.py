@@ -62,7 +62,8 @@ def height_of(start_deg, reference: str) -> Optional[float]:
 # (settings_check.py; other edits cannot change it, and the check is slow).
 FLOOR_RELEVANT = ("floor.", "move_to_start.target_joint_position", "move_to_park.target_joint_position",
                   "free_move.rail_",
-                  "free_move.box.", "free_move.ray_", "maze.left_m", "maze.right_m", "maze.depth_m")
+                  "free_move.box.", "free_move.ray_", "maze.left_m", "maze.right_m", "maze.depth_m",
+                  "rails.left_m", "rails.right_m", "rails.down_m", "rails.up_m")
 
 
 def floor_problem(current: dict) -> Optional[str]:
