@@ -10,15 +10,14 @@ from unittest.mock import Mock
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
+import experiments as ex
+import params
+import server
+import smartpad_sender
+from sinthlab_bringup.helpers import live_params
+from sinthlab_bringup.helpers import stiffness_profiles as sp
 
-import experiments as ex  # noqa: E402
-import params  # noqa: E402
-import server  # noqa: E402
-import smartpad_sender  # noqa: E402
-from sinthlab_bringup.helpers import live_params  # noqa: E402
-from sinthlab_bringup.helpers import stiffness_profiles as sp  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 JAVA = (ROOT / "sunrise_controller_code" / "LbrImpedanceControlServer.java").read_text()
 VALUES = {"smartpad.send_period_ms": 10, "smartpad.remote_ip": "172.31.1.148",

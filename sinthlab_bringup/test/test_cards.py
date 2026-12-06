@@ -3,24 +3,21 @@ vertical, switchable and free), each experiment with its own config and settings
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
 from pathlib import Path
 
 import pytest
-import yaml
+
+from testkit import ros_params
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 experiments = pytest.importorskip("experiments")
-from sinthlab_bringup.helpers import live_params  # noqa: E402
 
 CONFIG, LAUNCH = ROOT / "sinthlab_bringup" / "config", ROOT / "sinthlab_bringup" / "launch"
 
 
 def params(e):
-    return yaml.safe_load((CONFIG / e.params_yaml).read_text())["/**"]["ros__parameters"]
+    return ros_params(e.params_yaml)
 
 
 def test_each_task_says_whether_it_runs_in_trials_or_sessions():
@@ -70,7 +67,6 @@ def test_cued_reaches_keep_their_modes():
 
 
 def test_validator_and_live_view_know_every_free_move_task():
-    sys.path.insert(0, str(ROOT / "analysis"))
     import validate_recording as vr
     for e in experiments.EXPERIMENTS:       # the live view draws every free_move_orchestrator task (_build)
         assert e.node == "free_move_orchestrator", e.key

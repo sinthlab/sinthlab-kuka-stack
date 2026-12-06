@@ -6,37 +6,22 @@ on a fake arm and ring, the admittance's elliptical arena, its trials.csv column
 import datetime as dt
 import json
 import random
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
-import yaml
+
+import testkit as kit
+from sinthlab_bringup.helpers import forage as fg, live_params, outcome_tables as ot
+from sinthlab_bringup.actions import forage as fa
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
-
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
-from sinthlab_bringup.helpers import forage as fg, live_params, outcome_tables as ot  # noqa: E402
-from sinthlab_bringup.actions import forage as fa  # noqa: E402
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
 
 YAML = ROOT / "sinthlab_bringup/config/forage.yaml"
 
 
 def yaml_params():
-    out = {}
-
-    def flat(node, prefix=""):
-        for k, v in node.items():
-            if isinstance(v, dict):
-                flat(v, prefix + k + ".")
-            else:
-                out[prefix + k] = v
-    flat(yaml.safe_load(YAML.read_text())["/**"]["ros__parameters"])
-    return out
+    return kit.task_params(YAML)
 
 
 def settings(**over):
@@ -93,16 +78,13 @@ def test_the_ellipse_wall():
     assert np.allclose(fg.clamp_ellipse(inner, lo, hi, fg.PLANE_DIMS), inner)
 
 
-def test_the_admittance_holds_the_equilibrium_in_the_elliptical_arena():
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._rail, adm._open, adm._shape, adm._rays = None, None, "frontal", None
-    adm._plane_n = np.array([1.0, 0.0, 0.0])
-    adm._anchor = np.eye(4)
-    adm._box = (np.array([-0.05, -0.15, -0.07]), np.array([0.03, 0.15, 0.06]))
-    adm._box_shape = "ellipse"
-    adm._floor = type("NoFloor", (), {"clamp_xyz": staticmethod(lambda xyz, R: xyz)})()
-    out = adm._bound(np.array([0.02, 0.15, 0.06]))                               # toward him and to the corner
-    assert out[0] == 0.0 and fg.inside(out, "ellipse", *adm._box, fg.PLANE_DIMS, -1e-9)
+def test_the_admittance_holds_the_equilibrium_in_the_elliptical_arena(monkeypatch):
+    rig = kit.Rig(monkeypatch, kit.task_params("forage", **{"free_move.box.shape": "ellipse"}))
+    adm = rig.hold()
+    a = adm._anchor[0:3, 3]
+    out = adm._bound(a + [0.02, 0.15, 0.06]) - a                                 # toward him and to the corner
+    lo, hi = (np.array([rig.node.params[f"free_move.box.{x}_{end}_m"] for x in "xyz"]) for end in ("min", "max"))
+    assert out[0] == 0.0 and fg.inside(out, "ellipse", lo, hi, fg.PLANE_DIMS, -1e-9)
 
 
 # ---------------------------------------------------------------- the warm-zone cue and probes
@@ -198,7 +180,7 @@ def monitor(monkeypatch, **over):
     clock = Clock()
     monkeypatch.setattr(fa, "time", clock)
     params = {**yaml_params(), "subject": "M1", **over}
-    node, arm, ring, marks = stubs.FakeNode(params), FakeArm(), FakeRing(), []
+    node, arm, ring, marks = kit.FakeNode(params), FakeArm(), FakeRing(), []
     node.control = rb.control((4, 120, 1, 300) if params["reward_pulse.enabled"] else None)
     node.control.set_reward_events(("zone",), sequence=True)
 
@@ -268,10 +250,9 @@ def test_the_last_zones_reward_cue_follows_its_reward(monkeypatch):
     outcome events are the same either way, and no tone: the last zone's reward tone went with its pulse
     (test_reward_tone_with_pulse.py)."""
     import test_trial_guards as guards
-    from unittest.mock import Mock
     cls = guards._free_move_node_class(monkeypatch)
     for paid in (True, False):
-        node = Mock()
+        node = kit.node_of(cls)
         node._trial_ending = node._stopping = node._ended = False
         node._snatch_sec = 0.5
         node.trial_count = 3
@@ -305,7 +286,7 @@ def test_a_probe_ends_on_its_clock(monkeypatch):
 def test_needs_the_arena(monkeypatch):
     arm = FakeArm(shape="y")
     with pytest.raises(ValueError):
-        fa.ForageMonitor(stubs.FakeNode({**yaml_params(), "subject": "M1"}), arm, FakeRing(), lambda *a: None)
+        fa.ForageMonitor(kit.FakeNode({**yaml_params(), "subject": "M1"}), arm, FakeRing(), lambda *a: None)
 
 
 # ---------------------------------------------------------------- trials.csv / sessions.csv
@@ -383,7 +364,7 @@ def orchestrated(monkeypatch, **over):
     from test_trial_guards import _free_move_node_class, _runner
     cls = _free_move_node_class(monkeypatch)
     fnode, arm, ring, mon, marks, clock = monitor(monkeypatch, **over)
-    node = Mock()
+    node = kit.node_of(cls)
     node.has_parameter, node.get_parameter = fnode.has_parameter, fnode.get_parameter
     node.task = _runner(node, "forage", monitor=mon)
     node._stopping = node._trial_ending = False

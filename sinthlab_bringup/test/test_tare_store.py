@@ -5,25 +5,17 @@ admittance using a saved one. No ROS.
     python3 -m pytest sinthlab_bringup/test/test_tare_store.py
 """
 import json
-import sys
 import time
-from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
-import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_centre_out_monitor as stubs  # noqa: E402,F401  (ROS stand-ins)
-from test_launch_identity import dash  # noqa: E402,F401  (the fake dashboard fixture)
-from sinthlab_bringup.helpers import tare_store as ts  # noqa: E402
-from sinthlab_bringup.helpers.stiffness_profiles import park_of  # noqa: E402
+import testkit as kit
+from sinthlab_bringup.helpers import tare_store as ts
+from sinthlab_bringup.helpers.stiffness_profiles import park_of
 
 HORIZ = [1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 2.0]       # the maze start
 VERT = [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]        # 5 cm lower
@@ -162,7 +154,7 @@ def _node(monkeypatch, tmp_path, **over):
     import test_trial_guards as tg
     cls = tg._free_move_node_class(monkeypatch)
     monkeypatch.setenv("SINTHLAB_DATA_DIR", str(tmp_path))
-    node = Mock()
+    node = kit.node_of(cls)
     node._stopping = node._calibrating = node._cal_only = False
     node._cal_rec = None
     node.experiment = "move_horizontal"

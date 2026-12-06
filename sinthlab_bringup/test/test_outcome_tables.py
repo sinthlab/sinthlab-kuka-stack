@@ -5,18 +5,15 @@ and the dashboard's subject check.
 """
 import csv
 import json
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+import testkit as kit
+from sinthlab_bringup.helpers import outcome_tables as ot, run_stats
 
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins where ROS is missing)
-from sinthlab_bringup.helpers import outcome_tables as ot, run_stats  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 T0 = 1_795_400_000.0
 
@@ -149,7 +146,6 @@ def test_rebuild_and_session_row(tmp_path):
 
 
 def test_rebuild_script(tmp_path, capsys):
-    sys.path.insert(0, str(ROOT / "analysis"))
     import outcome_tables as cli
     write_run(tmp_path / "20261123_M1_move-horizontal_100000", [good_reach(1)])
     assert cli.main(["--data-dir", str(tmp_path)]) == 0
@@ -191,7 +187,7 @@ class _Clock:
 def test_recorder_keeps_the_commanded_reward_and_writes_trials_csv(tmp_path):
     from sinthlab_bringup.actions.trial_recorder import TrialRecorder
     rec = TrialRecorder.__new__(TrialRecorder)       # no ROS: only mark() and stop_and_save()
-    node = stubs.FakeNode({})
+    node = kit.FakeNode({})
     node.get_clock = lambda: _Clock()
     rec._node, rec._experiment, rec._save_dir = node, "move_horizontal", str(tmp_path)
     rec._on_event = lambda tok, arg: {"output": 4, "ms": 350} if tok == "reach" else None
@@ -213,7 +209,6 @@ def test_recorder_keeps_the_commanded_reward_and_writes_trials_csv(tmp_path):
 
 # ---------------------------------------------------------------- the dashboard's subject check
 def test_subject_ids():
-    sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
     server = pytest.importorskip("server")
     assert server.check_subject(" M1 ") == "M1"
     assert server.check_subject("test") == "test"
@@ -309,7 +304,6 @@ def test_copied_recording_is_retried_as_sidecars_finish_copying(tmp_path, monkey
 
 def test_validate_recording_knows_every_experiment():
     """The dashboard's Validate recording checks each experiment's columns: none may be unknown."""
-    sys.path.insert(0, str(ROOT / "analysis"))
     import validate_recording as vr
     experiments = pytest.importorskip("experiments")
     for key in experiments.BY_KEY:

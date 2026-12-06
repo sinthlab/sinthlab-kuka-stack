@@ -1,14 +1,10 @@
 """The dashboard's demo shows the snatch's hold only after outcomes the orchestrators end with the snatch."""
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
-import ros_bridge  # noqa: E402
+import ros_bridge
 
 
 def phases_after(outcome, effective, parks_at_once=False):

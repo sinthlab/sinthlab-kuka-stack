@@ -116,8 +116,6 @@ function renderJob(st) {
 }
 
 // ---------------------------------------------------------------- in use: the chart and the table
-function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
-
 function niceStep(span, n) {
   const raw = span / n, mag = 10 ** Math.floor(Math.log10(raw));
   return [1, 2, 2.5, 5, 10].map((m) => m * mag).find((s) => s >= raw);

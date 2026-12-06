@@ -9,14 +9,12 @@ with ROS, colcon and run_gui.sh replaced by stubs, so nothing is built and no da
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 KUKA = ROOT / "experiment_ctrl_gui" / "kuka.sh"
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 pytestmark = pytest.mark.skipif(not (shutil.which("bash") and shutil.which("git")), reason="needs bash and git")
 

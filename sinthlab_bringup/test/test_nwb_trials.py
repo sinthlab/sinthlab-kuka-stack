@@ -4,14 +4,10 @@ the sidecar as written. A real write, read back and validated; skipped where pyn
     python3 -m pytest sinthlab_bringup/test
 """
 import json
-import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "analysis"))
 
 pynwb = pytest.importorskip("pynwb")
 nx = pytest.importorskip("nwb_export")

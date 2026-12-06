@@ -74,20 +74,10 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
 .banner.demo { background: color-mix(in srgb, var(--live) 12%, var(--panel)); border-color: color-mix(in srgb, var(--live) 45%, transparent); }
 
 /* ---------- layout ---------- */
-.layout {
-  display: grid; gap: 14px; padding: 14px 18px 24px;
-  grid-template-columns: minmax(270px, 320px) minmax(0, 1fr);
-  grid-template-areas: "left mid" "log log";
-}
-.col-left { grid-area: left; min-width: 0; }
-.col-mid { grid-area: mid; min-width: 0; }
-.col-log { grid-area: log; min-width: 0; }
 @media (min-width: 1500px) {
-  .layout { grid-template-columns: 300px minmax(0, 1fr) minmax(420px, 36%); grid-template-areas: "left mid log"; }
   .log { height: calc(100vh - 190px) !important; }
 }
 @media (max-width: 760px) {
-  .layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "left" "mid" "log"; padding: 12px 16px; }
   .topbar { padding: 10px 16px; }
   .banner { margin: 10px 16px 0; }
   .param { grid-template-columns: minmax(0, 1fr); }
@@ -99,9 +89,6 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px; box-shadow: var(--shadow); }
 
 /* ---------- experiment list ---------- */
-.exp-list { display: flex; flex-direction: column; gap: 8px; }
-.exp-groups { margin: -4px 0 10px; }
-.dot-run { color: var(--ok); font-size: 10px; vertical-align: 1px; }
 .exp {
   text-align: left; border: 1px solid var(--line); background: var(--panel-2); color: inherit; border-radius: 8px;
   padding: 9px 11px; cursor: pointer; font: inherit; position: relative;
@@ -262,8 +249,6 @@ input[type=color] { width: 30px; height: 26px; padding: 0; border: 1px solid var
 
 /* Nested paradigm switch under an experiment card (the rails: either / cued / one end only):
    full-width stacked buttons, big enough to read and hit at a glance. */
-.paradigm-label { margin: 2px 0 4px 2px; font-size: 12px; font-weight: 700; letter-spacing: .04em;
-  text-transform: uppercase; color: var(--muted); }
 .paradigm-tabs { display: grid; grid-auto-flow: row; gap: 0; margin: 0 0 10px;
   border: 2px solid var(--accent); border-radius: 10px; overflow: hidden; }
 .paradigm-tabs .tab { font-size: 16px; font-weight: 700; padding: 12px 14px; min-height: 48px; text-align: left;
@@ -409,11 +394,6 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .save-rows select { font: inherit; font-size: 12px; }
 .by-task { font-size: 12.5px; margin-top: 10px; }
 .by-task ul { margin: 4px 0 0; padding-left: 18px; }
-.reward-group { border: 1px solid color-mix(in srgb, var(--accent) 35%, var(--line)); border-radius: 8px; padding: 8px 10px; }
-.reward-head { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin-bottom: 4px; }
-.reward-head h3 { margin: 0; }
-.reward-head .reward-now { font-weight: 700; font-size: 15px; font-variant-numeric: tabular-nums; }
-.reward-head .btn { margin-left: auto; }
 .param .ctl .btn.step { padding: 3px 7px; font-family: var(--mono); flex: none; }
 
 /* ---------- the Reach Map view ---------- */
@@ -439,11 +419,6 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .rm-table td.warn { color: var(--warn); }
 .rm-sectors { margin-top: 8px; }
 .rm-sectors summary { cursor: pointer; }
-.reward-head .reward-ml { font-weight: 600; color: var(--info); }
-.reward-head .reward-ml.extrapolated { color: var(--warn); }
-.reward-byvol { flex-basis: 100%; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; color: var(--muted); }
-.reward-byvol input { width: 70px; font-family: var(--mono); padding: 3px 6px; }
-.reward-byvol .warn { color: var(--warn); }
 
 /* ================= the two-column page (index.html): run bar, session | settings, log strip ================= */
 .runbar { --step-h: 66px;     /* a step's height (label, control, second line): the lamp and run buttons match it */
@@ -484,7 +459,6 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .task-picker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .task-picker select { font-weight: 650; padding: 4px 8px; width: 200px; }
 .chips { display: inline-flex; gap: 3px; flex-wrap: wrap; align-items: center; }
-.chips .chips-lab { font-size: 10.5px; color: var(--muted); font-weight: 700; text-transform: uppercase; letter-spacing: .05em; margin-right: 2px; }
 .chip { font: inherit; font-size: 12.5px; font-weight: 650; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--panel-2); color: var(--ink); cursor: pointer; white-space: nowrap; }
 .chip:hover:not(:disabled):not(.on) { border-color: var(--muted); }

@@ -3,36 +3,22 @@ admittance changing rail on reload, the profile's reach and the trial table.
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
 from pathlib import Path
 
 import numpy as np
 import pytest
-import yaml
+
+import testkit as kit
+from sinthlab_bringup.helpers import switch_rails as sr, live_params
+from sinthlab_bringup.actions.centre_out import CentreOutMonitor
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
-from sinthlab_bringup.helpers import switch_rails as sr, live_params  # noqa: E402
-from sinthlab_bringup.actions.centre_out import CentreOutMonitor  # noqa: E402
 
 CFG = ROOT / "sinthlab_bringup" / "config" / "move_rails.yaml"
 
 
-def flat(d, prefix=""):
-    out = {}
-    for k, v in d.items():
-        if isinstance(v, dict):
-            out.update(flat(v, f"{prefix}{k}."))
-        else:
-            out[f"{prefix}{k}"] = v
-    return out
-
-
 def params():
-    return flat(next(iter(yaml.safe_load(CFG.read_text()).values()))["ros__parameters"])
+    return kit.task_params(CFG)
 
 
 def test_the_rail_in_force_and_its_ends():
@@ -56,11 +42,11 @@ def test_the_switch_is_live_and_the_ends_per_run():
     assert live_params.check_value("rails.axis", "vertical") is None
     assert live_params.check_value("rails.axis", "diagonal")
     # Same start pose and CLIK posture as Move Vertical: nothing else changes with the rail.
-    v = flat(next(iter(yaml.safe_load((CFG.parent / "move_vertical.yaml").read_text()).values()))["ros__parameters"])
+    v = kit.task_params(CFG.parent / "move_vertical.yaml")
     assert params()["move_to_start.target_joint_position"] == v["move_to_start.target_joint_position"]
 
 
-class SwitchArm(stubs.FakeArm):
+class SwitchArm(kit.FakeArm):
     """The admittance with a rail that reload() may change (rails.axis), as actions/admittance_move.py."""
 
     def __init__(self, node):
@@ -77,7 +63,7 @@ class SwitchArm(stubs.FakeArm):
 
 def test_the_centre_out_follows_a_switch_from_the_next_trial():
     p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails."))}
-    node = stubs.FakeNode(p)
+    node = kit.FakeNode(p)
     arm = SwitchArm(node)
     mon = CentreOutMonitor(node, arm)
     node.params["centre_out.target"] = "cued"
@@ -98,7 +84,7 @@ def test_the_centre_out_follows_a_switch_from_the_next_trial():
 
 
 def _cfg(name):
-    return flat(next(iter(yaml.safe_load((CFG.parent / name).read_text()).values()))["ros__parameters"])
+    return kit.task_params(CFG.parent / name)
 
 
 def test_rails_has_everything_the_fixed_rails_have():
@@ -123,7 +109,7 @@ def test_rails_has_everything_the_fixed_rails_have():
 def test_the_haptic_distance_follows_a_switch():
     """The buzz is driven by the distance to the goal end of the rail in force (centre_out.distance_to_goal)."""
     p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails."))}
-    node = stubs.FakeNode(p)
+    node = kit.FakeNode(p)
     arm = SwitchArm(node)
     mon = CentreOutMonitor(node, arm)
     node.params["centre_out.target"] = "either"
@@ -143,7 +129,6 @@ def test_the_haptic_distance_follows_a_switch():
 
 
 def test_the_profile_reach_sets_all_four_ends():
-    sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
     profiles = pytest.importorskip("profiles")
     ex = pytest.importorskip("experiments")
     exp = ex.BY_KEY["move_rails"]
@@ -169,11 +154,9 @@ def test_the_trial_table_names_the_rail():
     assert fixed["rail"] == "horizontal"
 
 
-def test_the_admittance_changes_rail_on_reload():
-    from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)      # without the robot model and posture checks
-    adm._node, adm._p, adm._shape = stubs.FakeNode(params()), "free_move.", "switch"
-    adm._rail, adm._open = adm._switch_rail(), (-0.15, 0.0)        # a restricted trial left half the rail closed
+def test_the_admittance_changes_rail_on_reload(monkeypatch):
+    adm, node, _ = _construct(monkeypatch, params())
+    adm.set_open_span((-0.15, 0.0))                               # a restricted trial left half the rail closed
     assert adm.rail_axis() == "y" and adm.rail_ends() == (-0.15, 0.15)
     adm._node.params["rails.axis"] = "vertical"
     adm.reload()
@@ -182,38 +165,18 @@ def test_the_admittance_changes_rail_on_reload():
     assert any("vertical rail" in m for _, m in adm._node.log.lines)
 
 
-class _RosNode(stubs.FakeNode):
-    """The fake node, with what AdmittanceMoveAction's constructor also asks of a real one."""
-
-    def get_namespace(self):
-        return "/lbr"
-
-    def create_subscription(self, *args):
-        return None
-
-    def create_publisher(self, *args):
-        from unittest.mock import Mock
-        return Mock()
-
-
 def _construct(monkeypatch, task_params, problem_for=lambda direction: None):
-    """AdmittanceMoveAction built the way the orchestrator builds it, from a task's YAML values. The robot model is a
-    stand-in; the rail posture check records each rail it is asked about (base direction, min, max) and answers
-    problem_for(direction)."""
-    from unittest.mock import Mock
-    from sinthlab_bringup.actions import admittance_move as am
-    monkeypatch.setattr(am.optas, "RobotModel", lambda **kw: Mock(), raising=False)
-    monkeypatch.setattr(am, "HandForce", Mock())
-    monkeypatch.setattr(am.StartGrid, "__init__", lambda self, *a, **kw: None)
+    """AdmittanceMoveAction built the way the orchestrator builds it, from a task's YAML values. The rail posture
+    check records each rail it is asked about (base direction, min, max) and answers problem_for(direction)."""
     checked = []
 
-    def directed_rail_problem(self, start, direction, lo, hi, steps=15):
-        checked.append(("xyz"[int(np.argmax(direction))], lo, hi))
-        return problem_for("xyz"[int(np.argmax(direction))])
+    class Posture(kit.AnyPose):
+        def directed_rail_problem(self, start, direction, lo, hi, steps=15):
+            checked.append(("xyz"[int(np.argmax(direction))], lo, hi))
+            return problem_for("xyz"[int(np.argmax(direction))])
 
-    monkeypatch.setattr(am.StartGrid, "directed_rail_problem", directed_rail_problem)
-    node = _RosNode(task_params)
-    return am.AdmittanceMoveAction(node, param_prefix="free_move"), node, checked
+    rig = kit.Rig(monkeypatch, task_params, posture=Posture)
+    return rig.adm, rig.node, checked
 
 
 def test_the_switchable_rails_construct_from_their_yaml_with_both_rails_checked(monkeypatch):
@@ -237,7 +200,7 @@ def test_the_switchable_rails_still_refuse_an_unsafe_rail(monkeypatch, unsafe, n
 @pytest.mark.parametrize("task,axis,ends", [("move_horizontal.yaml", "y", (-0.15, 0.15)),
                                             ("move_vertical.yaml", "z", None)])
 def test_a_fixed_rail_is_still_checked_once_on_its_own_axis(monkeypatch, task, axis, ends):
-    p = flat(next(iter(yaml.safe_load((CFG.parent / task).read_text()).values()))["ros__parameters"])
+    p = kit.task_params(CFG.parent / task)
     adm, _, checked = _construct(monkeypatch, p)
     expected = ends or (p["free_move.rail_min_m"], p["free_move.rail_max_m"])
     assert checked == [(axis, *expected)]

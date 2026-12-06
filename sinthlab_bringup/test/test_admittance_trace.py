@@ -24,6 +24,7 @@ import numpy as np
 import pytest
 
 import orchestrator_harness as h
+from testkit import FakeNode
 from sinthlab_bringup.actions import admittance_move as am
 from sinthlab_bringup.helpers import chain_reach as cr, forage, maze_gen
 from sinthlab_bringup.helpers.floor import reference_drop
@@ -65,36 +66,6 @@ class Clock:
         return self.t
 
 
-class Node:
-    def __init__(self, params):
-        self.params = params
-        self.lines = []
-        self.state_cb = None
-        self.published = []
-
-    def has_parameter(self, name):
-        return name in self.params
-
-    def get_parameter(self, name):
-        return SimpleNamespace(value=self.params[name])
-
-    def get_logger(self):
-        log = lambda m, *a, **k: self.lines.append(m)   # noqa: E731
-        return SimpleNamespace(info=log, warn=log, error=log, debug=log)
-
-    def get_namespace(self):
-        return "/lbr"
-
-    def get_clock(self):
-        return SimpleNamespace(now=lambda: SimpleNamespace(to_msg=lambda: None))
-
-    def create_subscription(self, msg_type, topic, cb, qos):
-        self.state_cb = cb
-
-    def create_publisher(self, msg_type, topic, qos):
-        return SimpleNamespace(publish=lambda msg: self.published.append(msg))
-
-
 def build(monkeypatch, name):
     task, over, setup = CONFIGS[name]
     params = h.task_params(task, over)
@@ -112,7 +83,7 @@ def build(monkeypatch, name):
     monkeypatch.setattr(am, "PoseStamped", h.FakePose)
     for helper in (maze_gen, forage):
         monkeypatch.setattr(helper, "day_seed", lambda subject, date=None: 20261205)
-    node = Node(params)
+    node = FakeNode(params)
     adm = am.AdmittanceMoveAction(node, param_prefix="free_move")
     return adm, node, clock, setup
 
@@ -145,6 +116,7 @@ def run(monkeypatch, name):
                                                              dtype=float))), h.START_XYZ)
     arm = h.START_XYZ.copy()
     adm.start()
+    on_state = next(iter(node.subs.values()))          # the robot-state callback
     if setup is not None:
         setup(adm)
     rows, stamp, moving = [], 0, False
@@ -172,7 +144,7 @@ def run(monkeypatch, name):
         q = q0.copy()
         q[:3] = q0[:3] + (arm - h.START_XYZ)
         torque = [float("nan")] * 3 if f is None else list(TARE_F + f)
-        node.state_cb(SimpleNamespace(measured_joint_position=list(q), commanded_joint_position=list(q0),
+        on_state(SimpleNamespace(measured_joint_position=list(q), commanded_joint_position=list(q0),
                                       external_torque=torque + [0.0] * 4, time_stamp_sec=stamp // 1000,
                                       time_stamp_nano_sec=(stamp % 1000) * 1_000_000))
         p = node.published[-1].pose.position
@@ -182,7 +154,7 @@ def run(monkeypatch, name):
         pos = adm.maze_position()
         row += [] if pos is None else [pos[0], round(pos[1] * 1e6)]
         rows.append(row)
-    return rows, node.lines
+    return rows, [m for _, m in node.log.lines]
 
 
 def digest(rows):
