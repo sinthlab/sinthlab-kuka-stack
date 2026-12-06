@@ -104,10 +104,6 @@ def min_jerk(s: float) -> float:
     return s ** 3 * (10.0 - 15.0 * s + 6.0 * s * s)
 
 
-def min_jerk_peak_speed(size_m: float, duration_sec: float) -> float:
-    return 1.875 * size_m / duration_sec
-
-
 # ---------------------------------------------------------------- settings and their checks
 @dataclass
 class ReachSettings:

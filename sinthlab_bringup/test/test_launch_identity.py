@@ -6,7 +6,6 @@ launch, the simulated cabinet, synthetic run folders, and controlled interleavin
 """
 import ast
 import datetime as dt
-import json
 import os
 import sys
 import threading

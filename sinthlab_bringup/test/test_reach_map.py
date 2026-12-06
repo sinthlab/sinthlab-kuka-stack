@@ -45,7 +45,7 @@ def test_new_best_pays_only_past_the_last_best_by_the_margin():
 def _reach_trace(targets, dt=0.01, seed=0):
     """A hand that goes out to each target and back toward the middle, resting between: (t, (x, y, z))."""
     rng = random.Random(seed)
-    t, pts, cur = 0.0, [], (0.0, 0.0)
+    t, cur = 0.0, (0.0, 0.0)
     out_t, out_p = [], []
 
     def hold(p, secs):

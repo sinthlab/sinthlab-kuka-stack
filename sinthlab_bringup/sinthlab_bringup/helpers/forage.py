@@ -109,7 +109,6 @@ _FLOATS = {"forage.zone_radius_m": "zone_radius_m", "forage.min_gap_m": "min_gap
            "warm.start_factor": "warm_start_factor", "probe.probability": "probe_probability"}
 _INTS = {"forage.n_zones": "n_zones", "forage.seed": "seed", "warm.shrink_trials": "warm_shrink_trials",
          "warm.fade_trials": "warm_fade_trials", "probe.after_trial": "probe_after_trial"}
-BOX = tuple(f"free_move.box.{a}_{e}_m" for e in ("min", "max") for a in "xyz")
 PARAMS = ("free_move.rail_axis", "free_move.box.shape", "warm.mode") + tuple(_FLOATS) + tuple(_INTS)
 
 

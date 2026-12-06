@@ -14,7 +14,6 @@ sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
 sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 experiments = pytest.importorskip("experiments")
-from sinthlab_bringup.helpers import live_params  # noqa: E402
 
 CONFIG, LAUNCH = ROOT / "sinthlab_bringup" / "config", ROOT / "sinthlab_bringup" / "launch"
 
