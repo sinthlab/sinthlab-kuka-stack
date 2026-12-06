@@ -1,0 +1,319 @@
+"""The admittance's per-tick maths, without ROS: how the hand's force moves the equilibrium (actions/admittance_move.py
+has the why of each part, in its module doc).
+
+    Feel                  the feel settings (free_move.*: damping, threshold, speed and acceleration limits, ...)
+    Free, Rail, Plane, Rays, Track
+                          one small object per rail shape (helpers/rail_shapes.py): which part of a force counts
+                          (force, push_force) and where on the shape a point is held (onto)
+    Box                   Free Move's box (helpers/free_move_box.py), a rectangle or the ellipse inside it
+    bound()               a point held on the shape, in the box and above the floor
+    Step                  the state that carries from tick to tick, and tick(): one robot state's step
+
+The node (AdmittanceMoveAction) owns the rest: the robot state and the hand-force estimate, the tare, the jump
+(displace) and the bump's timing (push), and publishing the equilibrium.
+
+Positions are absolute [m, base frame]; `a` is the start (the trial's anchor), the origin of the rails, rays, tracks
+and box.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from typing import Callable, Optional
+
+import numpy as np
+
+from sinthlab_bringup.helpers import forage, rail_shapes
+
+HOLD_FRACTION = 0.5     # once moving, the force counts down to this fraction of deadband_n (resting noise ~1.25 N p90)
+HOLD_SEC = 0.3          # ...for at most this long at a time below deadband_n
+RELEASE_SEC = 0.1       # the force must stay under that this long to count as letting go
+GLIDE_TAU_SEC = 0.08    # the equilibrium glides onto the arm with this time constant, never in one step
+SETTLE_SEC = 0.3        # after letting go: the longest the equilibrium follows the arm while it glides to a stop
+SETTLED_MPS = 0.01      # ...or until the arm is slower than this, with the equilibrium on it
+TRAIL_MPS = 0.10        # the trail acts while the arm moves faster than this along the push (a resting hand's bob peaked at 0.08)
+ARM_V_TAU_SEC = 0.03    # smoothing of the arm's velocity for that test (the 10 ms differences are noisy)
+
+
+# ---------------------------------------------------------------- the feel
+@dataclass
+class Feel:
+    damping: float = 50.0          # N s/m: v = F / damping
+    deadband: float = 2.5          # N: the threshold to start
+    max_speed: float = 0.0         # m/s, 0 = no cap
+    accel: float = 0.0             # m/s^2, 0 = off
+    tau: float = 0.0               # s: the force filter's time constant
+    trail: float = 0.0             # m: how far the equilibrium may trail where the arm would rest, along a push
+    low_force: float = 0.0         # N: below this the damping rises ...
+    low_damping: float = 50.0      # N s/m: ... to this at the threshold
+
+    def damping_for(self, mag: float) -> float:
+        """damping from low_force up; below, rising linearly to low_damping at the threshold."""
+        span = self.low_force - self.deadband
+        if span <= 0.0 or mag >= self.low_force:
+            return self.damping
+        return self.damping + (self.low_damping - self.damping) * min(1.0, (self.low_force - mag) / span)
+
+
+def feel_from(get: Callable[[str], object], prefix: str = "free_move.") -> Feel:
+    """The feel from parameter values (get(full name) -> value), as the node reads them at every trial boundary."""
+    damping = max(1.0, float(get(prefix + "damping_ns_per_m")))
+    return Feel(damping=damping, deadband=max(0.0, float(get(prefix + "deadband_n"))),
+                max_speed=max(0.0, float(get(prefix + "max_speed_mps"))),
+                accel=max(0.0, float(get(prefix + "accel_limit_mps2"))),
+                tau=max(0.0, float(get(prefix + "force_filter_tau_sec"))),
+                trail=max(0.0, float(get(prefix + "trail_m"))),
+                low_force=max(0.0, float(get(prefix + "low_force_n"))),
+                low_damping=max(damping, float(get(prefix + "low_force_damping_ns_per_m"))))
+
+
+# ---------------------------------------------------------------- the shapes
+class Free:
+    """rail_axis none: every direction."""
+    plane_n: Optional[np.ndarray] = None
+
+    def force(self, f: np.ndarray) -> np.ndarray:
+        """The part of the hand's force that moves the equilibrium."""
+        return f
+
+    def push_force(self, f: np.ndarray) -> np.ndarray:
+        """The part of a bump's force (push) that counts."""
+        return f
+
+    def onto(self, xyz: np.ndarray, a: np.ndarray, hint=None, commit: bool = True) -> np.ndarray:
+        """xyz held on the shape. hint: the maze's in-plane push at a junction; commit False: only look."""
+        return xyz
+
+
+class Rail(Free):
+    """rail_axis x | y | z | switch: one base axis through the start, between lo and hi [m]; `open`, when set, the part
+    of it open this trial (set_open_span)."""
+
+    def __init__(self, u: np.ndarray, lo: float, hi: float, open_span: Optional[tuple] = None) -> None:
+        self.u, self.lo, self.hi, self.open = u, lo, hi, open_span
+
+    def force(self, f: np.ndarray) -> np.ndarray:
+        return self.u * float(f @ self.u)
+
+    push_force = force
+
+    def onto(self, xyz, a, hint=None, commit=True):
+        lo, hi = (self.lo, self.hi) if self.open is None else self.open
+        return a + self.u * float(np.clip((np.asarray(xyz, dtype=float) - a) @ self.u, lo, hi))
+
+
+class Plane(Free):
+    """rail_axis frontal, or chain without a track: the plane facing the monkey."""
+
+    def __init__(self, normal: np.ndarray = rail_shapes.FRONTAL_NORMAL) -> None:
+        self.plane_n = normal
+
+    def force(self, f):
+        return rail_shapes.on_plane(f, self.plane_n)
+
+    def push_force(self, f):
+        return rail_shapes.on_plane(f, self.plane_n)
+
+    def onto(self, xyz, a, hint=None, commit=True):
+        return a + rail_shapes.on_plane(np.asarray(xyz, dtype=float) - a, self.plane_n)
+
+
+class Rays(Plane):
+    """rail_axis rays: an asterisk of rails from the start, in the plane (N-choice)."""
+
+    def __init__(self, normal: np.ndarray, rays: np.ndarray, length: float) -> None:
+        super().__init__(normal)
+        self.rays, self.length = rays, length
+
+    def onto(self, xyz, a, hint=None, commit=True):
+        d = rail_shapes.on_plane(np.asarray(xyz, dtype=float) - a, self.plane_n)
+        return a + rail_shapes.on_rays(d, self.rays, self.length)[0]
+
+
+class Track(Plane):
+    """rail_axis maze, or chain with this trial's felt track: the rails of a helpers/maze_gen.MazeTrack. Off a junction
+    only the force along the rail counts."""
+
+    def __init__(self, normal: np.ndarray, track) -> None:
+        super().__init__(normal)
+        self.track = track
+
+    def force(self, f):
+        f = rail_shapes.on_plane(f, self.plane_n)
+        if not self.track.in_zone():
+            u = np.r_[0.0, self.track.tangent()]
+            f = u * float(f @ u)
+        return f
+
+    def onto(self, xyz, a, hint=None, commit=True):
+        d = rail_shapes.on_plane(np.asarray(xyz, dtype=float) - a, self.plane_n)
+        ab = self.track.project(d[1:3], hint, commit=commit)
+        return a + np.array([0.0, ab[0], ab[1]])
+
+
+class Box:
+    """(lo, hi) offsets from the start [m, x y z]; shape ellipse: the ellipse (in the plane) or ellipsoid inscribed."""
+
+    def __init__(self, lo, hi, shape: str = "rectangle", plane: bool = False) -> None:
+        self.lo, self.hi, self.shape, self.plane = lo, hi, shape, plane
+
+    def clamp(self, xyz: np.ndarray, a: np.ndarray) -> np.ndarray:
+        d = np.clip(np.asarray(xyz, dtype=float) - a, self.lo, self.hi)
+        if self.shape == "ellipse":
+            d = forage.clamp_ellipse(d, self.lo, self.hi, forage.PLANE_DIMS if self.plane else forage.SPACE_DIMS)
+        return a + d
+
+
+def bound(xyz: np.ndarray, shape: Free, box: Optional[Box], floor, anchor: np.ndarray, hint=None,
+          commit: bool = True) -> np.ndarray:
+    """xyz kept where the equilibrium may be: on the shape (or in the box), then above the floor (helpers/floor.Floor).
+    anchor: the start pose (4x4)."""
+    xyz = shape.onto(xyz, anchor[0:3, 3], hint, commit)
+    if box is not None:
+        xyz = box.clamp(xyz, anchor[0:3, 3])
+    return floor.clamp_xyz(xyz, anchor[0:3, 0:3])
+
+
+# ---------------------------------------------------------------- one tick
+class Step:
+    """What carries from one tick to the next while the arm may move, and tick(). reset() at every trial's start."""
+
+    def __init__(self, feel: Feel) -> None:
+        self.feel = feel
+        self.f_used = np.zeros(3)          # the force that moved the equilibrium last tick (recorded)
+        self.reset()
+
+    def reset(self) -> None:
+        self.f_filt = np.zeros(3)          # the hand's force along the shape, filtered
+        self.v = np.zeros(3)               # the equilibrium's velocity (acceleration-limited)
+        self.v_cmd = np.zeros(3)           # the velocity this tick asked for (the debug line)
+        self.p_prev: Optional[np.ndarray] = None
+        self.v_arm = np.zeros(3)           # the arm's velocity, smoothed (the trail)
+        self.pushing = False
+        self.quiet = 0.0                   # how long the force has been under the threshold
+        self.low_t = 0.0                   # how long a moving hand has pushed under deadband
+        self.settle_until = 0.0            # gliding to a stop after a let-go until this time
+        self.hint: Optional[np.ndarray] = None   # the maze: the in-plane force that picks a branch at a junction
+        self.vp_last = np.zeros(3)         # the push's velocity in the last step [m/s]
+
+    def go(self) -> None:
+        """At the go cue (enable_motion)."""
+        self.pushing = False
+
+    def after_displacement(self) -> None:
+        """A jump is over: the admittance carries on from rest, no speed carried over."""
+        self.v[:] = 0.0
+        self.f_filt[:] = 0.0
+        self.settle_until = 0.0
+        self.quiet = self.low_t = 0.0
+
+    def threshold(self, f: np.ndarray) -> np.ndarray:
+        """At rest: zero below the dead band, the FULL force from twice the dead band, a linear ramp between. Moving:
+        the full force, and down to HOLD_FRACTION of the dead band for up to HOLD_SEC at a time."""
+        mag = float(np.linalg.norm(f))
+        deadband = self.feel.deadband
+        if deadband <= 0.0:
+            return f
+        if self.pushing and (mag >= deadband or (mag >= HOLD_FRACTION * deadband and self.low_t < HOLD_SEC)):
+            return f
+        if mag <= deadband:
+            return np.zeros(3)
+        return f * min(1.0, (mag - deadband) / deadband)
+
+    def tick(self, eq: np.ndarray, p_meas: np.ndarray, f: np.ndarray, dt: float, now: float,
+             push: Callable[[], np.ndarray], *, shape: Free, bound: Callable[..., np.ndarray], rest_offset: np.ndarray,
+             leash: float) -> np.ndarray:
+        """The next equilibrium. eq: this one; p_meas: the arm; f: the hand's force, tared [N]; push(): a bump's
+        velocity this step, zeros without one (it may end the bump); bound(xyz, hint=..., commit=...): bound() for
+        this trial; rest_offset: equilibrium - arm at rest (the gravity sag); leash: leash_m."""
+        feel = self.feel
+        # Force -> velocity.
+        f = shape.force(f)
+        k = 1.0 if feel.tau <= 0.0 or dt <= 0.0 else dt / (feel.tau + dt)
+        self.f_filt += k * (f - self.f_filt)
+        low = self.pushing and float(np.linalg.norm(self.f_filt)) < feel.deadband
+        self.low_t = self.low_t + dt if low else 0.0      # how long a moving hand has been under it
+        self.f_used = self.threshold(self.f_filt)
+        if isinstance(shape, Track):                      # a junction's branch: the one the push points into
+            # Only a push that moves the arm (over the threshold): a resting hand never turns it into a branch.
+            self.hint = self.f_filt[1:3].copy() if np.any(self.f_used) else None
+
+        # Let go: glide to a stop, then hold.
+        arm_speed = (float(np.linalg.norm(p_meas - self.p_prev)) / dt
+                     if self.p_prev is not None and dt > 0.0 else 0.0)
+        if self.p_prev is not None and dt > 0.0:
+            self.v_arm += min(1.0, dt / ARM_V_TAU_SEC) * ((p_meas - self.p_prev) / dt - self.v_arm)
+        self.p_prev = p_meas.copy()
+        # Released = the force under the threshold for RELEASE_SEC. (Half the threshold was tried: after a
+        # let-go the reading hovers at 1-2.5 N, so it fired late on half the let-gos, after the run-on.)
+        self.quiet = self.quiet + dt if self.pushing and not np.any(self.f_used) else 0.0
+        if self.pushing and self.quiet >= RELEASE_SEC:
+            self.pushing = False
+            self.v[:] = 0.0
+            self.vp_last[:] = 0.0           # the speed is reset whole: no push part left in it either
+            self.settle_until = now + SETTLE_SEC
+        vp = push()
+        push_on = bool(np.any(vp))
+        vp_prev, self.vp_last = self.vp_last, vp          # every step, the holding one included
+        if not self.pushing:
+            if not np.any(self.f_used) and not push_on:
+                if now < self.settle_until:
+                    target = bound(p_meas + rest_offset, hint=self.hint, commit=False)
+                    eq = eq + min(1.0, dt / GLIDE_TAU_SEC) * (target - eq)
+                    if isinstance(shape, Track):          # a blend of two maze points is off a curve: back onto it
+                        eq = bound(eq, hint=self.hint)
+                    if arm_speed < SETTLED_MPS and float(np.linalg.norm(target - eq)) < 1e-3:
+                        self.settle_until = 0.0
+                return eq
+            self.pushing = True
+            self.settle_until = 0.0
+
+        v = self.f_used / feel.damping_for(float(np.linalg.norm(self.f_used)))
+        speed = float(np.linalg.norm(v))
+        if speed > feel.max_speed > 0.0:
+            v *= feel.max_speed / speed
+        if feel.accel > 0.0 and dt > 0.0:                 # smooth: the speed changes at most accel * dt
+            base = self.v - vp_prev                       # the hand's own part of the last step's speed
+            dv = v - base
+            step = float(np.linalg.norm(dv))
+            if step > feel.accel * dt:
+                v = base + dv * (feel.accel * dt / step)
+        if push_on:                                       # the push: linear, on top of the hand's part
+            v = v + vp
+            speed = float(np.linalg.norm(v))
+            if speed > feel.max_speed > 0.0:
+                v *= feel.max_speed / speed
+        self.v_cmd = v
+
+        new = eq + v * dt
+        lead = new - p_meas                               # leash: never far ahead of the arm
+        dist = float(np.linalg.norm(lead))
+        if dist > leash:
+            new = p_meas + lead * (leash / dist)
+        # Trail: never more than trail behind where the arm would rest, along the push, while the hand moves the arm
+        # faster than TRAIL_MPS along it. Not slower: a resting hand's bob stays under it, and trailing that would let
+        # the hand's weight carry the arm.
+        f_mag = float(np.linalg.norm(self.f_used))
+        u = self.f_used / f_mag if f_mag > 0.0 else None
+        if u is not None and float(self.v_arm @ u) > TRAIL_MPS:
+            # Measured from where the arm would rest ON the rail and ABOVE the floor: a push down at the floor sinks
+            # the arm itself below it, and trailing that point pulled the equilibrium down along the push -- the
+            # floor then took back only the drop, and the push's forward part was left as a jump ahead (2.6 cm in
+            # 60 ms in the 10 Nov Free Move run).
+            rest = bound(p_meas + rest_offset, hint=self.hint, commit=False)
+            behind = float((rest - new) @ u) - feel.trail
+            if behind > 0.0:
+                new = new + u * behind
+        # The rail or the box, then the floor: clamp the integrated equilibrium itself, so a push past a rail end, a
+        # box face or down at the floor winds nothing up and the arm comes away from it at once.
+        new = bound(new, hint=self.hint)
+        # Remember the speed actually applied (after the leash and the trail), so a held-back equilibrium does not
+        # build up speed it would release as a lurch -- capped at max_speed, so the speed of a hand dragging it is
+        # not carried on, ahead of the arm, once the hand eases off.
+        if dt > 0.0:
+            self.v = (new - eq) / dt
+            applied = float(np.linalg.norm(self.v))
+            if applied > feel.max_speed > 0.0:
+                self.v *= feel.max_speed / applied
+        else:
+            self.v = v
+        return new

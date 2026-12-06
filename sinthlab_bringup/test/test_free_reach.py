@@ -320,7 +320,9 @@ def test_displace_drives_the_equilibrium_then_hands_back(monkeypatch):
     adm._anchor[0:3, 3] = [0.38, 0.01, 0.98]
     adm._floor = type("NoFloor", (), {"clamp_xyz": staticmethod(lambda xyz, R: xyz)})()
     adm._eq, adm._moving, adm._disp = adm._anchor[0:3, 3].copy(), True, None
-    adm._v, adm._f_filt = np.ones(3), np.ones(3)
+    from sinthlab_bringup.helpers import admittance_step
+    adm._step = admittance_step.Step(admittance_step.Feel())
+    adm._step.v[:], adm._step.f_filt[:] = 1.0, 1.0
     published, done = [], []
     adm._publish = published.append
     assert adm.displace([0.0, 0.0, -0.015], 0.1, on_done=lambda: done.append(1))
@@ -331,7 +333,7 @@ def test_displace_drives_the_equilibrium_then_hands_back(monkeypatch):
     clock.t += 0.06
     adm._displace_tick(clock.t)
     assert published[-1][2] == pytest.approx(0.965) and done == [1] and not adm.displacing()
-    assert not np.any(adm._v)                                      # no speed carried over
+    assert not np.any(adm._step.v) and not np.any(adm._step.f_filt)   # no speed carried over
 
 
 def test_min_jerk_profile():
@@ -490,10 +492,8 @@ def push_run(monkeypatch, hand_y, push=None, sec=0.6, rate=100.0):
     adm._active = adm._moving = True
     adm._eq = adm._anchor[0:3, 3].copy()
     arm = adm._eq.copy()
-    for name, v in dict(_f_filt=np.zeros(3), _f_used=np.zeros(3), _v=np.zeros(3), _tare=np.zeros(3),
-                        _rest_offset=np.zeros(3), _pushing=False, _v_arm=np.zeros(3), _quiet=0.0, _low_t=0.0,
-                        _settle_until=0.0, _p_prev=None, _t_prev=None, _p_go=None, _max_exc=0.0,
-                        _f_hand=np.zeros(3), _disp=None, _push=None, _vp_last=np.zeros(3), _debug=False).items():
+    for name, v in dict(_tare=np.zeros(3), _rest_offset=np.zeros(3), _t_prev=None, _p_go=None, _max_exc=0.0,
+                        _f_hand=np.zeros(3), _disp=None, _push=None, _debug=False).items():
         setattr(adm, name, v)
     T = np.eye(4)
     adm._fk = lambda q: (T.__setitem__((slice(0, 3), 3), arm), T.copy())[1]

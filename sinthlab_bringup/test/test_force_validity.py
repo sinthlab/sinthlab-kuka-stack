@@ -96,8 +96,7 @@ def admittance(monkeypatch, clock):
     adm._rail, adm._shape, adm._rays, adm._box, adm._plane_n = (np.eye(3)[1], -0.15, 0.15), "y", None, None, None
     adm._tare, adm._tare_history, adm._tare_rec, adm._rest_offset = np.zeros(3), [], {}, np.zeros(3)
     adm._cal_tare, adm._track = None, None
-    adm._f_used, adm._debug = np.zeros(3), False
-    adm._f_filt, adm._v, adm._v_arm, adm._f_hand = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
+    adm._debug, adm._f_hand = False, np.zeros(3)
     adm._fk = lambda q: np.eye(4)
     adm._hand = hand()                       # the real _hand_force path, through HandForce.measure
     adm._publish = lambda eq: None

@@ -243,8 +243,7 @@ def maze_run(monkeypatch, m, plan, force_n=6.0, sec=20.0, rate=100.0, sideways=N
     adm._floor = type("NoFloor", (), {"clamp_xyz": staticmethod(lambda xyz, R: xyz)})()
     adm._tare, adm._tare_history, adm._tare_rec, adm._rest_offset = np.zeros(3), [], {}, np.zeros(3)
     adm._cal_tare = None
-    adm._f_used, adm._debug = np.zeros(3), False
-    adm._f_filt, adm._v, adm._v_arm, adm._f_hand = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
+    adm._debug, adm._f_hand = False, np.zeros(3)
     start = np.array([0.38, 0.01, 1.03])
     arm = {"p": start.copy()}
     adm._fk = lambda q: (lambda T: (T.__setitem__((slice(0, 3), 3), arm["p"]), T)[1])(np.eye(4))

@@ -25,7 +25,7 @@ import pytest
 
 import orchestrator_harness as h
 from sinthlab_bringup.actions import admittance_move as am
-from sinthlab_bringup.helpers import chain_reach as cr
+from sinthlab_bringup.helpers import chain_reach as cr, forage, maze_gen
 from sinthlab_bringup.helpers.floor import reference_drop
 
 GOLDEN = Path(__file__).resolve().parent / "golden" / "admittance"
@@ -110,9 +110,8 @@ def build(monkeypatch, name):
     monkeypatch.setattr(am, "HandForce", h.FakeHandForce)
     monkeypatch.setattr(am, "StartGrid", h.FakeStartGrid)
     monkeypatch.setattr(am, "PoseStamped", h.FakePose)
-    for helper in (am.maze_gen, am.forage):
-        if hasattr(helper, "day_seed"):
-            monkeypatch.setattr(helper, "day_seed", lambda subject, date=None: 20261205)
+    for helper in (maze_gen, forage):
+        monkeypatch.setattr(helper, "day_seed", lambda subject, date=None: 20261205)
     node = Node(params)
     adm = am.AdmittanceMoveAction(node, param_prefix="free_move")
     return adm, node, clock, setup
