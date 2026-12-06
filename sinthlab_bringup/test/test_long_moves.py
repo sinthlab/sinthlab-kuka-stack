@@ -9,9 +9,9 @@ import pytest
 
 
 import testkit as kit
-from sinthlab_bringup.helpers import live_params  # noqa: E402
-from sinthlab_bringup.helpers.long_moves import LongMoveRule, Movement, MovementSegmenter  # noqa: E402
-from sinthlab_bringup.actions.long_move import LongMoveMonitor  # noqa: E402
+from sinthlab_bringup.helpers import live_params
+from sinthlab_bringup.helpers.long_moves import LongMoveRule, Movement, MovementSegmenter
+from sinthlab_bringup.actions.long_move import LongMoveMonitor
 
 DT = 0.02   # the monitor's 50 Hz
 

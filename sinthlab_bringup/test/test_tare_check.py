@@ -8,13 +8,11 @@ from types import SimpleNamespace
 
 import numpy as np
 import pytest
-import yaml
-
-ROOT = Path(__file__).resolve().parents[2]
 
 import testkit as kit
-from sinthlab_bringup.helpers import live_params as lp, tare_check as tc  # noqa: E402
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
+from sinthlab_bringup.helpers import live_params as lp, tare_check as tc
+
+ROOT = Path(__file__).resolve().parents[2]
 
 ARM = np.array([0.4, -1.2, 4.8])          # the arm's own reading at rest at the start pose [N]
 HAND = np.array([0.0, 4.0, 1.5])          # a hand resting on the apple [N]
@@ -63,7 +61,7 @@ def test_pressing_hard_and_no_samples():
 
 @pytest.mark.parametrize("path", CONFIGS, ids=lambda p: p.name)
 def test_every_free_move_task_has_the_check_and_the_new_trial_end_settings(path):
-    p = next(iter(yaml.safe_load(path.read_text()).values()))["ros__parameters"]
+    p = kit.ros_params(path)
     assert p["free_move"]["tare_tol_n"] == 2.0 < p["free_move"]["deadband_n"]   # under the threshold that moves it
     assert lp.check_value("free_move.tare_tol_n", 2.0) is None
     fr = p["force_release"]
@@ -83,62 +81,25 @@ def rail_run(monkeypatch, trials, tol=2.0, sec=1.5, rate=100.0, after_go=(0.0, 0
     """The admittance on the horizontal rail through several trials: in each, the quiet window's hold (the
     tare) with the hand force given for it, then the go and `sec` of nobody touching. The arm follows its
     equilibrium with a short lag. Returns how far the arm went in each trial [m] and the adm."""
-    from sinthlab_bringup.actions import admittance_move as am
-    params = {}
-
-    def flat(node, prefix=""):
-        for k, v in node.items():
-            if isinstance(v, dict):
-                flat(v, prefix + k + ".")
-            else:
-                params[prefix + k] = v
-    flat(yaml.safe_load((ROOT / "sinthlab_bringup/config/move_horizontal.yaml").read_text())
-         ["/**"]["ros__parameters"])
-    params["free_move.tare_tol_n"] = tol
-    clock = SimpleNamespace(t=100.0)
-    monkeypatch.setattr(am.time, "monotonic", lambda: clock.t)
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._node, adm._p = kit.FakeNode(params), "free_move."
-    adm.reload()
-    adm._leash, adm._tare_max = params["free_move.leash_m"], params["free_move.tare_max_n"]
-    adm._rail, adm._shape, adm._rays, adm._box, adm._plane_n = (np.eye(3)[1], -0.15, 0.15), "y", None, None, None
-    adm._floor = type("NoFloor", (), {"clamp_xyz": staticmethod(lambda xyz, R: xyz)})()
-    adm._tare, adm._tare_history, adm._tare_rec, adm._rest_offset = np.zeros(3), [], {}, np.zeros(3)
-    adm._cal_tare = None
-    adm._debug, adm._f_hand = False, np.zeros(3)
-    start = np.array([0.38, 0.01, 1.03])
-    arm = {"p": start.copy()}
-    adm._fk = lambda q: (lambda T: (T.__setitem__((slice(0, 3), 3), arm["p"]), T)[1])(np.eye(4))
-    hand = {"f": np.zeros(3)}
-    adm._hand_force = lambda msg, q, T_: ARM + hand["f"]
-    adm._publish = lambda eq: None
-    msg = SimpleNamespace(measured_joint_position=[0.1] * 7, commanded_joint_position=[0.0] * 7)
-    went, dt = [], 1.0 / rate
+    rig = kit.Rig(monkeypatch, kit.task_params("move_horizontal", **{"free_move.tare_tol_n": tol}), rate=rate)
+    adm, went = rig.adm, []
     if calibrate is not None:                                # the pre-task calibration, before any trial
-        arm["p"] = start.copy()
         adm.start(calibrate=True)
-        hand["f"] = np.asarray(calibrate, float)             # what touches it during the hold (nothing, normally)
-        for _ in range(int(4.0 * rate)):
-            clock.t += dt
-            adm._on_state(msg)
+        rig.force = ARM + np.asarray(calibrate, float)       # what touches it during the hold (nothing, normally)
+        rig.run(4.0, follow=False)
         adm.cal_rec = adm.finish_calibration(1.0, 1.5)
         adm.stop()
     for resting in trials:
-        arm["p"] = start.copy()
+        rig.arm = rig.START.copy()
         adm.start()
-        hand["f"] = np.asarray(resting, float)
-        for _ in range(int(0.5 * rate)):                     # the quiet window (0.5 s): the tare
-            clock.t += dt
-            adm._on_state(msg)
+        rig.force = ARM + np.asarray(resting, float)
+        rig.run(0.5, follow=False)                           # the quiet window (0.5 s): the tare
         adm.enable_motion()
         if on_go is not None:
             on_go(adm)
-        hand["f"] = np.asarray(after_go, float)              # he lets go at the go (or pushes: after_go)
-        for _ in range(int(sec * rate)):
-            clock.t += dt
-            adm._on_state(msg)
-            arm["p"] = arm["p"] + (adm._eq - arm["p"]) * min(1.0, dt / 0.04)
-        went.append(float(np.linalg.norm(arm["p"] - start)))
+        rig.force = ARM + np.asarray(after_go, float)        # he lets go at the go (or pushes: after_go)
+        rig.run(sec)
+        went.append(float(np.linalg.norm(rig.arm - rig.START)))
         adm.stop()
     return went, adm
 
@@ -208,7 +169,6 @@ def test_a_touched_calibration_is_not_used(monkeypatch):
 
 
 def test_pause_at_park_holds_before_the_next_trial_with_a_note():
-    import test_reward_burst  # noqa: F401  (ROS stand-ins for experiment_control)
     from sinthlab_bringup.helpers.experiment_control import ExperimentControl
     c = ExperimentControl.__new__(ExperimentControl)
     c._stopped = c._paused = c._held = False

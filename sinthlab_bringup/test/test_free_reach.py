@@ -10,12 +10,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-
 import testkit as kit
-from sinthlab_bringup.helpers import live_params, outcome_tables as ot, free_reach as pt  # noqa: E402
-from sinthlab_bringup.actions import free_reach as fra  # noqa: E402
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
+from sinthlab_bringup.helpers import live_params, outcome_tables as ot, free_reach as pt
+from sinthlab_bringup.actions import free_reach as fra
+
+ROOT = Path(__file__).resolve().parents[2]
 
 YAML = ROOT / "sinthlab_bringup/config/move_free.yaml"
 
@@ -167,7 +166,7 @@ class FakeArm:
         self.disp = (np.asarray(force), on_done, "push", sec)
         return True
 
-    def finish(self, damping=50.0):
+    def _finish(self, damping=50.0):              # the test's: the displacement lands
         """The jump lands; the bump, not resisted, moves the apple force x duration / damping."""
         vec, on_done, kind, sec = self.disp
         self.pos = self.pos + (vec if kind == "displace" else vec * sec / damping)
@@ -223,7 +222,7 @@ def test_a_bump_comes_after_the_grip_and_the_target_stays(monkeypatch):
     assert arm.disp[3] == pytest.approx(0.15) and mon.result()["force_n"] == [0.0, 0.0, 5.0]
     tick(node)
     assert not got                                            # nothing is judged mid-bump
-    arm.finish()                                              # not resisted: 5 N x 0.15 s / 50 = 1.5 cm up
+    arm._finish()                                              # not resisted: 5 N x 0.15 s / 50 = 1.5 cm up
     assert marks[-1][0] == "bump_end" and np.allclose(arm.pos, [0, 0.026, 0.015])
     arm.pos = np.array([0.0, 0.05, 0.015])                    # carried on without correcting: 16.7 deg off
     tick(node)
@@ -238,7 +237,7 @@ def test_a_jump_before_the_grip_moves_where_the_pull_starts(monkeypatch):
     tick(node)
     assert marks[-1] == ("jump", 270.0)
     assert np.allclose(arm.disp[0], [0, -0.015, 0])            # clockwise from down = left (-Y)
-    arm.finish()
+    arm._finish()
     tick(node)
     assert "grip" not in [e for e, _ in marks]                 # the jump itself is not his grip
     arm.pos = arm.pos + [0, 0, -0.05]                          # straight down from where it landed
@@ -295,29 +294,22 @@ def test_needs_a_box(monkeypatch):
 
 # ---------------------------------------------------------------- the admittance's displacement
 def test_displace_drives_the_equilibrium_then_hands_back(monkeypatch):
-    from sinthlab_bringup.actions import admittance_move as am
-    clock = Clock()
-    monkeypatch.setattr(am.time, "monotonic", clock.monotonic)
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._rail, adm._open, adm._shape, adm._rays, adm._box = None, None, "frontal", None, yaml_box()
-    adm._plane_n = np.array([1.0, 0.0, 0.0])
-    adm._anchor = np.eye(4)
-    adm._anchor[0:3, 3] = [0.38, 0.01, 0.98]
-    adm._floor = type("NoFloor", (), {"clamp_xyz": staticmethod(lambda xyz, R: xyz)})()
-    adm._eq, adm._moving, adm._disp = adm._anchor[0:3, 3].copy(), True, None
-    from sinthlab_bringup.helpers import admittance_step
-    adm._step = admittance_step.Step(admittance_step.Feel())
+    rig = kit.Rig(monkeypatch, yaml_params())
+    rig.arm = np.array([0.38, 0.01, 0.98])
+    adm = rig.adm
+    adm.start()
+    rig.run(0.5, follow=False)
+    adm.enable_motion()
     adm._step.v[:], adm._step.f_filt[:] = 1.0, 1.0
-    published, done = [], []
-    adm._publish = published.append
+    done = []
     assert adm.displace([0.0, 0.0, -0.015], 0.1, on_done=lambda: done.append(1))
     assert not adm.displace([0.0, 0.01, 0.0], 0.1)                 # one at a time
-    clock.t += 0.05
-    adm._displace_tick(clock.t)
-    assert published[-1][2] == pytest.approx(0.98 - 0.0075)        # halfway, on the minimum-jerk path
-    clock.t += 0.06
-    adm._displace_tick(clock.t)
-    assert published[-1][2] == pytest.approx(0.965) and done == [1] and not adm.displacing()
+    rig.t += 0.05
+    adm._displace_tick(rig.t)
+    assert rig.sent()[-1][2] == pytest.approx(0.98 - 0.0075)       # halfway, on the minimum-jerk path
+    rig.t += 0.06
+    adm._displace_tick(rig.t)
+    assert rig.sent()[-1][2] == pytest.approx(0.965) and done == [1] and not adm.displacing()
     assert not np.any(adm._step.v) and not np.any(adm._step.f_filt)   # no speed carried over
 
 
@@ -460,38 +452,19 @@ def push_run(monkeypatch, hand_y, push=None, sec=0.6, rate=100.0):
     """The real admittance loop on a simulated arm that follows its equilibrium with a short lag (the cabinet
     spring), the hand pressing hand_y N along +Y throughout. push = (force_xyz, duration) fired at 0.1 s.
     Returns the equilibrium's y over time [m, from the start], the push's on_done count and the adm."""
-    from types import SimpleNamespace
-    from sinthlab_bringup.actions import admittance_move as am
-    clock = Clock()
-    monkeypatch.setattr(am.time, "monotonic", clock.monotonic)
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._node, adm._p = kit.FakeNode(yaml_params()), "free_move."
-    adm.reload()
-    adm._leash = float(adm._node.get_parameter("free_move.leash_m").value)
-    adm._rail, adm._open, adm._shape, adm._rays, adm._box = None, None, "none", None, yaml_box()
-    adm._plane_n = None
-    adm._anchor = np.eye(4)
-    adm._anchor[0:3, 3] = [0.38, 0.01, 0.98]
-    adm._floor = type("NoFloor", (), {"clamp_xyz": staticmethod(lambda xyz, R: xyz)})()
-    adm._active = adm._moving = True
-    adm._eq = adm._anchor[0:3, 3].copy()
-    arm = adm._eq.copy()
-    for name, v in dict(_tare=np.zeros(3), _rest_offset=np.zeros(3), _t_prev=None, _p_go=None, _max_exc=0.0,
-                        _f_hand=np.zeros(3), _disp=None, _push=None, _debug=False).items():
-        setattr(adm, name, v)
-    T = np.eye(4)
-    adm._fk = lambda q: (T.__setitem__((slice(0, 3), 3), arm), T.copy())[1]
-    adm._hand_force = lambda msg, q, T_: np.array([0.0, hand_y, 0.0])
-    adm._publish = lambda eq: None
-    msg = SimpleNamespace(measured_joint_position=[0.1] * 7, commanded_joint_position=[0.1] * 7)
-    done, ys, dt = [], [], 1.0 / rate
+    rig = kit.Rig(monkeypatch, yaml_params(), rate=rate)
+    rig.arm = np.array([0.38, 0.01, 0.98])
+    adm = rig.adm
+    adm.start()
+    rig.run(0.5, follow=False)                                     # the quiet window: nothing on it, a zero tare
+    adm.enable_motion()
+    rig.force = np.array([0.0, hand_y, 0.0])
+    done, ys = [], []
     for k in range(int(sec * rate)):
-        clock.t += dt
         if push is not None and k == int(0.1 * rate):
-            assert adm.push(push[0], push[1], on_done=lambda: done.append(clock.t))
+            assert adm.push(push[0], push[1], on_done=lambda: done.append(rig.t))
             assert not adm.push(push[0], push[1])                  # one at a time
-        adm._on_state(msg)
-        arm = arm + (adm._eq - arm) * min(1.0, dt / 0.04)          # the arm lags its equilibrium ~40 ms
+        rig.tick()                                                 # the arm lags its equilibrium ~40 ms
         ys.append(float(adm._eq[1] - adm._anchor[1, 3]))
     return np.array(ys), done, adm
 

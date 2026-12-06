@@ -7,8 +7,8 @@ import random
 import pytest
 
 
-from sinthlab_bringup.helpers import live_params  # noqa: E402
-from sinthlab_bringup.helpers.reach_targets import (  # noqa: E402
+from sinthlab_bringup.helpers import live_params
+from sinthlab_bringup.helpers.reach_targets import (
     TargetPicker, check_mode, modes_for, open_span)
 
 H = ("left", "right")       # Move Horizontal's ends (rail_min_m, rail_max_m)

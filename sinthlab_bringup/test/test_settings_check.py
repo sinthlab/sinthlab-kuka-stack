@@ -3,12 +3,11 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+import experiments as ex
+import settings_check as sc
+from params import ExperimentParams
 
-import experiments as ex  # noqa: E402
-import settings_check as sc  # noqa: E402
-from params import ExperimentParams  # noqa: E402
-from test_live_edits import dashboard  # noqa: E402,F401  (fixture)
+ROOT = Path(__file__).resolve().parents[2]
 
 TOO_MANY_ZONES = {"forage.n_zones": 6, "forage.zone_radius_m": 0.05}     # test_forage: these do not fit
 

@@ -155,7 +155,7 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
     """force_release.snatch: the reward and its cue, snatch_after_sec, then the quick retreat to park."""
     from unittest.mock import call
     cls = _free_move_node_class(monkeypatch)
-    node = Mock()
+    node = kit.node_of(cls)
     node._trial_ending = node._stopping = node._ended = False
     node._snatch_sec = 0.5
     node.trial_count = 4
@@ -185,19 +185,9 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
 @pytest.mark.parametrize("task", ["n_choice", "colour_rule", "move_horizontal"])
 def test_choice_deadline_holds_then_snatches(task, monkeypatch):
     """Exercise the orchestrator callbacks, substituting the hardware actions at their boundaries."""
-    import importlib.util
-    from unittest.mock import MagicMock, call
-    for module in ("actions.move_to_position_joint_space", "actions.park_move", "actions.switch_controller",
-                   "actions.safety_stop_monitor", "actions.force_release_waiter", "actions.audio_cue",
-                   "actions.visual_cue", "actions.ring_state_cue", "actions.quiet_gate", "actions.trial_recorder",
-                   "helpers.experiment_control"):
-        monkeypatch.setitem(sys.modules, "sinthlab_bringup." + module, MagicMock())
-    path = ROOT / "sinthlab_bringup/orchestrators/free_move_orchestrator.py"
-    spec = importlib.util.spec_from_file_location("trial_timeout_test", path)
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    cls = module.FreeMoveOrchestratorNode
-    node = Mock()
+    from unittest.mock import call
+    cls = _free_move_node_class(monkeypatch)
+    node = kit.node_of(cls)
     node._trial_ending = node._stopping = node._ended = False
     node._snatch_sec = 0.5                   # the snatch: the hold, then park (no release wait any more)
     node.trial_count = 2
@@ -238,7 +228,7 @@ def _trial_node(monkeypatch, config="move_horizontal.yaml", task="centre_out", m
     actions mocked at their boundaries, in the middle of a trial (armed, waiting for the choice)."""
     cls = _free_move_node_class(monkeypatch)
     params = _shipped(config)
-    node = Mock()
+    node = kit.node_of(cls)
     node.has_parameter = lambda n: n in params
     node.get_parameter = lambda n: SimpleNamespace(value=params[n])
     for name in TRIAL_END:
@@ -313,9 +303,8 @@ def test_successful_reach_still_snatches_with_the_shipped_settings(monkeypatch):
     node.reward_cue.start.assert_not_called()             # the reward starts its tone (test_reward_tone_with_pulse.py)
     node.snatch_wait.set_duration.assert_called_once_with(0.5)
     node.snatch_wait.start.assert_called_once()
-    node.force_release.start.assert_not_called()
-    node.on_response_timeout()                            # the deadline's timer firing after the outcome
-    node.force_release.start.assert_not_called()
+    node.on_response_timeout()                            # the deadline's timer firing after the outcome: nothing
+    assert _marks(node) == ["reach", "trial_end", "snatch_wait"] and node.snatch_wait.start.call_count == 1
     node.on_snatch()
     node.move_park.retreat.assert_called_once()
     node.switch_to_joint.start.assert_called_once()
@@ -327,7 +316,6 @@ def test_wrong_single_choice_still_parks_at_once(monkeypatch):
     assert _marks(node) == ["reach_wrong", "trial_end"]
     node.move_park.penalize.assert_called_once_with(0.0)  # the quick retreat, centre_out.wrong_timeout_sec 0
     node.switch_to_joint.start.assert_called_once()
-    node.force_release.start.assert_not_called()
     node.snatch_wait.start.assert_not_called()
 
 
@@ -346,7 +334,6 @@ def test_free_session_without_movement_still_parks_at_once(monkeypatch):
     node.on_response_timeout()
     assert _marks(node) == ["response_timeout", "trial_end"]
     node.switch_to_joint.start.assert_called_once()
-    node.force_release.start.assert_not_called()
     node.snatch_wait.start.assert_not_called()
     node.admittance.max_excursion_m.return_value = 0.2    # moved: the session runs on, nothing happens
     node2 = _trial_node(monkeypatch, task=None)
@@ -414,7 +401,7 @@ def test_trial_guard_still_checks_the_cabinet_report(monkeypatch):
 
 
 def _outcome_node(cls, *, mode="either", n_choice=False, paid=False):
-    node = Mock()
+    node = kit.node_of(cls)
     node._trial_ending = node._stopping = node._ended = False
     node._snatch_sec = 0.5
     node.trial_count = 3
@@ -509,14 +496,10 @@ class _Control:
 
 
 def _first_move_park(monkeypatch, park_a4=95.0):
-    import test_early_touch_flash as flash
-    flash._ros_stand_ins()
     from sinthlab_bringup.actions import park_move as pm
 
-    class Node(flash._Node):
-        def __init__(self, **params):
-            super().__init__(**params)
-            self.timers, self.destroyed = [], []
+    class Node(kit.FakeNode):
+        destroyed = []
 
         def create_timer(self, period, fn):
             self.timers.append(fn)
@@ -526,7 +509,8 @@ def _first_move_park(monkeypatch, park_a4=95.0):
             self.destroyed.append(t)
 
     p = pm.ParkMove.__new__(pm.ParkMove)                 # without __init__'s robot model and pose checks
-    p._node = Node(**{"move_to_park.target_joint_position": [0, 45, 0, park_a4, 0, 90, 0]})
+    p._node = Node({"move_to_park.target_joint_position": [0, 45, 0, park_a4, 0, 90, 0]})
+    p._node.destroyed = []
     p._speed_scale, p._first_scale, p._penalty, p._retreat, p._scale_after = 1.0, 0.5, 0.0, False, None
     p._on_first, p._after, p._init, p._q_meas_completion = None, lambda: None, False, np.zeros(7)
     link = Mock()

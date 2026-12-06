@@ -14,12 +14,12 @@ from unittest.mock import Mock
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+import test_reward_burst as rb  # (a real ExperimentControl without ROS; imported before any test
+import test_forage as tf  #      mocks the module out)
+import test_trial_guards as guards
+from sinthlab_bringup.helpers.experiment_control import REWARD_EVENTS
 
-import test_reward_burst as rb  # noqa: E402  (a real ExperimentControl without ROS; imported before any test
-import test_forage as tf  # noqa: E402       mocks the module out)
-import test_trial_guards as guards  # noqa: E402
-from sinthlab_bringup.helpers.experiment_control import REWARD_EVENTS  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 OUT = ROOT / "sinthlab_bringup/orchestrators"
 

@@ -34,16 +34,15 @@ from types import SimpleNamespace
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[2]
-
-
-import experiments as ex  # noqa: E402
-from params import ExperimentParams  # noqa: E402
-from sinthlab_bringup.actions import (admittance_move, chain_reach, forage as forage_action, free_reach,  # noqa: E402
+import experiments as ex
+from params import ExperimentParams
+from sinthlab_bringup.actions import (admittance_move, chain_reach, forage as forage_action, free_reach,
                                       go_cue, haptic_guidance, long_move, maze_monitor, n_choice, quiet_gate,
                                       ring_state_cue)
-from sinthlab_bringup.helpers import (end_effector, experiment_control, forage as forage_helper, maze_gen,  # noqa: E402
+from sinthlab_bringup.helpers import (end_effector, experiment_control, forage as forage_helper, maze_gen,
                                       outcome_tables)
+
+ROOT = Path(__file__).resolve().parents[2]
 
 STEP_SEC = 0.005            # the robot state's period (200 Hz)
 ARM_TAU_SEC = 0.02          # the arm follows the commanded position with this lag

@@ -4,7 +4,7 @@ from types import SimpleNamespace
 import pytest
 
 
-import ros_bridge  # noqa: E402
+import ros_bridge
 
 
 def phases_after(outcome, effective, parks_at_once=False):

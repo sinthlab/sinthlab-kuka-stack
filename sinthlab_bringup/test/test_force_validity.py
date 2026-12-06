@@ -14,11 +14,10 @@ from unittest.mock import Mock
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-
 import testkit as kit
-from sinthlab_bringup.helpers import hand_force as hf, tare_check as tc  # noqa: E402
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
+from sinthlab_bringup.helpers import hand_force as hf, tare_check as tc
+
+ROOT = Path(__file__).resolve().parents[2]
 
 RATE = 100.0                                        # lbr_state [Hz]
 JAC = np.hstack([np.eye(6), np.zeros((6, 1))])      # a well-conditioned stand-in Jacobian: force = tau[0:3]
@@ -80,20 +79,10 @@ def test_calibration_rejects_gaps_late_starts_repeats_and_nonfinite_input():
 
 # ---------------------------------------------------------------- the admittance's calibration hold
 def admittance(monkeypatch, clock):
+    """The real admittance on the horizontal rail, reading the hand through HandForce.measure, timed by `clock`."""
     from sinthlab_bringup.actions import admittance_move as am
-    params = kit.task_params("move_horizontal")
+    adm = kit.Rig(monkeypatch, kit.task_params("move_horizontal"), hand=hand().measure).adm
     monkeypatch.setattr(am.time, "monotonic", lambda: clock.t)
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._node, adm._p = kit.FakeNode(params), "free_move."
-    adm.reload()
-    adm._leash, adm._tare_max = params["free_move.leash_m"], params["free_move.tare_max_n"]
-    adm._rail, adm._shape, adm._rays, adm._box, adm._plane_n = (np.eye(3)[1], -0.15, 0.15), "y", None, None, None
-    adm._tare, adm._tare_history, adm._tare_rec, adm._rest_offset = np.zeros(3), [], {}, np.zeros(3)
-    adm._cal_tare, adm._track = None, None
-    adm._debug, adm._f_hand = False, np.zeros(3)
-    adm._fk = lambda q: np.eye(4)
-    adm._hand = hand()                       # the real _hand_force path, through HandForce.measure
-    adm._publish = lambda eq: None
     return adm
 
 
@@ -205,7 +194,7 @@ def test_orchestrator_pauses_for_retry_after_an_invalid_calibration(monkeypatch)
     import test_trial_guards as tg
     cls = tg._free_move_node_class(monkeypatch)
     clock = SimpleNamespace(t=100.0)
-    node = Mock()
+    node = kit.node_of(cls)
     node._stopping = node._calibrating = node._cal_only = False
     node._cal_rec = None
     params = {"tare_calibration.enabled": True, "tare_calibration.hold_sec": 4.0, "tare_calibration.settle_sec": 1.0,

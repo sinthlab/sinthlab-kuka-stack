@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-
 import testkit as kit
-from sinthlab_bringup.helpers import live_params, outcome_tables as ot  # noqa: E402
-from sinthlab_bringup.helpers.bandit_schedule import DepletingBandit  # noqa: E402
-from sinthlab_bringup.actions.n_choice import NChoiceMonitor  # noqa: E402
+from sinthlab_bringup.helpers import live_params, outcome_tables as ot
+from sinthlab_bringup.helpers.bandit_schedule import DepletingBandit
+from sinthlab_bringup.actions.n_choice import NChoiceMonitor
+
+ROOT = Path(__file__).resolve().parents[2]
 
 DIRS = ["right", "up", "left", "down"]
 

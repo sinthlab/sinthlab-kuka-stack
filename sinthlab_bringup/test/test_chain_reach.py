@@ -12,14 +12,13 @@ from unittest.mock import call
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-
 import testkit as kit
-from sinthlab_bringup.helpers import chain_reach as cr, live_params, maze_gen, outcome_tables as ot  # noqa: E402
-from sinthlab_bringup.helpers.free_reach import unit  # noqa: E402
-from sinthlab_bringup.actions import chain_reach as cra  # noqa: E402
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
-import test_reward_tone_with_pulse as tone_test  # noqa: E402  (a real ExperimentControl; imported before any mocking)
+from sinthlab_bringup.helpers import chain_reach as cr, live_params, maze_gen, outcome_tables as ot
+from sinthlab_bringup.helpers.free_reach import unit
+from sinthlab_bringup.actions import chain_reach as cra
+import test_reward_tone_with_pulse as tone_test  # (a real ExperimentControl; imported before any mocking)
+
+ROOT = Path(__file__).resolve().parents[2]
 
 YAML = ROOT / "sinthlab_bringup/config/chained_reach.yaml"
 
@@ -320,22 +319,19 @@ def test_monitor_needs_the_chain_shape():
 
 
 # ---------------------------------------------------------------- the admittance
-def test_admittance_holds_a_set_track_and_frees_the_plane_without_one():
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._shape, adm._rail, adm._rays, adm._open = "chain", None, None, None
-    from sinthlab_bringup.helpers import rail_shapes
-    adm._plane_n = rail_shapes.FRONTAL_NORMAL
-    adm._anchor = np.eye(4)
+def test_admittance_holds_a_set_track_and_frees_the_plane_without_one(monkeypatch):
+    adm = kit.Rig(monkeypatch, yaml_params()).hold()
+    a = adm._anchor[0:3, 3]
     s, plan = cr.ChainSettings(), cr.ChainPlan("right", "up")
     adm.set_track(cr.track_for(plan, s))
-    q = adm._on_rail(np.array([0.02, 0.015, 0.02]))                           # off the rail: back on leg 1
-    assert q == pytest.approx([0.0, 0.015, 0.0], abs=1e-6)
+    q = adm._on_rail(a + [0.02, 0.015, 0.02])                                  # off the rail: back on leg 1
+    assert q - a == pytest.approx([0.0, 0.015, 0.0], abs=1e-6)
     assert adm.record_extra_header()[-2:] == ["maze_path", "maze_s"]
     adm.set_track(None)
-    assert adm._on_rail(np.array([0.02, 0.03, 0.02])) == pytest.approx([0.0, 0.03, 0.02])   # the plane only
-    adm._shape = "frontal"
+    assert adm._on_rail(a + [0.02, 0.03, 0.02]) - a == pytest.approx([0.0, 0.03, 0.02])   # the plane only
+    frontal = kit.Rig(monkeypatch, kit.task_params("reach_map")).adm
     with pytest.raises(ValueError):
-        adm.set_track(None)
+        frontal.set_track(None)
 
 
 # ---------------------------------------------------------------- the orchestrator

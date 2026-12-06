@@ -7,14 +7,14 @@ from pathlib import Path
 
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-
+import experiments
 import testkit as kit
-from sinthlab_bringup.actions.ring_state_cue import RingStateCue  # noqa: E402
+from sinthlab_bringup.actions.ring_state_cue import RingStateCue
+
+ROOT = Path(__file__).resolve().parents[2]
 
 CONFIG = ROOT / "sinthlab_bringup" / "config"
 WHITE = [0, 0, 0, 255]
-import experiments  # noqa: E402
 
 FREE_MOVE = [e.params_yaml[:-len(".yaml")] for e in experiments.EXPERIMENTS]      # every task
 

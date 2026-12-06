@@ -18,14 +18,14 @@ from unittest.mock import Mock
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-
 import testkit as kit
-import params  # noqa: E402
-import server  # noqa: E402
-import valve  # noqa: E402
-from sinthlab_bringup.helpers import outcome_tables as ot  # noqa: E402
-from sinthlab_bringup.helpers import run_identity  # noqa: E402
+import params
+import server
+import valve
+from sinthlab_bringup.helpers import outcome_tables as ot
+from sinthlab_bringup.helpers import run_identity
+
+ROOT = Path(__file__).resolve().parents[2]
 
 TASK = "free_move"
 WHEN = dt.datetime(2026, 12, 3, 9, 15, 0)

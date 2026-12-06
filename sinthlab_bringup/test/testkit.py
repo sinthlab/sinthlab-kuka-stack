@@ -5,6 +5,7 @@
     task_params(name)          ...flat: "free_move.rail_axis" -> value, as the node and the dashboard see them
     flat(d)                    nested -> flat names
     FakeNode(params)           what an action asks of a ROS node: parameters, a log, timers, subscriptions
+    node_of(cls)               a Mock with only what an instance of cls has (an orchestrator, its actions mocked)
     FakeArm, horizontal(), run_to()  a centre-out monitor on a fake rail
     Rig(monkeypatch, params)   the real AdmittanceMoveAction, built from a task's parameters, with the arm, the
                                hand and the clock simulated: tick() feeds it one robot state
@@ -12,11 +13,14 @@
 from __future__ import annotations
 
 import importlib
+import inspect
+import re
 import sys
 import types
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Callable, Dict, Optional
+from unittest.mock import Mock
 
 import numpy as np
 import yaml
@@ -27,8 +31,14 @@ CONFIG = ROOT / "sinthlab_bringup" / "config"
 
 # ---------------------------------------------------------------- ROS stand-ins
 def stub(name: str, **attrs) -> None:
-    """Install a minimal module `name` (with attrs) if it cannot be imported; leave a real one alone."""
-    if name in sys.modules:
+    """Install a minimal module `name` (with attrs) if it cannot be imported; leave a real one alone. Called again
+    for a stand-in already installed, it adds the attributes that one lacks."""
+    mod = sys.modules.get(name)
+    if mod is not None:
+        if getattr(mod, "__testkit_stub__", False):
+            for k, v in attrs.items():
+                if not hasattr(mod, k):
+                    setattr(mod, k, v)
         return
     try:
         importlib.import_module(name)
@@ -36,15 +46,18 @@ def stub(name: str, **attrs) -> None:
     except ImportError:
         pass
     mod = types.ModuleType(name)
+    mod.__testkit_stub__ = True
     for k, v in attrs.items():
         setattr(mod, k, v)
     sys.modules[name] = mod
 
 
-for _name, _attrs in (("rclpy", {}), ("rclpy.node", dict(Node=object)), ("optas", {}),
-                      ("geometry_msgs", {}), ("geometry_msgs.msg", dict(PoseStamped=object)),
-                      ("lbr_fri_idl", {}), ("lbr_fri_idl.msg", dict(LBRState=object)),
+for _name, _attrs in (("rclpy", {}), ("rclpy.node", dict(Node=object)),
+                      ("rclpy.parameter", dict(Parameter=lambda name, value=None: SimpleNamespace(name=name, value=value))),
                       ("rclpy.qos", dict(DurabilityPolicy=object, QoSProfile=object, ReliabilityPolicy=object)),
+                      ("optas", {}), ("ruckig", dict(InputParameter=object, OutputParameter=object, Ruckig=object)),
+                      ("geometry_msgs", {}), ("geometry_msgs.msg", dict(PoseStamped=object)),
+                      ("lbr_fri_idl", {}), ("lbr_fri_idl.msg", dict(LBRState=object, LBRJointPositionCommand=object)),
                       ("rcl_interfaces", {}), ("rcl_interfaces.msg", dict(SetParametersResult=object)),
                       ("std_msgs", {}), ("std_msgs.msg", dict(String=object)),
                       ("std_srvs", {}), ("std_srvs.srv", dict(Trigger=object))):
@@ -100,13 +113,14 @@ class Log:
 
 
 class FakeNode:
-    """Parameters (get_parameter(name).value), a log (node.log.lines), timers (node.timers: their callbacks),
-    subscriptions (node.subs: topic -> callback) and publishers (node.published: what was sent)."""
+    """Parameters (get_parameter(name).value; node.set: those set live), a log (node.log.lines), timers
+    (node.timers: their callbacks), subscriptions (node.subs: topic -> callback) and publishers (node.published:
+    what was sent)."""
 
     def __init__(self, params: Optional[dict] = None, **kw):
         self.params = {**(params or {}), **kw}
         self.log = Log()
-        self.timers, self.subs, self.published = [], {}, []
+        self.timers, self.subs, self.published, self.set = [], {}, [], []
 
     def has_parameter(self, n):
         return n in self.params
@@ -123,6 +137,13 @@ class FakeNode:
     def get_clock(self):
         return SimpleNamespace(now=lambda: SimpleNamespace(to_msg=lambda: None))
 
+    def set_parameters(self, ps):
+        """Live edits: the values change, node.set records them (name, value), each succeeds."""
+        for p in ps:
+            self.params[p.name] = p.value
+            self.set.append((p.name, p.value))
+        return [SimpleNamespace(successful=True, reason="") for _ in ps]
+
     def create_timer(self, period, fn):
         self.timers.append(fn)
         return SimpleNamespace(cancel=lambda: None)
@@ -132,6 +153,28 @@ class FakeNode:
 
     def create_publisher(self, msg_type, topic, qos=None):
         return SimpleNamespace(publish=self.published.append)
+
+
+# What an rclpy Node offers that its subclasses use (the stand-in Node above is a bare object).
+ROS_NODE_API = ("add_on_set_parameters_callback", "create_client", "create_publisher", "create_service",
+                "create_subscription", "create_timer", "declare_parameter", "destroy_node", "destroy_timer",
+                "get_clock", "get_fully_qualified_name", "get_logger", "get_name", "get_namespace", "get_parameter",
+                "has_parameter", "set_parameters")
+
+
+def node_of(cls) -> Mock:
+    """A Mock standing in for an instance of cls: its methods, and the attributes its code sets on self, and nothing
+    else. A plain Mock() answers any name, so node.swich_to_joint.start.assert_not_called() passes whatever the
+    orchestrator calls its actions; this one raises AttributeError. The attributes are Mocks (unspecified)."""
+    names = set(dir(cls)) | set(ROS_NODE_API)
+    for fn in (f for klass in cls.__mro__ for f in vars(klass).values() if inspect.isfunction(f)):
+        try:
+            src = inspect.getsource(fn)       # by function: a class loaded from its file is not in sys.modules
+        except (OSError, TypeError):
+            continue
+        for m in re.finditer(r"^\s*((?:self\.\w+\s*,\s*)*self\.\w+)\s*(?::[^=\n]+)?=(?!=)", src, re.M):
+            names.update(re.findall(r"self\.(\w+)", m.group(1)))
+    return Mock(spec=sorted(names))
 
 
 # ---------------------------------------------------------------- the centre-out monitor on a fake rail
@@ -176,16 +219,21 @@ def _centre_out():
 
 
 # ---------------------------------------------------------------- the admittance, run without ROS
-class _AnyPose:
-    """The posture checks need the real robot model: here every shape is taken as safe."""
+class AnyPose:
+    """StartGrid without the robot model: every posture is taken as safe. A test can subclass it to record the
+    checks or refuse one (rail_problem goes through directed_rail_problem, as in the real one)."""
 
     def __init__(self, *a, **k):
         pass
 
-    def rail_problem(self, *a, **k):
+    def directed_rail_problem(self, start_deg, direction, rail_min, rail_max, steps=15):
         return None
 
-    box_problem = directed_rail_problem = rail_problem
+    def rail_problem(self, start_deg, axis, rail_min, rail_max, steps=15):
+        return self.directed_rail_problem(start_deg, np.eye(3)["xyz".index(axis)], rail_min, rail_max, steps)
+
+    def box_problem(self, *a, **k):
+        return None
 
 
 class _Pose:
@@ -199,12 +247,13 @@ class Rig:
     """The real AdmittanceMoveAction from a task's parameters. The arm is a point (rig.arm, base frame [m]) that the
     forward kinematics report whatever the joints; tick() moves it toward the commanded equilibrium (first-order lag
     `lag`) unless told not to. The hand's force is rig.force [N, base frame], or hand(tau, q) when given (the real
-    HandForce's job: then rig.torque is what the state carries). The clock is rig.t, `rate` ticks a second."""
+    HandForce's job: then rig.torque is what the state carries). The clock is rig.t, `rate` ticks a second. The
+    posture checks are `posture` (AnyPose: all safe)."""
 
     START = np.array([0.38, 0.01, 1.03])
 
     def __init__(self, monkeypatch, params: dict, *, rate: float = 100.0, lag: float = 0.04,
-                 hand: Optional[Callable] = None) -> None:
+                 hand: Optional[Callable] = None, posture: type = AnyPose) -> None:
         from sinthlab_bringup.actions import admittance_move as am
         self.t, self.rate, self.dt, self.lag = 100.0, rate, 1.0 / rate, lag
         self.arm, self.force, self.torque = self.START.copy(), np.zeros(3), [0.0] * 7
@@ -213,7 +262,7 @@ class Rig:
         monkeypatch.setattr(am, "optas", SimpleNamespace(RobotModel=lambda **kw: model))
         measure = hand or (lambda tau, q: self.force.copy())
         monkeypatch.setattr(am, "HandForce", lambda *a, **k: SimpleNamespace(measure=measure))
-        monkeypatch.setattr(am, "StartGrid", _AnyPose)
+        monkeypatch.setattr(am, "StartGrid", posture)
         monkeypatch.setattr(am, "PoseStamped", _Pose)
         self.node = FakeNode(params)
         self.adm = am.AdmittanceMoveAction(self.node, param_prefix="free_move")
@@ -223,6 +272,10 @@ class Rig:
         T = np.eye(4)
         T[0:3, 3] = self.arm
         return T
+
+    def sent(self) -> np.ndarray:
+        """The equilibria sent to the arm so far [m, base frame], one row each."""
+        return np.array([[m.pose.position.x, m.pose.position.y, m.pose.position.z] for m in self.node.published])
 
     def state(self, **over):
         """A robot state: the joints (any: the forward kinematics report rig.arm) and rig.torque."""
@@ -234,6 +287,13 @@ class Rig:
         self._on_state(msg if msg is not None else self.state())
         if follow and self.adm._eq is not None:
             self.arm = self.arm + (self.adm._eq - self.arm) * min(1.0, self.dt / self.lag)
+
+    def hold(self, sec: float = 0.0, **start):
+        """adm.start(**start) and its hold at the start pose for `sec` (at least one state: the anchor); the adm."""
+        self.adm.start(**start)
+        self.tick(follow=False)
+        self.run(sec, follow=False)
+        return self.adm
 
     def run(self, sec: float, follow: bool = True) -> None:
         for _ in range(int(sec * self.rate)):

@@ -9,7 +9,7 @@ import random
 import pytest
 
 
-from sinthlab_bringup.helpers import reach_map as rm  # noqa: E402
+from sinthlab_bringup.helpers import reach_map as rm
 
 BOX = (-0.18, 0.18, -0.10, 0.06)          # a_min, a_max (Y), b_min, b_max (Z) from the start
 

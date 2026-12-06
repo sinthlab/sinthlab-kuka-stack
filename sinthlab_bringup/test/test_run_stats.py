@@ -4,11 +4,11 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+import run_summary
+from sinthlab_bringup.helpers import outcome_tables as ot, run_stats as rs, tasks
+from sinthlab_bringup.helpers.tasks.base import Average
 
-import run_summary  # noqa: E402
-from sinthlab_bringup.helpers import outcome_tables as ot, run_stats as rs, tasks  # noqa: E402
-from sinthlab_bringup.helpers.tasks.base import Average  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 T0 = 1_795_400_000.0
 

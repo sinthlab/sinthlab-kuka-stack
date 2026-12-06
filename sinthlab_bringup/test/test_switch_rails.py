@@ -8,11 +8,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-
 import testkit as kit
-from sinthlab_bringup.helpers import switch_rails as sr, live_params  # noqa: E402
-from sinthlab_bringup.actions.centre_out import CentreOutMonitor  # noqa: E402
+from sinthlab_bringup.helpers import switch_rails as sr, live_params
+from sinthlab_bringup.actions.centre_out import CentreOutMonitor
+
+ROOT = Path(__file__).resolve().parents[2]
 
 CFG = ROOT / "sinthlab_bringup" / "config" / "move_rails.yaml"
 
@@ -154,11 +154,9 @@ def test_the_trial_table_names_the_rail():
     assert fixed["rail"] == "horizontal"
 
 
-def test_the_admittance_changes_rail_on_reload():
-    from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)      # without the robot model and posture checks
-    adm._node, adm._p, adm._shape = kit.FakeNode(params()), "free_move.", "switch"
-    adm._rail, adm._open = adm._switch_rail(), (-0.15, 0.0)        # a restricted trial left half the rail closed
+def test_the_admittance_changes_rail_on_reload(monkeypatch):
+    adm, node, _ = _construct(monkeypatch, params())
+    adm.set_open_span((-0.15, 0.0))                               # a restricted trial left half the rail closed
     assert adm.rail_axis() == "y" and adm.rail_ends() == (-0.15, 0.15)
     adm._node.params["rails.axis"] = "vertical"
     adm.reload()
@@ -167,38 +165,18 @@ def test_the_admittance_changes_rail_on_reload():
     assert any("vertical rail" in m for _, m in adm._node.log.lines)
 
 
-class _RosNode(kit.FakeNode):
-    """The fake node, with what AdmittanceMoveAction's constructor also asks of a real one."""
-
-    def get_namespace(self):
-        return "/lbr"
-
-    def create_subscription(self, *args):
-        return None
-
-    def create_publisher(self, *args):
-        from unittest.mock import Mock
-        return Mock()
-
-
 def _construct(monkeypatch, task_params, problem_for=lambda direction: None):
-    """AdmittanceMoveAction built the way the orchestrator builds it, from a task's YAML values. The robot model is a
-    stand-in; the rail posture check records each rail it is asked about (base direction, min, max) and answers
-    problem_for(direction)."""
-    from unittest.mock import Mock
-    from sinthlab_bringup.actions import admittance_move as am
-    monkeypatch.setattr(am.optas, "RobotModel", lambda **kw: Mock(), raising=False)
-    monkeypatch.setattr(am, "HandForce", Mock())
-    monkeypatch.setattr(am.StartGrid, "__init__", lambda self, *a, **kw: None)
+    """AdmittanceMoveAction built the way the orchestrator builds it, from a task's YAML values. The rail posture
+    check records each rail it is asked about (base direction, min, max) and answers problem_for(direction)."""
     checked = []
 
-    def directed_rail_problem(self, start, direction, lo, hi, steps=15):
-        checked.append(("xyz"[int(np.argmax(direction))], lo, hi))
-        return problem_for("xyz"[int(np.argmax(direction))])
+    class Posture(kit.AnyPose):
+        def directed_rail_problem(self, start, direction, lo, hi, steps=15):
+            checked.append(("xyz"[int(np.argmax(direction))], lo, hi))
+            return problem_for("xyz"[int(np.argmax(direction))])
 
-    monkeypatch.setattr(am.StartGrid, "directed_rail_problem", directed_rail_problem)
-    node = _RosNode(task_params)
-    return am.AdmittanceMoveAction(node, param_prefix="free_move"), node, checked
+    rig = kit.Rig(monkeypatch, task_params, posture=Posture)
+    return rig.adm, rig.node, checked
 
 
 def test_the_switchable_rails_construct_from_their_yaml_with_both_rails_checked(monkeypatch):

@@ -9,10 +9,10 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+from sinthlab_bringup.helpers import live_params, standard_cues as sc
+from testkit import task_params
 
-from sinthlab_bringup.helpers import live_params, standard_cues as sc  # noqa: E402
-from testkit import task_params  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 CONFIG = ROOT / "sinthlab_bringup" / "config"
 

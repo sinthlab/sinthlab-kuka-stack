@@ -2,16 +2,15 @@
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+from sinthlab_bringup.helpers import early_touch_flash as etf
+from sinthlab_bringup.helpers import live_params as lp
+from testkit import FakeNode, ros_params
 
-from sinthlab_bringup.helpers import early_touch_flash as etf  # noqa: E402
-from sinthlab_bringup.helpers import live_params as lp  # noqa: E402
-from testkit import ros_params  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 CONFIGS = sorted(p for p in (ROOT / "sinthlab_bringup" / "config").glob("*.yaml")
                  if "move_to_park:" in p.read_text())
@@ -59,7 +58,6 @@ def test_the_flash_colour_is_not_another_cue_colour():
                 assert tuple(c) != flash, (path.name, block, name)
 
 
-
 def path_key(path):
     """The experiment a config belongs to (its key in helpers/live_params.LIVE_PARAMS)."""
     ex = pytest.importorskip("experiments")
@@ -67,63 +65,6 @@ def path_key(path):
 
 
 # ---------------------------------------------------------------- the ROS side, with stand-ins for ROS
-def _ros_stand_ins():
-    import importlib
-    import types
-
-    def stub(name, **attrs):
-        if name in sys.modules:                  # another test's stand-in: add what this one needs
-            for k, v in attrs.items():
-                if not hasattr(sys.modules[name], k):
-                    setattr(sys.modules[name], k, v)
-            return
-        try:
-            importlib.import_module(name)
-            return
-        except ImportError:
-            pass
-        mod = types.ModuleType(name)
-        for k, v in attrs.items():
-            setattr(mod, k, v)
-        sys.modules[name] = mod
-
-    stub("rclpy")
-    stub("rclpy.node", Node=object)
-    stub("optas")
-    stub("ruckig", InputParameter=object, OutputParameter=object, Ruckig=object)
-    stub("lbr_fri_idl")
-    stub("lbr_fri_idl.msg", LBRState=object, LBRJointPositionCommand=object)
-
-
-class _Param:
-    def __init__(self, value):
-        self.value = value
-
-
-class _Log:
-    def __init__(self):
-        self.lines = []
-
-    def info(self, m):
-        self.lines.append(m)
-
-    warn = error = info
-
-
-class _Node:
-    def __init__(self, **params):
-        self.params, self.log = params, _Log()
-
-    def has_parameter(self, n):
-        return n in self.params
-
-    def get_parameter(self, n):
-        return _Param(self.params[n])
-
-    def get_logger(self):
-        return self.log
-
-
 class _Sender:
     def __init__(self):
         self.sent = []
@@ -133,11 +74,10 @@ class _Sender:
 
 
 def test_go_cue_flashes_the_ring_yellow_twice_then_dark(monkeypatch):
-    _ros_stand_ins()
     from sinthlab_bringup.actions import go_cue as gc
 
-    node = _Node(**{"visual_cue.enabled": True, "quiet_gate.flash_colour": [255, 200, 0, 0],
-                    "quiet_gate.flashes": 2, "quiet_gate.flash_sec": 0.15})
+    node = FakeNode({"visual_cue.enabled": True, "quiet_gate.flash_colour": [255, 200, 0, 0],
+                     "quiet_gate.flashes": 2, "quiet_gate.flash_sec": 0.15})
     sender = _Sender()
     monkeypatch.setattr(gc.VisualCue, "sender", staticmethod(lambda n: sender))
     clock = [100.0]
@@ -162,13 +102,12 @@ def test_go_cue_flashes_the_ring_yellow_twice_then_dark(monkeypatch):
 
 
 def test_park_after_an_early_touch_is_quicker_for_that_move_only(monkeypatch):
-    _ros_stand_ins()
     from sinthlab_bringup.actions import park_move as pm
 
     scales = []
     monkeypatch.setattr(pm.MoveToPositionJointSpace, "start", lambda self: scales.append(self._speed_scale))
     park = pm.ParkMove.__new__(pm.ParkMove)             # without __init__'s robot model and pose checks
-    park._node = _Node(**{"move_to_park.early_touch_speed_scale": 1.25})
+    park._node = FakeNode({"move_to_park.early_touch_speed_scale": 1.25})
     park._speed_scale, park._penalty, park._retreat, park._scale_after = 1.0, 0.0, False, None
     park._on_first, park._after = None, lambda: None
     park.start()

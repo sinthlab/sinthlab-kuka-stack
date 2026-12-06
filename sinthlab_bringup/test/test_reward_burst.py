@@ -10,11 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from sinthlab_bringup.helpers import live_params, outcome_tables as ot
+from sinthlab_bringup.helpers.experiment_control import ExperimentControl
+
 ROOT = Path(__file__).resolve().parents[2]
-
-
-from sinthlab_bringup.helpers import live_params, outcome_tables as ot  # noqa: E402
-from sinthlab_bringup.helpers.experiment_control import ExperimentControl  # noqa: E402
 
 
 class FakePulser:

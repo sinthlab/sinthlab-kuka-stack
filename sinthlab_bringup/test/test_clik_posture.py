@@ -8,9 +8,9 @@ from pathlib import Path
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
+from sinthlab_bringup.helpers import clik_posture as cp
 
-from sinthlab_bringup.helpers import clik_posture as cp  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 CONFIG = ROOT / "sinthlab_bringup" / "config"
 

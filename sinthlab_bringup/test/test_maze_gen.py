@@ -4,17 +4,15 @@ few numbers, holding the arm to it, and the trial.
     python3 -m pytest sinthlab_bringup/test
 """
 from pathlib import Path
-from types import SimpleNamespace
 
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-
 import testkit as kit
-from sinthlab_bringup.helpers import live_params as lp, maze_gen as mg, rail_shapes  # noqa: E402
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
-from sinthlab_bringup.actions.maze_monitor import MazeMonitor  # noqa: E402
+from sinthlab_bringup.helpers import live_params as lp, maze_gen as mg, rail_shapes
+from sinthlab_bringup.actions.maze_monitor import MazeMonitor
+
+ROOT = Path(__file__).resolve().parents[2]
 
 CONFIG = ROOT / "sinthlab_bringup" / "config" / "maze_gen.yaml"
 CASES = [(t, f, r) for t in (0, 1, 2, 3, 4, 6) for f in (0, 1, 2, 3) for r in (0.0, 0.01, 0.015, 0.03)
@@ -214,39 +212,16 @@ def maze_run(monkeypatch, m, plan, force_n=6.0, sec=20.0, rate=100.0, sideways=N
     """The admittance on maze `m`: a virtual hand pushes the apple with force_n toward a point 1.5 cm ahead along
     `plan` (a polyline of maze points, offsets from the start (a, b)) -- turning its push round the corners as a
     hand would. Returns (the arm's path as (a, b) offsets, the adm)."""
-    from sinthlab_bringup.actions import admittance_move as am
-    params = {**PARAMS}
-    clock = SimpleNamespace(t=100.0)
-    monkeypatch.setattr(am.time, "monotonic", lambda: clock.t)
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._node, adm._p = kit.FakeNode(params), "free_move."
-    adm.reload()
-    adm._leash, adm._tare_max = params["free_move.leash_m"], params["free_move.tare_max_n"]
-    adm._rail, adm._shape, adm._rays, adm._box = None, "maze", None, None
-    adm._plane_n = rail_shapes.FRONTAL_NORMAL
+    rig = kit.Rig(monkeypatch, {**PARAMS}, rate=rate)
+    adm, start = rig.adm, rig.START
     adm._set_maze(m)
-    adm._subject = ""
-    adm._floor = type("NoFloor", (), {"clamp_xyz": staticmethod(lambda xyz, R: xyz)})()
-    adm._tare, adm._tare_history, adm._tare_rec, adm._rest_offset = np.zeros(3), [], {}, np.zeros(3)
-    adm._cal_tare = None
-    adm._debug, adm._f_hand = False, np.zeros(3)
-    start = np.array([0.38, 0.01, 1.03])
-    arm = {"p": start.copy()}
-    adm._fk = lambda q: (lambda T: (T.__setitem__((slice(0, 3), 3), arm["p"]), T)[1])(np.eye(4))
-    hand = {"f": np.zeros(3)}
-    adm._hand_force = lambda msg, q, T_: hand["f"]
-    adm._publish = lambda eq: None
-    msg = SimpleNamespace(measured_joint_position=[0.1] * 7, commanded_joint_position=[0.0] * 7)
-    dt = 1.0 / rate
     adm.start()
-    for _ in range(int(0.5 * rate)):                             # the quiet window
-        clock.t += dt
-        adm._on_state(msg)
+    rig.run(0.5, follow=False)                                   # the quiet window
     adm.enable_motion()
     plan = np.asarray(plan, float)
     i, path = 0, []
     for _ in range(int(sec * rate)):
-        p2 = arm["p"][1:3] - start[1:3]
+        p2 = rig.arm[1:3] - start[1:3]
         path.append(p2.copy())
         lo = i
         i = lo + int(np.argmin(np.linalg.norm(plan[lo:lo + 40] - p2, axis=1)))
@@ -255,10 +230,8 @@ def maze_run(monkeypatch, m, plan, force_n=6.0, sec=20.0, rate=100.0, sideways=N
             break
         d = aim - p2
         f2 = force_n * d / max(float(np.linalg.norm(d)), 1e-9) if sideways is None else np.asarray(sideways, float)
-        hand["f"] = np.array([0.0, f2[0], f2[1]])
-        clock.t += dt
-        adm._on_state(msg)
-        arm["p"] = arm["p"] + (adm._eq - arm["p"]) * min(1.0, dt / 0.04)
+        rig.force = np.array([0.0, f2[0], f2[1]])
+        rig.tick()
     return np.array(path), adm
 
 

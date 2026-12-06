@@ -1,5 +1,6 @@
 """Shared test set-up: the import paths, the ROS stand-ins (testkit.py, imported here so they are in place before
-any test module), and the fixture below.
+any test module), the fake dashboards several test files use (dash: an App ready to post to; dashboard: a factory
+for one, to restart it), and the fixture below.
 
 Start refuses a free-move task with no saved tare calibration (experiment_ctrl_gui/tare.py, the default
 tare_calibration.source saved). The dashboard tests that press Start are about other things, so by default
@@ -16,6 +17,8 @@ for p in (ROOT / "sinthlab_bringup", ROOT / "experiment_ctrl_gui", ROOT / "analy
         sys.path.insert(0, str(p))
 
 import testkit  # noqa: E402,F401  (the ROS stand-ins)
+from test_launch_identity import dash  # noqa: E402,F401  (fixtures)
+from test_live_edits import dashboard  # noqa: E402,F401
 
 
 def pytest_configure(config):

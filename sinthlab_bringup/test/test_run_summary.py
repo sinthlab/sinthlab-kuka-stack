@@ -6,7 +6,7 @@
 import pytest
 
 
-import run_summary as rs  # noqa: E402
+import run_summary as rs
 
 T0 = 1_795_400_000.0
 

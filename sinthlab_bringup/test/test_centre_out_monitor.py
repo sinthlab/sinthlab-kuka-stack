@@ -5,11 +5,9 @@
 """
 import random
 
-import numpy as np
 import pytest
 
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction
-from testkit import FakeArm, FakeNode, horizontal, run_to  # noqa: F401  (other test files once took them from here)
+from testkit import FakeArm, FakeNode, Rig, horizontal, run_to, task_params  # noqa: F401
 
 
 # ---------------------------------------------------------------- restricted cued and cued end
@@ -127,18 +125,13 @@ def test_bad_value_at_start_up_raises():
 
 
 # ---------------------------------------------------------------- the admittance clamp
-def _admittance_on_rail(lo=-0.15, hi=0.15):
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)    # no ROS: only the rail clamp
-    adm._node = FakeNode({})
-    adm._rail = (np.array([0.0, 1.0, 0.0]), lo, hi)
-    adm._anchor = np.eye(4)
-    adm._anchor[0:3, 3] = [0.38, 0.01, 1.03]
-    adm._open = None
-    return adm
+def _admittance_on_rail(monkeypatch):
+    """The real admittance from Move Horizontal's YAML (a 15 cm rail each way), held at its start."""
+    return Rig(monkeypatch, task_params("move_horizontal")).hold()
 
 
-def test_clamp_closes_the_other_half():
-    adm = _admittance_on_rail()
+def test_clamp_closes_the_other_half(monkeypatch):
+    adm = _admittance_on_rail(monkeypatch)
     a = adm._anchor[0:3, 3]
     adm.set_open_span((-0.15, 0.0))                              # left only
     assert adm._on_rail(a + [0, 0.10, 0])[1] == pytest.approx(a[1])          # a push right goes nowhere
@@ -149,8 +142,8 @@ def test_clamp_closes_the_other_half():
     assert adm._on_rail(a + [0, 0.10, 0])[1] == pytest.approx(a[1] + 0.10)
 
 
-def test_clamp_keeps_within_the_rail():
-    adm = _admittance_on_rail()
+def test_clamp_keeps_within_the_rail(monkeypatch):
+    adm = _admittance_on_rail(monkeypatch)
     adm.set_open_span((-0.5, 0.0))                               # wider than the rail: trimmed to it
     assert adm._open == (-0.15, 0.0)
     with pytest.raises(ValueError):

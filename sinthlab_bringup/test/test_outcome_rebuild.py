@@ -14,10 +14,10 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+from sinthlab_bringup.helpers import outcome_tables as ot
+from test_outcome_tables import centre_out, ev, good_reach, read, write_run
 
-from sinthlab_bringup.helpers import outcome_tables as ot  # noqa: E402
-from test_outcome_tables import centre_out, ev, good_reach, read, write_run  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 
 def snapshot(folder: Path) -> dict:

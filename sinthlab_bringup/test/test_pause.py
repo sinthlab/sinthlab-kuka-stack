@@ -7,9 +7,8 @@ marks the interrupted trial with control.stop_token() and parks into control.beg
 from types import SimpleNamespace
 
 
-import test_reward_burst  # noqa: E402,F401  (ROS stand-ins for experiment_control)
-from sinthlab_bringup.helpers.experiment_control import ExperimentControl  # noqa: E402
-from sinthlab_bringup.helpers import outcome_tables as ot  # noqa: E402
+from sinthlab_bringup.helpers.experiment_control import ExperimentControl
+from sinthlab_bringup.helpers import outcome_tables as ot
 
 
 class Log:

@@ -9,12 +9,12 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-
 import testkit as kit
 from sinthlab_bringup.actions.centre_out import CentreOutMonitor
-from sinthlab_bringup.helpers import live_params, outcome_tables as ot  # noqa: E402
-from sinthlab_bringup.helpers.rule_schedule import ReversalSchedule  # noqa: E402
+from sinthlab_bringup.helpers import live_params, outcome_tables as ot
+from sinthlab_bringup.helpers.rule_schedule import ReversalSchedule
+
+ROOT = Path(__file__).resolve().parents[2]
 
 H = ("left", "right")
 

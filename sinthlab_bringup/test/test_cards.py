@@ -7,9 +7,9 @@ from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
+from testkit import ros_params
 
-from testkit import ros_params  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 experiments = pytest.importorskip("experiments")
 

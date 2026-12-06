@@ -9,10 +9,10 @@ import shutil
 import subprocess
 
 
-import pytest  # noqa: E402
+import pytest
 
-import experiments as ex  # noqa: E402
-import install_check as ic  # noqa: E402
+import experiments as ex
+import install_check as ic
 
 TASK_YAML = "config/move_horizontal.yaml"
 POSTURE_YAML = "config/clik_nullspace_default.yaml"

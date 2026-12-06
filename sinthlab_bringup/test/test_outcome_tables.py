@@ -10,10 +10,10 @@ from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-
 import testkit as kit
-from sinthlab_bringup.helpers import outcome_tables as ot, run_stats  # noqa: E402
+from sinthlab_bringup.helpers import outcome_tables as ot, run_stats
+
+ROOT = Path(__file__).resolve().parents[2]
 
 T0 = 1_795_400_000.0
 

@@ -8,7 +8,7 @@ import pytest
 
 
 # Imported directly, not with importorskip: CI runs task_docs.py --check, so an import error must fail here too.
-import task_docs  # noqa: E402
+import task_docs
 
 
 def _page(status="Built. Tests only (2026-12-03).", sections=None):

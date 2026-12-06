@@ -13,13 +13,13 @@ from unittest.mock import MagicMock, Mock
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-
 import testkit as kit
-from test_live_edits import dashboard  # noqa: E402,F401  (fixture)
-from sinthlab_bringup.helpers import live_params, maze_gen as mg, reach_targets as rt  # noqa: E402
-from sinthlab_bringup.actions.centre_out import CentreOutMonitor  # noqa: E402
-from sinthlab_bringup.actions.maze_monitor import MazeMonitor  # noqa: E402
+from sinthlab_bringup.helpers import live_params, maze_gen as mg, reach_targets as rt
+from sinthlab_bringup.actions.centre_out import CentreOutMonitor
+from sinthlab_bringup.actions.maze_monitor import MazeMonitor
+from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction
+
+ROOT = Path(__file__).resolve().parents[2]
 
 CONFIG = ROOT / "sinthlab_bringup" / "config"
 TOL = "centre_out.end_tol_m"
@@ -299,7 +299,7 @@ def test_a_dead_end_entered_by_the_bar_is_measured_from_there():
 
     def run(tol):
         node = kit.FakeNode({**maze_values(), "maze.end_tol_m": tol})
-        arm = Mock()
+        arm = kit.node_of(AdmittanceMoveAction)
         arm.maze.return_value = m
         arm.rest_offset_from_anchor.return_value = np.zeros(3)
         mon = MazeMonitor(node, arm, lambda *a: None)
@@ -363,7 +363,7 @@ def test_entering_a_dead_end_and_reaching_it_stay_distinct():
     assert m.branch_len_m == [pytest.approx(0.02)]
     marks = []
     node = kit.FakeNode(p)
-    arm = Mock()
+    arm = kit.node_of(AdmittanceMoveAction)
     arm.maze.return_value = m
     arm.rest_offset_from_anchor.return_value = np.zeros(3)
     mon = MazeMonitor(node, arm, lambda t, a: marks.append((t, a)))
