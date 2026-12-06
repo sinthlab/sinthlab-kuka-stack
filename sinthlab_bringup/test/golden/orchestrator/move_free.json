@@ -197,7 +197,20 @@
       "offset_yz_m": null,
       "cue_delay_sec": 0.3
      },
-     "tare": {"raw_n": [0.0, 0.0, 0.0], "used_n": [0.0, 0.0, 0.0], "usual_n": null, "kept": "own"}
+     "tare": {"raw_n": [0.0, 0.0, 0.0], "used_n": [0.0, 0.0, 0.0], "usual_n": null, "kept": "own"},
+     "free_reach_result": {
+      "perturbed": 0,
+      "t_grip_s": null,
+      "t_perturb_s": null,
+      "crossing_deg": null,
+      "error_deg": null,
+      "force_n": null,
+      "depth_dir": null,
+      "depth_force_n": null,
+      "depth_m": null,
+      "depth_basis": null,
+      "depth_speed_mps": null
+     }
     },
     "rewards": [],
     "row": {

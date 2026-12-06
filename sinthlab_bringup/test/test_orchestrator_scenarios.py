@@ -57,6 +57,9 @@ CONFIGS = {
     "reach_map": ("reach_map", {"session_sec": 6.0}, EVERY),
     "reach_map.new_best": ("reach_map", {"session_sec": 6.0, "long_move.reward": "new_best"}, ("reach",)),
 }
+# What a trial records about how far it got, at its outcome and at a time-out.
+RESULT = {"move_free": "free_reach_result", "chained_reach": "chain_result", "maze_gen": "maze_result",
+          "forage": "forage_result"}
 CASES = [(c, s) for c, (_, _, scenarios) in CONFIGS.items() for s in scenarios]
 
 
@@ -231,6 +234,8 @@ def check_scenario(config: str, scenario: str, rec: dict) -> None:
     elif scenario == "timeout":
         assert out == "response_timeout", out
         assert reward_pulses(rec) == 0
+        if task in RESULT:                                         # how far the trial got, as at an outcome
+            assert RESULT[task] in rec["trials"][0]["annotations"], RESULT[task]
     elif scenario == "early_touch":
         assert out == "early_touch", out
         assert reward_pulses(rec) == 0

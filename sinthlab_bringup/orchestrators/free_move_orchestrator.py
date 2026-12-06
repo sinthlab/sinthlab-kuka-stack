@@ -14,21 +14,14 @@ from sinthlab_bringup.actions.audio_cue import AudioCue
 from sinthlab_bringup.actions.go_cue import GoCue
 from sinthlab_bringup.actions.visual_cue import VisualCue
 from sinthlab_bringup.actions.ring_state_cue import RingStateCue
-from sinthlab_bringup.actions.centre_out import CentreOutMonitor
-from sinthlab_bringup.actions.long_move import LongMoveMonitor
-from sinthlab_bringup.actions.n_choice import NChoiceMonitor
-from sinthlab_bringup.actions.free_reach import FreeReachMonitor
-from sinthlab_bringup.actions.chain_reach import ChainReachMonitor
-from sinthlab_bringup.actions.forage import ForageMonitor
-from sinthlab_bringup.actions.maze_monitor import MazeMonitor
-from sinthlab_bringup.actions.haptic_guidance import HapticGuidance
+from sinthlab_bringup.actions.task_runner import make_runner
 from sinthlab_bringup.actions.wait_action import WaitAction
 from sinthlab_bringup.actions.quiet_gate import QuietGate, record_state_wait
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
 from sinthlab_bringup.helpers.node_utils import get_required_param, get_launch_param, build_node
 from sinthlab_bringup.helpers import outcome_tables, tare_store
 from sinthlab_bringup.helpers.stiffness_profiles import park_of
-from sinthlab_bringup.helpers.experiment_control import ExperimentControl, REWARD_EVENTS
+from sinthlab_bringup.helpers.experiment_control import ExperimentControl
 from sinthlab_bringup.helpers.standard_cues import REWARD_FLASH_SEC, outcome_tone
 
 JOINT_CTRL = "lbr_joint_position_command_controller"
@@ -117,19 +110,10 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.quiet_window = QuietGate(
             self, on_complete=self.on_quiet_window_complete, on_broken=self.on_early_touch,
             on_state_wait=record_state_wait(self))
-        # No response: the arm not moved more than quiet_gate.move_m within response_timeout_sec of the
-        # go cue ends the session (no end cue, park). Once it has been moved, the session runs on.
-        self.centre_out = None             # Move Vertical / Horizontal: the centre-out reach, created below
-        self.long_move = None              # Free Move: the long-movement reward, created below
-        self.n_choice = None               # N-Choice: one choice per trial on the asterisk, created below
-        self.free_reach = None             # Cued Reaches, free: one reach per trial in 3-D, created below
-        self.forage = None                 # Foraging: one search per trial, created below
-        self.maze = None                   # the generated maze: the route to the goal, created below
-        self.chain = None                  # Chained Reaches: two cued legs per trial, created below
-        self.response_timeout = WaitAction(
-            self, duration_sec=float(get_required_param(
-                self, "forage.time_limit_sec" if self.has_parameter("forage.time_limit_sec") else "response_timeout_sec")),
-            on_complete=self.on_response_timeout, name="response_timeout")
+        # No response: the arm not moved more than quiet_gate.move_m within the trial's time limit after the go
+        # cue (_response_limit, set at each go) ends the session. Once it has been moved, the session runs on.
+        self.response_timeout = WaitAction(self, duration_sec=1.0, on_complete=self.on_response_timeout,
+                                           name="response_timeout")
         self.go_cue = AudioCue(
             self, param_prefix="audio_cue_play", on_complete=None,
             on_finished=lambda secs: self.recorder.mark("cue_audio_end", round(secs, 4)))
@@ -149,42 +133,13 @@ class FreeMoveOrchestratorNode(rclpyNode):
             on_event=None if self._cal_only else self.control.on_event)
         self.control.on_rewards_cancelled(self.recorder.note_rewards_cancelled)   # Stop's cut bursts, per trial
         self.go = GoCue(self, self.recorder, self.quiet_window, self.go_cue, self.on_go_complete)
-        # The centre-out reach on the rail (Move Vertical / Horizontal only: Free Move has no centre_out block).
-        self.haptic = None                 # Move Vertical / Horizontal: buzz harder nearing the goal end
-        if self.has_parameter("centre_out.enabled"):
-            self.centre_out = CentreOutMonitor(self, self.admittance)
-            self.control.add_validator(self.centre_out.check_live)   # e.g. no "left" on the vertical rail
-            if self.experiment == "colour_rule" and not self.centre_out.rule_on():   # its own task: the rule
-                raise ValueError("colour_rule.yaml must have centre_out.target: rule (the Colour Rule task "
-                                 "always runs the colour rule)")
-            if self.has_parameter("haptic.enabled"):
-                self.haptic = HapticGuidance(self, self.centre_out.distance_to_goal)
-        # The long-movement reward (Free Move only: the rails have no long_move block).
-        if self.has_parameter("long_move.reward"):
-            self.long_move = LongMoveMonitor(self, self.admittance)
-            self.control.add_validator(self.long_move.check_live)
-            self.reward_flash = WaitAction(self, duration_sec=REWARD_FLASH_SEC, on_complete=self._end_reward_flash,
-                                           name="reward_flash")
-        # The N-choice task (actions/n_choice.py): the asterisk of rails, depleting rewards.
-        if self.has_parameter("n_choice.p_max"):
-            self.n_choice = NChoiceMonitor(self, self.admittance)
-            self.control.add_validator(self.n_choice.check_live)
-        # Cued Reaches, free (actions/free_reach.py): one reach per trial in 3-D, jumps and bumps.
-        if self.has_parameter("free_reach.cue"):
-            self.free_reach = FreeReachMonitor(self, self.admittance, self.recorder.mark)
-            self.control.add_validator(self.free_reach.check_live)
-        # Foraging (actions/forage.py): the arena, today's zones, the warm-zone cue.
-        if self.has_parameter("forage.n_zones"):
-            self.forage = ForageMonitor(self, self.admittance, self.ring, self.recorder.mark)
-            self.control.add_validator(self.forage.check_live)
-        # The generated maze (actions/maze_monitor.py): the layout is the admittance's (free_move.rail_axis maze).
-        if self.has_parameter("maze.turns"):
-            self.maze = MazeMonitor(self, self.admittance, self.recorder.mark)
-            self.control.add_validator(self.maze.check_live)
-        # Chained Reaches (actions/chain_reach.py): the pair of cued directions, the felt L or T, or free.
-        if self.has_parameter("chain.mode"):
-            self.chain = ChainReachMonitor(self, self.admittance)
-            self.control.add_validator(self.chain.check_live)
+        # The task's own part of each trial (actions/task_runner.py): what the go cue shows, the monitor that
+        # watches the response, how the trial can end, what its sidecar records. One task block per YAML.
+        self.task = make_runner(self, self.admittance, self.recorder, self.ring)
+        self.control.add_validator(self.task.check_live)
+        # A reward during the response (a long movement): the reward cue for REWARD_FLASH_SEC.
+        self.reward_flash = WaitAction(self, duration_sec=REWARD_FLASH_SEC, on_complete=self._end_reward_flash,
+                                       name="reward_flash")
         self._set_reward_events()
 
         self.safety = SafetyStopMonitor(self, param_prefix="free_move_safety", on_trip=self.on_safety_trip)
@@ -384,162 +339,47 @@ class FreeMoveOrchestratorNode(rclpyNode):
     def on_quiet_window_complete(self):
         if not self._smartpad_ok():        # checked before the go cue: no "go" for an arm that will not move
             return
-        if self._centre_out_on():          # this trial's goal: drawn now, lit with the go cue
-            target = self.centre_out.pick_target()
-            # One-direction trial: close the other half of the rail before the arm may move. Marked
-            # before `target`, so the dashboard's phase reads "the goal lit".
-            self.admittance.set_open_span(self.centre_out.open_span())
-            closed = self.centre_out.closed_end()
-            if closed is not None:
-                self.recorder.mark("closed_end", closed)
-            if self.centre_out.rule_on():
-                # The colour rule: the state the trial runs under (mapping, block, criterion) goes into its
-                # record; a reversal is marked on the first trial after it. Nothing of it reaches the animal.
-                self.recorder.annotate(rule=self.centre_out.rule_state())
-                mapping = self.centre_out.take_reversal()
-                if mapping is not None:
-                    self.recorder.mark("reversal", mapping)
-                self.recorder.mark("cue_colour", self.centre_out.cue_colour())
-            self.recorder.mark("target", target)
-            state, quarters = self.centre_out.ring_cue()
-            self.go.start(lambda label: self.ring.show(state, quarters, label=label),
-                          visual_enabled=self.ring.enabled(), keep_lit=self._keep_lit())
-        elif self._forage_on():            # this trial's warm cue and whether it is a probe; the go is the green flash
-            plan = self.forage.pick(self.trial_count)
-            self.recorder.annotate(forage=plan.record(self.forage.settings()))
-            if plan.probe:
-                self.recorder.mark("probe", None)
-            self.go.start(lambda label: self.ring.show("go", label=label), visual_enabled=self.ring.enabled())
-        elif self._chain_on():             # this trial's pair (and felt track); the first direction lit with the go cue
-            self.chain.pick()
-            self.recorder.annotate(chain=self.chain.record())
-            self.recorder.mark("target", self.chain.target())
-            quarters = self.chain.first_quarters()
-            self.go.start(lambda label: self.ring.show("go", quarters, label=label),
-                          visual_enabled=self.ring.enabled(), keep_lit=self._keep_lit())
-        elif self._free_reach_on():        # this trial's plan: direction and any perturbation, lit with the go cue
-            plan = self.free_reach.pick()
-            self.recorder.annotate(free_reach={**plan.record(), "cue_delay_sec": self.free_reach.cue_delay()})
-            self.recorder.mark("target", self.free_reach.target())
-            quarters = self.free_reach.quarters()
-            self.go.start(lambda label: self.ring.show("go", quarters, label=label),
-                          visual_enabled=self.ring.enabled(), preview_sec=self.free_reach.cue_delay(),
-                          keep_lit=self._keep_lit())
-        else:
-            if self._n_choice_on():        # every direction's reward probability, before the choice
-                self.recorder.annotate(n_choice=self.n_choice.state())
-            if self._maze_on():            # the layout this trial runs on (it can change between trials)
-                self.recorder.annotate(maze=self.maze.layout())
-            self.go.start(lambda label: self.ring.show("go", label=label),
-                          visual_enabled=self.ring.enabled(), keep_lit=self._keep_lit())
-
-    def _centre_out_on(self) -> bool:
-        return self.centre_out is not None and self.centre_out.enabled
-
-    def _n_choice_on(self) -> bool:
-        return self.n_choice is not None
-
-    def _free_reach_on(self) -> bool:
-        return self.free_reach is not None
-
-    def _response_limit(self) -> float:
-        """The trial's time limit: a Foraging probe's length (forage.probe_sec), Foraging's search limit
-        (forage.time_limit_sec), else response_timeout_sec."""
-        if self._probe_on():
-            return float(self.forage.settings().probe_sec)
-        name = "forage.time_limit_sec" if self.has_parameter("forage.time_limit_sec") else "response_timeout_sec"
-        return float(get_required_param(self, name))
-
-    def _probe_on(self) -> bool:
-        """This trial is a Foraging probe (no cue, no rewards): it runs for forage.probe_sec, not the search limit."""
-        return self._forage_on() and self.forage.plan is not None and bool(self.forage.plan.probe)
-
-    def _forage_on(self) -> bool:
-        return self.forage is not None
-
-    def _chain_on(self) -> bool:
-        return self.chain is not None
-
-    def _maze_on(self) -> bool:
-        return self.maze is not None
-
-    def on_maze_goal(self):
-        """The maze: the arm reached the goal -- the trial's outcome, the reward."""
-        self.recorder.annotate(maze_result=self.maze.result())
-        self._end_trial("goal")
-
-    def on_forage_zone(self, index: int):
-        """Foraging: a zone paid (the reward went with its `zone` mark; unpaid zones do not call this). Nothing more
-        to do: the reward tone starts with the zone's pulse (ExperimentControl.set_reward_tone), which a reward
-        still in progress can delay, and the monitor shows the white ring."""
-
-    def on_forage_done(self, why: str):
-        """Foraging: every zone found (`forage_done`) or a probe's time up (`probe_end`): the trial's outcome."""
-        self.recorder.annotate(forage_result=self.forage.result())
-        self._end_trial(why)
+        # The task draws this trial (its marks and sidecar fields) and says what the go cue shows.
+        go = self.task.prepare(self.trial_count)
+        self.go.start(lambda label: self.ring.show(go.state, go.quarters, label=label),
+                      visual_enabled=self.ring.enabled(), preview_sec=go.preview_sec,
+                      keep_lit=self._keep_lit() if go.keep_lit else False)
 
     def _choice_on(self) -> bool:
-        """One choice per trial (centre-out, the colour rule, N-choice, the free reach), rather than a free session."""
-        return (self._centre_out_on() or self._n_choice_on() or self._free_reach_on() or self._forage_on()
-                or self._maze_on() or self._chain_on())
+        """One choice per trial (every task but Free Move and the Reach Map), rather than a free session."""
+        return self.task.choice
 
-    def on_free_reach(self, correct: bool, angle_deg: float):
-        """The free reach went its distance -- the trial's outcome, as a rail reach's: `reach` (the reward) or
-        `reach_wrong`, with the direction it ended in [deg]."""
-        self.recorder.annotate(free_reach_result=self.free_reach.result())
-        self._end_trial("reach" if correct else "reach_wrong", angle_deg)
-
-    def on_chain_corner(self, second: str):
-        """Chained Reaches: leg 1 is done -- the second direction's quarter lights, until the outcome."""
-        if self._trial_ending:
-            return
-        self.recorder.mark("corner", second)
-        self.ring.show("go", self.chain.second_quarters())
-
-    def on_chain_outcome(self, correct: bool, direction: str):
-        """Chained Reaches: the goal (`reach`, the reward) or a wrong arm or leg (`reach_wrong`)."""
-        self.recorder.annotate(chain_result=self.chain.result())
-        self._end_trial("reach" if correct else "reach_wrong", direction)
-
-    def on_choice(self, direction: str, rewarded: bool):
-        """N-choice: the arm reached the end of a ray -- the trial's outcome. `choice` sends the reward."""
-        self._end_trial("choice" if rewarded else "choice_unrewarded", direction)
-
-    def _long_move_on(self) -> bool:
-        return self.long_move is not None and self.long_move.enabled
+    def _response_limit(self) -> float:
+        """The trial's time limit: the task's own (a Foraging probe's length, Foraging's search limit), else
+        response_timeout_sec."""
+        limit = self.task.response_limit()
+        return float(get_required_param(self, "response_timeout_sec")) if limit is None else limit
 
     def _set_reward_events(self):
-        """Centre-out on: the reach to a goal end gives the reward, not the session's end. Long moves on:
-        each long movement does."""
-        if self._forage_on():              # several zones per trial: their pulses must not overlap
-            self.control.set_reward_events(("zone",), sequence=True)
-            return
-        self.control.set_reward_events(("reach",) if self._centre_out_on() or self._free_reach_on() or self._chain_on() else
-                                       ("choice",) if self._n_choice_on() else
-                                       ("goal",) if self._maze_on() else
-                                       ("long_move", "new_best") if self._long_move_on() else REWARD_EVENTS)
+        """The task's reward events: a reach, a choice, the maze's goal, a zone (sequenced), a long movement; else
+        a session that runs its full session_sec."""
+        tokens, sequence = self.task.reward_events()
+        self.control.set_reward_events(tokens, sequence=sequence)
 
-    def _on_long_move(self, token: str, arg=None):
-        """Long moves: a movement started / ended / earned the reward (the pulse, and its tone, go with the mark).
-        A reward mid-session flashes the reward cue (the whole ring white) for REWARD_FLASH_SEC."""
+    def _on_task(self, token: str, arg=None, *, quarters=None):
+        """What the task's monitor reports after the go. An outcome ends the trial; anything else (a wrong end
+        under can correct, Chained Reaches' corner, a long movement) is marked, lights `quarters` if given, and
+        shows the reward cue for REWARD_FLASH_SEC if it paid (the pulse, and its tone, went with the mark)."""
+        if token in self.task.outcomes:
+            self._end_trial(token, arg)
+            return
+        if self._trial_ending:
+            return
         self.recorder.mark(token, arg)
-        if token in ("long_move", "new_best"):
-            if self.control.pays(token):
-                self.ring.reward()
-                self.reward_flash.start()
+        if quarters is not None:
+            self.ring.show("go", quarters)
+        if self.control.pays(token):
+            self.ring.reward()
+            self.reward_flash.start()
 
     def _end_reward_flash(self):
         if self._session_live and self.ring.state() == "reward":
             self.ring.show("off")
-
-    def on_reach(self, end: str, rewarded: bool):
-        """Centre-out: the arm reached an end of the rail -- the trial's outcome."""
-        self._end_trial("reach" if rewarded else "reach_wrong", end)
-
-    def on_wrong_end(self, end: str):
-        """Centre-out, cued, can correct: the arm reached the wrong end. Nothing happens; the trial goes on."""
-        self.recorder.mark("wrong_end", end)
-
 
     def on_go_complete(self):
         if self._stopping:
@@ -550,43 +390,24 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if self._cal_rec is not None and self._cal_rec.get("ok"):
             tare["calibration"] = self._cal_rec
         self.recorder.annotate(tare=tare)
-        if self._off_at == "move" and self._keep_lit() and not self._forage_on():
+        if self._off_at == "move" and self._keep_lit() and self.task.cue_off_at_move():
             self.admittance.notify_moved(MOVE_ONSET_M, self._cue_out)
         self.safety.start()
         self.response_timeout.set_duration(self._response_limit())    # per trial: a probe has its own length
         self.response_timeout.start()
         self._session_live = True
-        if self._centre_out_on():
-            self.centre_out.start(self.on_reach, self.on_wrong_end)
-            if self.haptic is not None:
-                self.haptic.start()
-            self.get_logger().info("Centre-out: reach to the lit end of the rail.")
-        elif self._n_choice_on():
-            self.n_choice.start(self.on_choice)
-            self.get_logger().info("N-choice: reach out along one of the rails.")
-        elif self._forage_on():
-            self.forage.start(self.on_forage_zone, self.on_forage_done)
-            self.get_logger().info("Foraging: searching.")
-        elif self._maze_on():
-            self.maze.start(self.on_maze_goal)
-            self.get_logger().info("Maze: push the apple along the rails to the goal.")
-        elif self._chain_on():
-            self.chain.start(self.on_chain_corner, self.on_wrong_end, self.on_chain_outcome)
-            self.get_logger().info(f"Chained Reaches: {self.chain.target()}.")
-        elif self._free_reach_on():
-            self.free_reach.start(self.on_free_reach)
-            self.get_logger().info(f"Free reach: reach {self.free_reach.target()}.")
-        elif self._session_sec > 0:
+        if not self._choice_on() and self._session_sec > 0:
             self.session.start()
-            self.get_logger().info(f"Free move: the arm follows the hand for {self._session_sec:.0f} s.")
-        else:
-            self.get_logger().info("Free move: the arm follows the hand until Stop.")
-        if self._long_move_on():
-            self.long_move.start(self._on_long_move)
+        line = self.task.start(self._on_task)
+        if line is None:
+            line = (f"Free move: the arm follows the hand for {self._session_sec:.0f} s." if self._session_sec > 0
+                    else "Free move: the arm follows the hand until Stop.")
+        self.get_logger().info(line)
 
     def _cue_out(self):
-        """ring_cue.off_at move: he has started (the arm moved MOVE_ONSET_M): the go cue's light goes out."""
-        if self._session_live and not self._trial_ending and not (self._chain_on() and self.chain.past_corner()):
+        """ring_cue.off_at move: he has started (the arm moved MOVE_ONSET_M): the go cue's light goes out, unless
+        the task shows its own cue by now (Chained Reaches' second leg)."""
+        if self._session_live and not self._trial_ending and not self.task.holds_ring():
             self.ring.show("off")
             self.recorder.mark("cue_off", MOVE_ONSET_M)
 
@@ -608,14 +429,16 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self._end_trial("session_end")
 
     def on_response_timeout(self):
-        """response_timeout_sec after the go cue: if the arm has not been moved more than quiet_gate.move_m,
-        end the session without the end cue and park. If it has, nothing happens -- except in centre-out,
-        where the response is the reach itself: no reach by then ends the trial."""
+        """The trial's time limit after the go cue (_response_limit). A task with one choice per trial: no
+        response by then ends it (`response_timeout`), or, for a Foraging probe, the probe is over (`probe_end`).
+        A free session: if the arm has not been moved more than quiet_gate.move_m, end it without the end cue and
+        park; if it has, nothing happens."""
         if self._trial_ending or self._stopping:
             return
-        if self._probe_on():               # the probe's own clock: it is over, not missed
-            self.get_logger().info(f"Foraging: probe over ({self.response_timeout.duration_sec():g} s).")
-            self.on_forage_done("probe_end")
+        instead = self.task.timeout_outcome()
+        if instead is not None:
+            self.get_logger().info(f"{instead}: the trial's {self.response_timeout.duration_sec():g} s are up.")
+            self._end_trial(instead)
             return
         if self._choice_on():
             self.get_logger().warn(f"NO REACH within {self.response_timeout.duration_sec():g} s: the arm holds, then parks.")
@@ -647,35 +470,18 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self._trial_ending = True
         self._session_live = False
         self._trial_over(reason if reason != "safety" else "safety_trip", arg)
-        if self.centre_out is not None:
-            self.centre_out.stop()
-        if self.long_move is not None:
-            self.long_move.stop()
-        if self.n_choice is not None:
-            self.n_choice.stop()
-        if self.free_reach is not None:
-            self.free_reach.stop()
-        if self.chain is not None:
-            if reason == "response_timeout":
-                self.recorder.annotate(chain_result=self.chain.result())
-            self.chain.stop()
-        if self.forage is not None:
-            if reason == "response_timeout" and self.forage.plan is not None:
-                self.recorder.annotate(forage_result=self.forage.result())
-            self.forage.stop()
-        if self.maze is not None:
-            if reason == "response_timeout" and self.maze.watching():
-                self.recorder.annotate(maze_result=self.maze.result())
-            self.maze.stop()
-        if self.haptic is not None:
-            self.haptic.stop()
+        if reason in self.task.outcomes or reason == "response_timeout":   # how far it got (maze_result, ...)
+            result = self.task.result(reason)
+            if result:
+                self.recorder.annotate(**result)
+        self.task.stop()
         self.session.stop()
         self.response_timeout.stop()
         self.safety.stop()
         self.admittance.stop()          # holds where it is
         # The reward cue, the same in every task: the whole ring white with a reward that is given, until the
         # arm leaves. No reward (a wrong reach, an unpaid choice, a time-out): the ring goes dark.
-        if self.control.pays(reason) or (reason == "forage_done" and self.forage.last_paid()):   # the last zone's
+        if self.control.pays(reason) or self.task.reward_shown(reason):     # Foraging: the last zone's
             self.ring.reward()
         else:
             self.ring.show("off")
@@ -685,11 +491,10 @@ class FreeMoveOrchestratorNode(rclpyNode):
                 self.get_logger().error("SAFETY ABORT: parking immediately.")
             self.switch_to_joint.start()
             return
-        # A wrong choice under cued, one choice ends the trial at once: no hold, the quick retreat to
-        # park (as after an early touch) and centre_out.wrong_timeout_sec there.
-        if reason == "reach_wrong" and self.centre_out is not None and self.centre_out.mode() == "cued":
-            timeout = (float(get_required_param(self, "centre_out.wrong_timeout_sec"))
-                       if self.has_parameter("centre_out.wrong_timeout_sec") else 0.0)
+        # A wrong choice under cued, one choice ends the trial at once: no hold, the quick retreat to park (as
+        # after an early touch) and the task's time-out there.
+        timeout = self.task.quick_retreat(reason)
+        if timeout is not None:
             self.get_logger().info("Wrong choice: no reward, parking now"
                                    + (f", then {timeout:g} s at park." if timeout > 0 else "."))
             self.move_park.penalize(timeout)          # the quick retreat, and the time-out (0: none)
@@ -788,22 +593,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self._trial_ending = True
         self._session_live = False
         self.quiet_window.stop()
-        if self.centre_out is not None:
-            self.centre_out.stop()
-        if self.long_move is not None:
-            self.long_move.stop()
-        if self.n_choice is not None:
-            self.n_choice.stop()
-        if self.free_reach is not None:
-            self.free_reach.stop()
-        if self.chain is not None:
-            self.chain.stop()
-        if self.forage is not None:
-            self.forage.stop()
-        if self.maze is not None:
-            self.maze.stop()
-        if self.haptic is not None:
-            self.haptic.stop()
+        self.task.stop()
         self.session.stop()
         self.response_timeout.stop()
         self.safety.stop()
@@ -832,22 +622,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.session.set_duration(max(self._session_sec, 1.0))
         self.response_timeout.set_duration(self._response_limit())
         self.admittance.reload()
-        if self.centre_out is not None:
-            self.centre_out.reload()
-        if self.long_move is not None:
-            self.long_move.reload()
-        if self.n_choice is not None:
-            self.n_choice.reload()
-        if self.free_reach is not None:
-            self.free_reach.reload()
-        if self.chain is not None:
-            self.chain.reload()
-        if self.forage is not None:
-            self.forage.reload()
-        if self.maze is not None:
-            self.maze.reload()
-        if self.haptic is not None:
-            self.haptic.reload()
+        self.task.reload()
         self._set_reward_events()
 
 
