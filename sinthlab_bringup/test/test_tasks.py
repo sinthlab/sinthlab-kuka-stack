@@ -138,6 +138,36 @@ def test_the_validator_expects_the_track_columns_from_the_shape_the_run_used():
     assert vr.expected_columns("nonsense", {}) is None
 
 
+def test_the_validator_expects_the_header_the_recorder_writes():
+    """Every task, as shipped: the recorder's own header (its core columns, the admittance's, the force sensor's,
+    which every task streams) is the one the validator expects, so a sound recording passes the schema check."""
+    from types import SimpleNamespace
+
+    import validate_recording as vr
+    from sinthlab_bringup.actions import admittance_move, trial_recorder
+    from sinthlab_bringup.helpers import end_effector
+    assert vr.CORE == trial_recorder.CORE_HEADER
+    assert vr.FSR == end_effector.RECORD_HEADER
+    for t in tasks.TASKS:
+        params = dict(ExperimentParams(ex.BY_KEY[t.key]).defaults)
+        assert params["end_effector.fsr_rate_hz"] > 0, t.key
+        admittance = SimpleNamespace(_shape=params["free_move.rail_axis"])
+        written = (trial_recorder.CORE_HEADER + admittance_move.AdmittanceMoveAction.record_extra_header(admittance)
+                   + end_effector.RECORD_HEADER)
+        meta = {"params": params}
+        assert vr.CORE + vr.expected_columns(t.key, meta) + vr.sensor_columns(meta, written) == written, t.key
+
+
+def test_the_validator_expects_the_force_sensor_columns_only_from_a_run_that_streamed_it():
+    import validate_recording as vr
+    assert vr.sensor_columns({"params": {"end_effector.fsr_rate_hz": 100}}) == vr.FSR
+    assert vr.sensor_columns({"params": {"end_effector.fsr_rate_hz": 0}}, vr.CORE + vr.FSR) == []
+    # A sidecar without the parameter (a recording from before the sensor): by what the file holds.
+    assert vr.sensor_columns({"params": {}}, vr.CORE + ["disp_m"]) == []
+    assert vr.sensor_columns({}, vr.CORE + ["disp_m"] + vr.FSR) == vr.FSR
+    assert vr.sensor_columns(None) == []
+
+
 def test_every_task_names_a_drawing_the_live_view_has():
     import live_view
     assert set(live_view.DRAWINGS) == set(tasks.LIVE_VIEWS)

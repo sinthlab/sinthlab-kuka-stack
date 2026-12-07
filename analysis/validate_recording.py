@@ -57,6 +57,22 @@ EXTRA.update({k: _ADMITTANCE for k in ADMITTANCE_TASKS})
 # On a tracked shape (the generated maze, Chained Reaches' felt tracks: rail_shapes.TRACKED_SHAPES), also the path
 # the equilibrium is on (0 = the route, k = dead end k) and how far along it [m]; blank when free.
 TRACK = ["maze_path", "maze_s"]
+# The apple's force sensor and the haptic strength (helpers/end_effector.RECORD_HEADER): four more columns, last,
+# in a run that streamed the sensor (end_effector.fsr_rate_hz > 0: every task's YAML).
+FSR = ["fsr_raw", "fsr_t_ms", "fsr_age_ms", "haptic_pct"]
+
+
+def sensor_columns(meta, head=()):
+    """FSR if the run streamed the force sensor, else none: by the sidecar's end_effector.fsr_rate_hz. A sidecar
+    without that parameter (a recording from before the sensor, or no parameters at all): by whether the file ends
+    with them."""
+    rate = ((meta or {}).get("params") or {}).get("end_effector.fsr_rate_hz")
+    if rate is None:
+        return list(FSR) if list(head[-len(FSR):]) == FSR else []
+    try:
+        return list(FSR) if float(rate) > 0 else []
+    except (TypeError, ValueError):
+        return []
 
 
 def expected_columns(exp, meta):
@@ -220,7 +236,7 @@ def validate(path) -> bool:
     print("\n [SCHEMA]")
     extra = expected_columns(exp, meta)
     if extra is not None:
-        want = CORE + extra
+        want = CORE + extra + sensor_columns(meta, head)
         r.check(head == want,
                 f"{len(head)} columns match the {exp} schema ({len(want)} expected)")
         if head != want:
