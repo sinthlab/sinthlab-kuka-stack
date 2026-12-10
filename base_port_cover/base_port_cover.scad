@@ -153,8 +153,13 @@ module slab(y, w, h, r, z0 = 0, cx = plug_cx) {
 module hood_outer() {
     hull() { slab(rim_gap, W_out, H_out, dome_r);  slab(y_neck, W_out, H_out, dome_r); }
     hull() { slab(y_neck, W_out, H_out, dome_r);   slab(y_col, 2 * r_out, z_out + r_out, r_out, 0, collar_x); }
+    // screw pads, teardrop-shaped with the point toward the rim: printed rim-down, their
+    // undersides then slope at 45 deg instead of jutting out flat
     for (s = [-1, 1], y = brk_y)
-        translate([wall_x(s) - s, y, brk_z]) rotate([0, s * 90, 0]) cylinder(r = pad_r, h = pad_t + 1);
+        translate([wall_x(s) - s, y, brk_z]) rotate([0, s * 90, 0]) hull() {
+            cylinder(r = pad_r, h = pad_t + 1);
+            translate([0, -pad_r * sqrt(2), 0]) cylinder(r = 0.01, h = pad_t + 1);
+        }
 }
 module hood_inner() {
     hull() { slab(-1, W_in, H_in, dome_r - wall, -1); slab(y_neck, W_in, H_in, dome_r - wall, -1); }
@@ -168,6 +173,12 @@ module collar_full() {
         union() {
             hull() { slab(y_col, 2 * r_out, z_out + r_out, r_out, 0, collar_x); slab(y_end, 2 * r_out, z_out + r_out, r_out, 0, collar_x); }
             translate([collar_x - r_out - tab_w, y_col, 0]) cube([2 * (r_out + tab_w), collar_len, z_out + 5]);
+            // 45 deg gussets under the hood's tabs, so they don't start as a flat 14 mm ledge
+            // when the hood prints rim-down (collar up)
+            for (s = [-1, 1]) hull() {
+                translate([collar_x + (s > 0 ? r_out : -r_out - tab_w), y_col, z_out]) cube([tab_w, 0.01, 5]);
+                translate([collar_x + s * r_out - 0.5, y_col - tab_w, z_out]) cube([1, 0.01, 5]);
+            }
         }
         translate([collar_x, y_col - 1, z_out]) rotate([-90, 0, 0]) cylinder(r = r_in, h = collar_len + 2);
         for (s = [-1, 1], y = [y_col + 9, y_end - 9])
