@@ -221,7 +221,7 @@ from the page; stop it with Ctrl-C in its own terminal.
 | `visual_cue.colours.<site>` | `[r, g, b, w]` per cue site |
 | `nsp_sync.enabled`, `nsp_sync.cabinet_ip`, `nsp_sync.trial_start_output`, `nsp_sync.trial_end_output`, `nsp_sync.pulse_width_ms` | [sync pulses to the Blackrock NSP](#sync-to-the-blackrock-nsp): on/off, the cabinet's address (default `172.31.1.147`), the EL2124 output pulsed at trial start and at trial end (1–4, default 1 and 2, different from each other and from `nsp_sync.experiment_start_output`, default 3, which is per-run), and the pulse width (10–5000 ms, default 500) |
 | `haptic.enabled`, `haptic.min_pct`, `haptic.max_pct`, `haptic.ramp_start_m`, `haptic.ramp_full_m` | Cued Reaches Horizontal, Vertical and Rails: the [haptic guidance](#haptic-guidance-and-the-force-sensor): on/off, the strength where the buzz starts and at its strongest (0–100 %, min ≤ max), and the distances to the goal where it starts and reaches full strength (full closer than start) |
-| `reward_pulse.enabled`, `reward_pulse.output`, `reward_pulse.pulse_ms` | the [reward pulse](#reward-pulse) on a successful trial — on/off (default on), the EL2124 output cabled to the reward box (1–4, default 4, different from the `nsp_sync` outputs), and how long the valve stays open (10–5000 ms, default 500) |
+| `reward_pulse.output`, `reward_pulse.pulse_ms` | the [reward pulse](#reward-pulse), sent on every successful trial (there is no off switch): the EL2124 output cabled to the reward box (1–4, default 4, different from the `nsp_sync` outputs), and how long the valve stays open (10–5000 ms, default 500) |
 | `move_to_start.speed_scale`, `move_to_park.speed_scale` | **move speed** (slider, 0.25–2, default 1): time-stretches the move — 0.5 = twice as slow, 2 = twice as fast. **Applies at once** (badge *next move*), from the next move — even within the current trial; a move already under way finishes at its speed. Each change is logged in the trial sidecar's `live_changes`. See [Move speed](#move-speed). |
 
 **Plus, per experiment:**
@@ -1601,17 +1601,16 @@ runs until Stop, so it never sends one: set a session length to reward it.
 
 It is independent of `nsp_sync.enabled` and uses the same `nsp_sync.cabinet_ip`. Each reward is logged
 (*Reward: PULSE 4 500 (SYNC 4, valve open 500 ms) on goal.*). The settings are the `reward_pulse`
-block of every experiment YAML, all live:
+block of every experiment YAML, all live. Every successful outcome sends the pulse; there is no switch to turn it off:
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `reward_pulse.enabled` | `true` | send the reward pulse on a successful trial |
 | `reward_pulse.output` | `4` | EL2124 output (front jack SYNC 1–4) cabled to the reward box's NSP jack; must differ from the `nsp_sync` outputs |
 | `reward_pulse.pulse_ms` | `500` | how long the valve stays open, 10–5000 ms |
 | `reward_pulse.count` | `1` | pulses per reward: more than 1 gives a burst of separate drops, each `pulse_ms` long |
 | `reward_pulse.gap_ms` | `300` | closed valve between a burst's pulses, 100–5000 ms (pulses must not touch: the cabinet stretches a pulse that is still high into one long opening) |
 
-**The reward tone goes with the pulse.** Every task hands its reward tone to the reward (`ExperimentControl.set_reward_tone`), which starts it in the same step that sends the reward's first pulse: the tone is queued, then the pulse is sent, well under a millisecond apart, in every task. A reward that waits for the one before it (two Foraging zones close together) gets its tone when its pulse goes. A burst plays one tone, with its first pulse. A reward not given (`reward_pulse.enabled` off, or after Stop, which also cancels pulses not yet sent) plays no tone. The tone is queued first because its path (the Windows audio player) is the slower one; the log gives the gap that remains for each reward (*Reward tone on reach: started N ms after its pulse was commanded (the Windows player's START).*), the player's own estimate of when the sound began.
+**The reward tone goes with the pulse.** Every task hands its reward tone to the reward (`ExperimentControl.set_reward_tone`), which starts it in the same step that sends the reward's first pulse: the tone is queued, then the pulse is sent, well under a millisecond apart, in every task. A reward that waits for the one before it (two Foraging zones close together) gets its tone when its pulse goes. A burst plays one tone, with its first pulse. A reward not given (after Stop, which also cancels pulses not yet sent) plays no tone. The tone is queued first because its path (the Windows audio player) is the slower one; the log gives the gap that remains for each reward (*Reward tone on reach: started N ms after its pulse was commanded (the Windows player's START).*), the player's own estimate of when the sound began.
 
 **Calibrating the reward: milliseconds to microlitres.** `pulse_ms` is a time, not a volume.
 [`analysis/reward_calibration.py`](analysis/reward_calibration.py) measures the conversion. It sends the
