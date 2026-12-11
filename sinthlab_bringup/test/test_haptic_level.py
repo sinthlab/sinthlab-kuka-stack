@@ -180,3 +180,51 @@ def test_writer_stops_asking_for_a_stream_the_board_cannot_send(monkeypatch):
     assert len([c for c in board.written if c.startswith("FSR")]) == 1
     assert [m for lvl, m in node.log.lines if lvl == "info" and m.startswith("Force sensor off")]
     assert not [lvl for lvl, _ in node.log.lines if lvl == "warn"]
+
+
+# ---- late replies (2026-12-11: a slow board's late FSR error was taken as the go cue's reply) ------------
+
+def test_reply_owner():
+    from sinthlab_bringup.actions.visual_cue_serial import reply_owner
+    assert reply_owner("ACK SEG") == "SEG"
+    assert reply_owner("ACK CUE 3") == "CUE"
+    assert reply_owner("ACK OFF") == "OFF"
+    assert reply_owner("PONG") == "PING"
+    assert reply_owner("OK brightness=0.1") == "GET"
+    assert reply_owner("ERR unknown command: FSR") == "FSR"
+    assert reply_owner("ERR HAP: no haptic driver (x)") == "HAP"
+    assert reply_owner("ERR SEG factor must be an integer") == "SEG"
+    assert reply_owner("ERR GET: no route /x (routes: /status)") == "GET"
+    assert reply_owner("ERR colour values must be 0-255") is None
+    assert reply_owner("ERR not text") is None
+
+
+class _SlowFsrBoard(_Board):
+    """Old firmware whose FSR error arrives late, after the next command was written."""
+
+    def write(self, data):
+        cmd = data.decode().strip()
+        if cmd.startswith("FSR"):
+            self.written.append(cmd)
+            self.late = "ERR unknown command: FSR"
+            return
+        if getattr(self, "late", None):
+            self._out.put(self.late)
+            self.late = None
+        super().write(data)
+
+
+def test_a_late_reply_is_not_taken_for_the_next_commands(monkeypatch):
+    board = _SlowFsrBoard("ERR unknown command: HAP")
+    link, node = _link(monkeypatch, board)
+    from sinthlab_bringup.actions import visual_cue_serial as vcs
+    monkeypatch.setattr(vcs, "REPLY_TIMEOUT_SEC", 0.1)
+    acks = []
+    link._on_result = lambda label, ok, ms: acks.append(label)
+    link.set_stream(100)
+    assert _wait(lambda: any(c.startswith("FSR") for c in board.written))
+    time.sleep(0.2)                          # the FSR gives up waiting
+    link.show("/segments?factor=1&colors=0,255,0,0", "go_1_preview")
+    assert _wait(lambda: "go_1_preview" in acks)
+    assert [m for lvl, m in node.log.lines if lvl == "info" and m.startswith("Force sensor off")]
+    assert not [m for lvl, m in node.log.lines if lvl == "warn" and "go_1" in m]

@@ -20,6 +20,11 @@ THE READER. Every line the board sends goes through one reader thread: a sample 
 (`S <t_ms> <raw> <hap>`) updates latest() and never reaches a command; anything else is a reply,
 handed to the command waiting for it. So samples can stream continuously between commands.
 
+A LATE REPLY IS NEVER TAKEN FOR ANOTHER COMMAND'S. The board's replies name their command (ACK SEG,
+ERR unknown command: FSR, ERR HAP: ...; reply_owner()), so a command waiting for its reply skips one
+that belongs to an earlier command that timed out. 2026-12-11: a slow board's late `ERR unknown
+command: FSR` was taken as the go cue's reply, and the go cue failed with the ring already lit.
+
 THE ACK MARKS THE LIGHT. The firmware writes ACK CUE only after pixels.show(), so the ack's arrival
 here is within ~1 ms of the ring lighting. Each cue's round trip is reported through on_result.
 
@@ -78,6 +83,27 @@ def command_for(path: str) -> Optional[str]:
         return f"SEG {factor} {colours}" if colours else "OFF"
     if parsed.path == "/cue":
         return "CUE"
+    return None
+
+
+_WORDS = ("CUE", "SEG", "OFF", "PING", "GET", "HAP", "FSR")
+
+
+def reply_owner(reply: str) -> Optional[str]:
+    """The command word a reply belongs to (PONG -> PING, OK -> GET, ACK X / ERR X ... / ERR unknown command:
+    X -> X), or None when it does not say (ERR not text, ERR line too long, ERR colour values ...)."""
+    parts = reply.split()
+    if not parts:
+        return None
+    if parts[0] == "PONG":
+        return "PING"
+    if parts[0] == "OK":
+        return "GET"
+    if reply.startswith("ERR unknown command:") and len(parts) > 3:
+        return parts[3]
+    if parts[0] in ("ACK", "ERR") and len(parts) > 1:
+        word = parts[1].rstrip(":")
+        return word if word in _WORDS else None
     return None
 
 
@@ -276,10 +302,18 @@ class SerialCueTrigger:
             self._close()
             self._log.warn(f"{what} NOT sent: serial error ({exc}). {_HINT}", throttle_duration_sec=5.0)
             return False
-        try:
-            reply = self._replies.get(timeout=REPLY_TIMEOUT_SEC)
-        except queue.Empty:
-            reply = ""
+        word = "PING" if cmd == "PING" else cmd.split()[0]
+        deadline = sent_at + REPLY_TIMEOUT_SEC
+        while True:
+            try:
+                reply = self._replies.get(timeout=max(0.0, deadline - time.monotonic()))
+            except queue.Empty:
+                reply = ""
+                break
+            owner = reply_owner(reply)
+            if owner is None or owner == word:
+                break
+            self._late_reply(reply, owner)              # an earlier command's: not this one's answer
         ms = (time.monotonic() - sent_at) * 1000
         self._last_reply = reply
 
@@ -311,6 +345,19 @@ class SerialCueTrigger:
         elif cmd.startswith("CUE"):
             self._log.info(f"Visual cue '{label}' fired over the serial link ({ms:.1f} ms round trip).")
         return True
+
+    def _late_reply(self, reply: str, owner: str) -> None:
+        """A reply that arrived after its command gave up waiting. What it says still counts for the
+        haptics and the stream (a board that cannot do them is not asked again); nothing else needs it."""
+        if owner == "HAP" and not reply.startswith("ACK"):
+            note = self._hap.failed(reply, time.monotonic())
+            if note:
+                self._log.info(note)
+        elif owner == "FSR" and reply.startswith(("ERR unknown command: FSR", "ERR FSR: no force sensor")):
+            if not self._stream_unsupported:
+                self._stream_unsupported = True
+                self._log.info(f"Force sensor off: the end-effector board answered {reply!r}. "
+                               "The trial files' fsr_* columns stay blank.")
 
     # ---------------------------------------------------------------- the reader
     def _read(self) -> None:
