@@ -90,13 +90,45 @@ def test_the_admittance_holds_the_equilibrium_in_the_elliptical_arena(monkeypatc
 # ---------------------------------------------------------------- the warm-zone cue and probes
 def test_the_warm_cue_shrinks_then_fades_then_is_off():
     s = settings()
-    assert fg.warm_state(s, 1) == (2.5, 1.0) and fg.warm_state(s, 5) == (1.0, 1.0)
-    assert fg.warm_state(s, 6)[1] == pytest.approx(5 / 6, abs=1e-3) and fg.warm_state(s, 10)[1] > 0
-    assert fg.warm_state(s, 11) == (1.0, 0.0)
+    # The default schedule: 2.5 x the zone radius down to warm.fade_factor (1.5) over 5 trials, held there while the
+    # brightness falls over 5 more, then off.
+    assert [fg.warm_state(s, t) for t in range(1, 12)] == [
+        (2.5, 1.0), (2.25, 1.0), (2.0, 1.0), (1.75, 1.0), (1.5, 1.0),
+        (1.5, 0.833), (1.5, 0.667), (1.5, 0.5), (1.5, 0.333), (1.5, 0.167), (1.0, 0.0)]
     s.warm_mode = "always"
     assert fg.warm_state(s, 40) == (2.5, 1.0)
     s.warm_mode = "off"
     assert fg.warm_state(s, 1)[1] == 0.0
+
+
+def test_the_fading_cue_lights_before_the_zone_pays():
+    """The 2026-12-07 rig check: with Trials to shrink 0 and Trials to fade 5 (dwell 0) there was no warm cue at all,
+    because every fade trial held the warm radius at the zone radius, where the zone pays on entry. Now each fade
+    trial holds warm.fade_factor, so the cue lights on the way in, before the zone pays."""
+    s = settings(**{"warm.shrink_trials": 0, "warm.fade_trials": 5, "forage.dwell_sec": 0.0})
+    r = s.zone_radius_m
+    zone = np.array([0.0, 0.08, 0.0])
+    for trial in range(1, 6):
+        plan = fg.TrialPlan(trial, 1, [zone], *fg.warm_state(s, trial), False)
+        assert plan.warm_factor == 1.5 and plan.warm_brightness > 0
+        t = fg.ZoneTracker(s, plan)
+        near = zone - np.array([0.0, 1.25 * r, 0.0])                # outside the zone, inside 1.5 x its radius
+        assert t.step(near, 0.0) == [] and t.warm(near)               # lit, nothing paid yet
+        assert ("zone", 0) in t.step(zone, 0.1) and not t.warm(zone)  # in the zone: it pays, the cue goes out
+    # As before (fade at the zone radius), nothing outside the zone lights it, and inside it the zone has paid.
+    s.warm_fade_factor = 1.0
+    t = fg.ZoneTracker(s, fg.TrialPlan(1, 1, [zone], *fg.warm_state(s, 1), False))
+    assert not t.warm(zone - np.array([0.0, 1.01 * r, 0.0]))
+    t.step(zone, 0.0)
+    assert not t.warm(zone)
+
+
+def test_the_fade_radius_is_checked():
+    assert fg.settings_problem(settings(**{"warm.fade_factor": 0.9})).startswith("warm.start_factor and warm.fade_factor")
+    problem = fg.settings_problem(settings(**{"warm.start_factor": 1.2}))          # below the fade radius (1.5)
+    assert problem and "must not exceed warm.start_factor" in problem
+    assert fg.settings_problem(settings(**{"warm.start_factor": 1.2, "warm.mode": "always"})) is None   # unused there
+    assert fg.settings_problem(settings(**{"warm.start_factor": 1.5})) is None
 
 
 def test_probes_only_after_their_trial_and_without_the_cue():

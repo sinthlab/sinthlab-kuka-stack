@@ -51,12 +51,14 @@
 
     # THE WARM-ZONE CUE (live): the ring lights in ring_cue.colours.warm while his hand is within the warm radius of
     # a zone he has not emptied this trial. schedule: over the first shrink_trials trials the warm radius shrinks
-    # from start_factor x the zone radius to the zone radius; over the next fade_trials its brightness falls to 0;
-    # then it is off. always = start_factor, full brightness, every trial (the training version). off = never.
+    # from start_factor x the zone radius to fade_factor x the zone radius; over the next fade_trials it holds that
+    # radius while its brightness falls to 0; then it is off. fade_factor above 1 keeps the fading cue visible: at the
+    # zone radius it would light only with the hand already in the zone, which pays at once with dwell 0. always = start_factor, full brightness, every trial (the training version). off = never.
     warm:  # the warm-zone cue
       mode: "schedule"  # schedule | always | off
       start_factor: 2.5  # the warm radius at first, as a multiple of the zone radius (>= 1)
-      shrink_trials: 5  # trials over which the warm radius shrinks to the zone radius
+      shrink_trials: 5  # trials over which the warm radius shrinks from start_factor to fade_factor
+      fade_factor: 1.5  # the warm radius while the cue fades, as a multiple of the zone radius (1 to start_factor); the last shrink trial ends at it
       fade_trials: 5  # then trials over which the cue's brightness falls to off
 
     # PROBE TRIALS (live): no cue and no rewards; forage.probe_sec long (`probe_end`): where he searches from memory.

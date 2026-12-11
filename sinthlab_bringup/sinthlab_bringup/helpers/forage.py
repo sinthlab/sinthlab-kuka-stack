@@ -16,8 +16,10 @@ day new ones, and the dashboard can draw them. Any other seed repeats that envir
 
 THE WARM-ZONE CUE (warm.*): the ring lights in warm colour while his hand is within the WARM RADIUS of a
 zone he has not emptied this trial -- a threshold cue, not warmer / colder. warm.mode:
-    schedule  trials 1..shrink_trials: the warm radius shrinks from start_factor x the zone radius to the
-              zone radius; then trials ..+fade_trials: the cue's brightness falls to 0; then off.
+    schedule  trials 1..shrink_trials: the warm radius shrinks from start_factor x the zone radius to
+              fade_factor x the zone radius; then trials ..+fade_trials: the cue holds that radius while its
+              brightness falls to 0; then off. fade_factor > 1 keeps the fading cue visible: at the zone radius
+              itself it would light only once the hand is in the zone, which (dwell 0) pays at once.
     always    full radius x start_factor, full brightness, every trial (the training version)
     off       never
 PROBE TRIALS (probe.*): from trial probe.after_trial on, a probe with probability probe.probability:
@@ -97,6 +99,7 @@ class ForageSettings:
     probe_sec: float = 20.0
     warm_mode: str = "schedule"
     warm_start_factor: float = 2.5
+    warm_fade_factor: float = 1.5
     warm_shrink_trials: int = 5
     warm_fade_trials: int = 5
     probe_probability: float = 0.0
@@ -106,7 +109,8 @@ class ForageSettings:
 _FLOATS = {"forage.zone_radius_m": "zone_radius_m", "forage.min_gap_m": "min_gap_m",
            "forage.wall_margin_m": "wall_margin_m", "forage.start_clear_m": "start_clear_m",
            "forage.dwell_sec": "dwell_sec", "forage.probe_sec": "probe_sec",
-           "warm.start_factor": "warm_start_factor", "probe.probability": "probe_probability"}
+           "warm.start_factor": "warm_start_factor", "warm.fade_factor": "warm_fade_factor",
+           "probe.probability": "probe_probability"}
 _INTS = {"forage.n_zones": "n_zones", "forage.seed": "seed", "warm.shrink_trials": "warm_shrink_trials",
          "warm.fade_trials": "warm_fade_trials", "probe.after_trial": "probe_after_trial"}
 PARAMS = ("free_move.rail_axis", "free_move.box.shape", "warm.mode") + tuple(_FLOATS) + tuple(_INTS)
@@ -137,8 +141,11 @@ def settings_problem(s: ForageSettings) -> Optional[str]:
         return "forage.n_zones must be at least 1"
     if s.zone_radius_m <= 0:
         return "forage.zone_radius_m must be positive"
-    if s.warm_start_factor < 1.0:
-        return "warm.start_factor must be at least 1 (the warm zone is never smaller than the zone)"
+    if s.warm_start_factor < 1.0 or s.warm_fade_factor < 1.0:
+        return "warm.start_factor and warm.fade_factor must be at least 1 (the warm zone is never smaller than the zone)"
+    if s.warm_mode == "schedule" and s.warm_fade_factor > s.warm_start_factor:
+        return (f"warm.fade_factor ({s.warm_fade_factor:g}) must not exceed warm.start_factor ({s.warm_start_factor:g}): "
+                "the schedule's warm radius only shrinks")
     if not 0.0 <= s.probe_probability <= 1.0:
         return "probe.probability must be 0-1"
     if s.dwell_sec < 0 or s.probe_sec <= 0:
@@ -202,11 +209,11 @@ def warm_state(s: ForageSettings, trial: int) -> Tuple[float, float]:
     if s.warm_mode == "always":
         return s.warm_start_factor, 1.0
     n_s, n_f = max(0, s.warm_shrink_trials), max(0, s.warm_fade_trials)
-    if trial <= n_s:
+    if trial <= n_s:                    # start_factor on trial 1 down to fade_factor on the last shrink trial
         k = (trial - 1) / max(1, n_s - 1) if n_s > 1 else 1.0
-        return round(s.warm_start_factor + (1.0 - s.warm_start_factor) * k, 3), 1.0
-    if trial <= n_s + n_f:
-        return 1.0, round(1.0 - (trial - n_s) / (n_f + 1), 3)
+        return round(s.warm_start_factor + (s.warm_fade_factor - s.warm_start_factor) * k, 3), 1.0
+    if trial <= n_s + n_f:              # fade_factor held while the brightness falls
+        return s.warm_fade_factor, round(1.0 - (trial - n_s) / (n_f + 1), 3)
     return 1.0, 0.0
 
 
