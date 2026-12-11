@@ -9,7 +9,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 - **What it measures:** choosing among several directions whose payoffs change with his own choices. Each direction pays with a probability that falls each time he takes it and recovers while he leaves it alone. Nothing on the ring or in the tones says which direction is best; only his rewards tell him.
 - **One trial:** after the go cue he pushes the apple out along one rail of an asterisk, in the plane facing him, to its end. One choice per trial.
 - **Juice:** the chosen direction pays with its current probability. A paid choice gets the reward pulse and the reward cue (the 800 Hz reward tone and the whole ring white); an unpaid one gets the wrong-choice cue (the 400 Hz tone, the ring dark).
-- **Variants:** the number of rails, 2 to 8 (the tabs **2 choices**, **3**, ... **8**), chosen per run and always evenly spaced. Start with 2 and add choices over sessions.
+- **Variants:** the number of rails, 2 to 8 (the tabs **2 choices**, **3**, ... **8**), chosen per run and always evenly spaced. Start with 2 and add choices over sessions. `free_move.ray_rotated` turns the whole asterisk by half a step (2 vertical, 3 an upside-down Y, 4 an X), live.
 - **Where it sits:** under Choices in the task menu. He should already handle the arm in Free Move and make reaches along a rail (Cued Reaches, Horizontal or Vertical).
 - **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start), held to the asterisk. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard offers for this task, and checked before every go cue), damping 0.7, elbow 30, park elbow positive. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
 - **Watch out:** the probabilities change only with choices, never with time, and they carry over from trial to trial for the whole run. A **Stop** and a new **Start** begin again from `n_choice.start`. The arm never waits for him to let go: 0.5 s after every outcome it takes the apple back to park.
@@ -52,7 +52,18 @@ Every tone lasts 800 ms, and the cues are the same in every task (root README, [
 
 The tab sets `free_move.ray_layout`, per-run: chosen before **Start**. The rails are always 360/n degrees apart, so no two choices are closer than any others, and mirror-symmetric left to right. Every rail is `free_move.ray_length_m` long (0.07 m), also per-run.
 
-Work up from **2 choices** over sessions. Each layout is checked against the arm's posture from the start pose, on the dashboard and at start-up (below).
+**Orientation.** `free_move.ray_rotated` (**Rotated half a step** on the Task pane, off by default) turns every rail by 180/n degrees, which keeps the left-right mirror symmetry:
+
+| Rails | Not rotated | Rotated (directions as recorded) |
+|---|---|---|
+| 2 | horizontal: `right`, `left` | vertical: `up`, `down` |
+| 3 | a Y: `down`, `30deg`, `150deg` | an upside-down Y: `330deg`, `up`, `210deg` |
+| 4 | a +: `right`, `up`, `left`, `down` | an X: `up-right`, `up-left`, `down-left`, `down-right` |
+| 5-8 | as above | half a step round (8 rotated: `22deg`, `68deg`, ...; the names round to the degree) |
+
+It is live: a change applies from the next trial. Turning the rails gives a new set of directions, so every direction's probability starts again from `n_choice.start`, as at **Start**; the log says so.
+
+Work up from **2 choices** over sessions. Each layout is checked against the arm's posture from the start pose, on the dashboard and at start-up (below), in both orientations at once, so `free_move.ray_rotated` can change during a run without a new check. So a layout is refused if either orientation does not fit, even if the run never turns it (for example 3 rails with too little room straight up, where the upside-down Y has a rail).
 
 ## Settings to know
 
@@ -70,6 +81,7 @@ Work up from **2 choices** over sessions. Each layout is checked against the arm
 **Live, during a run**
 
 - All the `n_choice.*` settings apply from the next trial. The probabilities are kept, clipped to a new `p_min`-`p_max` range. A change that would put `p_min` above `p_max` is refused with the reason, by the dashboard and by the node, checked against the values in force and any change already waiting for the next trial (`p_max` 0.2, then `p_min` 0.7: the second is refused). A set of both bounds that would invert the range is refused as a whole. Saved live edits that invert it cannot start a run: **Start** refuses them with the reason, and selecting the monkey warns; change or reset them under **All settings**.
+- `free_move.ray_rotated`: turns the asterisk by half a step from the next trial (see Variants); the probabilities start again from `n_choice.start`.
 - `force_release.snatch_after_sec` (0.5 s): how long the arm holds after the outcome before it takes the apple back to park. The 0.8 s reward tone plays on as the arm leaves.
 
 The tab and the rail length are not live.
@@ -95,6 +107,7 @@ Do these without a monkey, from `kuka test`:
 - [ ] After a paid choice, an unpaid one and a time-out, the arm holds 0.5 s, then parks at the quick-retreat speed, whether or not the apple is held.
 - [ ] During a run, set **Highest reward probability** to 0.2, then **Lowest reward probability** to 0.7 before the next trial: the second is refused with the reason, and the next trial starts normally.
 - [ ] The Arm view draws the asterisk with each end marked, and the arm follows it.
+- [ ] With **2 choices**, tick **Rotated half a step** during a run: from the next trial the rails are vertical (the log says "the rails turned" and that the probabilities start again), the Arm view redraws them, and a push up or down reaches an end. With **4**, the same gives the X.
 - [ ] With a monkey's profile selected, Start uses it: the run file header names the profile version, and the recording folder has `subject_profile.yaml`.
 
 ## Running a session
@@ -128,6 +141,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-11 (Zach's 2026-12-07 rig check, follow-up 4): `free_move.ray_rotated`, one setting that turns the asterisk by 180/n degrees (2 horizontal or vertical, 3 a Y or an upside-down Y, 4 a + or an X), live, both orientations checked at start-up.
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): `p_min` <= `p_max` is checked against changes waiting for the next trial, by the dashboard and by the node, and a set that inverts the range is refused as a whole. **Start** refuses saved edits that invert it, with the reason, and selecting the monkey warns. With fewer than two choices, the session summary's **Switched** shows "–".
@@ -161,7 +175,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 53 live, 62 per-run |
+| Settings | 54 live, 62 per-run |
 
 #### On the front page (Task tab)
 
@@ -173,6 +187,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Recovery per choice | `n_choice.recover` | `0.1` | 0 – 1 | Live | 0-1: how much of the way to p_max every other direction rises, per choice (a time-out or early touch changes nothing) |
 | Initial reward probabilities | `n_choice.start` | `"full"` | `full` · `random` | Live | full = every direction starts at p_max \| random = each starts between p_min and p_max (read at the run's start) |
 | End tolerance [m] | `n_choice.end_tol_m` | `0.015` | 0.005 – 0.03 | Live | this close to a rail's end counts as choosing it [m] |
+| Rotated half a step (2 vertical, 3 upside-down Y, 4 X) | `free_move.ray_rotated` | `false` |  | Live | turn every rail by half a step, 180/n deg: 2 vertical, 3 an upside-down Y, 4 an X (helpers/rail_shapes.layout_degs). Live: the probabilities start again |
 | Rail length [m] | `free_move.ray_length_m` | `0.07` | 0.02 – 0.15 | Per-run | every rail's length from the start [m]: the lowest end keeps the apple bottom at 0.90 m. Per-run |
 
 #### From the monkey's profile
@@ -198,7 +213,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (53)</summary>
+<summary>All live settings (54)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -236,6 +251,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
+| `free_move.ray_rotated` | `false` |  | turn every rail by half a step, 180/n deg: 2 vertical, 3 an upside-down Y, 4 an X (helpers/rail_shapes.layout_degs). Live: the probabilities start again |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand |

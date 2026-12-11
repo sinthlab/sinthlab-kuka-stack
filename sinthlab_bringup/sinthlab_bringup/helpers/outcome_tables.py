@@ -921,8 +921,8 @@ class NChoiceTables(TaskTables):
         "chose_best": "1 = chose a best direction, 0 = not, blank = no choice",
         "p_values": "every direction's probability before the choice (direction=p; ...)",
     }
-    settings = ["free_move.ray_layout", "free_move.ray_length_m", "n_choice.p_max", "n_choice.p_min",
-                "n_choice.deplete", "n_choice.recover", "n_choice.start", "reward_pulse.pulse_ms"]
+    settings = ["free_move.ray_layout", "free_move.ray_rotated", "free_move.ray_length_m", "n_choice.p_max",
+                "n_choice.p_min", "n_choice.deplete", "n_choice.recover", "n_choice.start", "reward_pulse.pulse_ms"]
 
     def trial_fields(self, tr):
         state = tr.meta.get("n_choice") or {}

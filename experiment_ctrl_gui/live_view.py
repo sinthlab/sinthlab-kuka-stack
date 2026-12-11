@@ -227,7 +227,7 @@ def _rule(p, a, add) -> None:
 
 def _rays(p, a, add) -> None:
     """N-choice: the asterisk of rails, each end marked by its direction."""
-    degs = layout_degs(p.get("free_move.ray_layout", "2"))
+    degs = layout_degs(p.get("free_move.ray_layout", "2"), p.get("free_move.ray_rotated", False))
     length = float(p.get("free_move.ray_length_m", 0.07))
     for deg in degs:
         end = a + rail_dir(deg) * length

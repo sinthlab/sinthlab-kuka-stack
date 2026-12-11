@@ -208,8 +208,8 @@ class AdmittanceMoveAction:
         self._plane_n = rail_shapes.FRONTAL_NORMAL if axis in ("frontal", "rays", "maze", "chain") else None
         self._ray_degs, self._rays, self._ray_len = [], None, 0.0
         if axis == "rays":
-            self._ray_degs = rail_shapes.layout_degs(get_required_param(node, self._p + "ray_layout"))
-            self._rays = rail_shapes.ray_dirs(self._ray_degs)
+            # Both orientations were checked above; ray_rotated picks one, and may change between trials (reload).
+            self._set_rays()
             self._ray_len = float(get_required_param(node, self._p + "ray_length_m"))
         # The generated maze (helpers/maze_gen.py): its AREA is checked once, like Free Move's box -- the posture over
         # the whole area (above), and the floor below its lowest row (here) -- so any maze drawn inside it (the
@@ -286,6 +286,16 @@ class AdmittanceMoveAction:
         axis, lo, hi = switch_rails.current(lambda name: get_required_param(self._node, name))
         return np.eye(3)["xyz".index(axis)], lo, hi
 
+    def _set_rays(self) -> bool:
+        """The asterisk free_move.ray_layout and ray_rotated put in force; True if it changed."""
+        n = self._node
+        degs = rail_shapes.layout_degs(get_required_param(n, self._p + "ray_layout"),
+                                       get_required_param(n, self._p + "ray_rotated"))
+        if degs == self._ray_degs:
+            return False
+        self._ray_degs, self._rays = degs, rail_shapes.ray_dirs(degs)
+        return True
+
     def _maze_settings(self, override: Optional[dict] = None) -> maze_gen.MazeSettings:
         over = override or {}
         return maze_gen.settings_from(lambda name: over[name] if name in over else get_required_param(self._node, name))
@@ -356,6 +366,9 @@ class AdmittanceMoveAction:
             if self.rail_axis() != before:
                 n.get_logger().info(f"Rails: the {'horizontal' if self.rail_axis() == 'y' else 'vertical'} rail "
                                     f"from this trial, {self._rail[1]:+.3f} to {self._rail[2]:+.3f} m.")
+        if getattr(self, "_shape", None) == "rays" and self._set_rays():
+            n.get_logger().info(f"N-choice: the rails turned, {', '.join(f'{a:g}' for a in self._ray_degs)} deg "
+                                "from this trial.")
         f = self._feel = maths.feel_from(lambda name: get_required_param(n, name), p)
         if getattr(self, "_step", None) is None:
             self._step = maths.Step(f)                  # what carries from tick to tick
