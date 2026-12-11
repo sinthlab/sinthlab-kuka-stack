@@ -56,7 +56,10 @@ function renderControls() {
   else if (s) { pl.className = "pill run"; pl.textContent = `${external ? "External · " : ""}${expLabel(s.experiment)} · trial ${s.trial}`; }
   else if (mine) { pl.className = "pill warn"; pl.textContent = `Starting ${exp(r.experiment)?.label ?? ""}…`; }
   else if (pending) { pl.className = "pill warn"; pl.textContent = `Waiting for the SmartPad · ${pending.task}`; }
-  else if (r.exit_failed) { pl.className = "pill err"; pl.textContent = `Last launch failed (exit ${r.exit_code})`; }   // until the next Start
+  else if (r.exit_failed) {          // until the next Start
+    pl.className = "pill err";
+    pl.textContent = r.forced ? `Last launch did not stop cleanly (needed ${r.forced})` : `Last launch failed (exit ${r.exit_code})`;
+  }
   else { pl.className = "pill"; pl.textContent = r.exit_code != null ? `Idle (last exit ${r.exit_code})` : "Idle"; }
   const fault = (!a.ros.available && !a.ros.demo) || pl.classList.contains("err")
     || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));

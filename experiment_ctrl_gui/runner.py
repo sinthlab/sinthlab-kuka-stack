@@ -54,6 +54,8 @@ class LaunchRunner:
         self.command: Optional[List[str]] = None
         self.params_file: Optional[str] = None
         self.exit_code: Optional[int] = None
+        # The last signal Stop had to escalate to (SIGTERM, SIGKILL) for the last launch; None if Ctrl-C was enough.
+        self.forced: Optional[str] = None
         # When the last launch ended (set with state "idle") and when what it left behind was ended
         # (reap_group): its nodes can still publish in between (ours_until).
         self.ended_at: Optional[float] = None
@@ -143,7 +145,7 @@ class LaunchRunner:
             self.log_path = LOG_DIR / f"{experiment}_{time.strftime('%Y%m%d_%H%M%S')}.log"
             self._log_fh = open(self.log_path, "w", buffering=1)
             self.experiment, self.command, self.params_file = experiment, command, params_file
-            self.started_at, self.exit_code = time.time(), None
+            self.started_at, self.exit_code, self.forced = time.time(), None, None
             self.ended_at = self.reaped_at = None
             self.emit(f"$ {' '.join(command)}", "cmd")
             # Own process group, so one signal reaches ros2 launch AND every node it spawned.
@@ -185,6 +187,7 @@ class LaunchRunner:
                 break
             except subprocess.TimeoutExpired:
                 self.emit(f"Launch still running after {grace:.0f} s; sending {sig.name}.", "warn")
+                self.forced = sig.name
                 self._signal(proc, sig)
         self.reap_group(proc.pid)        # its nodes may outlive ros2 launch itself
 
