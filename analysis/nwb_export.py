@@ -24,7 +24,10 @@ SYNC  (reward_and_sync_box/README.md, "Sync: TTL pulses to the NSP")
   robot time in the file is converted with it, so the whole file runs on the NSP's clock.
   The export refuses (with the reason) rather than write a fit it cannot vouch for: a robot event inside the
   NSP recording with no edge (a lost pulse, or the host clock stepped mid-run), or trials so regular that the
-  run shifted by whole trials would line up nearly as well (align()).
+  run shifted by whole trials would line up nearly as well (align()). --allow-missing N lets up to N events
+  without an edge through (pulses the cabinet never sent); they are listed in the sync summary
+  (missing_robot_events) and a warning is printed. The refusal says whether the missing events are isolated (lost
+  pulses) or a run in a row (what a clock step looks like).
   Output 3 pulses once per run, before trial 1 (experiment start); its edges (default
   ainp4) are stored as they are, not used for the fit. A missing experiment start channel is noted, not
   an error.
@@ -424,6 +427,7 @@ class Sync:
     unmatched_robot: Dict[str, int] = field(default_factory=dict)
     unmatched_nsp: Dict[str, int] = field(default_factory=dict)
     runner_up: Optional[dict] = None                 # the next-best distinct alignment: matched, rms_ms, shift_s
+    missing: List[dict] = field(default_factory=list)   # in-span robot events let through by allow_missing
 
     def nsp_time(self, t_wall):
         return self.slope * np.asarray(t_wall, dtype=np.float64) + self.intercept
@@ -433,7 +437,7 @@ class Sync:
                 "unmatched_robot_events": self.unmatched_robot, "unmatched_nsp_edges": self.unmatched_nsp,
                 "drift_ppm": round((self.slope - 1.0) * 1e6, 2), "rms_ms": round(self.rms_ms, 3),
                 "max_ms": round(self.max_ms, 3), "slope": self.slope, "intercept": self.intercept,
-                "runner_up": self.runner_up}
+                "runner_up": self.runner_up, "missing_robot_events": self.missing}
 
 
 def _match(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], slope: float, intercept: float,
@@ -518,12 +522,31 @@ def _missing(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], fit: tupl
     return out
 
 
+STEP_RUN = 3          # this many consecutive in-span events without an edge reads as a clock step, not lost pulses
+
+
+def _longest_run(robot: Dict[str, np.ndarray], missing: List[Tuple[str, float]]) -> Tuple[int, float]:
+    """(the longest run of consecutive robot events, both lines in time order, that are all missing, and when it
+    starts [t_wall]). A lost pulse is a run of 1; a wall-clock step leaves every later event in the span missing."""
+    gone = set(missing)
+    events = sorted((float(t), line) for line, ts in robot.items() for t in ts)
+    best, start, run, run_start = 0, 0.0, 0, 0.0
+    for t, line in events:
+        if (line, t) in gone:
+            run, run_start = run + 1, (run_start if run else t)
+            if run > best:
+                best, start = run, run_start
+        else:
+            run = 0
+    return best, start
+
+
 def _rms(res: np.ndarray) -> float:
     return float(np.sqrt(np.mean(res ** 2))) if len(res) else float("inf")
 
 
 def align(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], coarse_tol: float = 0.5,
-          tol: float = 0.05) -> Sync:
+          tol: float = 0.05, allow_missing: int = 0) -> Sync:
     """Fit t_nsp = slope * t_wall + intercept from the sync edges (see the module doc).
 
     The offset is searched over pairings of robot events spread across the whole run with every NSP edge on the
@@ -536,6 +559,9 @@ def align(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], coarse_tol: 
       * a robot event inside the NSP recording's span has no edge: a pulse missing, or the robot's wall clock
         stepped mid-run. Either way part of the run would be on the wrong clock. Robot events before the
         recording's first edge or after its last (Central started late or stopped early) are expected and allowed.
+        `allow_missing` lets up to that many through (a pulse the cabinet never sent): the fit then stands on the
+        rest, and they are listed in the summary (missing_robot_events). The message says whether they are
+        isolated (lost pulses) or a run of consecutive events (what a wall-clock step looks like).
     """
     robot = {line: np.sort(np.asarray(t, dtype=np.float64)) for line, t in robot.items()}
     offsets = _offsets(robot, nsp, coarse_tol)
@@ -554,13 +580,22 @@ def align(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], coarse_tol: 
     rms = _rms(res)
     every = np.concatenate([v for v in robot.values() if len(v)])
     t0 = float(every.min())
-    missing = _missing(robot, nsp, fits[0], tol)
+    missing = sorted(_missing(robot, nsp, fits[0], tol), key=lambda e: e[1])
     if missing:
         shown = ", ".join(f"{line} at {t - t0:.1f} s" for line, t in missing[:5])
-        raise ExportError(
-            f"{len(missing)} robot event(s) inside the NSP recording have no sync edge ({shown}"
-            f"{', ...' if len(missing) > 5 else ''}; seconds from the run's first event). Either pulses were "
-            "lost or the robot's wall clock stepped during the run; part of the run cannot be put on the NSP clock")
+        run, run_at = _longest_run(robot, missing)
+        if run >= STEP_RUN:
+            kind = (f"{run} of them in a row from {run_at - t0:.1f} s, which looks like the robot's wall clock "
+                    "stepping there (or the pulses stopping). --allow-missing would write those events off by the "
+                    "step, so use it only if you know the pulses stopped")
+        else:
+            kind = (("each one isolated" if run == 1 else f"at most {run} in a row") + ", which looks like lost "
+                    f"pulses. If so, --allow-missing {len(missing)} writes the file and lists them in the sync summary")
+        if len(missing) > allow_missing:
+            raise ExportError(
+                f"{len(missing)} robot event(s) inside the NSP recording have no sync edge ({shown}"
+                f"{', ...' if len(missing) > 5 else ''}; seconds from the run's first event), {kind}")
+    allowed = [{"line": line, "t_wall": float(t), "s_from_start": round(float(t) - t0, 3)} for line, t in missing]
 
     # The runner-up: the best other fit that is a different alignment (shifted by more than coarse_tol mid-run)
     # and would itself pass the check above. One that pairs every robot event with every NSP edge cannot be a
@@ -569,7 +604,7 @@ def align(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], coarse_tol: 
     runner_up = None
     for f in fits[1:]:
         shift = (f[0] * mid + f[1]) - (slope * mid + intercept)
-        if abs(shift) > coarse_tol and len(f[3]) and not _missing(robot, nsp, f, tol):
+        if abs(shift) > coarse_tol and len(f[3]) and len(_missing(robot, nsp, f, tol)) <= allow_missing:
             runner_up = {"matched": int(len(f[3])), "rms_ms": round(_rms(f[3]), 3), "shift_s": round(float(shift), 3)}
             break
     complete = len(res) == n_robot == n_nsp
@@ -582,7 +617,7 @@ def align(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], coarse_tol: 
             "(likely the NSP recording lacks the run's first or last trials); the export will not guess")
     return Sync(slope, intercept, m, rms, float(np.max(np.abs(res))),
                 {line: int(len(robot[line]) - len(m[line])) for line in robot},
-                {line: int(len(nsp.get(line, [])) - len(m[line])) for line in robot}, runner_up)
+                {line: int(len(nsp.get(line, [])) - len(m[line])) for line in robot}, runner_up, allowed)
 
 
 # ------------------------------------------------------------------------------------------ NWB
@@ -645,7 +680,8 @@ def _nsx_iterator(raw, stream: dict, seg: int, chans: List[int], scaled: bool, p
 def export(robot_folder: str, out_path: str, meta: Metadata, nsp_path: Optional[str] = None,
            sync_channels: Sequence[str] = ("ainp2", "ainp3"), threshold_v: float = 2.5,
            include_continuous: bool = True, include_spikes: bool = True,
-           progress: Optional[Progress] = None, experiment_start_channel: Optional[str] = "ainp4") -> dict:
+           progress: Optional[Progress] = None, experiment_start_channel: Optional[str] = "ainp4",
+           allow_missing: int = 0) -> dict:
     """Write the NWB file; returns a summary (sizes, trials, sync fit)."""
     from dateutil.tz import tzutc  # noqa: F401  (pynwb needs tz-aware times; dateutil ships with it)
     from hdmf.backends.hdf5.h5_utils import H5DataIO
@@ -678,7 +714,11 @@ def export(robot_folder: str, out_path: str, meta: Metadata, nsp_path: Optional[
                 exp_start_note = f"experiment start: {exc}"
                 say(exp_start_note, -1)
         say("Aligning the robot to the NSP clock", -1)
-        sync = align({line: robot.events(line) for line in SYNC_LINES}, edges)
+        sync = align({line: robot.events(line) for line in SYNC_LINES}, edges, allow_missing=allow_missing)
+        if sync.missing:
+            say(f"Warning: {len(sync.missing)} robot event(s) inside the NSP recording have no sync edge and were "
+                f"let through (--allow-missing): " + ", ".join(f"{e['line']} at {e['s_from_start']:.1f} s"
+                                                              for e in sync.missing), -1)
         start = nsp_start_time(raw)
         if start is None:                     # NSP time 0 in wall-clock time, from the fit
             start = dt.datetime.fromtimestamp(-sync.intercept / sync.slope, dt.timezone.utc)
@@ -893,6 +933,9 @@ def main() -> int:
     ap.add_argument("--threshold-v", type=float, default=2.5)
     ap.add_argument("--no-continuous", action="store_true", help="leave the NSx continuous data out")
     ap.add_argument("--no-spikes", action="store_true", help="leave the NEV spikes out")
+    ap.add_argument("--allow-missing", type=int, default=0, metavar="N",
+                    help="write the file even if up to N robot events inside the NSP recording have no sync edge "
+                         "(pulses the cabinet never sent); they are listed in the sync summary. Default 0: refuse")
     for f in Metadata.__dataclass_fields__:
         ap.add_argument("--" + f.replace("_", "-"), dest=f, default="", help=f"metadata: {f}")
     a = ap.parse_args()
@@ -905,7 +948,7 @@ def main() -> int:
         result = export(a.robot, a.out, meta, a.nsp, a.sync_channels, a.threshold_v, not a.no_continuous,
                         not a.no_spikes, progress=lambda m, f: print(f"  {m}" + (f" {f * 100:.0f}%" if f >= 0 else ""),
                                                                      file=sys.stderr),
-                        experiment_start_channel=a.experiment_start_channel or None)
+                        experiment_start_channel=a.experiment_start_channel or None, allow_missing=a.allow_missing)
     except ExportError as e:
         print(f"error: {e}", file=sys.stderr)
         return 1

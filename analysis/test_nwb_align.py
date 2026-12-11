@@ -109,16 +109,37 @@ def test_a_wall_clock_step_mid_run_is_refused():
     nsp = edges(robot)
     for line in robot:
         robot[line] = robot[line] + np.where(np.arange(100) >= 80, 0.4, 0.0)
-    with pytest.raises(nx.ExportError, match="no sync edge"):
+    with pytest.raises(nx.ExportError, match=r"no sync edge .* in a row from 9\d\d\.\d s, which looks like the "
+                                             r"robot's wall clock stepping.*use it only if"):
         nx.align(robot, nsp)
 
 
-def test_a_lost_pulse_is_refused():
+def test_a_lost_pulse_is_refused_by_default_and_named_as_isolated():
     robot = run()
     nsp = edges(robot)
     nsp["trial_end"] = np.delete(nsp["trial_end"], 30)
-    with pytest.raises(nx.ExportError, match="1 robot event"):
+    with pytest.raises(nx.ExportError, match=r"1 robot event.*each one isolated, which looks like lost pulses.*--allow-missing 1 writes"):
         nx.align(robot, nsp)
+
+
+def test_allow_missing_lets_lost_pulses_through_and_lists_them():
+    robot = run()
+    nsp = edges(robot)
+    nsp["trial_end"] = np.delete(nsp["trial_end"], 30)
+    nsp["trial_start"] = np.delete(nsp["trial_start"], 45)
+    with pytest.raises(nx.ExportError, match="2 robot event"):
+        nx.align(robot, nsp, allow_missing=1)
+    sync = nx.align(robot, nsp, allow_missing=2)
+    assert error_ms(sync, robot) < 3.0
+    missing = sync.summary()["missing_robot_events"]
+    assert [(e["line"], e["t_wall"]) for e in missing] == [("trial_end", robot["trial_end"][30]),
+                                                           ("trial_start", robot["trial_start"][45])]
+    assert missing[0]["s_from_start"] == pytest.approx(robot["trial_end"][30] - T0, abs=1e-3)
+
+
+def test_a_clean_run_lists_nothing_missing():
+    robot = run()
+    assert nx.align(robot, edges(robot), allow_missing=5).summary()["missing_robot_events"] == []
 
 
 def test_a_recording_from_another_run_is_refused():
