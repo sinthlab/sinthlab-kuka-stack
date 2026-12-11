@@ -46,8 +46,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
     cue lit at the corner: actions/chain_reach.py, helpers/chain_reach.py).
 
     REWARD. Free Move: a session that runs its full session_sec (the reward tone with the pulse, at its end). Move Vertical / Horizontal with
-    centre_out.enabled: ONE CENTRE-OUT REACH PER TRIAL (actions/centre_out.py) -- the go cue lights the
-    whole ring (either end) or the cued end's quarter; the first end the arm reaches ends the trial: a goal
+    centre_out.enabled: ONE CENTRE-OUT REACH PER TRIAL (actions/centre_out.py) -- the go cue lights
+    both ends' quarters (either end) or the cued end's quarter; the first end the arm reaches ends the trial: a goal
     end gives the reward (`reach`), the other end none (`reach_wrong`); then the snatch to park, as
     any trial. No reach within response_timeout_sec ends it too; session_sec does not apply. Restricted
     cued (centre_out.target restricted) closes the other half of the rail, so the arm only moves toward
