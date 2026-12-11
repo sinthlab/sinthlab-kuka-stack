@@ -67,6 +67,7 @@ class Experiment:
     # paradigm only (live_params.PARADIGM_ONLY) are shown only under it.
     paradigms: List[Tuple[str, str]] = field(default_factory=list)
     paradigm_param: str = "paradigm"
+    paradigm_tabs: bool = True         # False: paradigm_param is a Task setting, not tabs (TaskSpec.paradigm_tabs)
     # Parameters fixed by the task itself, not shown in the dashboard (the Color Rule: centre_out.target is
     # always "rule"). The YAML holds them; the node refuses another value.
     hidden: Tuple[str, ...] = ()
@@ -119,7 +120,7 @@ def _experiment(t: tasks.TaskSpec) -> Experiment:
         key=t.key, label=t.label, summary=t.summary, params_yaml=t.params_yaml, node="free_move_orchestrator",
         stiffness_profile=required_profile(t.key), ros_controller="kuka_clik_controller",
         launch_args=dict(_MAZE_LAUNCH), group=t.group, unit=t.unit, paradigms=list(t.paradigms),
-        paradigm_param=t.paradigm_param, hidden=t.hidden, card=t.card, variant=t.variant,
+        paradigm_param=t.paradigm_param, paradigm_tabs=t.paradigm_tabs, hidden=t.hidden, card=t.card, variant=t.variant,
         task_settings=t.task_settings, steps=t.trial_steps)
 
 

@@ -55,7 +55,7 @@ function renderParadigmTabs(e, box, rk) {
   // The paradigm chips (the rails: either / cued / one end only; Cued Reaches Free: any direction / cued). They set the
   // paradigm parameter for the next run. While that experiment runs they are locked -- unless the parameter is
   // live (the rails, the Reach Map's reward): then they switch it from the next trial, and the one waiting is marked.
-  if (!(e.paradigms || []).length || !S.params[e.key]) return;
+  if (!(e.paradigms || []).length || e.paradigm_tabs === false || !S.params[e.key]) return;   // or a Task setting
   const running = rk === e.key, live = running && paradigmIsLive(e.key);
   const run = running ? runningParadigm(e.key) : { now: null, next: null };
   const cur = paradigmOf(e.key), locked = running && !live;
