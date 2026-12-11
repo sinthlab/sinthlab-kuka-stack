@@ -36,7 +36,7 @@ function renderExperiments() {
   const card = cards.flatMap((x) => x.cs).find((x) => x.key === selCard);
   if (card && card.members.length > 1) {          // each variant is its own experiment: fixed while one of them runs
     const locked = card.members.some((m) => m.key === rk);
-    const row = document.createElement("span"); row.className = "chips"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${card.label} rail`);
+    const row = document.createElement("span"); row.className = "chips variants"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${card.label} rail`);
     for (const m of card.members) {
       const t = document.createElement("button"); const on = m.key === sel.key;
       t.className = `chip${on ? " on" : ""}`; t.textContent = m.variant || m.label; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(on));
@@ -59,8 +59,8 @@ function renderParadigmTabs(e, box, rk) {
   const running = rk === e.key, live = running && paradigmIsLive(e.key);
   const run = running ? runningParadigm(e.key) : { now: null, next: null };
   const cur = paradigmOf(e.key), locked = running && !live;
-  if (box.querySelector(".chips")) { const sep = document.createElement("span"); sep.className = "chip-sep"; box.appendChild(sep); }
-  const row = document.createElement("span"); row.className = "chips"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${e.label} paradigm`);
+  // On a line of their own, under the task and its variants (style.css .chips.paradigms).
+  const row = document.createElement("span"); row.className = "chips paradigms"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${e.label} paradigm`);
   for (const pr of e.paradigms) {
     const t = document.createElement("button");
     const isNext = pr.key === run.next;
