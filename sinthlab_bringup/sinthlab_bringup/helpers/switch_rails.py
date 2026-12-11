@@ -13,7 +13,7 @@ N-Choice and Cued Reaches Free also use -- so only the rail changes:
 
 Both rails are checked against the arm's posture limits at start-up, so a switch never asks for one that
 was not. The ends are named as on the fixed rails (left / right, down / up), and the ring quarters come
-from centre_out.quarter_<end> for all four.
+from the shared direction map (helpers/ring_map.py) for all four.
 """
 from __future__ import annotations
 

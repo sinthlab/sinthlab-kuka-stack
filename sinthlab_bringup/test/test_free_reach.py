@@ -33,7 +33,6 @@ def yaml_box():
 def test_directions_and_rotation():
     assert np.allclose(pt.rotate(pt.unit("right"), 90), pt.unit("up"))          # counter-clockwise as he sees it
     assert np.allclose(pt.rotate(pt.unit("down"), 270), pt.unit("left"))
-    assert pt.QUARTER == {"up": 0, "right": 1, "down": 2, "left": 3}             # the ring's quarters
 
 
 def test_a_pull_ends_at_its_distance_and_is_scored_against_the_cone():

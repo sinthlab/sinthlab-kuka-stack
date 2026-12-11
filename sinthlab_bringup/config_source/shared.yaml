@@ -217,6 +217,14 @@
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
 # @end
 
+# @section ring_cue.quarter_of  (used by chained_reach, colour_rule, move_free, move_horizontal, move_rails, move_vertical)
+      quarter_of:  # the ring quarter (0-3) each direction lights, the same in every task that cues one (helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring")
+        up: 0  # the quarter facing up (+Z) at the start pose
+        right: 1  # the quarter facing right (+Y)
+        down: 2  # the quarter facing down (-Z)
+        left: 3  # the quarter facing left (-Y)
+# @end
+
 # @section long_move.min_straightness..confirm_m  (used by free_move, reach_map)
       min_straightness: 0.0  # 0-1: that distance over the path actually travelled must be at least this; 0 = not checked
       min_gap_sec: 1.0  # at least this long between two rewards [s]
