@@ -19,7 +19,8 @@ Planned v2: the neck and collar as a separate short piece that screws onto the d
 STLs are in [`stl/`](stl). PETG on the textured PEI plate, 6 walls.
 
 - `bracket_l`, `bracket_r`: flat on the ear, no supports.
-- `hood`: on its open back (the panel-side rim on the bed), collar up, no supports, outer brim 8 mm. 237 mm tall.
+- `hood_v1`: the straight dome only, the version fitted on the robot. Print this one for now. On its open back (the panel-side rim on the bed), no supports, outer brim 8 mm. 122 mm tall.
+- `hood`: the full hood with the neck and collar (v2 work in progress). Its first print failed where the dome narrows; it has since had overhang fixes but has not been printed again. Same setup as `hood_v1`, 237 mm tall.
 - `washer`: print 8. `stud_knob`: print 2 (or use steel M8 nuts with `stud_washer`).
 
 ## Hardware
@@ -40,4 +41,4 @@ The slots let each bracket move ±5 mm along the hood and ±3 mm in height, and 
 
 ## Changing it
 
-Edit the parameters at the top of the `.scad` file, then export a part with, for example, `openscad --backend=manifold -D 'part="hood"' -o stl/hood.stl base_port_cover.scad`. Numbers marked EST in the file come from photos; the bracket fit confirmed the stud position.
+Edit the parameters at the top of the `.scad` file, then export a part with, for example, `openscad --backend=manifold --export-format binstl -D 'part="hood_v1"' -o stl/hood_v1.stl base_port_cover.scad`. Numbers marked EST in the file come from photos; the bracket fit confirmed the stud position.

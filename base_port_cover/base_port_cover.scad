@@ -59,7 +59,7 @@
 //  piece that screws to the dome's open end, sized once the loom is bought.
 //
 //  Numbers marked EST come from photos (2026-12-10). Re-render after any change:
-//       openscad -D 'part="hood"' -o hood.stl base_port_cover.scad
+//       openscad --backend=manifold --export-format binstl -D 'part="hood_v1"' -o stl/hood_v1.stl base_port_cover.scad
 // =====================================================================
 
 part = "assembly"; // [assembly, hood, hood_v1, saddle, bracket_l, bracket_r, washer, stud_washer, stud_knob, section]
