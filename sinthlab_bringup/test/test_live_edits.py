@@ -220,6 +220,41 @@ def test_a_saved_snatch_switch_is_dropped_with_a_warning_not_left_to_block_start
     assert app.runner.running()
 
 
+def test_a_saved_wrong_time_out_is_carried_over_to_its_new_name(dashboard):
+    """centre_out.wrong_timeout_sec, saved for a monkey before it became wrong_timeout_sec (one time-out for every
+    choice task): carried over on load with one line in the log, saved under the new name, and Start goes ahead
+    with it. The line does not come back on the next select."""
+    app, _ = dashboard()
+    path = app.params["move_horizontal"].live_edits_path("M1")
+    path.parent.mkdir(parents=True)
+    path.write_text('{"centre_out.wrong_timeout_sec": 3.0, "reward_pulse.pulse_ms": 350}')
+
+    app, post = dashboard()
+    emitted = []
+    app.runner.emit = lambda text, kind="gui": emitted.append((text, kind))
+    post("/api/subject", subject="M1")
+    assert app.params["move_horizontal"].live_edits == {"wrong_timeout_sec": 3.0, REWARD: 350}
+    lines = [(text, kind) for text, kind in emitted if "wrong_timeout_sec" in text]
+    assert len(lines) == 1 and lines[0][1] == "gui" and "3.0" in lines[0][0]
+    assert not [text for text, kind in emitted if kind in ("warn", "err")]
+    assert json.loads(path.read_text()) == {"wrong_timeout_sec": 3.0, REWARD: 350}
+
+    app, post = dashboard()
+    emitted = []
+    app.runner.emit = lambda text, kind="gui": emitted.append((text, kind))
+    post("/api/subject", subject="M1")
+    assert not [text for text, _ in emitted if "wrong_timeout_sec" in text]
+    assert app.params["move_horizontal"].live_edits == {"wrong_timeout_sec": 3.0, REWARD: 350}
+    post("/api/start", experiment="move_horizontal", subject="M1")
+    assert app.runner.running()
+
+
+def test_a_value_already_under_the_new_name_wins():
+    assert params.renamed({"centre_out.wrong_timeout_sec": 3.0}) == {"wrong_timeout_sec": 3.0}
+    assert params.renamed({"centre_out.wrong_timeout_sec": 3.0, "wrong_timeout_sec": 1.0}) == {"wrong_timeout_sec": 1.0}
+    assert params.renamed({"x": 1}) == {"x": 1}
+
+
 def test_a_dropped_setting_is_saved_away_so_the_warning_comes_once(dashboard):
     """The cleaned edits are written back at once, and a file left with nothing in it goes."""
     app, _ = dashboard()

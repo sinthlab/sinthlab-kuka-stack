@@ -286,6 +286,25 @@ def test_dashboard_history_discovers_copied_runs_read_only(tmp_path, monkeypatch
     assert [row["n_trials"] for row in app.history("move_horizontal", "M1")["sessions"] if row["run"] == run.name] == ["42"]
 
 
+def test_dashboard_history_reads_a_renamed_setting_under_its_new_name(tmp_path, monkeypatch):
+    """A session recorded before centre_out.wrong_timeout_sec became wrong_timeout_sec: "Use last session's
+    settings" (the history's values) finds its time-out under the new name."""
+    monkeypatch.syspath_prepend(str(ROOT / "experiment_ctrl_gui"))
+    server = pytest.importorskip("server")
+    app = server.App.__new__(server.App)
+    app.params = {"move_horizontal": server.ExperimentParams(server.ex.BY_KEY["move_horizontal"])}
+    app.sessions = server.SessionHistory(tmp_path)
+    app.runner = SimpleNamespace(state="idle")
+    monkeypatch.setattr(app, "running_experiment", lambda: None)
+    index = tmp_path / ot.SESSIONS_CSV
+    ot.upsert_session({"run": "old", "date": "2026-12-01", "subject": "M1", "experiment": "move_horizontal",
+                       "settings": "centre_out.wrong_timeout_sec=3.0; reward_pulse.pulse_ms=500"}, index)
+    ot.upsert_session({"run": "new", "date": "2026-12-12", "subject": "M1", "experiment": "move_horizontal",
+                       "settings": "wrong_timeout_sec=1.5; reward_pulse.pulse_ms=500"}, index)
+    history = app.history("move_horizontal", "M1")
+    assert next(s for s in history["settings"] if s["name"] == "wrong_timeout_sec")["history"] == ["3.0", "1.5"]
+
+
 def test_copied_recording_is_retried_as_sidecars_finish_copying(tmp_path, monkeypatch):
     monkeypatch.syspath_prepend(str(ROOT / "experiment_ctrl_gui"))
     server = pytest.importorskip("server")
