@@ -308,6 +308,9 @@ def fit_profile(rows: Sequence[dict], density: float, model: str = "linear", max
     w_min = reliable[0]["width_ms"]
     used = [p for p in pts if p[0] >= w_min]
     slope, intercept = _line(used)
+    if not slope > 0:
+        raise ValueError(f"the fitted line does not rise with width ({slope:.3g} uL/ms): a longer pulse must give more "
+                         "juice; check the batches, or redo the sweep over a wider range of widths")
     resid = np.array([u - (slope * w + intercept) for w, u in used])
     y = np.array([u for _, u in used])
     r2 = 1.0 - float((resid ** 2).sum()) / float(((y - y.mean()) ** 2).sum()) if len(y) > 2 else float("nan")
@@ -359,9 +362,11 @@ def fit_profile(rows: Sequence[dict], density: float, model: str = "linear", max
 #
 #   inside the calibrated widths   the profile's model: `interp`, straight segments between the per-width means;
 #                                  `linear`, the fitted line
-#   outside them                   EXTRAPOLATED, continuing from the calibrated end along the fitted line's slope,
-#                                  so the volume never falls as the valve stays open longer, and is continuous at
-#                                  the ends. Never below 0. Callers mark such a volume as extrapolated.
+#   outside them                   EXTRAPOLATED, continuing from the calibrated end along the least-squares line's
+#                                  slope (slope_ul_per_ms, for interp too: not the end segment's), so the volume
+#                                  never falls as the valve stays open longer, and is continuous at the ends (an
+#                                  interp profile has a kink there). Never below 0, and 0 for 0 ms or less (no
+#                                  pulse). Callers mark such a volume as extrapolated.
 # Why extrapolate rather than clamp to the end: a valve held open longer gives more juice, so a clamp under-reports
 # every reward past the end (the shipped 500 ms against a 100-400 ms profile: 1.693 mL clamped, 1.997 mL
 # extrapolated), and the dashboard, the Check job and the CLI must all say the same.
@@ -386,6 +391,8 @@ def in_range(profile: dict, width_ms: float) -> bool:
 
 def volume_for(profile: dict, width_ms: float) -> float:
     """uL per reward (one burst of the profile's count) the profile predicts for a width (the rule above)."""
+    if width_ms <= 0:
+        return 0.0                                # no pulse
     (w0, v0), (w1, v1) = _ends(profile)
     slope = profile["slope_ul_per_ms"]
     if width_ms < w0:
@@ -404,6 +411,9 @@ def exact_width_for(profile: dict, volume_ul: float) -> float:
     """The width [ms, not rounded] that gives a volume: volume_for inverted, extrapolating the same way."""
     (w0, v0), (w1, v1) = _ends(profile)
     slope = profile["slope_ul_per_ms"]
+    if (volume_ul < v0 or volume_ul > v1 or _model(profile) == "linear") and not slope > 0:
+        raise ValueError(f"this profile's line does not rise with width ({slope:g} uL/ms), so no width can be "
+                         "worked out from it: refit the calibration")
     if volume_ul < v0:
         return w0 + (volume_ul - v0) / slope
     if volume_ul > v1:

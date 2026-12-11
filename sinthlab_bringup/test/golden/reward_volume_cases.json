@@ -1,5 +1,5 @@
 {
- "about": "The reward volume for a width, worked out by hand: one table that the Python rule (analysis/reward_calibration.py volume_for, used by reward_volume.py and calibration.py) and the page's (static/juice.js profileVolume, used by app.js and calib.js) must both give (test_reward_volume_cases.py). Inside the calibrated widths: the model (interp: segments; linear: the line). Outside: from the calibrated end along the fit's slope, never below 0.",
+ "about": "The reward volume for a width, worked out by hand: one table that the Python rule (analysis/reward_calibration.py volume_for, used by reward_volume.py and calibration.py) and the page's (static/juice.js profileVolume, used by app.js and calib.js) must both give (test_reward_volume_cases.py). Inside the calibrated widths: the model (interp: segments; linear: the line). Outside: from the calibrated end along the least-squares line's slope (slope_ul_per_ms, also for interp), never below 0, and 0 for 0 ms or less.",
  "profiles": {
   "single_interp": {"model": "interp", "burst": 1, "valid_width_ms": [100, 400], "slope_ul_per_ms": 3.0413793103448272,
                     "intercept_ul": 464.48275862068994,
@@ -21,6 +21,8 @@
   {"profile": "linear", "ms": 125, "ul": 400.0, "extrapolated": false},
   {"profile": "linear", "ms": 250, "ul": 900.0, "extrapolated": true},
   {"profile": "linear", "ms": 20, "ul": 0.0, "extrapolated": true, "why": "never below 0"},
+  {"profile": "single_interp", "ms": 0, "ul": 0.0, "extrapolated": true, "why": "no pulse, not the line at 0 ms"},
+  {"profile": "single_interp", "ms": -5, "ul": 0.0, "extrapolated": true, "why": "no pulse"},
   {"profile": "no_model_burst3", "ms": 35, "ul": 1243.3333, "extrapolated": false, "why": "no model: segments"},
   {"profile": "no_model_burst3", "ms": 60, "ul": 1631.6667, "extrapolated": true}
  ]

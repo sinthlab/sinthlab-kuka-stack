@@ -9,6 +9,7 @@
 // (sinthlab_bringup/test/golden/reward_volume_cases.json) is checked against both.
 function profileVolume(p, ms) {
   ms = Number(ms);
+  if (ms <= 0) return { ul: 0, extrapolated: !(ms >= p.valid_width_ms[0] && ms <= p.valid_width_ms[1]) };   // no pulse
   const interp = (p.model || "interp") === "interp", pts = p.points, s = p.slope_ul_per_ms, c = p.intercept_ul;
   const [lo, hi] = p.valid_width_ms;
   const [w0, v0] = interp ? pts[0] : [lo, s * lo + c], [w1, v1] = interp ? pts[pts.length - 1] : [hi, s * hi + c];
