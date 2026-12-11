@@ -333,6 +333,119 @@ left-hand screws go through lip, lid and into the corner posts — **M3 × 14** 
   apart.
 - Every part, the wiring and the cables move to the 2U box unchanged.
 
+
+### Independent slide-in carriers for the solid shelf
+
+Each carrier sits on the existing shelf. A short tongue on the outboard side
+slides into a guide on the front rack rail. An M4 thumbscrew locks the tongue.
+The shelf carries the weight and the guide keeps the parked carrier in place.
+All installation hardware attaches to the rack rails or printed parts.
+
+Open the [two-plate Bambu Studio project](rack_slide_prints/independent_carriers_h2d.3mf)
+for the H2D with Bambu PETG Basic and a 0.4 mm nozzle. Plate 1 holds the
+reward-box shoe, both rack guides, and both tongues. Plate 2 holds the
+serial-adapter shoe. Slice the selected plate in Bambu Studio before printing.
+
+Print the [rack fit gauge](rack_slide_prints/rack_fit_gauge.stl) for the left
+rail first. It prints as a short guide and matching tongue. Hold a 4 mm shim
+between the underside of the rear channel and the shelf to align the guide.
+Check that two rack screws and washers can clamp its slot, the guide clears
+the shelf screw and Ethernet cable, and the tongue slides freely. The left
+gauge lined up by hand at the rack and the tongue slid smoothly. The locking
+check can also be done on an empty carrier during installation.
+
+Slide an M4 square nut all the way into the rectangular opening at the front
+of the guide. With the tongue seated, put an M4 × 20 mm screw and thin washer
+through its top slot. Tighten by hand and pull gently on the tongue to check
+that it stays put. Back the screw out until the tip clears, then check that
+the tongue slides out again. The full guide reaches 92 mm behind the rack
+mounting face. Check that space on both sides.
+
+Print the [adapter fit gauge](rack_shelf_prints/adapter_fit_gauge.stl) to confirm
+the adapter holes and screw-head clearance. The new shoe uses the same
+adjustable tab slots.
+
+| Print | Quantity | Position |
+|---|---:|---|
+| [Left guide](rack_slide_prints/left_guide.stl) and [left tongue](rack_slide_prints/left_tongue.stl) | 1 each | Serial adapter side |
+| [Right guide](rack_slide_prints/right_guide.stl) and [right tongue](rack_slide_prints/right_tongue.stl) | 1 each | Reward box side |
+| [Adapter shoe](rack_slide_prints/adapter_shoe.stl) | 1 | Turn it over after printing. Bolt the adapter tabs down before fitting the shoe. |
+| [Box shoe](rack_slide_prints/box_shoe.stl) | 1 | Set the box on the corner pads and secure it with a webbing strap up to 15 mm wide. |
+
+Hardware for the slide-in version:
+
+- **Rack guides.** Two existing rack-compatible screws and washers per
+  guide. Use nuts or clips compatible with the actual rails as needed.
+  Each guide has a 7.2 mm wide vertical slot.
+- **Tongues.** Two M4 × 20 mm machine screws and two M4 hex nuts per shoe.
+  Fit the nuts into the pockets underneath before placing the shoe on the shelf.
+- **Locks.** One M4 × 20 mm thumbscrew, thin washer, and M4 square nut per
+  guide. Insert the square nut from the front. Use a nut at most 7.5 mm
+  wide and 3.5 mm thick.
+- **Adapter.** Two low-profile M3 × 12 mm machine screws, wide underside
+  washers, and nuts if the adapter fit gauge confirms screw clearance.
+  Use the shoe's cable slots to tie down the outer jackets.
+
+The guide geometry is based on the rack photos and has a vertical adjustment
+slot. Use the gauge to confirm rail alignment and sliding fit before printing
+the full kit.
+The gauge and all six carrier parts were slice-checked with Bambu PETG Basic,
+an H2D 0.4 mm nozzle, textured PEI, 0.20 mm layers, four walls, 30% infill,
+and supports off. Use the STL orientations as exported.
+
+The OpenSCAD source lives in [rack_slide_carriers.scad](rack_slide_carriers.scad).
+Regenerate the STLs from this directory.
+
+```bash
+for piece in rack_fit_gauge left_guide right_guide left_tongue right_tongue adapter_shoe box_shoe; do
+    openscad -D "part=\"$piece\"" -o "rack_slide_prints/$piece.stl" rack_slide_carriers.scad
+done
+```
+
+### Bolt-through prototype for a perforated rack shelf
+
+This prototype uses holes in the shelf deck. For the rig's solid metal shelf,
+use a carrier retained by the rack rails. The adapter fit gauge below also
+works for checking the tab dimensions for a slide-in carrier.
+
+A steel shelf supports the enclosure and adapter side by side. Four printed
+corner stops raise the box 5 mm and locate it on the shelf. Two removable
+hold-downs hook over the lid edges. The adapter bolts through its end tabs to
+an independent open caddy with zip-tie slots for both cable jackets. Use the
+existing lid with four M3 × 10 mm self-tapping screws for plastic.
+
+| File in [rack_shelf_prints](rack_shelf_prints/) | Qty | Installation |
+|---|---|---|
+| [adapter_fit_gauge.stl](rack_shelf_prints/adapter_fit_gauge.stl) | 1 first | Seat the adapter and try one M3 screw per tab. Verify that the heads seat fully, the tabs lie flat, and both connectors remain accessible. |
+| [adapter_caddy.stl](rack_shelf_prints/adapter_caddy.stl) | 1 | Flip it after printing so the feet sit on the shelf. Bolt on the adapter first. Use two low-profile M3 × 12 mm machine screws if confirmed by the gauge, wide underside washers (about 18 mm OD), and M3 nuts sized to fit the 7 mm under-deck clearance. |
+| [box_corner.stl](rack_shelf_prints/box_corner.stl) | 4 | Turn the parts to face inward at the four bottom corners. Check that the assembled box clears the shelf, including any floor screw heads. |
+| [box_hold_down.stl](rack_shelf_prints/box_hold_down.stl) | 2 | Install on opposite sides. Rotate each part so its foot sits on the shelf and the hook overlaps the lid. Place the hooks clear of the lid screws. |
+
+The tab pitch is estimated at 101 mm from the adapter photos. The slots in
+the gauge and caddy share the same geometry. Try the gauge on the actual
+adapter before printing the caddy.
+
+The caddy feet use 140 mm nominal shelf-bolt spacing with front-to-back slots.
+Match these and the box restraints to the actual shelf slot pattern before
+installation. Start with six M4 × 16 mm machine screws for the corners and
+hold-downs, and two M4 × 25 mm screws for the caddy. Use wide washers and
+locknuts. Confirm bolt length and underside clearance on the chosen shelf.
+Use the shelf manufacturer's rack fasteners that match the rack rails.
+
+The box, lid, and new parts were slice-checked in Bambu Studio for an H2D
+with a 0.4 mm nozzle, Bambu PETG Basic, and textured PEI. Use the STL
+orientations as exported. The check used 0.20 mm layers, four walls, 30% infill,
+five top and bottom layers, and supports off.
+
+The source is [rack_shelf_mount.scad](rack_shelf_mount.scad). Regenerate from
+this directory after adjusting the parameters:
+
+```bash
+for piece in adapter_fit_gauge adapter_caddy box_corner box_hold_down; do
+    openscad -D "part=\"$piece\"" -o "rack_shelf_prints/$piece.stl" rack_shelf_mount.scad
+done
+```
+
 ---
 
 ## Building it
