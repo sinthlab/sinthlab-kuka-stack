@@ -1731,7 +1731,7 @@ still finds the runs.
 
 How the monkey did in a run is defined once, in [`helpers/run_stats.py`](sinthlab_bringup/sinthlab_bringup/helpers/run_stats.py) and, for a task's own numbers, in its file in `helpers/tasks/` (`correct` and `stats` in its `TaskSpec`). sessions.csv (and Today vs recent), the end-of-run summary with its notes line, and the Run view during a run all take them from there: the Run view over each number's window (the last 20 trials it counts), the other two over the whole run.
 
-- **Trials:** his trials. Stop and Pause (the operator's) and Foraging probes (nothing to complete) are counted apart (`n_stops`, `n_probes`).
+- **Trials:** his trials. Stop and Pause (the operator's) and Foraging probes (nothing to complete) are counted apart (`n_stops`, `n_probes`). The exception is a task whose unit is a session (Free Move, the Reach Map): with `session_sec` 0 a session only ever ends by Stop or Pause, so a session ended that way after its go cue is his and completed, and its movements and rewards count (it is still in `n_stops` too).
 - **Completed** (`pct_completed`): trials that ended in a response, right or wrong, of his trials that were not aborted. Aborted trials (go cue failed, safety trip, SmartPad mismatch) are rarely his doing and are counted apart (`n_aborted`).
 - **Correct** (`pct_right`, of `n_scored`): only where the task has a right answer and he can be wrong, by the task's rule: Cued Reaches on a rail, the first end reached on the cued tabs; Cued Reaches Free, the Cued tab; Chained Reaches, the goal, Felt L left out; the Color Rule, the end the colour means; N-Choice, a best direction.
 - **Time to outcome** (`median_latency_s`): from the go cue, over the completed trials.

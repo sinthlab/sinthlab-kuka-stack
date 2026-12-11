@@ -75,7 +75,10 @@ With `tare_calibration.enabled: false`, each session's quiet window measures the
 | `early_touch` | Hand on the apple in the quiet window or the go cue's preview | No | Early-touch tone (220 Hz); yellow flashes; quick park | Failure |
 | `smartpad_mismatch` | The SmartPad app's report at the end of the quiet window is not the full "Uniform 1000" profile, or is missing or stale | No | No go cue; the arm parks and the run holds until **Stop** | Aborted |
 | `go_cue_failed` | The ring or the speaker did not confirm the go cue | No | The arm stays at the start; press **Stop** | Aborted |
-| `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No (**Stop** also cancels pulses not yet sent) | | Aborted |
+| `safety_trip` | A safety limit | No | | Aborted |
+| `stop_requested`, `paused` | **Stop** or **Pause** | No (**Stop** also cancels pulses not yet sent) | | Completed once the session had its go cue; before it, the operator's |
+
+With `session_sec` 0, as shipped, **Stop** or **Pause** is how a session ends, so a session ended that way after its go cue counts as his session and as completed: its movements and rewards are in the end-of-run summary, `sessions.csv` and the Run view, the same rule as the [Reach Map](reach-map.md#outcomes-and-reward). In `trials.csv` its outcome stays `stop_requested` or `paused`.
 
 On **Long moves** the rewards come during the session: the event `long_move` (its length) with the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s. A movement pays if it is at least `long_move.min_m` long, at least `long_move.min_straightness` straight (0 = not checked) and at least `long_move.min_gap_sec` (1 s) after the last reward. The tone and the white ring come only with a reward that is given: with `reward_pulse.enabled` off, a long move is logged but shows no cue. `n_rewards` in `trials.csv` counts them; `success` counts only how the session ended.
 
