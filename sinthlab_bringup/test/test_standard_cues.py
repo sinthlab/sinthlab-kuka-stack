@@ -70,7 +70,7 @@ def _good(choices=True):
     f = {"audio_cue_play.frequency_hz": 1500, "audio_cue_play.duration_ms": 800,
          "audio_cue_reward.frequency_hz": 800, "audio_cue_reward.duration_ms": 800,
          "ring_cue.colours.go": [0, 255, 0, 0], "ring_cue.colours.reward": [0, 0, 0, 255],
-         "quiet_gate.flash_colour": [255, 200, 0, 0]}
+         "quiet_gate.flash_colour": [255, 200, 0, 0], "ring_cue.off_at": "move"}
     if choices:
         f.update({"centre_out.enabled": True,
                   "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 800})
@@ -88,6 +88,7 @@ def test_the_check_names_what_departs():
         ({"ring_cue.colours.reward": [0, 0, 255, 0]}, "ring_cue.colours.reward"),
         ({"ring_cue.colours.go": [255, 0, 0, 0]}, "ring_cue.colours.go"),
         ({"quiet_gate.flash_colour": [255, 0, 0, 0]}, "quiet_gate.flash_colour"),
+        ({"ring_cue.off_at": "go"}, "ring_cue.off_at"),
     ]
     for change, named in cases:
         problems = sc.cue_problems({**_good(), **change})
@@ -95,6 +96,11 @@ def test_the_check_names_what_departs():
     missing = {k: v for k, v in _good().items() if not k.startswith("audio_cue_wrong")}
     assert sc.cue_problems(missing) == [
         "audio_cue_wrong is missing (a task with choices plays the wrong-choice tone)"]
+    no_off_at = {k: v for k, v in _good().items() if k != "ring_cue.off_at"}
+    assert sc.cue_problems(no_off_at)[0].startswith("ring_cue.off_at is None")
+    forage = {**no_off_at, "forage.n_zones": 1}                     # Foraging: its ring shows the warm cue
+    assert sc.cue_problems(forage) == []
+    assert sc.cue_problems({**forage, "ring_cue.off_at": "move"})[0].startswith("ring_cue.off_at: Foraging")
     extra = {**_good(False), "audio_cue_wrong.frequency_hz": 400, "audio_cue_wrong.duration_ms": 800}
     assert len(sc.cue_problems(extra)) == 1 and sc.cue_problems(extra)[0].startswith("audio_cue_wrong: only")
 
@@ -138,7 +144,8 @@ def test_the_dashboard_shows_the_cues_read_only():
     cues = next(s for s in fixed if s["title"].startswith("Cues"))
     assert {r["name"]: r["value"] for r in cues["rows"]} == {
         **{f"{block}.{leaf}": v for block, tone in sc.TONES.items() for leaf, v in tone.items()},
-        "ring_cue.colours.go": sc.GREEN, "ring_cue.colours.reward": sc.WHITE, "quiet_gate.flash_colour": sc.YELLOW}
+        "ring_cue.colours.go": sc.GREEN, "ring_cue.colours.reward": sc.WHITE, "quiet_gate.flash_colour": sc.YELLOW,
+        "ring_cue.off_at": "move"}
     assert rows["ring_cue.colours.reward"]["hidden"] and rows["ring_cue.colours.go"]["hidden"]
     with pytest.raises(ValueError, match="standard cue"):
         p.set_edit("audio_cue_reward.frequency_hz", 1800)

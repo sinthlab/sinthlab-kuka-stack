@@ -71,7 +71,7 @@ def test_every_free_move_task_has_the_check_and_the_new_trial_end_settings(path)
     if path.name == "forage.yaml":
         assert off_at is None                                # its ring shows the warm-zone cue
     else:
-        assert off_at == ("move" if path.name in CUED else "go")
+        assert off_at == "move"                              # lit until he starts, in every task (2026-12-07)
         assert off_at in lp.choices_for("ring_cue.off_at")
 
 

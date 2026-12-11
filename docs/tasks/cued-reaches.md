@@ -24,7 +24,7 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
    - **Free, Any direction:** the whole ring; `target` is `any`. **Free, Cued:** one direction (right, left, down, up) from shuffled blocks; its quarter lights.
 
    On the rails the cue shows for 0.3 s before the go. In Free it shows for a time drawn per trial between `free_reach.cue_delay_min_sec` and `cue_delay_max_sec` (0.3 s each by default; longer gives an instructed delay).
-4. **The go.** The go tone (`cue_go`; 1500 Hz, 800 ms), then `armed`: the arm now follows his hand and the response clock starts. With `ring_cue.off_at: move` (the default) the cue stays lit until the arm has moved 1 cm (`cue_off`); `go` puts it out with the tone, `end` keeps it lit until the outcome. On Horizontal and Vertical the apple buzzes harder as it nears the goal end (`haptic.*`; the nearer end with **Either end**), silent around the centre.
+4. **The go.** The go tone (`cue_go`; 1500 Hz, 800 ms), then `armed`: the arm now follows his hand and the response clock starts. With `ring_cue.off_at: move` (the standard in every task but Foraging) the cue stays lit until the arm has moved 1 cm (`cue_off`); `go` puts it out with the tone, `end` keeps it lit until the outcome. On Horizontal and Vertical the apple buzzes harder as it nears the goal end (`haptic.*`; the nearer end with **Either end**), silent around the centre.
 5. **The reach.**
    - **Rails:** the arm within `centre_out.end_tol_m` (2 cm) of an end. It is the arm's own position along the rail, not the equilibrium, so a reach counts only when the arm is really there. An end never counts within 5 mm of the centre, so a hand that has not moved cannot score. In **Cued, can correct**, reaching the wrong end marks `wrong_end` and nothing else happens, with no tone: he can go on to the cued end. He must back off that end by twice the tolerance (on a short rail, back past the centre) before another arrival there counts.
    - **Free:** the part of the movement in the plane facing him (sideways and up / down) has gone `free_reach.distance_m` (5 cm) from where it started. Depth (toward or away from him) is free and not scored. In **Cued**, the reach is correct if it ends within `free_reach.cone_deg` (15°) of the cued direction, judged where it ends, so a curved path that corrects after a bump counts. With a perturbation planned, the apple jumps before he grips it (`jump`) or is bumped once he is on his way (`bump`); see [Variants](#free-3-d).
@@ -121,7 +121,6 @@ A jump comes before he holds the apple, so it drives the admittance's equilibriu
 - `centre_out.wrong_timeout_sec` (**Cued, one choice** only): a time-out at park after a wrong end. 0 s by default.
 - `quiet_window_sec`, or the staircase `quiet_ramp.*`: lengthen the wait as he learns to hold still.
 - `response_timeout_sec` (30 s): the Free YAML suggests shortening it over training, toward 1 s.
-- `ring_cue.off_at`: `move` keeps the cue in view for a monkey slow to start; `end` keeps it lit until the outcome, useful in **Cued, can correct**, where the cue still matters after a wrong end.
 - **Free:** `free_reach.distance_m`, `cone_deg` (15°, narrower is harder), `directions`, the cue delay, and `perturb.kind` / `probability`. A lower profile damping makes the same bump move the apple further.
 
 **Live, during a run**
@@ -153,7 +152,7 @@ Do these without a monkey, from `kuka test`, hand on the E-stop. First do Free M
 - [ ] **Vertical, hold.** Let go at a few heights on the rail: the arm stays where it is let go.
 - [ ] **No creep.** Untouched on either rail, the arm does not drift. If it does, turn on `free_move.debug_log_enabled` (Per-run), push the arm to a few points along the rail, let go and read the force at rest: a reading that changes with position is the cause.
 - [ ] **Ring.** From the chair, the cued quarter is on the side of its end (Diagnostics › Visual cue, **Quarter 0** to **3**, with the arm at the start pose). If `quarter_down` / `quarter_left` lights the wrong end, swap it with `quarter_up` / `quarter_right`.
-- [ ] **Go cue light.** With `off_at: move` the cue stays lit after the go tone until the arm moves, then goes out; with `end` it stays until the outcome.
+- [ ] **Go cue light.** The cue stays lit after the go tone until the arm moves, then goes out (`ring_cue.off_at: move`, fixed in every task but Foraging).
 - [ ] **Restricted cued.** Pushed toward the closed end, the arm stops at the centre (a soft wall).
 - [ ] **Cued, can correct.** The wrong end does nothing (`wrong_end` in the log); going on to the cued end pays.
 - [ ] **Cued, one choice.** A wrong end plays the low (400 Hz) tone and parks promptly, and `wrong_timeout_sec` is added at park. A cued end plays the 800 Hz tone with the white ring.
@@ -203,6 +202,7 @@ Seen so far (the first session with a monkey, by 2026-11-25): the arm crept alon
 - Open: Free has no haptic guidance (no `haptic` block). Its force sensor is recorded; reading it for a release abort is still to build (consolidation plan, Phase 2).
 - Open: the criterion for moving from one tab to the next, and whether **Either end** comes last (as the rail YAMLs have it) or first.
 - Ideas in the code, not built: trigger the jump from hand proximity once camera tracking is live (the delay after the go stands in for it), and read a touch sensor for the grip.
+- 2026-12-11 (Zach, 2026-12-07): `ring_cue.off_at: move`, the setting these tasks already used, is now the standard in every task but Foraging: fixed, and checked by CI in every task YAML. `end` is no longer offered.
 - 2026-12-05 (Zach): Rails (switchable) gets Horizontal's and Vertical's haptic guidance and force-sensor recording, so it can replace them once rig-checked. One ramp serves both rails: the buzz starts 5 cm from the goal (Horizontal alone uses 10 cm, which would buzz from the centre of the 7 cm vertical rail).
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#40, Zach, after a session on this task): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. Before, the valve clicked first and the tone followed.
@@ -235,7 +235,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 58 live, 63 per-run |
+| Settings | 57 live, 63 per-run |
 
 #### On the front page (Task tab)
 
@@ -244,7 +244,6 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Max repeats at the same end | `centre_out.max_repeats` | `3` | 0 – 20 | Live | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | End tolerance [m] | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | Live | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
 | Time-out after a wrong choice [s] | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | Live | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
-| Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 
 #### From the monkey's profile
@@ -272,7 +271,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Right (`reach.right_m`) | `free_move.rail_max_m` | `0.15` | Per-run |
 
 <details>
-<summary>All live settings (58)</summary>
+<summary>All live settings (57)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -332,7 +331,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[1, 3]` | 0 – 3 | the right and left quarters, 0-3 |
 
 </details>
@@ -440,7 +438,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 58 live, 63 per-run |
+| Settings | 57 live, 63 per-run |
 
 #### On the front page (Task tab)
 
@@ -449,7 +447,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Max repeats at the same end | `centre_out.max_repeats` | `3` | 0 – 20 | Live | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | End tolerance [m] | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | Live | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
 | Time-out after a wrong choice [s] | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | Live | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
-| Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 
 #### From the monkey's profile
@@ -477,7 +474,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Up (`reach.up_m`) | `free_move.rail_max_m` | `0.07` | Per-run |
 
 <details>
-<summary>All live settings (58)</summary>
+<summary>All live settings (57)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -537,7 +534,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 2]` | 0 – 3 | the up and down quarters, 0-3 |
 
 </details>
@@ -645,7 +641,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 61 live, 65 per-run |
+| Settings | 60 live, 65 per-run |
 
 #### On the front page (Task tab)
 
@@ -655,7 +651,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Max repeats at the same end | `centre_out.max_repeats` | `3` | 0 – 20 | Live | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | End tolerance [m] | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | Live | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
 | Time-out after a wrong choice [s] | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | Live | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
-| Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 
 #### From the monkey's profile
@@ -685,7 +680,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Up (`reach.up_m`) | `rails.up_m` | `0.07` | Per-run |
 
 <details>
-<summary>All live settings (61)</summary>
+<summary>All live settings (60)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -748,7 +743,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | every quarter (the centre-out cue lights only the cued end's), 0-3 |
 
 </details>
@@ -859,7 +853,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 71 live, 68 per-run |
+| Settings | 70 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -882,7 +876,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Bump after pulling [m] | `perturb.bump_at_m` | `0.025` | 0.005 – 0.14 | Live | the bump comes once he has gone this far along the cued direction [m] *Only in: Cued.* |
 | Bump depth force [N] | `perturb.bump_depth_force_n` | `3.0` | 0 – 15 | Live | the bump's depth part [N]; 0 = none (3 N for 0.15 s at 50 N s/m: 0.9 cm uncorrected) *Only in: Cued.* |
 | Bump depth vs his movement | `perturb.bump_depth_rules` | `["against", "with"]` |  | Live | against \| with (his depth movement at the onset) \| toward \| away (fixed) *Only in: Cued.* |
-| Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 
 #### From the monkey's profile
@@ -908,7 +901,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (71)</summary>
+<summary>All live settings (70)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -981,7 +974,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | unused here: the trial's cue sets the quarters (0 up, 1 right, 2 down, 3 left) |
 
 </details>
