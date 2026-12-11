@@ -215,10 +215,82 @@ def test_a_search_with_the_warm_cue_a_reward_flash_and_the_end(monkeypatch):
     assert ring.state() == "off"                                                  # the flash is over
     arm.pos = z1.copy()
     tick(node)
-    assert got == ["forage_done"] and paid == [0, 1]
+    # Zone 1 came within 0.42 s of zone 0 (real time, in the control's queue: 120 ms pulse + 300 ms gap), so its
+    # pulse is queued: the trial ends when it goes, with the white ring, not before.
+    assert got == [] and paid == [0, 1] and ("zone", 1) in marks
+    clock.t += 0.5
+    tick(node)
+    assert got == ["forage_done"]
     r = mon.result()
     assert r["found"] == [0, 1] and r["n_found"] == 2 and r["path_m"] > 0
     assert r["paid"] == [0, 1] and mon.last_paid()
+
+
+def queued_monitor(monkeypatch, delay_ms, **over):
+    """The monitor with a stand-in for the reward queue: every zone pays, its pulse delay_ms after it is earned (as
+    when the previous zone's reward still holds the queue: ExperimentControl's `delay_ms`)."""
+    clock = Clock()
+    monkeypatch.setattr(fa, "time", clock)
+    node, arm, ring, marks = kit.FakeNode({**yaml_params(), "subject": "M1", **over}), FakeArm(), FakeRing(), []
+
+    def mark(e, a=None):
+        marks.append((e, a))
+        return {"output": 4, "ms": 120, "count": 1, "gap_ms": 300, "delay_ms": delay_ms} if e == "zone" else None
+    mon = fa.ForageMonitor(node, arm, ring, mark)
+    return node, arm, ring, mon, marks, clock
+
+
+def test_a_queued_zone_reward_lights_the_ring_with_its_pulse_not_before(monkeypatch):
+    """Section 3, item 7 of the 2026-12-06 review: a zone earned while the previous zone's reward is still going
+    gets its pulse and tone later; the white ring waits for them, then shows for REWARD_FLASH_SEC."""
+    node, arm, ring, mon, marks, clock = queued_monitor(monkeypatch, 400.0, **{"forage.n_zones": 2,
+                                                                            "forage.zone_radius_m": 0.02})
+    mon.pick(1)
+    got, paid = [], []
+    mon.start(paid.append, got.append)
+    arm.pos = mon.zones[0].copy()
+    tick(node)
+    assert paid == [0] and ("zone", 0) in marks and ring.state() != "reward"      # earned; its pulse is queued
+    clock.t += 0.39
+    tick(node)
+    assert ring.state() != "reward"
+    clock.t += 0.02                                                                  # the pulse goes (0.40 s)
+    tick(node)
+    assert ring.state() == "reward"
+    clock.t += 0.98
+    tick(node)
+    assert ring.state() == "reward"                                                  # 1 s from the pulse ...
+    clock.t += 0.03
+    arm.pos = np.zeros(3)
+    tick(node)
+    assert ring.state() == "off" and got == []                                       # ... then over
+
+
+def test_the_last_zone_ends_the_trial_when_its_pulse_goes(monkeypatch):
+    """The trial's end shows the white ring (reward_shown) until the arm leaves: with the last zone's pulse queued,
+    forage_done waits for it, so that ring too comes with the juice."""
+    node, arm, ring, mon, marks, clock = queued_monitor(monkeypatch, 300.0, **{"forage.n_zones": 1,
+                                                                            "forage.zone_radius_m": 0.02})
+    mon.pick(1)
+    got, paid = [], []
+    mon.start(paid.append, got.append)
+    arm.pos = mon.zones[0].copy()
+    tick(node)
+    assert paid == [0] and got == [] and ring.state() != "reward"
+    assert mon.all_found()                 # a time limit now is forage_done, not a miss (ForageRunner.timeout_outcome)
+    clock.t += 0.31
+    tick(node)
+    assert got == ["forage_done"] and mon.last_paid() and not mon.all_found()
+
+
+def test_an_unqueued_reward_lights_the_ring_at_once(monkeypatch):
+    node, arm, ring, mon, marks, clock = queued_monitor(monkeypatch, 0.0, **{"forage.n_zones": 2,
+                                                                          "forage.zone_radius_m": 0.02})
+    mon.pick(1)
+    mon.start(lambda i: None, lambda why: None)
+    arm.pos = mon.zones[0].copy()
+    tick(node)
+    assert ring.state() == "reward"
 
 
 def test_without_rewards_a_zone_is_counted_with_no_reward_cue(monkeypatch):
