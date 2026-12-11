@@ -8,6 +8,7 @@ as the tasks name them: up = +Z, right = +Y, down = -Z, left = -Y.
 
 The map is per-run and shared: config_source/shared.yaml holds it once, and CI checks that every task with
 it has the same one (test/test_ring_map.py). If the ring is remounted, change it there and run build.py.
+The dashboard checks a map edited for one run (settings_check.py) before the node would refuse it.
 Pure Python, no ROS.
 """
 from __future__ import annotations
@@ -34,6 +35,15 @@ def problem(values: Mapping[str, object]) -> Optional[str]:
     if len(set(quarters)) != QUARTERS:
         return f"{PREFIX}*: each direction needs its own quarter, got {dict(zip(DIRECTIONS, quarters))}"
     return None
+
+
+def settings_problem(values: Mapping[str, object]) -> Optional[str]:
+    """A task's settings (dotted names -> values): what is wrong with its map, or None. A task without the map
+    (it lights no direction) has nothing to check. The dashboard runs this on an edit and at Start
+    (settings_check.py), so a bad map is refused before the node would refuse to start."""
+    if not any(name.startswith(PREFIX) for name in values):
+        return None
+    return problem({d: values[PREFIX + d] for d in DIRECTIONS if PREFIX + d in values})
 
 
 def quarter_map(get: Callable[[str], object]) -> Dict[str, int]:

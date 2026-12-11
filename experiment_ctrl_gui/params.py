@@ -28,6 +28,8 @@ RUNS_DIR = Path(__file__).resolve().parent / "runs"
 # not left to block Start. Name -> why it went.
 RETIRED_SETTINGS = {
     "force_release.snatch": "the snatch is the standard in every task (no release option)",
+    **{f"centre_out.quarter_{d}": f"the ring's direction map is ring_cue.quarter_of.{d}, one map for every task "
+       "that cues a direction" for d in ("left", "right", "down", "up")},
 }
 
 

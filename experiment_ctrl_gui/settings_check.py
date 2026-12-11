@@ -19,7 +19,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import experiments as ex   # puts sinthlab_bringup on the path
 import kinematics
-from sinthlab_bringup.helpers import stiffness_profiles, tasks
+from sinthlab_bringup.helpers import ring_map, stiffness_profiles, tasks
 
 START, EDIT, LIVE = "start", "edit", "live"
 EVERYWHERE = (START, EDIT, LIVE)
@@ -43,6 +43,9 @@ CHECKS: Sequence[Check] = (
                   "checks it)"),
     Check("floor", lambda key, v, subject: kinematics.floor_problem(v), EVERYWHERE,
           fix="Change the floor or the pose on the Per-run tab", only_after=kinematics.FLOOR_RELEVANT),
+    Check("ring map", lambda key, v, subject: ring_map.settings_problem(v), (START, EDIT),
+          fix="Give each direction its own quarter (ring_cue.quarter_of) on the Per-run tab",
+          why_not="live: the map is per-run, so it never changes during a run"),
     # The task's own (TaskSpec.check in helpers/tasks/: Foraging's zones, the maze's layout, the free reaches' box).
     Check("the task's own", lambda key, v, subject: tasks.check(key, v, subject), EVERYWHERE),
     Check("SmartPad settings", lambda key, v, subject: stiffness_profiles.task_settings_problem(key, v), (START,),
