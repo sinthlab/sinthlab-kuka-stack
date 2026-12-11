@@ -4,7 +4,7 @@
 const MZ = { sig: null, running: null };
 function mazeApplies() { return !!(S.params[S.selected]?.params || []).some((p) => p.name === "maze.turns"); }
 function renderMazeCard() {
-  const running = paramMode() === "running";
+  const mode = paramMode();
   viewCard(!!(statusLive() || (S.app && S.app.runner.state !== "idle")));
   if (!mazeApplies()) { MZ.sig = null; return; }
   // Drawn again when a setting it is made from changes (the maze's, the box's), or the run starts or ends.
@@ -12,10 +12,10 @@ function renderMazeCard() {
   const mine = (n) => n.startsWith("maze.") || n.startsWith("free_move.box.");
   const vals = data.params.filter((p) => mine(p.name)).map((p) => [p.name, p.value]);
   const live = s ? Object.entries({ ...(s.live || {}), ...(s.pending || {}) }).filter(([n]) => mine(n)) : [];
-  const sig = JSON.stringify([S.selected, running, S.app?.subject, vals, live]);
+  const sig = JSON.stringify([S.selected, mode, S.app?.subject, vals, live]);
   if (sig === MZ.sig) return;
   MZ.sig = sig;
-  const box = $("#maze-box"); box.innerHTML = ""; box.appendChild(mazePreview(running ? "running" : "idle"));
+  const box = $("#maze-box"); box.innerHTML = ""; box.appendChild(mazePreview(mode));
 }
 
 // The generated maze (maze_gen): drawn from the server (helpers/maze_gen.py builds it, so the drawing
