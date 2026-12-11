@@ -1652,9 +1652,26 @@ function wireHistory() {
   if (back) back.onclick = () => { SV.histSubject = null; refreshSession(true); };
   const h = SV.hist;
   const apply = async (pairs) => {
-    for (const [name, val] of pairs) await act(() => api(`/api/params/${sessionKey()}`, { name, value: parseVal(val) }));
+    // Settings that go together (Foraging's zone count and radius) can be refused in one order and fit in the
+    // other, so a refused one is tried again once the rest are in, while that lets another through.
+    let left = pairs, why = {};
+    for (let progress = true; left.length && progress;) {
+      const refused = [];
+      for (const [name, val] of left) {
+        try {
+          const r = await api(`/api/params/${sessionKey()}`, { name, value: parseVal(val) });
+          if (r?.warning) toast(r.warning, "err");
+        }
+        catch (e) { refused.push([name, val]); why[name] = e.message; }
+      }
+      progress = refused.length < left.length;
+      left = refused;
+    }
     await loadParams(sessionKey(), true); renderExperiments(); renderControls();
-    toast(pairs.length ? `${pairs.length} ${pairs.length === 1 ? "setting copied" : "settings copied"} for the next run` : "Already the same as last session", "ok");
+    const n = pairs.length - left.length, copied = `${n} ${n === 1 ? "setting copied" : "settings copied"} for the next run`;
+    if (!pairs.length) toast("Already the same as last session", "ok");
+    else if (!left.length) toast(copied, "ok");
+    else toast(`${copied}; ${left.length} refused: ${left.map(([name]) => `${name} (${why[name]})`).join("; ")}`, "err");
     refreshSession(true);
   };
   const same = $("#hist-same");
