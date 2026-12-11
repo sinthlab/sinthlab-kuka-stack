@@ -30,6 +30,17 @@ def test_no_reason_contains_the_csv_event_joiner():
     assert not any("|" in hint for hint in cf.HINTS.values())
 
 
+def test_the_first_colon_splits_what_failed_from_the_hint():
+    """The dashboard shows the part before the first ": " as the phase, and the rest as the hint: what failed never
+    contains a colon, and every reason has a hint after it."""
+    for stage in ("preview", "release"):
+        for missing in (set(), {"visual"}, {"audio"}, {"audio", "visual"}):
+            what, sep, hint = cf.go_cue_reason(stage, missing, 250).partition(": ")
+            assert sep and ":" not in what
+            assert "within 250 ms" in what or "later than 250 ms" in what
+            assert hint and all(h in cf.HINTS.values() for h in hint.split("; "))
+
+
 def test_a_silent_tone_at_the_go_is_named(monkeypatch):
     node, gate, audio, quiet, ready, clock, commands, events = gf.make_gate(monkeypatch)
     gate.start(lambda label: None, visual_enabled=True, keep_lit=True)
