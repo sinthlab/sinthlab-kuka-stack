@@ -90,7 +90,9 @@ def test_missing_preview_does_not_play_go(monkeypatch):
     gate.start(VisualCue(node, label="play", on_complete=None).preview, visual_enabled=True)
     clock[0] = 0.26
     gate._poll()
-    assert events[-1] == ("go_cue_failed", "visual")
+    assert events[-1][0] == "go_cue_failed"
+    assert events[-1][1].startswith("the ring did not confirm the preview within 250 ms: check the cue board's link")
+    assert node.log.text("error") == f"Go cue not confirmed: {events[-1][1]}. The arm is staying at the start. Press Stop to end the run."
     assert commands[-1] == ("/off", "ring_off")
     audio.start.assert_not_called()
     ready.assert_not_called()

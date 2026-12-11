@@ -108,7 +108,7 @@ Do these without a monkey, from `kuka test`, with the chair empty.
 - **First move refused** (phase `park_mismatch`; pill **Refused**): the arm's elbow bends the other way from the maze's park, or is nearly straight, so the run's first move would cross a straight elbow. No trial starts and the arm stays where the SmartPad app left it. Press **Stop**, restart the SmartPad app with the maze selected on the dashboard, then **Start** again. (The current app normally asks for **Use** at **Start** instead, so this means an older app or one the dashboard cannot hear.) A **Stop** or **Pause** before the first move also holds the arm there.
 - **SmartPad profile wrong** (`smartpad_mismatch`): the arm holds at park with the reason in the log. Press **Stop**, select the profile on the SmartPad, and start again.
 - **No valid robot state. Quiet window waiting (check FRI)** (`quiet_state_wait`): the quiet window counts only fresh, valid readings and waits until they come back (`quiet_state_ok`). Check FRI; **Stop** or **Pause** ends the trial.
-- **Go cue not confirmed** (`go_cue_failed`): the log says so and the arm stays at the start: press **Stop**.
+- **Go cue not confirmed** (`go_cue_failed`): the log says which part (the ring or the tone) and at which stage, with what to check, and the arm stays at the start: press **Stop**.
 - **Pause**, not **Stop**, for a break. A Stop and a new Start the same day still give the same maze with `maze.seed` 0. **Stop** cancels any reward pulse not yet sent; **Pause** lets an earned reward finish while the arm parks.
 
 No problems recorded yet with a monkey.
