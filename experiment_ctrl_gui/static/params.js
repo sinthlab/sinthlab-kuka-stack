@@ -206,6 +206,14 @@ function renderParams(force = false) {
   if (!root.children.length) root.innerHTML = `<p class="muted">${view === "task" && !f ? "This task has no additional settings in this view." : `No settings${f ? " match the filter" : ""}.`}</p>`;
 }
 
+// A refused edit: draw the settings again at once, so the field shows the value in force, not the refused one. The
+// usual redraw waits while a field has focus, and that may be the field the refused value was typed in, or the
+// next one the user moved to; focus goes back to it.
+function putBackRefused() {
+  const at = document.activeElement?.getAttribute("aria-label");
+  renderParams(true);
+  if (at) $("#params").querySelector(`[aria-label="${CSS.escape(at)}"]`)?.focus();
+}
 function paramRow(p, mode, liveVals, pending, groups = {}) {
   const row = document.createElement("div"); row.className = "param";
   const isLiveRunning = p.tier === "live" && mode === "running";
@@ -230,10 +238,11 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
     const commit = async (v) => {
       if (isLiveRunning) {
         const r = await act(() => api("/api/live", { name: p.name, value: v }), `${p.name}`);
-        if (!r) renderParams(true);        // rejected: put the control back to the real value
+        if (!r) putBackRefused();
       } else {
         const r = await act(() => api(`/api/params/${S.selected}`, { name: p.name, value: v }));
         await loadParams(S.selected, true);
+        if (!r) putBackRefused();
         if (r) toast(`${p.name} = ${fmtVal(r.value)} for the next run` +
                      (p.linked && p.linked.length ? ` (and ${p.linked.length} linked)` : ""), "ok");
       }
