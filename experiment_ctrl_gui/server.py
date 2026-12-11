@@ -974,7 +974,8 @@ class App:
         return {"ok": True, "message": "nothing was launched"}
 
     def stop(self) -> dict:
-        if self.tare_all is not None:            # Stop also ends Calibrate all: the next launch never starts
+        ended_all = self.tare_all is not None
+        if ended_all:                            # Stop also ends Calibrate all: the next launch never starts
             self.tare_all = None
             self.runner.emit("Calibrate all ended by Stop: the start poses not yet measured keep no calibration.",
                              "warn")
@@ -982,6 +983,8 @@ class App:
             return self.cancel_start()
         exp = self.running_experiment()
         if not self.runner.running():
+            if ended_all:           # between two of its launches: ending the sequence was all there was to stop
+                return {"ok": True, "message": "Calibrate all ended; no launch was running."}
             if exp and not self._own_heartbeat(self.status() or {}):
                 raise RuntimeError("This experiment was started outside the dashboard; stop it with "
                                    "Ctrl-C in its terminal.")
