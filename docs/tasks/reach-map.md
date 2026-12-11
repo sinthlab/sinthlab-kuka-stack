@@ -10,7 +10,7 @@ Measure reach in each direction and save the results to the monkey’s profile.
 - **One trial** is one free-movement **session**, by default until **Stop**: he moves the arm left, right, up and down in the frontal plane (no movement toward or away from him), inside a box.
 - **Juice:** on **Long moves**, every movement of at least `long_move.min_m` (6 cm), as it ends. On **New best**, a movement that goes farther in its direction than any before it this run.
 - **Variants:** two tabs, **Long moves** (start here) and **New best**, switchable during a run (from the next session).
-- **Where it sits:** pre-training, once or twice per animal, after Free Move and before the rail tasks.
+- **Where it sits:** in the monkey's profile, not the task menu: **Profile…**, then **Run the Reach Map…** in its Reach section, which selects it; **Start** runs it. It measures the monkey rather than training him, once or twice per animal (he sits in the same place every day), after Free Move and before the rail tasks.
 - **Arm:** the free-move node at the vertical tasks' start (5 cm below the maze start, the middle of the arm's vertical span), `free_move.rail_axis: frontal`, its own box. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard allows for this task), damping 0.7, elbow 30, park elbow positive.
 - **Unusual:** the Run pane is the map. **Save** writes the reach to the profile of the monkey recorded in the run, and only to his.
 
@@ -77,7 +77,7 @@ Suggested; not yet tried with a monkey.
 1. **Before this task:** Free Move, so he handles the arm and the feel is in his profile.
 2. **Long moves** until he moves in every direction, then **New best**, back to **Long moves** when the rewards thin out, and **New best** again.
 3. **Enough data:** the map needs at least 5 outward movements in a direction before it gives a reach there. The **Directions** tile shows how many directions have that.
-4. **Then:** save the reach and go on to Restricted Move or Cued Reaches, whose rail ends now fit him.
+4. **Then:** save the reach and go on to Cued Reaches, whose rail ends now fit him.
 
 Run it once or twice per animal.
 
@@ -126,6 +126,8 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-05 (Zach): the top bar reads as the steps of a session (Monkey, Set-up, Task, Reward), and the Reach Map moves from the task menu into the monkey's profile (**Profile…**): it is run once or twice per animal, not every day.
+- 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#25, Zach): no session waits for release; a timed session's end holds 0.5 s, then the snatch (`snatch_wait`, `snatch`).
 - 2026-12-04 (#37, Zach): the standard cues. Each reward plays the 800 Hz, 0.8 s reward tone (it was 1800 Hz, 0.3 s) with the white ring, only when the reward is given; the unpaid session end has no tone (it played the 800 Hz end tone).
@@ -138,26 +140,25 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 - 2026-11-23: built (Zach), with the monkey profiles: Free Move in the frontal plane from the vertical tasks' start, **Long moves** or **New best**, the comfortable reach as the 80th percentile.
 - Open (Zach): the dashboard README says both tabs can be selected during a run, but a tab click applies only from the next session; with the default `session_sec` 0 that needs **Pause** and **Resume**. Should `long_move.reward` apply within a session here?
 - Open (Zach): the box reaches 6 cm up, but the default vertical rail runs 7 cm up. Up will usually read as arm-limited, and a saved up reach can be no more than about 6 cm.
-- Open: the apple's force sensor is not recorded in this task (no `end_effector.fsr_rate_hz` in `reach_map.yaml`).
 
 ## Settings reference
 
 <!-- BEGIN GENERATED: reference (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
-Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run. In this task a trial is a whole session, so a change applies from the next session: with an untimed session (`session_sec` 0), only after **Pause** and **Resume**; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
+Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `live_params.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML's source in `sinthlab_bringup/config_source/` and run its `build.py` ([Task settings files](../../README.md#task-settings-files)), then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run. In this task a trial is a whole session, so a change applies from the next session: with an untimed session (`session_sec` 0), only after **Pause** and **Resume**; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
 
 ### `reach_map`
 
 | | |
 |---|---|
-| Dashboard | Pre-training › Reach Map |
+| Dashboard | Monkey › Profile… › Reach Map |
 | Tabs | **Long moves** · New best (default in bold). They set `long_move.reward`, live: clicking a tab during a run switches from the next session. |
 | Parameter file | [`reach_map.yaml`](../../sinthlab_bringup/config/reach_map.yaml) |
-| Launch file | [`iiwa7_reach_map.launch.py`](../../sinthlab_bringup/launch/iiwa7_reach_map.launch.py) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=reach_map` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 58 live, 67 per-run |
+| Settings | 58 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -221,7 +222,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `reach_map.min_m` | `0.03` | 0 – 0.1 | reaches closer than this to the start never count [m] |
 | `reach_map.percentile` | `80.0` | 50 – 100 | dashboard: a direction's reach = this percentile of its movements' reaches (comfortable reach) [%] |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the current session ends) |
+| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
@@ -240,10 +241,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `response_timeout_sec` | `30.0` | 2 – 600 | the arm not moved more than quiet_gate.move_m within this long after the go cue -> the session ends (event response_timeout), park [s] |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
-| `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | Cabinet address for pulse commands (UDP port 30002) |
+| `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
-| `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | Time each pulse stays high [ms], from 10 to 5000 |
+| `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
 | `reward_pulse.enabled` | `true` |  | send the reward pulse for every rewarded movement (Long moves or New best); no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
@@ -258,7 +259,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (67)</summary>
+<summary>All per-run settings (68)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -300,7 +301,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_max_n` | `10.0` |  | a resting force above this means someone touched it: keep the previous tare [N] |
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
-| `free_move.rail_axis` | `"frontal"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` | frontal = free in the plane facing the monkey (base Y and Z); fixed in this task |
+| `free_move.rail_axis` | `"frontal"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | frontal = free in the plane facing the monkey (base Y and Z); fixed in this task |
 | `free_move.box.preset` | `"custom"` | `standard` · `more_x` · `most_x` · `centred` · `custom` | standard \| more_x \| most_x \| centred \| custom (the six values below) |
 | `free_move.box.x_min_m` | `-0.05` |  | (custom) back: how far toward -X from the start [m], &lt;= 0 |
 | `free_move.box.x_max_m` | `0.03` |  | (custom) forward: how far toward +X, toward the subject, from the start [m], >= 0 |
@@ -327,6 +328,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `tare_calibration.steady_n` | `1.5` | 0.3 – 10 | every 0.25 s of the reading must stay this close to its mean, else it was touched: pause, Resume redoes it [N] |
 | `tare_calibration.wait_for_resume` | `true` |  | after a calibration at Start: true = hold at park until Resume (bring the monkey in first); false = start the first trial at once |
 | `nsp_sync.experiment_start_output` | `3` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed once per run, before trial 1 |
+| `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
 
@@ -346,6 +348,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
+- `longest_move_m`: the longest movement of the run [m]
 - `n_movements`: movements in the run
 - `n_long_moves`: rewarded movements
 

@@ -1,14 +1,10 @@
 """The dashboard's demo shows the snatch's hold only after outcomes the orchestrators end with the snatch."""
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
-import ros_bridge  # noqa: E402
+import ros_bridge
 
 
 def phases_after(outcome, effective, parks_at_once=False):
@@ -36,7 +32,7 @@ SNATCH = {"force_release.snatch_after_sec": 0.5}
 
 
 @pytest.mark.parametrize("outcome", ["reach", "reach_wrong", "choice", "choice_unrewarded", "goal", "forage_done",
-                                     "session_end", "snap", "response_timeout"])
+                                     "session_end", "response_timeout"])
 def test_outcomes_that_snatch_show_the_hold(outcome):
     assert phases_after(outcome, SNATCH)[-3:] == ["snatch_wait", "snatch", "recover_start"]
 
@@ -51,4 +47,4 @@ def test_a_wrong_reach_under_cued_one_choice_parks_at_once():
 
 
 def test_tasks_without_the_snatch_show_no_hold():
-    assert "snatch_wait" not in phases_after("goal", {})      # the maze, restricted plane
+    assert "snatch_wait" not in phases_after("goal", {})      # a task without the snatch setting

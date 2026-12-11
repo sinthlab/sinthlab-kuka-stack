@@ -4,29 +4,16 @@ trials.csv counts them.
     python3 -m pytest sinthlab_bringup/test
 """
 import json
-import sys
 import time
 from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
 
+from sinthlab_bringup.helpers import live_params, outcome_tables as ot
+from sinthlab_bringup.helpers.experiment_control import ExperimentControl
+
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from test_centre_out_monitor import _stub  # noqa: E402  (ROS stand-ins where ROS is missing)
-
-_stub("rclpy.qos", DurabilityPolicy=object, QoSProfile=object, ReliabilityPolicy=object)
-_stub("rcl_interfaces")
-_stub("rcl_interfaces.msg", SetParametersResult=object)
-_stub("std_msgs")
-_stub("std_msgs.msg", String=object)
-_stub("std_srvs")
-_stub("std_srvs.srv", Trigger=object)
-
-from sinthlab_bringup.helpers import live_params, outcome_tables as ot  # noqa: E402
-from sinthlab_bringup.helpers.experiment_control import ExperimentControl  # noqa: E402
 
 
 class FakePulser:
@@ -117,7 +104,7 @@ def test_trials_csv_counts_every_pulse():
 
 def test_burst_settings_are_live_with_limits():
     assert live_params.is_live("colour_rule", "reward_pulse.count")
-    assert live_params.is_live("maze", "reward_pulse.gap_ms")
+    assert live_params.is_live("maze_gen", "reward_pulse.gap_ms")
     assert live_params.check_value("reward_pulse.count", 3) is None
     assert live_params.check_value("reward_pulse.count", 0) is not None
     assert live_params.check_value("reward_pulse.gap_ms", 50) is not None
@@ -282,10 +269,10 @@ class _Clock:
 
 def recorder(tmp_path, on_event):
     """TrialRecorder without ROS: mark(), stop_and_save() and note_rewards_cancelled()."""
-    import test_centre_out_monitor as stubs
+    import testkit as kit
     from sinthlab_bringup.actions.trial_recorder import TrialRecorder
     rec = TrialRecorder.__new__(TrialRecorder)
-    node = stubs.FakeNode({})
+    node = kit.FakeNode({})
     node.get_clock = lambda: _Clock()
     rec._node, rec._experiment, rec._save_dir, rec._on_event = node, "move_horizontal", str(tmp_path), on_event
     rec._last_msg, rec._fh, rec._writer, rec._docs_written = None, None, None, False

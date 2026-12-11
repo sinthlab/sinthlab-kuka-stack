@@ -8,21 +8,18 @@ stopping; a paid session end played it only as the arm left, 0.5 s later.
     python3 -m pytest sinthlab_bringup/test/test_reward_tone_with_pulse.py
 """
 import re
-import sys
 import time
 from pathlib import Path
 from unittest.mock import Mock
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+import test_reward_burst as rb  # (a real ExperimentControl without ROS; imported before any test
+import test_forage as tf  #      mocks the module out)
+import test_trial_guards as guards
+from sinthlab_bringup.helpers.experiment_control import REWARD_EVENTS
 
-import test_reward_burst as rb  # noqa: E402  (a real ExperimentControl without ROS; imported before any test
-import test_forage as tf  # noqa: E402       mocks the module out)
-import test_trial_guards as guards  # noqa: E402
-from sinthlab_bringup.helpers.experiment_control import REWARD_EVENTS  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 OUT = ROOT / "sinthlab_bringup/orchestrators"
 
@@ -111,7 +108,7 @@ def test_a_reach_starts_the_tone_just_before_its_pulse(monkeypatch):
     node = guards._trial_node(monkeypatch, mode="either")
     c, tone, tl = wired()
     free_move(monkeypatch, node, c, tone, tl)
-    node.on_reach("right", True)
+    guards.reach(node, "right", True)
     assert tl.names() == ["mark reach", "tone", "pulse", "mark trial_end", "mark snatch_wait"]
     assert_tone_then_pulse(tl, "reward on reach")
     node.ring.reward.assert_called_once()
@@ -122,16 +119,16 @@ def test_a_wrong_reach_plays_the_wrong_tone_and_no_reward_tone(monkeypatch):
     node = guards._trial_node(monkeypatch, mode="either")
     c, tone, tl = wired()
     free_move(monkeypatch, node, c, tone, tl)
-    node.on_reach("left", False)
+    guards.reach(node, "left", False)
     assert "tone" not in tl.names() and c._nsp.sent == []
     node.wrong_cue.start.assert_called_once()
 
 
 @pytest.mark.parametrize("paid", [True, False])
 def test_a_paid_session_end_plays_the_tone_with_its_pulse_not_as_the_arm_leaves(monkeypatch, paid):
-    """Free Move / Restricted Move with session_sec: the tone comes with the pulse at the outcome, during the
+    """Free Move with session_sec: the tone comes with the pulse at the outcome, during the
     0.5 s hold, no longer once the arm leaves. An unpaid end (Long moves, or the reward pulse off) is silent."""
-    node = guards._trial_node(monkeypatch, "pretrain_free_move.yaml", task="none")
+    node = guards._trial_node(monkeypatch, "free_move.yaml", task="none")
     c, tone, tl = wired(None if not paid else (4, 120, 1, 300), REWARD_EVENTS)
     free_move(monkeypatch, node, c, tone, tl)
     node.on_session_over()
@@ -151,14 +148,14 @@ def test_an_n_choice_paid_choice_starts_the_tone_with_its_pulse(monkeypatch):
     node = guards._outcome_node(cls, n_choice=True, paid=True)
     c, tone, tl = wired(events=("choice",))
     free_move(monkeypatch, node, c, tone, tl)
-    cls.on_choice(node, "left", True)
+    guards.choose(node, "left", True)
     assert tl.names()[:3] == ["mark choice", "tone", "pulse"]
     assert_tone_then_pulse(tl, "reward on choice")
     node.wrong_cue.start.assert_not_called()
     node2 = guards._outcome_node(cls, n_choice=True, paid=False)  # a ray that did not pay: the wrong tone only
     c2, tone2, tl2 = wired(events=("choice",))
     free_move(monkeypatch, node2, c2, tone2, tl2)
-    cls.on_choice(node2, "right", False)
+    guards.choose(node2, "right", False)
     assert "tone" not in tl2.names() and c2._nsp.sent == []
     node2.wrong_cue.start.assert_called_once()
 
@@ -246,8 +243,7 @@ def test_the_log_gives_the_gap_between_pulse_and_tone():
 
 
 # ---------------------------------------------------------------- one place, in every task
-@pytest.mark.parametrize("name, cue", [("free_move", "reward_cue"), ("apple_pluck", "audio_cue_snap"),
-                                       ("restricted_plane", "audio_cue_snap"), ("maze", "reward_cue")])
+@pytest.mark.parametrize("name, cue", [("free_move", "reward_cue")])      # the one orchestrator left
 def test_every_task_that_pays_hands_its_reward_tone_to_the_reward(name, cue):
     """Each orchestrator gives its reward tone to ExperimentControl once, after both exist, and starts it nowhere
     else: the tone can then only play with a pulse that is actually commanded."""

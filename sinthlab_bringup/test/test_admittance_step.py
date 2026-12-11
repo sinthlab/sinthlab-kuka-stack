@@ -1,0 +1,124 @@
+"""helpers/admittance_step.py: the admittance's per-tick maths, without ROS. The node driving it, every shape, tick by
+tick: test_admittance_trace.py."""
+import numpy as np
+import pytest
+
+from sinthlab_bringup.helpers import admittance_step as m, rail_shapes
+
+A = np.array([0.6, 0.0, 1.25])           # the start
+ANCHOR = np.eye(4)
+ANCHOR[0:3, 3] = A
+
+
+class NoFloor:
+    @staticmethod
+    def clamp_xyz(xyz, R):
+        return xyz
+
+
+def free_bound(shape=m.Free(), box=None):
+    return lambda xyz, hint=None, commit=True: m.bound(xyz, shape, box, NoFloor, ANCHOR, hint, commit)
+
+
+def run(step, forces, *, shape=m.Free(), box=None, dt=0.005, leash=0.05, arm_lag=0.02, push=None):
+    """Ticks with these forces [N]; the arm follows the equilibrium with a lag. Returns the equilibria."""
+    eq, arm, out = A.copy(), A.copy(), []
+    for i, f in enumerate(forces):
+        vp = push(i) if push else np.zeros(3)
+        eq = step.tick(eq, arm, np.asarray(f, dtype=float), dt, i * dt, lambda: vp, shape=shape,
+                       bound=free_bound(shape, box), rest_offset=np.zeros(3), leash=leash)
+        arm = arm + min(1.0, dt / arm_lag) * (eq - arm)
+        out.append(eq.copy())
+    return np.array(out)
+
+
+# ---------------------------------------------------------------- the shapes
+def test_each_shape_keeps_the_part_of_a_force_that_counts():
+    f = np.array([3.0, 4.0, 5.0])
+    assert np.allclose(m.Free().force(f), f)
+    assert np.allclose(m.Rail(np.eye(3)[1], -0.1, 0.1).force(f), [0, 4, 0])
+    assert np.allclose(m.Plane().force(f), [0, 4, 5])
+    assert np.allclose(m.Rays(rail_shapes.FRONTAL_NORMAL, rail_shapes.ray_dirs([0, 90]), 0.1).push_force(f), [0, 4, 5])
+
+
+def test_a_rail_holds_a_point_on_it_within_its_open_part():
+    rail = m.Rail(np.eye(3)[1], -0.15, 0.15)
+    assert np.allclose(rail.onto(A + [0.02, 0.30, 0.01], A), A + [0, 0.15, 0])
+    rail.open = (-0.15, 0.0)
+    assert np.allclose(rail.onto(A + [0, 0.10, 0], A), A)
+
+
+def test_the_rays_hold_a_point_on_the_nearest_ray():
+    rays = m.Rays(rail_shapes.FRONTAL_NORMAL, rail_shapes.ray_dirs([0, 90]), 0.1)
+    assert np.allclose(rays.onto(A + [0.03, 0.05, 0.01], A), A + [0, 0.05, 0])
+
+
+def test_the_ellipse_box_is_tighter_than_its_rectangle_at_the_corner():
+    lo, hi = np.array([-0.05, -0.1, -0.1]), np.array([0.05, 0.1, 0.1])
+    corner = A + [0.0, 0.1, 0.1]
+    assert np.allclose(m.Box(lo, hi).clamp(corner, A), corner)
+    d = m.Box(lo, hi, "ellipse", plane=True).clamp(corner, A) - A
+    assert (d[1] / 0.1) ** 2 + (d[2] / 0.1) ** 2 == pytest.approx(1.0, abs=1e-6)
+
+
+# ---------------------------------------------------------------- the feel
+def test_feel_from_the_parameters_clamps_as_the_node_did():
+    p = {"free_move.damping_ns_per_m": 0.0, "free_move.deadband_n": -1, "free_move.max_speed_mps": 0.3,
+         "free_move.accel_limit_mps2": 2.0, "free_move.force_filter_tau_sec": 0.02, "free_move.trail_m": 0.004,
+         "free_move.low_force_n": 6.0, "free_move.low_force_damping_ns_per_m": 0.5}
+    f = m.feel_from(p.__getitem__)
+    assert f.damping == 1.0 and f.deadband == 0.0 and f.low_damping == 1.0 and f.max_speed == 0.3
+
+
+def test_light_forces_are_damped_more_down_to_the_threshold():
+    f = m.Feel(damping=50.0, deadband=2.5, low_force=6.0, low_damping=100.0)
+    assert f.damping_for(6.0) == 50.0 and f.damping_for(2.5) == 100.0 and f.damping_for(4.25) == 75.0
+
+
+def test_the_threshold_ramps_from_rest_and_holds_a_moving_hand():
+    s = m.Step(m.Feel(deadband=2.0))
+    assert not np.any(s.threshold(np.array([1.9, 0, 0])))
+    assert np.allclose(s.threshold(np.array([3.0, 0, 0])), [1.5, 0, 0])      # halfway up the ramp
+    assert np.allclose(s.threshold(np.array([4.0, 0, 0])), [4.0, 0, 0])      # the whole force
+    s.pushing = True
+    assert np.allclose(s.threshold(np.array([1.2, 0, 0])), [1.2, 0, 0])      # a dip, while moving
+    s.low_t = m.HOLD_SEC
+    assert not np.any(s.threshold(np.array([1.2, 0, 0])))                    # held too long
+
+
+# ---------------------------------------------------------------- the step
+def test_a_steady_push_moves_the_equilibrium_at_force_over_damping():
+    eq = run(m.Step(m.Feel(damping=50.0, deadband=2.0)), [[0, 5.0, 0]] * 200)
+    v = (eq[-1, 1] - eq[-101, 1]) / (100 * 0.005)
+    assert v == pytest.approx(5.0 / 50.0, rel=1e-6)
+    assert np.allclose(eq[:, [0, 2]], A[[0, 2]])
+
+
+def test_the_speed_cap_and_the_leash():
+    eq = run(m.Step(m.Feel(damping=10.0, deadband=2.0, max_speed=0.2)), [[0, 50.0, 0]] * 200, leash=1.0)
+    assert (eq[-1, 1] - eq[-101, 1]) / 0.5 == pytest.approx(0.2)
+    eq = run(m.Step(m.Feel(damping=10.0, deadband=2.0)), [[0, 50.0, 0]] * 50, leash=0.01, arm_lag=1.0)
+    arm_lags = eq[-1, 1] - A[1]
+    assert arm_lags < 0.02                                   # held near the slow arm, not 5 m/s * 0.25 s ahead
+
+
+def test_letting_go_glides_to_a_stop_and_holds():
+    step = m.Step(m.Feel(damping=50.0, deadband=2.0))
+    eq = run(step, [[0, 8.0, 0]] * 100 + [[0, 0, 0]] * 200)
+    assert not step.pushing
+    assert np.allclose(eq[-1], eq[-50], atol=1e-6)           # still
+    assert abs(eq[-1, 1] - eq[99, 1]) < 0.002                # it stops on the arm, close to where it was let go
+
+
+def test_a_bump_adds_its_velocity_on_top():
+    step = m.Step(m.Feel(damping=50.0, deadband=2.0))
+    vp = np.array([0.0, 0.1, 0.0])
+    eq = run(step, [[0, 0, 0]] * 40, push=lambda i: vp if i < 20 else np.zeros(3))
+    assert eq[19, 1] - A[1] == pytest.approx(20 * 0.005 * 0.1)
+
+
+def test_after_a_jump_no_speed_is_carried():
+    step = m.Step(m.Feel())
+    step.v[:], step.f_filt[:], step.quiet, step.settle_until = 1.0, 1.0, 0.05, 9.0
+    step.after_displacement()
+    assert not np.any(step.v) and not np.any(step.f_filt) and step.quiet == 0.0 and step.settle_until == 0.0

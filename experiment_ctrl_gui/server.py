@@ -37,8 +37,6 @@ import board as cue_board  # noqa: E402
 import run_summary  # noqa: E402
 import kinematics  # noqa: E402
 import install_check  # noqa: E402
-from sinthlab_bringup.helpers import free_reach  # noqa: E402  (on the path via experiments)
-from sinthlab_bringup.helpers import forage  # noqa: E402
 from sinthlab_bringup.helpers import maze_gen  # noqa: E402
 import profiles  # noqa: E402
 import reach_view  # noqa: E402
@@ -48,6 +46,7 @@ from live_view import LiveView  # noqa: E402
 import ttl  # noqa: E402
 import smartpad_sender  # noqa: E402
 import tare  # noqa: E402
+import settings_check  # noqa: E402
 from sinthlab_bringup.helpers import tare_store  # noqa: E402
 from sinthlab_bringup.helpers import stiffness_profiles  # noqa: E402
 from sinthlab_bringup.helpers import run_identity  # noqa: E402
@@ -444,11 +443,10 @@ class App:
     def edit_params(self, p: ExperimentParams, name: str, raw) -> object:
         before = dict(p.session_edits)
         before_live = dict(p.live_edits)
+        values_before = p.current()
         value = p.set_edit(name, raw)
-        current = p.current()
-        problem = ((kinematics.floor_problem(current) if name.startswith(kinematics.FLOOR_RELEVANT) else None)
-                   or free_reach.params_problem(current)
-                   or maze_gen.params_problem(current, self.maze_subject()))
+        problem = settings_check.problem(p.exp.key, p.current(), settings_check.EDIT, self.maze_subject(),
+                                         before=values_before)
         if not problem and p.live_edits != before_live:
             problem = self._save_live_edits(p)
         if problem:
@@ -850,32 +848,20 @@ class App:
         problem = p.saved_edits_problem(current)
         if problem:
             raise ValueError(f"Not starting: {problem}. Review or reset the saved live edits.")
-        problem = ex.live_params.choice_geometry_problem(current)   # e.g. a reach's end tolerance vs its rail
+        problem = settings_check.problem(key, current, settings_check.START, subject)   # before anything launches
         if problem:
             raise ValueError(f"Not starting: {problem.rstrip('.')}.")
-        problem = kinematics.floor_problem(current)
-        if problem:                              # refuse here, with the reason, before anything launches
-            raise ValueError(f"Not starting: {problem}. Change the floor or the pose on the Per-run tab.")
-        problem = forage.params_problem(current, subject) or free_reach.params_problem(current)
-        if problem:
-            raise ValueError(f"Not starting: {problem}.")
-        problem = maze_gen.params_problem(current, subject)  # the generated maze: its layout must fit the area
-        if problem:
-            raise ValueError(f"Not starting: {problem}.")
-        problem = stiffness_profiles.task_settings_problem(key, current)   # what the SmartPad app is sent
-        if problem:
-            raise ValueError(f"Not starting: {problem}. Change it on the Per-run tab.")
         if not launch.calibration:               # the saved tare calibration this task needs (tare.py)
             problem = tare.start_problem(current, tare_store.load_all(ex.DATA))
             if problem:
                 raise ValueError(f"Not starting {exp.label}: {problem}.")
-        overrides = p.launch_overrides()          # edited YAML (+ CLIK posture) or nothing
+        overrides = p.launch_overrides()          # the edited YAML, or nothing
         params_file = overrides.get("params_file")
         if self.demo:
             cmd = [sys.executable, "-u", str(HERE / "demo_launch.py"), key]
         else:
-            cmd = ["ros2", "launch", "sinthlab_bringup", exp.launch_file]
-            cmd += [f"{k}:={v}" for k, v in overrides.items()]
+            cmd = ["ros2", "launch", "sinthlab_bringup", exp.launch_file, f"task:={exp.task}"]
+            cmd += [f"{k}:={v}" for k, v in overrides.items()]   # the launch builds the CLIK posture from it
             cmd += [f"subject:={subject}"]          # recorded with every trial (TrialRecorder)
             cmd += [f"start_id:={launch.start_id}"]   # written into the run folder: how this run's folder is found
             if launch.calibration:
@@ -887,7 +873,7 @@ class App:
     def _launch(self, launch: RunLaunch, plan: dict) -> None:
         """Launch a Start that _prepare accepted, with its valve claim (`launch`)."""
         exp, key, subject, p = plan["exp"], plan["key"], plan["subject"], plan["p"]
-        params_file, overrides = plan["params_file"], plan["overrides"]
+        params_file = plan["params_file"]
         self.stopping = False
         self._run_subject = None if launch.calibration else subject
         self.selected = key
@@ -904,9 +890,6 @@ class App:
             self.runner.emit(f"Subject: {subject}" + (f" (profile {p.profile_tag()})" if p.profile_tag() else ""), "gui")
         if p.edits:
             self.runner.emit(f"Per-run edits: {json.dumps(p.edits)} -> {params_file}", "gui")
-        if "clik_nullspace_cfg" in overrides:
-            self.runner.emit(f"CLIK posture follows the edited start pose -> "
-                             f"{overrides['clik_nullspace_cfg']}", "gui")
         if isinstance(self.bridge, DemoBridge):
             self.bridge.launch_started(exp, plan["current"], subject, calibrate_only=launch.calibration,
                                        start_id=launch.start_id)
@@ -1051,11 +1034,11 @@ class App:
         if isinstance(self.bridge, DemoBridge):
             rows = self.bridge.run_rows() if getattr(self.bridge, "_exp", None) is exp else []
             return {"experiment": exp.key, "run": getattr(self.bridge, "_run", None), "rows": rows, "running": running,
-                    "summary": None if running else _run_summary(exp, rows)}
+                    "live": _live_numbers(exp, rows), "summary": None if running else _run_summary(exp, rows)}
         folder = self.data_folder() if running else self._last_run(exp.key)
         rows = ex.outcome_tables.read_trials(folder) if folder else []
         return {"experiment": exp.key, "run": Path(folder).name if folder else None, "rows": rows, "running": running,
-                "summary": None if running else _run_summary(exp, rows)}
+                "live": _live_numbers(exp, rows), "summary": None if running else _run_summary(exp, rows)}
 
     def session_rows(self) -> List[dict]:
         idle = self.runner.state == "idle" and self.running_experiment() is None
@@ -1083,7 +1066,7 @@ class App:
         for sess in sessions:
             sess.pop("settings_dict", None)
         return {"experiment": key, "subject": subject, "sessions": sessions, "settings": settings,
-                "subjects": recent_subjects(rows)}
+                "subjects": recent_subjects(rows), "common_columns": list(ex.outcome_tables.SESSION_COMMON)}
 
     def reach_map(self, key: str = "reach_map", run: str = "") -> dict:
         """The Reach Map view: this run's map (or the given run's, or the latest one's)."""
@@ -1168,16 +1151,16 @@ def make_handler(app: App):
                 return self._json([{
                     "key": e.key, "label": e.label, "summary": e.summary,
                     "launch_file": e.launch_file, "params_yaml": e.params_yaml, "node": e.node,
-                    "task_slug": ex.outcome_tables.task_slug(e.key), "group": e.group,
+                    "task_slug": ex.outcome_tables.task_slug(e.key), "group": e.group, "unit": e.unit,
                     "smartpad": e.smartpad(app.params[e.key].current()),
                     "paradigms": [{"key": k, "label": lab} for k, lab in e.paradigms],
-                    "paradigm_param": e.paradigm_param,
+                    "paradigm_param": e.paradigm_param, "steps": list(e.steps),
                     # Cards holding several experiments (experiments.CARDS): the card and this one's variant.
                     "card": e.card, "card_label": ex.CARDS.get(e.card, ("", ""))[0] if e.card else "",
                     "card_summary": ex.CARDS.get(e.card, ("", ""))[1] if e.card else "", "variant": e.variant,
                 } for e in ex.EXPERIMENTS])
             if path == "/api/groups":
-                return self._json([{"key": k, "label": v} for k, v in ex.GROUPS])
+                return self._json([{"key": k, "label": v, "menu": k != ex.PROFILE} for k, v in ex.GROUPS])
             if path == "/api/live_view":
                 app.live_update()
                 s = app.status()
@@ -1343,24 +1326,16 @@ def make_handler(app: App):
                 # YAML edited since): the node's gate checks those pairs.
                 context = {k: v for k, v in p.current().items() if ex.live_params.is_live(exp.key, k)}
                 context.update({**(st.get("live") or {}), **(st.get("pending") or {}), **values})
-                try:        # the resistance base is what the SmartPad app reports, not the YAML
-                    context["resistance.base_stiffness_n_per_m"] = float(st["smartpad"]["settings"]["stiffness"][0])
-                except (KeyError, IndexError, TypeError, ValueError):
-                    pass
                 for n, v in values.items():
                     problem = ex.live_params.check_value(n, v, context)
                     if problem:
                         raise ValueError(problem)
-                if name.startswith(kinematics.FLOOR_RELEVANT):   # the floor, with this change applied
-                    problem = kinematics.floor_problem({**p.current(), **(st.get("live") or {}),
-                                                        **(st.get("pending") or {}), **values})
-                    if problem:
-                        raise ValueError(problem)
-                # Cued Reaches, free: the reach, its perturbations and the box, together (the node checks the same).
-                # The generated maze: the layout must still fit the area. A reach's end tolerance is left to the
-                # node's gate: it needs the running rail's ends, not the next run's in p.current().
-                merged = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {}), **values}
-                problem = free_reach.params_problem(merged) or maze_gen.params_problem(merged, app.maze_subject())
+                # The settings that go together (settings_check.py: the floor, a task's own checks), with this
+                # change applied to the values in force. A reach's end tolerance is left to the node's gate: it
+                # needs the running rail's ends, not the next run's in p.current().
+                in_force = {**p.current(), **(st.get("live") or {}), **(st.get("pending") or {})}
+                problem = settings_check.problem(exp.key, {**in_force, **values}, settings_check.LIVE,
+                                                 app.maze_subject(), before=in_force)
                 if problem:
                     raise ValueError(problem)
                 ok, msg = app.bridge.set_params(exp, values)
@@ -1494,6 +1469,14 @@ def _run_summary(exp, rows: List[dict]) -> Optional[dict]:
         return None
 
 
+def _live_numbers(exp, rows: List[dict]) -> Optional[dict]:
+    """The Run view's numbers during a run (run_stats.py, each over its window); never let them break the monitor."""
+    try:
+        return ex.run_stats.numbers(rows, exp.key, live=True)
+    except Exception:
+        return None
+
+
 def _session_row(app: App, folder: str) -> None:
     try:
         row = ex.outcome_tables.update_sessions(folder, ex.DATA / ex.outcome_tables.SESSIONS_CSV)
@@ -1501,7 +1484,7 @@ def _session_row(app: App, folder: str) -> None:
         app.runner.emit(f"sessions.csv not updated ({exc}); rebuild with analysis/outcome_tables.py", "warn")
         return
     if row:
-        app.runner.emit(f"sessions.csv: {row['run']}: {row['n_trials']} trials, {row['n_success']} successful, "
+        app.runner.emit(f"sessions.csv: {row['run']}: {row['n_monkey_trials']} trials, {row['n_completed']} completed, "
                         f"{row['n_rewards']} rewards ({row['reward_ms']} ms valve time)", "gui")
 
 

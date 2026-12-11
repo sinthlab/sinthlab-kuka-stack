@@ -8,17 +8,14 @@ import json
 import os
 import shutil
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
 
+from sinthlab_bringup.helpers import outcome_tables as ot
+
 ROOT = Path(__file__).resolve().parents[2]
 STATIC = ROOT / "experiment_ctrl_gui" / "static"
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
-
-from sinthlab_bringup.helpers import outcome_tables as ot  # noqa: E402
 
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="Node is not installed")

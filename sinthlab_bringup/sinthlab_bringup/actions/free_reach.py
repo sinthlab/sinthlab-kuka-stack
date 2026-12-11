@@ -51,7 +51,7 @@ angle, depth rule, block, cue delay) and `free_reach_result` (delivered perturba
 and error). It only watches, reports and displaces: the motion is the admittance's.
 
 Parameters (all live, from the next trial; the box and rail_axis are per-run): free_reach.*, perturb.*,
-grip.* -- see config/pretrain_move_free.yaml.
+grip.* -- see config/move_free.yaml.
 """
 from __future__ import annotations
 
@@ -63,12 +63,12 @@ import numpy as np
 from rclpy.node import Node as rclpyNode
 
 from sinthlab_bringup.helpers import free_reach as fr
-from sinthlab_bringup.helpers.free_reach import PARAMS, settings_from
+from sinthlab_bringup.helpers.free_reach import DELAYS, PARAMS, settings_from
 from sinthlab_bringup.helpers.node_utils import get_required_param
+from sinthlab_bringup.helpers.task_settings import TaskSettings, ordered
 
 RATE_HZ = 100.0
 GRIP_BLANK_SEC = 0.1      # after a jump or bump, the force reading carries the arm's own acceleration: no grip check
-DELAYS = ("free_reach.cue_delay_min_sec", "free_reach.cue_delay_max_sec")
 
 
 class FreeReachMonitor:
@@ -79,11 +79,9 @@ class FreeReachMonitor:
                              f"plane facing the monkey, inside the box)")
         self._node, self._adm, self._mark = node, admittance, mark
         self._rng = rng or random.Random()
-        self._settings = self._read()
-        problem = fr.settings_problem(self._settings) or fr.box_problem(self._settings, *admittance.box())
-        if problem:
-            raise ValueError(f"Cued Reaches, free: {problem}")
-        self._schedule = fr.ReachSchedule(self._settings, self._rng)
+        self._live = TaskSettings("Free reach", PARAMS, settings_from, lambda s: fr.problem(s, *admittance.box()),
+                                  lambda n: get_required_param(node, n), node.get_logger().error)
+        self._schedule = fr.ReachSchedule(self._live.now, self._rng)
         self.plan: Optional[fr.TrialPlan] = None
         self._delay = 0.3
         self._on_outcome: Optional[Callable[[bool, float], None]] = None
@@ -91,19 +89,13 @@ class FreeReachMonitor:
         node.create_timer(1.0 / RATE_HZ, self._tick)
 
     # ------------------------------------------------------------------ parameters
-    def _read(self, override: Optional[dict] = None) -> fr.ReachSettings:
-        over = override or {}
-        return settings_from(lambda n: over[n] if n in over else get_required_param(self._node, n))
+    @property
+    def _settings(self) -> fr.ReachSettings:
+        return self._live.now
 
     def reload(self) -> None:
         n = self._node
-        s = self._read()
-        problem = fr.settings_problem(s) or fr.box_problem(s, *self._adm.box())
-        if problem:          # a live change is checked before it is accepted (check_live); this guards a race
-            n.get_logger().error(f"Free reach: {problem}; keeping the previous settings.")
-        else:
-            self._settings = s
-        self._schedule.configure(self._settings)
+        self._schedule.configure(self._live.reload())
         self._grip_n = float(get_required_param(n, "grip.threshold_n"))
         self._grip_sec = float(get_required_param(n, "grip.hold_sec"))
         self._grip_m = float(get_required_param(n, "grip.move_m"))
@@ -122,14 +114,8 @@ class FreeReachMonitor:
     def check_live(self, name: str, value, context: dict) -> Optional[str]:
         """ExperimentControl validator: the settings must make sense together and fit the box."""
         if name in DELAYS:
-            get = lambda k: value if k == name else context.get(k, get_required_param(self._node, k))  # noqa: E731
-            if float(get(DELAYS[0])) > float(get(DELAYS[1])):
-                return f"{DELAYS[0]} must be <= {DELAYS[1]}"
-            return None
-        if name not in PARAMS:
-            return None
-        s = self._read({**{k: v for k, v in context.items() if k in PARAMS}, name: value})
-        return fr.settings_problem(s) or fr.box_problem(s, *self._adm.box())
+            return ordered(*DELAYS, lambda k: value if k == name else context.get(k, get_required_param(self._node, k)))
+        return self._live.check(name, value, context)
 
     # ------------------------------------------------------------------ the trial
     def cue(self) -> str:

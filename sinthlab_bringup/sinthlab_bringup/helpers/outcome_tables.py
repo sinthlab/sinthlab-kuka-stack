@@ -40,15 +40,9 @@ CentreOutTables and LongMoveTables below for real examples):
         trial_columns = {"cue": "the cue colour shown at the go cue",
                          "choice": "the end reached"}
         settings = ["my_task.threshold_m"]                       # key settings, for sessions.csv
-        session_columns = {"pct_correct": "correct choices over all choices [%]"}
 
         def trial_fields(self, tr):                              # tr: a Trial (below)
             return {"cue": tr.arg("cue_on"), "choice": tr.arg("choice")}
-
-        def session_fields(self, trials):                        # trials: the run's trials.csv rows
-            done = [r for r in trials if r["correct"] in ("0", "1")]
-            return {"pct_correct": round(100 * sum(r["correct"] == "1" for r in done) / len(done), 1)
-                                   if done else ""}
 
 Every method is optional; an experiment with no registered class gets the COMMON columns only. Column
 names are the dict keys; the descriptions go into tables.md beside the tables (write_column_docs). The
@@ -56,6 +50,9 @@ trial's events (with their arguments) and its parameters are all a Trial offers,
 wants in its table must be marked as an event or be a parameter: mark it in the orchestrator
 (recorder.mark("choice", end)) and read it here (tr.arg("choice")). A task whose single trial holds many
 units (rare) can also return extra per-unit tables: unit_tables + units(), as LongMoveTables does.
+
+A run's numbers in sessions.csv (completed, correct, the task's own) are defined once, in helpers/run_stats.py and the
+task's file in helpers/tasks/ (TaskSpec.correct and .stats): the end-of-run summary and the Run view show the same.
 """
 from __future__ import annotations
 
@@ -72,6 +69,8 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
+
+from sinthlab_bringup.helpers import run_stats
 
 # Where every run folder goes: the recorder's save folder. One place for the recorder and the dashboard,
 # so a dashboard started from a test checkout (~/lbr-test) still finds the runs.
@@ -190,10 +189,8 @@ SESSION_COMMON = {
     "subject": "subject ID",
     "experiment": "experiment key",
     "paradigms": "paradigms run, in order of first use",
-    "n_trials": "trials",
-    "n_success": "successful trials",
-    "success_pct": "successful trials over trials with an outcome [%]",
-    "n_rewards": "rewards commanded",
+    **run_stats.SESSION_NUMBERS,
+    "n_rewards": "rewards commanded (every trial, Stop and Pause included)",
     "reward_ms": "total valve-open time commanded [ms]",
     "settings": "the task's key settings at the first trial (name=value; ...)",
     "changed": "settings changed during the run (name: first -> last; ...)",
@@ -242,7 +239,6 @@ class TaskTables:
     trial_columns: Dict[str, str] = {}
     settings: List[str] = []
     unit_tables: Dict[str, Dict[str, str]] = {}
-    session_columns: Dict[str, str] = {}
 
     def paradigm(self, tr: Trial) -> str:
         if tr.meta.get("paradigm"):
@@ -253,9 +249,6 @@ class TaskTables:
         return {}
 
     def units(self, tr: Trial) -> Dict[str, List[dict]]:
-        return {}
-
-    def session_fields(self, trials: List[dict]) -> dict:
         return {}
 
 
@@ -506,15 +499,6 @@ def _read_sidecars(run_folder) -> Tuple[List[dict], List[str]]:
     return [m for _, _, m in sorted(found, key=lambda f: f[0] or 0)], unreadable
 
 
-def read_sidecars_strict(run_folder) -> List[dict]:
-    """Every sidecar of the run, in trial order, or RebuildRefused: one cannot be read whole (still copying,
-    damaged) or gives no usable trial number, two give the same trial, or they mix experiments or sessions."""
-    metas, unreadable = _read_sidecars(run_folder)
-    if unreadable:
-        raise RebuildRefused("; ".join(f"{u} cannot be read (still copying?)" for u in unreadable))
-    return metas
-
-
 def unreadable_sidecars(run_folder) -> List[str]:
     """Sidecars that cannot be read whole, "<name> (<error>)": usually the last trial of a run stopped while
     the recorder was rewriting its sidecar, or a copy still under way. rebuild_run() leaves them out when no
@@ -685,15 +669,11 @@ def summarize(run: str, rows: List[dict], first_params: dict, last_params: dict)
     Used for recorded runs (session_row) and by the dashboard's demo mode alike."""
     if not rows:
         return None
-    rows = [{k: "" if v is None else str(v) for k, v in r.items()} for r in rows]   # as read from the CSV
+    rows = run_stats.as_csv(rows)   # as read from the CSV
     exp = rows[0]["experiment"]
-    task = tables_for(exp)
     starts = [float(r["t_start"]) for r in rows if r.get("t_start")]
     ends = [float(r["t_end"]) for r in rows if r.get("t_end")]
     t0 = min(starts) if starts else None
-    # A Foraging probe has nothing to succeed at, also in a trials.csv written before success was blank for it.
-    with_outcome = [r for r in rows if r["success"] in ("0", "1") and r.get("probe") != "1"]
-    n_ok = sum(r["success"] == "1" for r in rows)
     paradigms = list(dict.fromkeys(r["paradigm"] for r in rows if r["paradigm"]))
     first, last = first_params or {}, last_params or {}
     settings = "; ".join(f"{k}={_fmt(first[k])}" for k in settings_for(exp) if k in first)
@@ -708,15 +688,13 @@ def summarize(run: str, rows: List[dict], first_params: dict, last_params: dict)
         "subject": next((r["subject"] for r in rows if r["subject"]), ""),
         "experiment": exp,
         "paradigms": " | ".join(paradigms),
-        "n_trials": len(rows), "n_success": n_ok,
-        "success_pct": round(100.0 * n_ok / len(with_outcome), 1) if with_outcome else "",
+        **{k: "" for k in run_stats.SESSION_NUMBERS},
         "n_rewards": sum(int(r["n_rewards"] or 0) for r in rows),
         "reward_ms": sum(int(r["reward_ms"] or 0) for r in rows),
         "settings": settings, "changed": changed,
         "git_sha": " | ".join(dict.fromkeys(r["git_sha"] for r in rows if r.get("git_sha"))),
     }
-    extra = task.session_fields(rows)
-    row.update({k: extra.get(k, "") for k in task.session_columns})
+    row.update(run_stats.session_fields(rows, exp))       # the run's numbers, and the task's own after the common
     return row
 
 
@@ -790,7 +768,8 @@ def _index_lock(path: Path):
 
 def upsert_session(row: dict, path) -> None:
     """Add (or replace, by run) one row in sessions.csv. Small file: rewritten whole, columns = the common
-    ones, then every task's own, in order of first appearance. The read, the change and the replace happen
+    ones, then every task's own, in order of first appearance; a column no longer written and empty in every row (a
+    rebuild replaced it) is dropped. The read, the change and the replace happen
     under sessions.csv.lock, through a temporary file of this writer's own, so two writers (the dashboard
     finishing a run, a bulk rebuild) each keep the other's row."""
     path = Path(path)
@@ -803,7 +782,7 @@ def upsert_session(row: dict, path) -> None:
         rows.sort(key=session_order)
         cols = list(SESSION_COMMON)
         for r in rows:
-            cols += [k for k in r if k not in cols]
+            cols += [k for k in r if k not in cols and any(x.get(k) not in ("", None) for x in rows)]
         tmp = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex[:8]}.tmp")
         try:
             with tmp.open("x", newline="") as f:
@@ -882,9 +861,6 @@ class CentreOutTables(TaskTables):
     }
     settings = ["centre_out.target", "rails.axis", "centre_out.max_repeats", "centre_out.wrong_timeout_sec",
                 "centre_out.end_tol_m", "reward_pulse.pulse_ms"]
-    session_columns = {"n_reaches": "trials ending in a reach (either end)",
-                       "pct_correct": "reaches to a goal end over all reaches [%]",
-                       "pct_first_correct": "trials whose first end reached was a goal end, over all reaches [%]"}
 
     def trial_fields(self, tr):
         chosen = tr.arg("reach") if tr.has("reach") else tr.arg("reach_wrong")
@@ -898,14 +874,6 @@ class CentreOutTables(TaskTables):
                 "rail": tr.param("rails.axis") or {"y": "horizontal", "z": "vertical"}.get(
                     str(tr.param("free_move.rail_axis", "")), ""),
                 "end_tol_m": tr.param("centre_out.end_tol_m", "")}
-
-    def session_fields(self, trials):
-        reached = [r for r in trials if r.get("correct") in ("0", "1")]
-        ok = sum(r["correct"] == "1" for r in reached)
-        first = sum(r.get("first_correct") == "1" for r in reached)
-        return {"n_reaches": len(reached),
-                "pct_correct": round(100.0 * ok / len(reached), 1) if reached else "",
-                "pct_first_correct": round(100.0 * first / len(reached), 1) if reached else ""}
 
 
 @register("colour_rule")
@@ -925,10 +893,6 @@ class ColourRuleTables(CentreOutTables):
     }
     settings = ["free_move.rail_axis", "rule.red_end", "rule.window", "rule.criterion_pct", "rule.min_trials",
                 "rule.max_repeats", "centre_out.free_reach_m", "reward_pulse.pulse_ms"]
-    session_columns = {"n_choices": "trials ending in a choice",
-                       "pct_correct": "correct choices over all choices [%]",
-                       "n_reversals": "reversals reached",
-                       "choices_to_criterion": "mean choices per completed block (to criterion)"}
 
     def paradigm(self, tr):
         return {"y": "rail", "frontal": "no rail"}.get(str(tr.param("free_move.rail_axis", "")), "")
@@ -942,21 +906,6 @@ class ColourRuleTables(CentreOutTables):
                     "window_pct": "" if rule.get("window_pct") is None else rule["window_pct"],
                     "reversal": 1 if tr.has("reversal") else 0})
         return out
-
-    def session_fields(self, trials):
-        chosen = [r for r in trials if r.get("correct") in ("0", "1")]
-        ok = sum(r["correct"] == "1" for r in chosen)
-        # A block is complete once a later block starts; its length is its choices.
-        blocks: Dict[str, int] = {}
-        for r in chosen:
-            if r.get("block"):
-                blocks[r["block"]] = blocks.get(r["block"], 0) + 1
-        last = max((int(r["block"]) for r in trials if r.get("block")), default=0)
-        done = [n for b, n in blocks.items() if int(b) < last]
-        return {"n_choices": len(chosen),
-                "pct_correct": round(100.0 * ok / len(chosen), 1) if chosen else "",
-                "n_reversals": sum(r.get("reversal") == "1" for r in trials),
-                "choices_to_criterion": round(sum(done) / len(done), 1) if done else ""}
 
 
 @register("n_choice")
@@ -974,11 +923,6 @@ class NChoiceTables(TaskTables):
     }
     settings = ["free_move.ray_layout", "free_move.ray_length_m", "n_choice.p_max", "n_choice.p_min",
                 "n_choice.deplete", "n_choice.recover", "n_choice.start", "reward_pulse.pulse_ms"]
-    session_columns = {"n_choices": "trials ending in a choice",
-                       "reward_rate": "choices that paid over all choices [%]",
-                       "pct_chose_best": "choices of a best direction [%]",
-                       "pct_switch": "choices of a different direction from the previous choice [%]",
-                       "choice_counts": "choices per direction (direction=n; ...)"}
 
     def trial_fields(self, tr):
         state = tr.meta.get("n_choice") or {}
@@ -990,20 +934,6 @@ class NChoiceTables(TaskTables):
                 "p_chosen": p.get(chosen, "") if chosen else "",
                 "best": " | ".join(best), "chose_best": (1 if chosen in best else 0) if chosen else "",
                 "p_values": "; ".join(f"{k}={v}" for k, v in p.items())}
-
-    def session_fields(self, trials):
-        chosen = [r for r in trials if r.get("choice")]
-        if not chosen:
-            return {"n_choices": 0}
-        pct = lambda n: round(100.0 * n / len(chosen), 1)   # noqa: E731
-        switches = sum(a["choice"] != b["choice"] for a, b in zip(chosen, chosen[1:]))
-        counts: Dict[str, int] = {}
-        for r in chosen:
-            counts[r["choice"]] = counts.get(r["choice"], 0) + 1
-        return {"n_choices": len(chosen), "reward_rate": pct(sum(r["rewarded"] == "1" for r in chosen)),
-                "pct_chose_best": pct(sum(r["chose_best"] == "1" for r in chosen)),
-                "pct_switch": round(100.0 * switches / (len(chosen) - 1), 1) if len(chosen) > 1 else "",
-                "choice_counts": "; ".join(f"{k}={v}" for k, v in sorted(counts.items()))}
 
 
 @register("move_free")
@@ -1034,13 +964,6 @@ class FreeReachTables(TaskTables):
     settings = ["free_reach.cue", "perturb.kind", "free_reach.directions", "free_reach.distance_m", "free_reach.cone_deg", "perturb.probability",
                 "perturb.jump_m", "perturb.bump_force_n", "perturb.bump_sec", "perturb.bump_at_m", "perturb.bump_depth_force_n",
                 "perturb.bump_depth_rules", "response_timeout_sec", "reward_pulse.pulse_ms", "free_move.rail_axis"]
-    session_columns = {"n_reaches": "trials ending in a reach",
-                       "pct_correct": "reaches to the target over all reaches [%]",
-                       "pct_correct_standard": "the same, unperturbed trials [%]",
-                       "pct_correct_perturbed": "the same, trials with a jump or bump [%]",
-                       "pct_correct_depth_against": "the same, bumps against his depth movement [%]",
-                       "pct_correct_depth_with": "the same, bumps with his depth movement [%]",
-                       "median_grip_s": "median grip time from the go cue [s]"}
 
     def trial_fields(self, tr):
         plan = tr.meta.get("free_reach") or {}
@@ -1064,20 +987,44 @@ class FreeReachTables(TaskTables):
                 **{k: ("" if res.get(k) is None else res[k]) for k in ("depth_dir", "depth_m", "depth_basis",
                                                                      "depth_speed_mps")}}
 
-    def session_fields(self, trials):
-        reached = [r for r in trials if r.get("correct") in ("0", "1")]
-        pct = lambda rows: (round(100.0 * sum(r["correct"] == "1" for r in rows) / len(rows), 1)   # noqa: E731
-                            if rows else "")
-        grips = sorted(float(r["grip_s"]) for r in trials if r.get("grip_s") not in ("", None))
-        return {"n_reaches": len(reached), "pct_correct": pct(reached),
-                "pct_correct_standard": pct([r for r in reached if r.get("perturbed") != "1"]),
-                "pct_correct_perturbed": pct([r for r in reached if r.get("perturbed") == "1"]),
-                "pct_correct_depth_against": pct([r for r in reached if r.get("perturbed") == "1"
-                                                  and r.get("depth_rule") == "against"]),
-                "pct_correct_depth_with": pct([r for r in reached if r.get("perturbed") == "1"
-                                               and r.get("depth_rule") == "with"]),
-                "median_grip_s": (round((grips[(len(grips) - 1) // 2] + grips[len(grips) // 2]) / 2, 3)
-                                  if grips else "")}
+
+@register("chained_reach")
+class ChainReachTables(TaskTables):
+    """Chained Reaches (actions/chain_reach.py, helpers/chain_reach.py): two cued legs at a right angle."""
+    paradigm_param = "chain.mode"
+    trial_columns = {
+        "target": "the trial's pair, first-second (e.g. up-right)",
+        "first": "the first leg's cued direction",
+        "second": "the second leg's cued direction, a quarter turn from the first",
+        "corner": "1 = leg 1 done and the second cue lit, 0 = not reached, blank = the trial never got past the go cue",
+        "went": "where the trial ended: the second direction at the goal, else the wrong arm or the direction a free leg went",
+        "correct": "1 = the goal (rewarded), 0 = a wrong arm (felt T, one choice) or a leg outside its cone (free), blank = no outcome",
+        "wrong_ends": "felt T, can correct: times the other arm's end was reached before the goal",
+        "other_arm_entered": "felt T: times the arm went into the other arm of the T after the corner",
+        "corner_s": "the corner (the second cue), from the go cue [s]",
+        "end_s": "the outcome, from the go cue [s]",
+        "first_error_deg": "free: how far leg 1 ended from its cued direction [deg], + = counter-clockwise",
+        "second_error_deg": "free: the same for leg 2 [deg]",
+        "block": "the schedule's block (every allowed pair once per block)",
+    }
+    settings = ["chain.mode", "chain.first", "chain.leg_m", "chain.corner_radius_m", "chain.end_tol_m", "chain.cone_deg",
+                "response_timeout_sec", "reward_pulse.pulse_ms"]
+
+    def trial_fields(self, tr):
+        plan = tr.meta.get("chain") or {}
+        res = tr.meta.get("chain_result") or {}
+        val = lambda k: "" if res.get(k) is None else res[k]   # noqa: E731
+        went = tr.arg("reach") if tr.has("reach") else tr.arg("reach_wrong") if tr.has("reach_wrong") else None
+        return {"target": f"{plan['first']}-{plan['second']}" if plan.get("first") else "",
+                "first": plan.get("first", ""), "second": plan.get("second", ""),
+                # blank unless the trial got past the go cue (a failed go cue, Stop or Pause before it, an early touch)
+                "corner": (1 if tr.has("corner") else 0) if plan and tr.has("armed") else "",
+                "went": "" if went is None else went,
+                "correct": 1 if tr.has("reach") else 0 if tr.has("reach_wrong") else "",
+                "wrong_ends": val("wrong_ends"), "other_arm_entered": val("other_arm_entered"),
+                "corner_s": val("t_corner_s"), "end_s": val("t_end_s"),
+                "first_error_deg": val("first_error_deg"), "second_error_deg": val("second_error_deg"),
+                "block": plan.get("block", "")}
 
 
 @register("forage")
@@ -1105,11 +1052,6 @@ class ForageTables(TaskTables):
     settings = ["free_move.rail_axis", "free_move.box.shape", "forage.seed", "forage.n_zones", "forage.zone_radius_m",
                 "forage.dwell_sec", "warm.mode", "warm.shrink_trials", "warm.fade_trials", "probe.probability",
                 "forage.time_limit_sec", "reward_pulse.pulse_ms"]
-    session_columns = {"n_searches": "trials with a search (not probes, not aborted)",
-                       "pct_all_found": "searches that found every zone [%]",
-                       "t_all_first3_s": "median time to find all, first 3 such trials [s]",
-                       "t_all_last3_s": "median time to find all, last 3 such trials [s]",
-                       "seed": "the environment's seed"}
 
     def paradigm(self, tr):
         return {"frontal": "plane", "none": "3-D"}.get(str(tr.param("free_move.rail_axis", "")), "")
@@ -1131,19 +1073,6 @@ class ForageTables(TaskTables):
                 "warm_on_s": res.get("warm_on_s", ""), "probe": 1 if probe else 0 if plan else "",
                 "dwell_s": plan.get("dwell_sec", "")}
 
-    def session_fields(self, trials):
-        searched = [r for r in trials if r.get("all_found") in ("0", "1")]
-        done = [float(r["t_all_s"]) for r in searched if r.get("t_all_s") not in ("", None)]
-
-        def med(xs):
-            xs = sorted(xs)
-            return round((xs[(len(xs) - 1) // 2] + xs[len(xs) // 2]) / 2, 2) if xs else ""
-        return {"n_searches": len(searched),
-                "pct_all_found": round(100.0 * sum(r["all_found"] == "1" for r in searched) / len(searched), 1)
-                                 if searched else "",
-                "t_all_first3_s": med(done[:3]), "t_all_last3_s": med(done[-3:]),
-                "seed": next((r.get("seed") for r in trials if r.get("seed")), "")}
-
 
 @register("maze_gen")
 class MazeTables(TaskTables):
@@ -1164,13 +1093,6 @@ class MazeTables(TaskTables):
     }
     settings = ["maze.seed", "maze.turns", "maze.forks", "maze.corner_radius_m", "maze.cell_m", "response_timeout_sec",
                 "free_move.damping_ns_per_m", "reward_pulse.pulse_ms"]
-    session_columns = {"n_searches": "trials with a search (not early touches or aborts)",
-                       "pct_goal": "searches that reached the goal [%]",
-                       "t_goal_first3_s": "median time to the goal, first 3 such trials [s]",
-                       "t_goal_last3_s": "median time to the goal, last 3 such trials [s]",
-                       "dead_ends_first3": "mean dead ends entered, first 3 searches",
-                       "dead_ends_last3": "mean dead ends entered, last 3 searches",
-                       "seed": "the maze's seed (first trial)"}
 
     def trial_fields(self, tr):
         lay = tr.meta.get("maze") or {}
@@ -1183,23 +1105,6 @@ class MazeTables(TaskTables):
                 "t_goal_s": "" if res.get("t_goal_s") is None else res["t_goal_s"],
                 "n_dead_ends": len(entered) if res else "", "dead_ends": " ".join(str(k) for k in entered),
                 "path_m": res.get("path_m", ""), "farthest_route_m": res.get("farthest_route_m", "")}
-
-    def session_fields(self, trials):
-        searched = [r for r in trials if r.get("goal") in ("0", "1")]
-        done = [float(r["t_goal_s"]) for r in searched if r.get("t_goal_s") not in ("", None)]
-        dead = [float(r["n_dead_ends"]) for r in searched if r.get("n_dead_ends") not in ("", None)]
-
-        def med(xs):
-            xs = sorted(xs)
-            return round((xs[(len(xs) - 1) // 2] + xs[len(xs) // 2]) / 2, 2) if xs else ""
-
-        def mean(xs):
-            return round(sum(xs) / len(xs), 2) if xs else ""
-        return {"n_searches": len(searched),
-                "pct_goal": round(100.0 * sum(r["goal"] == "1" for r in searched) / len(searched), 1) if searched else "",
-                "t_goal_first3_s": med(done[:3]), "t_goal_last3_s": med(done[-3:]),
-                "dead_ends_first3": mean(dead[:3]), "dead_ends_last3": mean(dead[-3:]),
-                "seed": next((r.get("seed") for r in trials if r.get("seed") not in ("", None)), "")}
 
 
 @register("free_move", "reach_map")
@@ -1229,7 +1134,6 @@ class LongMoveTables(TaskTables):
         "reach_m": "Reach Map, New best: how far from the start it got, in its direction [m] (rewarded ones only)",
         "direction_deg": "Reach Map, New best: its direction, 0 = right, 90 = up [deg] (rewarded ones only)",
     }}
-    session_columns = {"n_movements": "movements in the run", "n_long_moves": "rewarded movements"}
 
     def _movements(self, tr):
         out, starts = [], [t for t, _ in tr.all("move_start")]
@@ -1259,7 +1163,3 @@ class LongMoveTables(TaskTables):
 
     def units(self, tr):
         return {"movements": self._movements(tr)}
-
-    def session_fields(self, trials):
-        return {"n_movements": sum(int(r.get("n_movements") or 0) for r in trials),
-                "n_long_moves": sum(int(r.get("n_long_moves") or 0) for r in trials)}

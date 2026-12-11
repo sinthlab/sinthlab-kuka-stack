@@ -9,15 +9,10 @@ ament_python_install_package(${PROJECT_NAME})
 
 # Install Python scenario script
 set(SINTHLAB_BRINGUP_PY_SCRIPTS
-  orchestrators/apple_pluck_orchestrator.py
-  orchestrators/restricted_plane_orchestrator.py
-  orchestrators/maze_orchestrator.py
   orchestrators/free_move_orchestrator.py
-  diagnostics/check_maze.py
   diagnostics/check_cue_wiring.py
   diagnostics/record_fri_session.py
   diagnostics/check_clock_drift.py
-  diagnostics/solve_start_grid.py
   diagnostics/check_park.py
   diagnostics/check_haptic_fsr.py
 )

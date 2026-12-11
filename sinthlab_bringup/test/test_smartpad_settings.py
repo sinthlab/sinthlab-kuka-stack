@@ -12,22 +12,21 @@ from unittest.mock import Mock
 import pytest
 import yaml
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
+import experiments as ex
+import params
+import server
+import smartpad_sender
+from sinthlab_bringup.helpers import live_params
+from sinthlab_bringup.helpers import stiffness_profiles as sp
 
-import experiments as ex  # noqa: E402
-import params  # noqa: E402
-import server  # noqa: E402
-import smartpad_sender  # noqa: E402
-from sinthlab_bringup.helpers import live_params  # noqa: E402
-from sinthlab_bringup.helpers import stiffness_profiles as sp  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 JAVA = (ROOT / "sunrise_controller_code" / "LbrImpedanceControlServer.java").read_text()
 VALUES = {"smartpad.send_period_ms": 10, "smartpad.remote_ip": "172.31.1.148",
           "smartpad.stiffness_profile": "Z lock 2500, X/Y 1000, rot 120", "smartpad.damping": 0.7,
           "smartpad.nullspace_stiffness": 30.0, sp.PARK_KEY: [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]}
-# The two families (README, "Two postures, one place"): these tasks park elbow-negative, every other elbow-positive.
-ELBOW_NEG_YAMLS = {"apple_pluck_impedance.yaml", "virtual_fixtures_params.yaml"}
+# Every task parks elbow-positive (README, "Two postures, one place"). The app keeps the elbow-negative park,
+# the archived Apple Pluck's and Restricted Plane's (archive/legacy_tasks/), so the line can still name it.
 
 
 def _java_array(name):
@@ -86,7 +85,7 @@ def test_every_task_yaml_has_valid_smartpad_settings(exp):
     values = {f"smartpad.{k}": v for k, v in block.items()}
     park = doc["/**"]["ros__parameters"]["move_to_park"]["target_joint_position"]
     assert sp.settings_problem({**values, sp.PARK_KEY: park}) is None
-    assert sp.park_of(park) == ("elbow_neg" if exp.params_yaml in ELBOW_NEG_YAMLS else "elbow_pos")
+    assert sp.park_of(park) == "elbow_pos"
     assert park == _java_park(sp.park_of(park))          # the app's own pose for that token is the task's park
     assert values["smartpad.stiffness_profile"] == exp.stiffness_profile
     for name, value in values.items():      # the dashboard's per-run check accepts them too
@@ -114,7 +113,7 @@ def test_line_is_one_ascii_line_the_app_can_split():
     assert f == {"key": "maze_gen", "task": "Maze - generated- a-b", "period": "10", "ip": "172.31.1.148",
                  "profile": "Z lock 2500, X/Y 1000, rot 120", "damping": "0.7", "elbow": "30.0",
                  "park": "elbow_pos"}
-    neg = smartpad_sender.line("apple_pluck", "Apple Pluck", {**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
+    neg = smartpad_sender.line("free_move", "Free Move", {**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
     assert neg.endswith(";park=elbow_neg")
     assert "start" not in text
 
@@ -218,18 +217,18 @@ def test_sender_sends_the_target_and_skips_none():
     s._target, s._log, s._address, s._token = (lambda: target[0]), Mock(), rx.getsockname(), (lambda: None)
     s._sock, s._last_error, s.last_line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), None, None
     assert s.send_once() is None
-    target[0] = ("apple_pluck", "Apple Pluck", {**VALUES, "smartpad.stiffness_profile": "Uniform 400"})
+    target[0] = ("free_move", "Free Move", {**VALUES, "smartpad.stiffness_profile": "Uniform 400"})
     sent = s.send_once()
     assert rx.recv(2048).decode() == sent and "profile=Uniform 400" in sent
 
 
 def test_checklist_shows_the_tasks_values_as_the_app_names_them():
-    rows = ex.BY_KEY["apple_pluck"].smartpad({**VALUES, "smartpad.damping": 0.2,
-                                               "smartpad.nullspace_stiffness": 15.0})
+    rows = ex.BY_KEY["free_move"].smartpad({**VALUES, "smartpad.damping": 0.2,
+                                             "smartpad.nullspace_stiffness": 15.0})
     assert rows["Damping ratio (D0)"] == "0.2 (Light)"
     assert rows["Null-space (elbow) stiffness"] == "15 (Light)"
     assert rows["Remote IP address"] == "172.31.1.148 (this ROS computer)"
-    assert ex.BY_KEY["apple_pluck"].smartpad()["Cartesian stiffness (K diagonal)"] == "Uniform 400"
+    assert ex.BY_KEY["free_move"].smartpad()["Cartesian stiffness (K diagonal)"] == "Uniform 1000"
 
 
 @pytest.fixture
@@ -264,19 +263,19 @@ def app(tmp_path, monkeypatch):
 def test_server_sends_the_selected_task_then_the_run(app):
     a, post = app
     assert a.smartpad_target() is None                      # nothing selected yet
-    post("/api/select", experiment="apple_pluck")
+    post("/api/select", experiment="free_move")
     key, label, values = a.smartpad_target()
-    assert (key, values["smartpad.stiffness_profile"]) == ("apple_pluck", "Uniform 400")
+    assert (key, values["smartpad.stiffness_profile"]) == ("free_move", "Uniform 1000")
     post("/api/subject", subject="M1")
     post("/api/params/maze_gen", name="smartpad.damping", value=0.3)       # a per-run edit is sent
     post("/api/start", experiment="maze_gen", subject="M1")
-    post("/api/select", experiment="apple_pluck")           # another tab: the run's settings still go out
+    post("/api/select", experiment="free_move")             # another tab: the run's settings still go out
     key, _, values = a.smartpad_target()
     assert key == "maze_gen" and values["smartpad.damping"] == 0.3
     assert smartpad_sender.line(key, _, values).endswith(";park=elbow_pos")     # the run's park goes too
     assert a.state()["smartpad_sending"]["key"] == "maze_gen"
     a.runner.proc, a.runner.state = None, "idle"
-    assert a.smartpad_target()[0] == "apple_pluck"
+    assert a.smartpad_target()[0] == "free_move"
 
 
 def test_server_refuses_to_send_or_start_with_a_value_the_app_lacks(app):
@@ -322,7 +321,7 @@ def test_start_with_other_settings_waits_for_use_then_launches(app):
     assert r["pending"] and "Tap Use" in r["message"] and a.launched == []
     st = a.state()
     assert st["pending_start"]["key"] == "maze_gen" and "Tap Use" in st["pending_start"]["message"]
-    post("/api/select", experiment="apple_pluck")           # browsing while it waits: the request stays
+    post("/api/select", experiment="free_move")             # browsing while it waits: the request stays
     key, _, _ = a.smartpad_target()
     token = a._start_token()
     assert key == "maze_gen" and token
@@ -381,7 +380,7 @@ def test_a_pending_start_runs_starts_checks_again_before_it_launches(app):
     post("/api/subject", subject="M1")
     a.app_status.receive(_report(state="parking"))
     assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
-    a.bridge.status = lambda: {"experiment": "apple_pluck", "node": "terminal", "_rx": time.time()}
+    a.bridge.status = lambda: {"experiment": "free_move", "node": "terminal", "_rx": time.time()}
     a.app_status.receive(_report())                          # ready, but a run from a terminal started meanwhile
     assert _wait_for(lambda: any("outside the dashboard" in str(c) for c in a.runner.emit.call_args_list))
     assert a.launched == [] and a._pending is None
@@ -408,7 +407,7 @@ GUARDED = [e for e in ex.EXPERIMENTS if sp.GUARD_PARAM in params.ExperimentParam
 
 def test_every_shipped_task_passes_its_own_requirement():
     assert {e.key for e in GUARDED} >= {"free_move", "move_horizontal", "move_vertical", "n_choice", "maze_gen"}
-    assert "apple_pluck" not in {e.key for e in GUARDED}
+    assert [e.key for e in GUARDED] == [e.key for e in ex.EXPERIMENTS]      # every task has the guard
     for e in ex.EXPERIMENTS:
         values = params.ExperimentParams(e).current()
         assert sp.task_settings_problem(e.key, values) is None, e.key
@@ -428,19 +427,6 @@ def test_guarded_tasks_accept_only_the_profile_their_guard_demands(exp):
     assert all(sp.task_settings_problem(exp.key, {**off, "smartpad.stiffness_profile": p}) is None
                for p in sp.SMARTPAD_PROFILES)
     assert "disagrees" in sp.task_settings_problem(exp.key, {**values, sp.GUARD_PARAM: 400.0})
-
-
-def test_tasks_without_the_guard_keep_every_profile():
-    """Apple Pluck, Restricted Plane and the fixed-rail maze have no trial guard: any profile the app offers,
-    including Uniform 400 for Apple Pluck (open PR #25)."""
-    for key in ("apple_pluck", "restricted_plane", "maze"):
-        values = params.ExperimentParams(ex.BY_KEY[key]).current()
-        assert sp.GUARD_PARAM not in values
-        assert sp.allowed_profiles(key, values) == list(sp.SMARTPAD_PROFILES)
-        for p in sp.SMARTPAD_PROFILES:
-            assert sp.task_settings_problem(key, {**values, "smartpad.stiffness_profile": p}) is None
-    pluck = params.ExperimentParams(ex.BY_KEY["apple_pluck"])
-    assert pluck.set_edit("smartpad.stiffness_profile", "Uniform 400") == "Uniform 400"
 
 
 def test_per_run_edit_refuses_a_profile_the_trial_guard_would_reject():
@@ -649,11 +635,11 @@ def test_the_app_takes_its_park_from_its_own_constants_and_reports_it():
 
 
 def test_checklist_names_the_tasks_park_as_the_app_does():
-    rows = ex.BY_KEY["maze"].smartpad({**VALUES})
+    rows = ex.BY_KEY["maze_gen"].smartpad({**VALUES})
     assert rows["Park pose"] == sp.PARK_OPTIONS[1]
-    rows = ex.BY_KEY["apple_pluck"].smartpad({**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
+    rows = ex.BY_KEY["free_move"].smartpad({**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
     assert rows["Park pose"] == sp.PARK_OPTIONS[0]
-    assert "move_to_park" in ex.BY_KEY["apple_pluck"].smartpad()["Park pose"]      # no values: says where it comes from
+    assert "move_to_park" in ex.BY_KEY["free_move"].smartpad()["Park pose"]      # no values: says where it comes from
 
 
 def test_a_pending_start_holds_the_valve_and_its_start_id_until_dropped(app):

@@ -1,15 +1,8 @@
 # Sinthlab KUKA Stack
 
-A ROS 2 (Jazzy) control stack for running **compliant "apple‑pluck" experiments** on a KUKA
-LBR iiwa7. It is built as an *overlay* on top of the [`lbr_fri_ros2_stack`][^1], adding the
-high‑level experiment orchestration, motion actions, and the KUKA Sunrise (FRI) applications
-needed to drive the arm.
+A ROS 2 (Jazzy) control stack for running **compliant free-movement experiments** on a KUKA LBR iiwa7: the monkey moves the apple at the end of the arm, and the arm follows his push through an admittance. It is built as an *overlay* on top of the [`lbr_fri_ros2_stack`][^1], adding the high‑level experiment orchestration, motion actions, and the KUKA Sunrise (FRI) applications needed to drive the arm.
 
-All experiments run in FRI **position** mode, with the **cabinet** (`LbrImpedanceControlServer`)
-providing the Cartesian spring at 1000 Hz. Apple-pluck / perturb stream **joint** setpoints via
-`LBRJointPositionCommandController`; restricted-plane / maze stream a fixture-constrained **Cartesian
-equilibrium** via `kuka_clik_controller`. Python state machines sequence each trial
-(move → cue → monitor displacement → recoil → repeat).
+All experiments run in FRI **position** mode, with the **cabinet** (`LbrImpedanceControlServer`) providing the Cartesian spring at 1000 Hz. Every task runs on one node, `free_move_orchestrator`. The moves to the start and to park stream **joint** setpoints via `LBRJointPositionCommandController`; during the trial the admittance moves the spring's **Cartesian equilibrium** at the hand's force ÷ damping, streamed via `kuka_clik_controller`. Python state machines sequence each trial (park → start → go cue → movement → outcome → park → repeat). Three earlier tasks (Apple Pluck, Restricted Plane and the fixed-rail Maze) are retired; their code and pages are in [archive/legacy_tasks](archive/legacy_tasks/README.md).
 
 The repo also carries the physical end of the rig: the parametric
 [end‑effector design](end_effector_design/README.md) and the
@@ -111,7 +104,7 @@ Open a new terminal (Ubuntu puts `~/bin` on the path at login), then `kuka main`
 
 ### Dashboard layout
 
-- **Top bar.** Select a monkey and task, adjust the reward, and start or stop a run. The status indicators report the ROS connection, the robot's FRI state, and the run state.
+- **Top bar.** The steps of a session, in order, each ticked when done: **1 Monkey** (and **Profile…**, which also runs the **Reach Map**, once or twice per animal); **2 Set-up** (when the tare was last calibrated, and **Calibrate**); **3 Task**; **4 Reward**. Then **Start**, **Pause** and **Stop**. The second row has the status indicators (the ROS connection, the robot's FRI state, the run state) and the other pages.
 - **Left column.** Follow the current trial, arm position, and trial events. **Run** shows the current or latest run, including trial outcomes and task-specific measures. **Session history** compares the next run’s settings with the last three sessions for the selected subject and task. Before a run, expand **Before you start** for the SmartPad checklist.
 - **Right column.** **Task** shows frequently adjusted settings. **Monkey** shows profile settings used by the selected task. **All settings** contains the **Live**, **Per-run**, and **Fixed** tabs.
 - **Log.** The bottom bar shows the latest message and the warning count. Select **Open log** to see more.
@@ -140,8 +133,8 @@ Select **Post-processing** to export a session to NWB. Select the robot run and,
 With an NSP recording, export aligns the robot data to the NSP clock using the trial start and end pulses (`ainp2` and `ainp3` by default). The experiment start pulse (`ainp4` by default) is stored separately. An input renamed in Central is still found as `ainpN`. Export requires `pynwb` and `neo`. See the [post-processing reference](experiment_ctrl_gui/README.md#post-processing-page) for installation and file details.
 
 ### Running an experiment
-1. **Select a task.** The task menu groups experiments and [pre-training tasks](docs/tasks/README.md#the-tasks). Use the tabs beside the task name to choose a mode or rail, if offered.
-2. **Prepare the SmartPad (once per session).** If `LbrImpedanceControlServer` is not running yet, start it; *Before you start* shows whether it is reporting and what it holds. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness, park), so it shows them in one dialog: check the task name and values and tap **Use**. If it says no settings arrived, check the dashboard is open with the task selected and tap **Try again**; to choose by hand, tap **Choose manually** and make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app then puts the arm at **this task's park**, out of reach, in position control: if it is already at a park pose (where every run leaves it) it goes straight there (across to the other park if need be, high over the base); otherwise it goes to mechanical zero and on to the park (no prompt; hold the enabling switch while it moves; see [Start-up posture](#start-up-posture)). It then waits for ROS, and stays alive across runs: each Start just reconnects, a Start on a task of the other park family first asks on the SmartPad and moves the arm to that park, and the app ends after 30 min with no run ([The app stays alive across runs](#smartpad-app-stays-alive)).
+1. **Select a task.** The task menu groups the [tasks](docs/tasks/README.md#the-tasks) by training stage: Handling, Cued reaching, Routes, Choices, Search. Use the tabs beside the task name to choose a mode or rail, if offered. The Reach Map is not in the menu: it is run once or twice per animal, from **Profile…** (**Run the Reach Map…** in its Reach section).
+2. **Prepare the SmartPad (once per session).** If `LbrImpedanceControlServer` is not running yet, start it; *Before you start* shows whether it is reporting and what it holds. The dashboard sends it the selected task's settings (FRI send period, remote IP, stiffness profile, damping, elbow stiffness, park), so it shows them in one dialog: check the task name and values and tap **Use**. If it says no settings arrived, check the dashboard is open with the task selected and tap **Try again**; to choose by hand, tap **Choose manually** and make the selections listed under *Before you start* (each question also offers **Cancel**). See [SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard). The app then puts the arm at **this task's park**, out of reach, in position control: if it is already at a park pose (where every run leaves it) it goes straight there (across to the other park if need be, high over the base); otherwise it goes to mechanical zero and on to the park (no prompt; hold the enabling switch while it moves; see [Start-up posture](#start-up-posture)). It then waits for ROS, and stays alive across runs: each Start just reconnects, a Start while it holds the other park (the elbow-negative one, which no current task uses) first asks on the SmartPad and moves the arm to the task's park, and the app ends after 30 min with no run ([The app stays alive across runs](#smartpad-app-stays-alive)).
    - **Cue over the serial link** (`visual_cue.trigger: serial`): the StarTech adapter must be
      attached to WSL — `ls /dev/ttyUSB*` shows `/dev/ttyUSB0`. After any WSL restart or crash, or a
      Windows reboot, [re-attach it](in_electric_flange_data_path/README.md#re-attach-after-wsl-restarts-or-crashes) first.
@@ -150,7 +143,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
    help.
 4. **▶ Start.** This runs `ros2 launch sinthlab_bringup <experiment>.launch.py`, plus your edited
    parameters if you changed any. The status card then follows each trial, e.g.
-   `start → at start → quiet → go cue → armed → threshold → park → end`. Before the first trial the
+   `start → at start → fixture → go cue → armed → reach → end → hold → to park` (Cued Reaches). Before the first trial the
    arm makes one slow move to the [park pose](#park-pose--out-of-reach-between-trials), out of reach.
    If the SmartPad app holds another task's settings, nothing launches yet: the run pill reads *Waiting for the SmartPad* and the app shows this task's settings in one dialog. Tap **Use** and the run starts by itself; **Keep current** on the SmartPad, or **Cancel start** on the dashboard, drops the Start.
 5. **Change live settings** under **All settings → Live**. Most changes take effect at the next trial and show a purple `next trial` badge until then. Move speed changes take effect at the next move, which can occur within the current trial. Accepted edits carry over for the same monkey and task after Stop or a dashboard restart. Use **Reset edits** between runs to clear them.
@@ -160,7 +153,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
    cut-short trial is saved, marked `paused` (an aborted trial in `trials.csv`). Live changes made while
    paused apply from the resumed trial; **Stop** while paused ends the run. It works the same in every
    task (`<ns>/<orchestrator>/pause` and `/resume`, std_srvs/Trigger, from a terminal).
-7. **■ Stop** ends the trial in progress at once — no cue, no release wait — **parks the arm**,
+7. **■ Stop** ends the trial in progress at once (no cue, no hold), **parks the arm**,
    and only then Ctrl-Cs the launch, so FRI always closes with the arm out of reach. The cut-short
    trial is saved, marked `stop_requested`. While it parks the button reads **Parking… (press to
    skip)**: a second press Ctrl-Cs at once, wherever the arm is. If the orchestrator does not
@@ -185,8 +178,8 @@ from the page; stop it with Ctrl-C in its own terminal.
 
 | Tab | When it can change | What is in it |
 |---|---|---|
-| **Live** | Any time, **including while running**; normally applies from the next trial | cue switches, colours, tones and timing; NSP sync; move speeds; the pull threshold and hold; the perturbation; the start pose (apple pluck); the maze timeout ([full list](#live-parameters)) |
-| **Per-run** | Before **Start**, then **locked for the run** | everything else in the experiment YAML: the start pose in restricted plane / maze, rails, checkpoints and goal, move tolerances, safety limits, the fixture profile, the displacement axis, frames, debug logging |
+| **Live** | Any time, **including while running**; normally applies from the next trial | cue switches, colours, tones and timing; NSP sync; move speeds; the hold before the snatch; the feel of the admittance; the response time-out; the Cued Reaches Free perturbations ([full list](#live-parameters)) |
+| **Per-run** | Before **Start**, then **locked for the run** | everything else in the experiment YAML: the start pose, the rails, the box and the maze's area, move tolerances, safety limits, frames, debug logging |
 | **Fixed** | Not from the dashboard: in the file named | what every experiment shares: launch arguments, `iiwa7_hardware_controllers.yaml`, the CLIK redundancy posture. The SmartPad (FRI) selections are listed here as the app shows them, but they are per-run parameters, `smartpad.*` in each task's YAML, which the dashboard sends to the app ([SmartPad settings from the dashboard](#smartpad-settings-from-the-dashboard)) |
 
 - **Your edits never change the package YAML.** They go into a copy for that run, and every
@@ -195,14 +188,11 @@ from the page; stop it with Ctrl-C in its own terminal.
   nearly straight (singular) arm is refused — by the dashboard and again by the orchestrator.
   - **The elbow must bend in the same direction at start and park** (A4 on the same side); an edit that flips one
     is refused — see [Park pose](#park-pose--out-of-reach-between-trials).
-  - **Apple Pluck:** the start pose is live. The next trial moves to it from park.
   - **The park pose is live everywhere.** Like every live change it applies as the next trial
     begins, when the arm is already at park, so the arm first goes to the new park when that trial
     ends.
-  - **Restricted Plane and Maze:** the CLIK redundancy posture follows an edited start pose
+  - **The start pose is per-run:** the CLIK redundancy posture follows an edited start pose
     automatically.
-  - **Maze:** a new start moves the whole maze with it. Run `check_maze.py` on the edited copy
-    before trusting it.
   - **Start height:** under the start pose (Per-run), enter a height above the
     ground for [the floor's](#the-floor--a-height-the-end-effector-never-goes-below) reference point
     (apple bottom or base edge) and solves the start pose that puts it there: straight up or down
@@ -210,10 +200,10 @@ from the page; stop it with Ctrl-C in its own terminal.
     a joint limit or singular, or whose move from park dips below the floor. Needs ROS sourced
     (`run_gui.sh`); without it the field says so.
 - **Amber ⚠ notes** flag parameters other things depend on; **blue 🔗 notes** name what else an
-  edit changes. Rails and checkpoints must keep their number of entries; adding a rail is a YAML
-  edit.
+  edit changes.
 - **Values are checked** for type, range and allowed choices before they are sent, and again inside
   the orchestrator. A refused change says why.
+- **Settings that go together are checked together** (the floor against the poses and rails, a reach's tolerance against its rail, Foraging's zones against the arena, the maze against its area, and the like): one list in `experiment_ctrl_gui/settings_check.py`, run at **Start**, on an edit for the next run and on a live change. An edit or a live change is refused only for a problem it makes; one already there (from a profile saved since, say) is refused at **Start** with the reason, and does not block other edits.
 
 ### Live parameters
 **Every experiment:**
@@ -224,43 +214,36 @@ from the page; stop it with Ctrl-C in its own terminal.
 | `quiet_ramp.*` | the [quiet-window staircase](#the-quiet-window--hands-off-until-the-go-cue), off by default |
 | `quiet_gate.enabled`, `quiet_gate.move_m`, `quiet_gate.force_n`, `quiet_gate.penalty_sec` | the [guarded quiet window](#the-quiet-window--hands-off-until-the-go-cue): touching the apple before the go cue ends the trial with no reward and a penalty wait (on, 3 cm, 5 N, 5 s) |
 | `move_to_park.hold_sec` | wait at park before each trial's move to the start [s] (default 2.0) |
-| `move_to_park.target_joint_position` | the park pose, A1..A7 [deg]; first used when the next trial ends. Checked against the limits, and A4 must keep the start's sign |
+| `move_to_park.target_joint_position` | the park pose, A1..A7 [deg]; first used at the next park. Checked against the limits, and A4 must keep the start's sign |
 | `audio_cue.enabled` | master switch for every beep; off, the trial runs the same but silent. The tones themselves are [the same in every task](#the-cues-the-same-in-every-task) and not settings |
 | `visual_cue.enabled` | master switch for the NeoPixel ring |
 | `visual_cue.trigger` | how cues reach the ring: `serial` (the RS-422 link) or `wifi` (the board's access point); the experiment is the same either way |
 | `visual_cue.colours.<site>` | `[r, g, b, w]` per cue site |
 | `nsp_sync.enabled`, `nsp_sync.cabinet_ip`, `nsp_sync.trial_start_output`, `nsp_sync.trial_end_output`, `nsp_sync.pulse_width_ms` | [sync pulses to the Blackrock NSP](#sync-to-the-blackrock-nsp): on/off, the cabinet's address (default `172.31.1.147`), the EL2124 output pulsed at trial start and at trial end (1–4, default 1 and 2, different from each other and from `nsp_sync.experiment_start_output`, default 3, which is per-run), and the pulse width (10–5000 ms, default 500) |
-| `haptic.enabled`, `haptic.min_pct`, `haptic.max_pct`, `haptic.ramp_start_m`, `haptic.ramp_full_m` | maze, Move Vertical / Horizontal: the [haptic guidance](#haptic-guidance-and-the-force-sensor) — on/off, the strength where the buzz starts and at its strongest (0–100 %, min ≤ max), and the distances to the goal where it starts and reaches full strength (full closer than start) |
+| `haptic.enabled`, `haptic.min_pct`, `haptic.max_pct`, `haptic.ramp_start_m`, `haptic.ramp_full_m` | Cued Reaches Horizontal, Vertical and Rails: the [haptic guidance](#haptic-guidance-and-the-force-sensor): on/off, the strength where the buzz starts and at its strongest (0–100 %, min ≤ max), and the distances to the goal where it starts and reaches full strength (full closer than start) |
 | `reward_pulse.enabled`, `reward_pulse.output`, `reward_pulse.pulse_ms` | the [reward pulse](#reward-pulse) on a successful trial — on/off (default on), the EL2124 output cabled to the reward box (1–4, default 4, different from the `nsp_sync` outputs), and how long the valve stays open (10–5000 ms, default 500) |
 | `move_to_start.speed_scale`, `move_to_park.speed_scale` | **move speed** (slider, 0.25–2, default 1): time-stretches the move — 0.5 = twice as slow, 2 = twice as fast. **Applies at once** (badge *next move*), from the next move — even within the current trial; a move already under way finishes at its speed. Each change is logged in the trial sidecar's `live_changes`. See [Move speed](#move-speed). |
 
-**Plus, per experiment** (`…displacement` = `apple_pluck_impedance_control_displacement`):
+**Plus, per experiment:**
 
 | Experiment | Extra live parameters |
 |---|---|
-| Apple Pluck | `response_timeout_sec`; **the resistance** `resistance.stiffness_n_per_m` (slider + text box in steps of 10, from 50 N/m up to the SmartPad's profile; see [Resistance](docs/tasks/apple-pluck.md#resistance)), `…displacement.cartesian_displacement_threshold_m`, **after the snap** `force_release.snatch_after_sec` (the hold before the snatch, 0.5 s by default; see [the trial](docs/tasks/apple-pluck.md#the-trial)), **the start pose** (`move_to_start.target_joint_position`; its elbow must bend the same way as the park pose's) |
-| Apple Pluck — **perturb and perturb bump paradigms** (shown under *Pluck perturb* / *Pluck perturb bump*) | the perturbation: `perturb_start.polar_r_m` (capped per plane; **0 = an unperturbed trial**), `perturb_start.polar_theta_deg`, `perturb_start.polar_plane`; **when** (perturb only, after the go cue): `perturb_start.start_delay_mode` (`fixed` / `random`), `start_delay_sec` (fixed), `start_delay_min_sec` / `start_delay_max_sec` (random); `perturb_start.baseline_settle_sec` (perturb only); and its speed `perturb_start.speed_scale` (perturb only; applies at once) |
-| Apple Pluck — **perturb bump paradigm only** (shown under *Pluck perturb bump*) | the grasp: `grasp.threshold_n`, `grasp.hold_sec`; **when**, after the grasp: `grasp.delay_mode` (`fixed` / `random`), `grasp.delay_sec` (fixed, default **0** — at once), `grasp.delay_min_sec` / `grasp.delay_max_sec` (random); **how fast** the bump moves: `grasp.bump_speed_scale` (slider, 0.25–3, default 3; applies at once) |
-| Apple Pluck — **random start paradigm only** (shown under *Pluck random start*) | none live. The start positions `random_start.positions.*` (`[a, b]` m from the start pose) and `random_start.plane` are **per-run**. The start pose above is their origin: changing it moves them all |
-| Restricted Plane | `response_timeout_sec`, `…displacement.cartesian_displacement_threshold_m`, `…displacement.force_release_shutdown_delay_sec` |
-| Maze | `response_timeout_sec`, `virtual_fixtures.rail_lead_sec` (how easy moving along a rail feels: + lighter, − heavier, −0.15 to +0.05 s) |
 | Free Move | `session_sec` (0 = until Stop), `response_timeout_sec`, `force_release.snatch_after_sec` (the hold before the snatch, 0.5 s; every free-move task has it); the ring `ring_cue.quarters`, `ring_cue.colours.*`; the feel `free_move.damping_ns_per_m` (3–200, lower = lighter), `free_move.deadband_n` (0–15, default 2.5), `free_move.max_speed_mps` (≤ 0.5), `free_move.accel_limit_mps2`, `free_move.force_filter_tau_sec`, `free_move.tare_sec`, `free_move.trail_m` (0–0.03), `free_move.low_force_n` (0–30), `free_move.low_force_damping_ns_per_m` (40–300) |
 | Move Vertical / Move Horizontal | the same as Free Move (`session_sec`, the ring, the feel `free_move.*`), and the [centre-out reach](docs/tasks/cued-reaches.md#the-trial) `centre_out.*`; the rail itself (`free_move.rail_axis`, `rail_min_m`, `rail_max_m`) is per-run |
 
+The other tasks' live settings are in each task's settings reference in [docs/tasks](docs/tasks/README.md).
+
 These are deliberately **not** live:
-- `cartesian_axis`: it changes what the threshold means, so it is a different experiment, not a
-  different trial.
 - **Safety limits:** a limit must not be loosened mid-session.
 - **Move tolerances** (`joint_move_tolerance`, `cartesian_move_tolerance`): they decide when a move
   counts as arrived.
-- **The start pose in Restricted Plane and Maze:** those experiments hand the arm to the CLIK, whose
+- **The start pose:** every task hands the arm to the CLIK, whose
   redundancy posture must equal the start pose and is read once, when the controller starts; and the
   maze's geometry hangs off the start. Edit it per-run (the posture then follows automatically).
-- **Maze rails, checkpoints and goal:** verified offline by `check_maze.py`.
-- **The pre-training rails:** checked by IK for reach; edit them per-run.
+- **The rails:** checked by IK for reach; edit them per-run.
 
 ### Move speed
-Every joint-space move — to the start, to park, the perturbation — has one **`speed_scale`**
+Every joint-space move (to the start, to park) has one **`speed_scale`**
 slider (Live tab, 0.25–2, default 1). It time-stretches the whole move: it multiplies that move's
 limits `move_to_pos_v_max` / `_a_max` / `_j_max` (Per-run, the base) by s, s² and s³, which makes the
 move take exactly **1/s as long** along the same path. 0.5 = twice as slow, 2 = twice as fast.
@@ -270,14 +253,8 @@ so the joints never reach `v_max` (changing it does nothing), and `a_max` / `j_m
 square and cube roots: quartering `a_max` stretches a 1.1 s move to just 1.5 s. The scale changes
 all three together, so every move, however short, changes by exactly the factor you set.
 
-| Move (apple pluck, from the start pose) | ×0.5 | ×1 | ×2 |
-|---|---|---|---|
-| Back from a 10 cm pull to the start | 2.3 s | 1.1 s | 0.6 s |
-| Perturbation, 5 cm | 1.5 s | 0.7 s | 0.4 s |
-| Random start, C → N (5 cm) | 2.1 s | 1.0 s | 0.5 s |
-
 *When it applies.* **At once, from the next move** — not at the next trial: lower the park speed
-during a pull and that trial's park move already uses it. A move already under way finishes at the
+during a trial and that trial's park move already uses it. A move already under way finishes at the
 speed it started with: lowering the limits mid-move would leave the trajectory generator holding an
 acceleration above the new limit, and its correction overshoots the target. Every change goes into the
 trial sidecar's `live_changes` (name, value, time and CSV row), and every move into its `moves`: the
@@ -293,36 +270,35 @@ help:
 - any caution or linked parameters.
 
 Group headings and Fixed rows have the same help. To send someone straight to one parameter's help:
-`http://localhost:8080/?exp=perturb&hover=perturb_start.polar_theta_deg`.
+`http://localhost:8080/?exp=move_free&hover=perturb.jump_m`.
 
 All of it is read from the YAML files themselves, so the page and the files cannot disagree. To
 document a new parameter, see [§10](#10-development--contributing).
 
 ### Without the dashboard
-The same controls from a terminal (namespace `lbr`, apple pluck shown). The orchestrator nodes are
-`apple_pluck_orchestrator` (all paradigms), `restricted_plane_orchestrator` and
-`maze_orchestrator`; for pre-training, `free_move_orchestrator` (Free Move, Move Vertical and Move
-Horizontal).
+The same controls from a terminal (namespace `lbr`, Free Move shown). Every task runs the one
+orchestrator node, `free_move_orchestrator`, from the one launch file, `free_move.launch.py`, configured by
+its YAML: `task:=` names it (each task's name is in the [quick reference](#scenario-quick-reference)).
 
 ```bash
-ros2 launch sinthlab_bringup iiwa7_apple_pluck_impedance_control.launch.py                 # start; Ctrl-C stops
-ros2 launch sinthlab_bringup iiwa7_apple_pluck_impedance_control.launch.py params_file:=/path/edited.yaml
+ros2 launch sinthlab_bringup free_move.launch.py task:=free_move                   # start; Ctrl-C stops
+ros2 launch sinthlab_bringup free_move.launch.py params_file:=/path/edited.yaml               # an edited copy
 
 ros2 topic echo /lbr/experiment_status                                                     # where the run is
-ros2 param set /lbr/apple_pluck_orchestrator visual_cue.enabled false                       # live: next trial
-ros2 param set /lbr/apple_pluck_orchestrator move_to_start.speed_scale 0.5                  # half-speed approach, now
-ros2 service call /lbr/apple_pluck_orchestrator/stop std_srvs/srv/Trigger                    # end trial now, park, hold
+ros2 param set /lbr/free_move_orchestrator visual_cue.enabled false                        # live: next trial
+ros2 param set /lbr/free_move_orchestrator move_to_start.speed_scale 0.5                   # half-speed approach, now
+ros2 service call /lbr/free_move_orchestrator/stop std_srvs/srv/Trigger                     # end trial now, park, hold
 ```
 
 A `ros2 param set` on anything that is not live is **rejected with the reason**, because the
 orchestrator read it once at start-up. A start pose whose elbow bends the other way from the park
-pose is refused. The maze, restricted-plane and
-pre-training launches also accept `clik_nullspace_cfg:=`.
+pose is refused. The CLIK's redundancy posture is built from the start pose of the file the launch runs
+(`move_to_start.target_joint_position`), so it always matches; `clik_nullspace_cfg:=` overrides it.
 
 ### Files the dashboard writes
 | Where | What |
 |---|---|
-| `experiment_ctrl_gui/runs/<exp>_<time>.yaml` | the edited parameter copy a Start used (only when something was edited), plus `…_clik_nullspace.yaml` when a CLIK start pose was edited |
+| `experiment_ctrl_gui/runs/<exp>_<time>.yaml` | the edited parameter copy a Start used (only when something was edited) |
 | `experiment_ctrl_gui/logs/<exp>_<time>.log` | the full launch output of each run |
 | `analysis/YYYYMMDD_subject_task_HHMMSS/` | the trial recordings, written by the orchestrator as always ([§7](#7-data-collected)) |
 | `analysis/sessions.csv` | one row per run, added when the run ends ([behavioural tables](#behavioural-tables-trialscsv-and-sessionscsv)) |
@@ -484,9 +460,9 @@ them against your version):
 
    | Axis | Software limit | Monitored range | Closest seen in recordings |
    |---|---|---|---|
-   | A2 | ±120° | **−112° … 112°** | 102° (maze) |
-   | A4 | ±120° | **−112° … 112°** | 106° (maze) |
-   | A6 | ±120° | **−105° … 105°** | 102° (apple pluck, elbow folded the wrong way) |
+   | A2 | ±120° | **−112° … 112°** | 102° (the fixed-rail maze, since archived) |
+   | A4 | ±120° | **−112° … 112°** | 106° (the fixed-rail maze, since archived) |
+   | A6 | ±120° | **−105° … 105°** | 102° (Apple Pluck, since archived; elbow folded the wrong way) |
 
    A1, A3, A5 and A7 (±170–175°) never came within 140° of their limits. The margin (8° on A2/A4,
    15° on A6) leaves room to brake before the software limit; if a hard pull still reaches it,
@@ -590,7 +566,7 @@ unmaster that axis, move it back, and master it again (manual §7.3):
    ```
    Each workspace has its own copy (`~/lbr-stack` for `kuka main`, `~/lbr-test-full` for `kuka test`). Check both with `grep -n external_torque_limit ~/lbr-stack/src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml` (and the same under `~/lbr-test-full`); after an edit, rebuild that workspace. The StateGuard's own error message also prints the limit in force (`limit: 4 Nm`).
 
-   Why 4 Nm (decided 2026-12-04): the SmartPad app hands the arm to ROS at the task's own park (#39), and for every task but Apple Pluck and Restricted Plane that is the elbow + park ([Start-up posture](#start-up-posture)). At rest there A2 reads 2.2 Nm, so with the upstream 2.0 the handover is refused (seen on the rig, 2026-12-02). Production (`~/lbr-stack`) and the test stack (`~/lbr-test-full`) both run 4.0, so a branch tried with `kuka test` meets the same check as `kuka main`. This replaces the earlier advice to keep 2 Nm and to set the limit back to 2.0 before experiments: do not set either workspace to 2.0. Open question: A2 reading 2.2 Nm with nothing touching the arm suggests the tool's load data do not match what is mounted. Navin is to check it (§2 "Tool Load Data"); if recalibrating brings the residual well under 2 Nm, the limit can be revisited. Skip this for mock/sim.
+   Why 4 Nm (decided 2026-12-04): the SmartPad app hands the arm to ROS at the task's own park (#39), and for every task that is the elbow + park ([Start-up posture](#start-up-posture)). At rest there A2 reads 2.2 Nm, so with the upstream 2.0 the handover is refused (seen on the rig, 2026-12-02). Production (`~/lbr-stack`) and the test stack (`~/lbr-test-full`) both run 4.0, so a branch tried with `kuka test` meets the same check as `kuka main`. This replaces the earlier advice to keep 2 Nm and to set the limit back to 2.0 before experiments: do not set either workspace to 2.0. Open question: A2 reading 2.2 Nm with nothing touching the arm suggests the tool's load data do not match what is mounted. Navin is to check it (§2 "Tool Load Data"); if recalibrating brings the residual well under 2 Nm, the limit can be revisited. Skip this for mock/sim.
 4. Install the required Python packages (only needed once per WSL session install):
    ```bash
    pip install pyoptas ruckig --break-system-packages
@@ -649,60 +625,40 @@ ros2 launch sinthlab_bringup iiwa7_moveit_apple.launch.py mode:=gazebo rviz:=tru
 > ⚠️ **Safety first.** On the first run of any scenario, operate in **T1** (reduced speed) with a
 > hand on the E‑stop. The arm is actively controlled the moment a SmartPad application is running.
 >
-> **Start-up posture.** Every time `LbrImpedanceControlServer` starts, it puts the arm at the park of the task being started, in position control and without asking: the Apple Pluck park `[0, −55, 0, −95, 0, 10, 0]` (elbow negative: Apple Pluck, Restricted Plane) or the maze-family park `[−3.6, 45, −3.6, 95, 0.7, 90, −15.7]` (elbow positive: every other task). Already parked, it goes straight there (high over the base); otherwise it goes to mechanical zero and then to the park. ROS takes over at that park, so each experiment's first move is short. The app [stays alive across runs](#smartpad-app-stays-alive): after a run that ends at a park it holds that park and never crosses without a person: **Use** on a Start for a task of the other park family moves it across first. **Keep the space above the arm clear**: at zero the arm stands fully upright. **Keep the chair empty while the app starts** (the start-up moves run without a prompt). In T1/T2 the moves between runs need the enabling switch, like any move. Why: [Start-up posture](#start-up-posture).
+> **Start-up posture.** Every time `LbrImpedanceControlServer` starts, it puts the arm at the park of the task being started, in position control and without asking. Every current task parks elbow-positive, at `[−3.6, 45, −3.6, 95, 0.7, 90, −15.7]`; the app also keeps the elbow-negative park `[0, −55, 0, −95, 0, 10, 0]`, which no current task uses. Already parked, it goes straight there (high over the base); otherwise it goes to mechanical zero and then to the park. ROS takes over at that park, so each experiment's first move is short. The app [stays alive across runs](#smartpad-app-stays-alive): after a run that ends at a park it holds that park and never crosses without a person: **Use** on a Start for a task whose park it does not hold moves it across first. **Keep the space above the arm clear**: at zero the arm stands fully upright. **Keep the chair empty while the app starts** (the start-up moves run without a prompt). In T1/T2 the moves between runs need the enabling switch, like any move. Why: [Start-up posture](#start-up-posture).
 >
 > ⚠️ **Older copies of the app** (before December 2026) instead always bow forward to a "ready" pose
 > `[0, 10, 0, −80, 0, 90, 0]`, sweeping the apple ~0.69 m toward the monkey at ~0.8 m high; this broke
 > the end effector on the monkey chair. Start one only with the chair empty. An app with the park
 > start-up reports `"startup": "park"` in its settings (`smartpad_params.json` in each run's folder).
 >
-> An app with the park start-up but from before the per-task park (no `"park"` in its report) always hands over at the Apple Pluck park. With this ROS code an elbow-positive task then refuses its first move (it would cross the straight elbow under impedance): deploy the current app.
+> An app with the park start-up but from before the per-task park (no `"park"` in its report) always hands over at the elbow-negative park. With this ROS code every task then refuses its first move (it would cross the straight elbow under impedance): deploy the current app.
 
 ### Running from the dashboard
 The [dashboard](#quick-start-the-experiment-dashboard) runs exactly the launches below, with the
 SmartPad checklist, parameters, status and log on one page. The steps below are the terminal way, and
-what the dashboard does for you. The launches accept `params_file:=/path/to.yaml` to run an edited
-parameter copy; the maze, restricted-plane and pre-training launches also accept `clik_nullspace_cfg:=`.
+what the dashboard does for you. Every task is `ros2 launch sinthlab_bringup free_move.launch.py task:=<task>`;
+`params_file:=/path/to.yaml` runs an edited parameter copy instead.
 
 ### Scenario quick reference
-| # | Scenario | Launch file | SmartPad app (FRI) | ROS controller | Page |
+| # | Scenario | `free_move.launch.py task:=` | SmartPad app (FRI) | ROS controller | Page |
 |---|----------|-------------|--------------------|----------------|------|
-| 1 | Apple Pluck          | `iiwa7_apple_pluck_impedance_control.launch.py` | `LbrImpedanceControlServer` | `LBRJointPositionCommandController` | [Apple Pluck](docs/tasks/apple-pluck.md) |
-| 2 | Restricted on Plane  | `iiwa7_move_restricted_plane.launch.py`         | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Restricted Plane](docs/tasks/restricted-plane.md) |
-| 3 | Apple Pluck, perturb paradigm | `iiwa7_apple_pluck_impedance_control.launch.py paradigm:=perturb` | `LbrImpedanceControlServer` | `LBRJointPositionCommandController` | [Apple Pluck](docs/tasks/apple-pluck.md#variants) |
-| 3c | Apple Pluck, perturb bump paradigm | `iiwa7_apple_pluck_impedance_control.launch.py paradigm:=perturb_bump` | `LbrImpedanceControlServer` | `LBRJointPositionCommandController` | [Apple Pluck](docs/tasks/apple-pluck.md#variants) |
-| 3b | Apple Pluck, random start paradigm | `iiwa7_apple_pluck_impedance_control.launch.py paradigm:=random_start` | `LbrImpedanceControlServer` | `LBRJointPositionCommandController` | [Apple Pluck](docs/tasks/apple-pluck.md#random-start-positions) |
-| 4 | Maze, fixed rails    | `iiwa7_maze.launch.py`                          | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Maze](docs/tasks/maze.md) |
-| 5 | Color Rule (Rail / No rail) | `iiwa7_colour_rule.launch.py` (`free_move.rail_axis` `y` / `frontal`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Color Rule](docs/tasks/color-rule.md) |
-| 6 | N-Choice (asterisk of rails) | `iiwa7_n_choice.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [N-Choice](docs/tasks/n-choice.md) |
-| 7 | Cued Reaches: Horizontal, Vertical, Rails (switchable), Free (3-D; jumps and bumps) | `iiwa7_pretrain_move_<variant>.launch.py` (`horizontal`, `vertical`, `rails`, `free`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Cued Reaches](docs/tasks/cued-reaches.md) |
-| 8 | Foraging (Plane / 3-D) | `iiwa7_forage.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Foraging](docs/tasks/foraging.md) |
-| 9 | Maze, generated (a new maze each day) | `iiwa7_maze_gen.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Maze](docs/tasks/maze.md#variants) |
-| P | Pre-training: Free Move, Reach Map, Restricted Move (Horizontal / Vertical) | `iiwa7_pretrain_free_move.launch.py`, `iiwa7_reach_map.launch.py`, `iiwa7_pretrain_restricted_move_<rail>.launch.py` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md), [Restricted Move](docs/tasks/restricted-move.md) |
+| 1 | Maze (generated, a new maze each day) | `maze_gen` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Maze](docs/tasks/maze.md) |
+| 2 | Cued Reaches: Horizontal, Vertical, Rails (switchable), Free (3-D; jumps and bumps) | `move_<variant>` (`horizontal`, `vertical`, `rails`, `free`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Cued Reaches](docs/tasks/cued-reaches.md) |
+| 3 | Color Rule (Rail / No rail) | `colour_rule` (`free_move.rail_axis` `y` / `frontal`) | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Color Rule](docs/tasks/color-rule.md) |
+| 4 | N-Choice (asterisk of rails) | `n_choice` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [N-Choice](docs/tasks/n-choice.md) |
+| 5 | Foraging (Plane / 3-D) | `forage` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Foraging](docs/tasks/foraging.md) |
+| 6 | Chained Reaches (Felt L, Felt T, Free) | `chained_reach` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Chained Reaches](docs/tasks/chained-reaches.md) |
+| P | Handling: Free Move; Monkey profile: Reach Map | `free_move`, `reach_map` | `LbrImpedanceControlServer` | `kuka_clik_controller` | [Free Move](docs/tasks/free-move.md), [Reach Map](docs/tasks/reach-map.md) |
 
 **One control paradigm.** Every scenario uses FRI **POSITION** command mode with the **cabinet**
-(`LbrImpedanceControlServer`) running the Cartesian impedance spring at 1000 Hz. They differ only in
-what ROS streams into it:
+(`LbrImpedanceControlServer`) running the Cartesian impedance spring at 1000 Hz, and the same
+`free_move_orchestrator`. ROS streams into it in two ways:
 
-- **Apple Pluck, all paradigms (1, 3, 3b & 3c)** — **joint** setpoints via `LBRJointPositionCommandController`
+- **The moves to the start and to park:** **joint** setpoints via `LBRJointPositionCommandController`
   (straight to the FRI position command, no IK).
-- **Restricted-plane / Maze (2 & 4)** — a fixture-constrained **Cartesian equilibrium** via
-  `kuka_clik_controller` (Cartesian target → IK → joint positions).
-
-> **The two things that decide how a fixture feels:**
->
-> 1. **Soft-inside comes from tracking, not from low stiffness.** Inside the allowed region the
->    fixture's projection returns the *measured* pose, so the spring error — and hence the force — is
->    ~zero **whatever K is**. High K only bites at the walls and on locked axes. What breaks this is
->    **tracking lag**: if the commanded equilibrium cannot keep up with the operator's hand it falls
->    behind *cumulatively* and `K × error` is felt as resistance in every direction. That is governed
->    by `kuka_clik_controller.max_linear_velocity` (**1.0 m/s**, well above hand-guiding speed) and
->    the fixture's `max_target_step_m` (**0.05 m**).
-> 2. **Use an anisotropic stiffness profile.** `LbrImpedanceControlServer` takes a full per-axis
->    `{X,Y,Z,A,B,C}` diagonal. A *uniform* profile forces one compromise for locked axes, walls and
->    free motion alike, and for the maze no uniform value works (400 = mushy walls, 3000 = heavy
->    everywhere). Lock the constrained axis hard and keep the free axes firm enough for
->    walls; the interior stays free by (1).
+- **The trial:** the admittance's **Cartesian equilibrium** via `kuka_clik_controller` (Cartesian
+  target → IK → joint positions), switched in by the orchestrator at the start.
 
 ### The cues: the same in every task
 A monkey moves between tasks over training, so each cue means the same thing in all of them: the same sound and the same light in every task ([`standard_cues.py`](sinthlab_bringup/sinthlab_bringup/helpers/standard_cues.py)).
@@ -710,18 +666,17 @@ A monkey moves between tasks over training, so each cue means the same thing in 
 | Cue | Tone | Ring | When |
 |---|---|---|---|
 | **Go** | 1500 Hz, 800 ms (`audio_cue_play`) | green, out at the go (or later, `ring_cue.off_at`) | the trial's go |
-| **Reward** | 800 Hz, 800 ms (`audio_cue_reward`) | the whole ring solid white: until the arm leaves at a free-move trial's end, else 1 s (`REWARD_FLASH_SEC`) | with every reward that is given: a correct reach or choice, a paid N-Choice ray, the maze goal or a paid fork, a Foraging zone, a long move, Apple Pluck's snap, a timed session's end |
+| **Reward** | 800 Hz, 800 ms (`audio_cue_reward`) | the whole ring solid white: until the arm leaves at a free-move trial's end, else 1 s (`REWARD_FLASH_SEC`) | with every reward that is given: a correct reach or choice, a paid N-Choice ray, the maze goal, a Foraging zone, a long move, a timed session's end |
 | **Wrong choice** | 400 Hz, 800 ms (`audio_cue_wrong`) | dark | a choice that was not paid: `reach_wrong` (Cued Reaches one choice, Color Rule, Cued Reaches Free) and `choice_unrewarded` (N-Choice). Only tasks with choices have it |
 | **Early touch** | 220 Hz, 800 ms | flashes yellow (`quiet_gate.flash_colour`) | the apple moved in the quiet window |
 
-Every tone lasts 800 ms. The reward tone starts with the valve: the reward itself starts it, just before its first pulse is sent ([Reward pulse](#reward-pulse)). With the snatch (a 0.5 s hold), it plays on as the arm leaves. Every task sends the reward ring's pattern itself, so the board's saved cue pattern (which may spin, and has its own length) never shows a reward. No reward given (the reward pulse off, a maze fork with `reward_pulse.maze_checkpoints` off) means no reward cue either. Nothing else plays a tone: a time-out, a Foraging probe's end and a session end that pays nothing leave the ring dark and silent. Cued, can correct plays nothing at the wrong end (the trial goes on). The cues are not settings: the dashboard shows the tones and the go, reward and early-touch colours read-only under Fixed, refuses an edit, and drops a value saved for a monkey (with a warning in the log). `audio_cue.enabled` (live) mutes every tone; `quiet_gate.flashes` and `flash_sec` stay settings.
+Every tone lasts 800 ms. The reward tone starts with the valve: the reward itself starts it, just before its first pulse is sent ([Reward pulse](#reward-pulse)). With the snatch (a 0.5 s hold), it plays on as the arm leaves. Every task sends the reward ring's pattern itself, so the board's saved cue pattern (which may spin, and has its own length) never shows a reward. No reward given (the reward pulse off) means no reward cue either. Nothing else plays a tone: a time-out, a Foraging probe's end and a session end that pays nothing leave the ring dark and silent. Cued, can correct plays nothing at the wrong end (the trial goes on). The cues are not settings: the dashboard shows the tones and the go, reward and early-touch colours read-only under Fixed, refuses an edit, and drops a value saved for a monkey (with a warning in the log). `audio_cue.enabled` (live) mutes every tone; `quiet_gate.flashes` and `flash_sec` stay settings.
 
 **A requirement for every task, including new ones.** A task YAML has the go and reward tones, the wrong-choice tone if it has choices (a `centre_out`, `n_choice` or `free_reach` block), the green go, white reward and yellow early-touch colours, and no other `audio_cue_<name>` tone. CI checks every task YAML in `sinthlab_bringup/config` ([`test_standard_cues.py`](sinthlab_bringup/test/test_standard_cues.py)). A new outcome plays its tone through the orchestrator's outcome (in the free-move tasks, `helpers.standard_cues.outcome_tone`), never a tone of its own. The reward tone is never started by the outcome: a new task hands it to the reward once, in its constructor (`self.control.set_reward_tone(...)`), and the reward starts it with its pulse. To change a cue, change `standard_cues.py` and every YAML in one commit.
 
 ### The quiet window — hands off until the go cue
 Every experiment waits `quiet_window_sec` at the start before its go cue, and takes its resting
-references then: the pull baseline and resting pose (apple pluck), the resting force (perturb bump,
-Free Move), where the fixture anchors (maze, restricted plane). A hand on the apple in that window
+reference then: the resting force the admittance subtracts (its tare). A hand on the apple in that window
 corrupts the trial that follows, so the window is **guarded**
 ([`quiet_gate.py`](sinthlab_bringup/sinthlab_bringup/actions/quiet_gate.py)): if the apple is moved
 or pushed before the go cue,
@@ -756,21 +711,18 @@ The defaults come from the recordings: an untouched arm still settles by up to 1
 31 N. A very light touch can pass unnoticed; lower the two thresholds with care, or untouched trials
 will be broken off as the arm settles.
 
-**The guard needs readings.** Guarded, the window ends only after `quiet_window_sec` of continuous readings that are fresh (robot state received within 0.1 s), new (another cabinet time stamp than the last reading, so a cached state published again does not count) and valid (finite joint positions and torques). A gap over 0.15 s restarts the window's clock, still against the resting reference (a gap inside the first 0.2 s fixes it from the readings before the gap), so a touch during a dropout is caught when the readings return. After 1 s without a reading, or after three restarts without a steady run of readings (readings too sparse to cover the window), the window keeps waiting, the log says why, and the dashboard shows "No valid robot state" (event `quiet_state_wait`; then `quiet_state_ok` once readings have been steady for 1 s, or the whole window if shorter). This holds in every task with a guarded quiet window: Free Move, Apple Pluck, the maze and Restricted Plane. Stop and Pause end it as any quiet window. With `quiet_gate.enabled` false it remains a plain timed wait, with no readings needed.
+**The guard needs readings.** Guarded, the window ends only after `quiet_window_sec` of continuous readings that are fresh (robot state received within 0.1 s), new (another cabinet time stamp than the last reading, so a cached state published again does not count) and valid (finite joint positions and torques). A gap over 0.15 s restarts the window's clock, still against the resting reference (a gap inside the first 0.2 s fixes it from the readings before the gap), so a touch during a dropout is caught when the readings return. After 1 s without a reading, or after three restarts without a steady run of readings (readings too sparse to cover the window), the window keeps waiting, the log says why, and the dashboard shows "No valid robot state" (event `quiet_state_wait`; then `quiet_state_ok` once readings have been steady for 1 s, or the whole window if shorter). This holds in every task. Stop and Pause end it as any quiet window. With `quiet_gate.enabled` false it remains a plain timed wait, with no readings needed.
 
 ### The response time-out — no response, no reward
 Every experiment ends a trial in which the animal does not respond in time, with one setting,
 `response_timeout_sec`: **30 s** in every YAML, live (2–600 s). When it runs out:
 
 1. the trial **ends without reward** — event `response_timeout`, then `trial_end` (the NSP pulse);
-2. the arm **parks**, and the next trial follows as usual. In the fixed-rail Maze the timeout cue shows (the ring dark, no tone) and the arm waits for release first. Every free-move task with a trial outcome (Cued Reaches, Color Rule, N-Choice, Foraging, the generated maze) holds for `force_release.snatch_after_sec` (0.5 s), in silence, then snatches the apple back to park, as after any other outcome. A free-movement session nobody moved in (Free Move, Reach Map, Restricted Move) parks at once, as do Apple Pluck and Restricted Plane. The choice tasks' window starts at `armed`. Partial movement does not extend it.
+2. the arm **parks**, and the next trial follows as usual. Every task with a trial outcome (Cued Reaches, Color Rule, N-Choice, Foraging, the Maze) holds for `force_release.snatch_after_sec` (0.5 s), in silence, then snatches the apple back to park, as after any other outcome. A free-movement session nobody moved in (Free Move, Reach Map, Restricted Move) parks at once. The choice tasks' window starts at `armed`. Partial movement does not extend it.
 
 | Experiment | Counts from | A response is |
 |---|---|---|
-| Apple pluck | `armed` (the baseline is locked) | the pull reaching the threshold (`snap`) |
-| Apple pluck, perturb bump | the go cue (`grasp_wait`), then again from `armed` | the grasp; then the pull reaching the threshold |
-| Restricted plane | `armed` | the pull reaching the threshold (`snap`) |
-| Maze | `maze_armed` (the go cue) | reaching the goal |
+| Maze | `armed` (the go cue) | reaching the goal |
 | Centre-out, Color Rule, N-Choice | `armed` | reaching a choice threshold |
 | Free Move | `armed` (the go cue) | the arm moved more than `quiet_gate.move_m` (3 cm) from where it was at the go cue; after that the session runs on to `session_sec` or Stop |
 | Move Vertical, Move Horizontal | `armed` (the go cue) | the [centre-out reach](docs/tasks/cued-reaches.md#the-trial): the arm at an end of the rail (with `centre_out.enabled` off: as Free Move) |
@@ -790,32 +742,23 @@ Both reference points follow the tool's orientation, from the end-effector geome
 215.5 mm from the flange, Ø45 ball; base Ø188, 16–93 mm from the flange). It is enforced in three
 layers ([`helpers/floor.py`](sinthlab_bringup/sinthlab_bringup/helpers/floor.py)):
 
-1. **A soft wall** wherever ROS moves the spring's equilibrium: the maze, restricted plane and rail
-   fixtures and Free Move never put it below the floor, so pushing further down stretches the
-   cabinet spring. At their profiles (1000–2500 N/m) that is 10–25 N per cm. In apple pluck the
-   resistance softener stops following a pull downward at the floor, so the full profile holds from
-   there (Uniform 100: 1 N per cm, not a wall).
-2. **A trip:** the safety monitor of every experiment (apple pluck's is `pluck_safety`, floor only)
+1. **A soft wall** wherever ROS moves the spring's equilibrium: the admittance of every task never
+   puts it below the floor, so pushing further down stretches the cabinet spring. At their profiles
+   (1000–2500 N/m) that is 10–25 N per cm.
+2. **A trip:** the safety monitor of every experiment (`SafetyStopMonitor`)
    aborts the trial and parks if the measured point gets `trip_margin_m` below the floor — event
    `safety_trip`. The next trial follows as usual.
 3. **Checks before the arm moves.** The floor must stay clear of everything the experiment asks the
    arm to do:
-   - the start and park poses and the joint-space move between them (and every random-start
-     position and the move to it);
-   - **apple pluck:** a pull straight **down** to the threshold, from the start, every random-start
-     position and the perturbed start, must stay 1 cm above the floor, so the floor is never what
-     ends a pull. With the default start (apple bottom 1.057 m) and the 10 cm threshold, the floor
-     can be at most 0.947 m;
-   - **maze and Move Vertical:** the lowest rail point must be 1 cm above the floor (Move Vertical: at most
-     0.891 m; maze: 0.906 m). Free Move has no task to protect: only the start and park.
+   - the start and park poses and the joint-space move between them;
+   - **the Maze and Move Vertical:** the lowest rail point (the maze's lowest row) must be 1 cm above
+     the floor (Move Vertical: at most 0.891 m). Free Move has no task to protect: only the start and park.
 
    **The dashboard refuses a setup that breaks these, with the reason and the highest floor that
-   would work** — when you edit the floor, a pose, the threshold, the paradigm, the random-start
-   positions, the perturbation or the rails (Per-run or live), and again at Start, before anything
-   launches ([`floor.setup_problem`](sinthlab_bringup/sinthlab_bringup/helpers/floor.py)). The run
-   itself re-checks the start and park at start-up and refuses live pose edits; launched outside
-   the dashboard, a refused setup ends with one "Not starting: …" line instead of a traceback. A
-   perturbation that would still go below the floor is raised to it, with a warning.
+   would work**, when you edit the floor, a pose, the rails or the maze's area (Per-run or live), and again at Start,
+   before anything launches ([`floor.setup_problem`](sinthlab_bringup/sinthlab_bringup/helpers/floor.py)).
+   The run itself re-checks the start and park at start-up and refuses live pose edits; launched
+   outside the dashboard, a refused setup ends with one "Not starting: …" line instead of a traceback.
 
 The floor guards the **end effector**. In the poses these experiments use, the rest of the arm is
 higher, but nothing checks the elbow or wrist against it. `check_park.py` also reports the floor
@@ -843,20 +786,19 @@ via `get_launch_param`. Live changes go through the dashboard ([Live parameters]
 ### 6.1 System Overview — data flow
 Both paths end in a joint **position command** over FRI, and the **cabinet's Cartesian impedance
 provides the compliance**. Every start and park move sends **joint** setpoints via
-`LBRJointPositionCommandController`, and so does the whole apple-pluck / perturb trial. For their
-fixture phase, restricted-plane / maze switch to `kuka_clik_controller` and send a fixture-constrained
-**Cartesian equilibrium**, which it IKs to joints. Robot state flows *back up* to the Python actions
+`LBRJointPositionCommandController`. For the trial, the orchestrator switches to `kuka_clik_controller`
+and the admittance sends a **Cartesian equilibrium**, which it IKs to joints. Robot state flows *back up* to the Python actions
 and the recorder, and the operator drives the orchestrator from the dashboard or a terminal.
 
 ```mermaid
 flowchart TB
     OPS["Operator<br/>dashboard or terminal"]
-    ORCH["<b>Layer 3</b> · Orchestrator node (one per experiment)<br/>+ ExperimentControl: status · stop · live params"]
-    ACT["<b>Layer 3</b> · Actions<br/>moves · perturbation · resistance · admittance · fixture / maze · monitors · cues"]
+    ORCH["<b>Layer 3</b> · Orchestrator node (free_move_orchestrator, one per run)<br/>+ ExperimentControl: status · stop · live params"]
+    ACT["<b>Layer 3</b> · Actions<br/>moves · admittance · task monitors · cues"]
     REC["<b>Layer 3</b> · TrialRecorder<br/>CSV + JSON sidecar per trial"]
     KIN["<b>Layer 2</b> · Kinematics<br/>optas FK · tf2 poses"]
-    JPC["<b>Layer 1</b> · LBRJointPositionCommandController<br/>joint positions → FRI<br/>apple / perturb, every start / park move"]
-    CLIK["<b>Layer 1</b> · kuka_clik_controller<br/>Cartesian equilibrium → IK → joints<br/>fixture phase (switched in by the orchestrator)"]
+    JPC["<b>Layer 1</b> · LBRJointPositionCommandController<br/>joint positions → FRI<br/>every start / park move"]
+    CLIK["<b>Layer 1</b> · kuka_clik_controller<br/>Cartesian equilibrium → IK → joints<br/>the trial (switched in by the orchestrator)"]
     EE["End-effector cue ring"]
     APP["<b>Cabinet · 1000 Hz</b> · LbrImpedanceControlServer (FRI app)<br/>per-axis Cartesian impedance · POSITION mode"]
     ARM["iiwa7 arm"]
@@ -893,10 +835,9 @@ The actions, one by one, are in the [§6.2 table](#62-composition--the-launch-br
 The visual cue fires over the RS-422 serial link or the ring's Wi-Fi, whichever `visual_cue.trigger`
 selects ([§6.7](#67-end-effector-board--the-visual-cue)).
 
-> **Where the "feel" is decided.** The fixture geometry (Python) says *where* the walls are; the
-> cabinet's **per-axis stiffness** says *how firm* they are; and the **tracking clamps**
-> (`kuka_clik_controller.max_linear_velocity`, `virtual_fixtures.max_target_step_m`) decide whether the
-> allowed region feels free. All three must be set together — see the note in section 5.
+> **Where the "feel" is decided.** The admittance's settings (`free_move.*`) say how the equilibrium
+> follows the hand, and the cabinet's **per-axis stiffness** says how firmly the arm follows the
+> equilibrium; see [§6.8](#68-the-free-move-node-admittance-in-a-box).
 
 ### 6.2 Composition — the launch brings up hardware, the orchestrator runs the experiment
 The codebase keeps a hard line between **hardware bring‑up** and **experiment logic**, and that line
@@ -904,28 +845,28 @@ The codebase keeps a hard line between **hardware bring‑up** and **experiment 
 
 ```mermaid
 flowchart LR
-    D["dashboard or terminal"] -- "ros2 launch<br/>[params_file:=…]<br/>[clik_nullspace_cfg:=…]" --> L["iiwa7_*.launch.py<br/>(thin per-experiment wrapper)"]
+    D["dashboard or terminal"] -- "ros2 launch<br/>task:=…<br/>[params_file:=…]" --> L["free_move.launch.py<br/>(every task; builds the CLIK posture)"]
     L --> B["experiment_base.launch.py<br/>(shared)"]
     B --> HW["iiwa7_hardware.launch.py<br/>FRI client · ros2_control<br/>robot_state_publisher · controller spawners"]
     B --> O["orchestrator node<br/>trial state machine"]
     O --> A["actions<br/>(moves · monitors · cues · controller switch)"]
     O --> C["ExperimentControl<br/>status · stop · live params · NSP hook"]
-    O --> R["TrialRecorder<br/>(not restricted-plane)"]
+    O --> R["TrialRecorder"]
 ```
 
-- **Launch files own the hardware.** Every experiment launch is a *thin wrapper* (~25 lines) over one
-  shared [`experiment_base.launch.py`](sinthlab_bringup/launch/experiment_base.launch.py), which does
-  the identical hardware setup for every experiment: build the `robot_description`, include
+- **Launch files own the hardware.** Every task runs [`free_move.launch.py`](sinthlab_bringup/launch/free_move.launch.py)
+  `task:=<task>`, over one shared [`experiment_base.launch.py`](sinthlab_bringup/launch/experiment_base.launch.py),
+  which does the identical hardware setup for every experiment: build the `robot_description`, include
   `iiwa7_hardware.launch.py` (FRI client + `ros2_control` + broadcasters), and start the
-  orchestrator. A wrapper supplies only the three things that differ — the **config YAML**, the
-  **orchestrator** to run, and the **controllers**: `lbr_joint_position_command_controller` is always
-  the ACTIVE one, and the fixtures additionally load `kuka_clik_controller` INACTIVE for the
-  orchestrator to switch to.
+  orchestrator. `free_move.launch.py` supplies what differs: the **config YAML** (`config/<task>.yaml`, or
+  `params_file:=`), the CLIK's **redundancy posture**, built from that YAML's start pose
+  ([`helpers/clik_posture.py`](sinthlab_bringup/sinthlab_bringup/helpers/clik_posture.py)), the
+  **orchestrator**, and the **controllers**: `lbr_joint_position_command_controller` is always
+  the ACTIVE one, and `kuka_clik_controller` is loaded INACTIVE for the orchestrator to switch to.
 
-- **The orchestrator owns the ROS side.** Each experiment has exactly one orchestrator node (1:1 with
-  its launch) that builds the experiment's **trial state machine** (Free Move, Move Vertical and Move
-  Horizontal share `free_move_orchestrator`, configured by their YAML). The orchestrators are kept
-  **independent** (no shared base) so each reads top‑to‑bottom as one self‑contained experiment.
+- **The orchestrator owns the ROS side.** Each launch runs one orchestrator node, which builds the
+  experiment's **trial state machine**. Every task uses the same node, `free_move_orchestrator`,
+  configured by its YAML.
 
 - **Orchestrators are composed only of actions.** An orchestrator holds no inline robot logic; it is a
   wiring of reusable **action** objects, each with a uniform `start()` → `on_complete` shape, chained
@@ -935,15 +876,9 @@ flowchart LR
   |--------|----------------|
   | `MoveToPositionJointSpace` | drive to an absolute joint target (FRI position cmd). Used for every start move |
   | `ParkMove` | the move to the park pose, out of reach: the run's first move (slow) and the end of every trial. Refuses a park pose whose elbow bends the other way from the start |
-  | `PerturbInitialPosition` | polar (r, θ) perturbation from the start pose (joint‑space DLS‑IK) |
-  | `ResistanceSoftener` | from `armed` to the snap, let the equilibrium follow part of the pull, so the felt stiffness is below the SmartPad's, and hold so until the snatch; never toward a straight elbow, within 14° of a joint limit, or below the floor (apple / perturb) |
-  | `SwitchControllerAction` | switch between the joint controller and `kuka_clik_controller` (restricted-plane / maze) |
-  | `MoveRestrictedOnAPlaneAction` / `MoveInMazeAction` | stream the fixture‑constrained equilibrium to `kuka_clik_controller` |
-  | `CartesianImpedanceDisplacementMonitor` | baseline → displacement threshold → snap → hold for the dwell (restricted plane; apple pluck has none) → complete |
-  | `CheckpointMonitor` | maze checkpoints (reward once each, any order) and the goal |
+  | `SwitchControllerAction` | switch between the joint controller and `kuka_clik_controller` (at the start, and before the move to park) |
   | `AdmittanceMoveAction` | Free Move: moves the equilibrium at force ÷ damping, leashed to the arm; within a box around the start, or on one rail (Move Vertical / Horizontal) |
-  | `SafetyStopMonitor` | runaway backstop: too far or too fast → abort to park (restricted-plane / maze / pre-training). Free Move's distance trip is 0.32 m, past its box. In every experiment it also trips when the robot state (`lbr_state`) stops arriving for `state_timeout_sec` (0.5 s) |
-  | `ForceReleaseWaiter` | wait until the operator lets go (external force ≈ 0) before the maze parks (the free-move tasks snatch instead) |
+  | `SafetyStopMonitor` | runaway backstop: too far or too fast → abort to park (every task). Free Move's distance trip is 0.32 m, past its box. In every experiment it also trips when the robot state (`lbr_state`) stops arriving for `state_timeout_sec` (0.5 s) |
   | `AudioCue` / `VisualCue` / `WaitAction` | tone cue / NeoPixel ring cue / one‑shot delay |
   | `RingStateCue` | the free-move tasks: holds a ring state (cue quarters, the reward cue's whole white ring, dark) via the board's `/segments` |
   | `TrialRecorder` (helper) | one CSV + JSON sidecar per trial ([§7](#7-data-collected)) |
@@ -953,7 +888,7 @@ flowchart LR
   [`ExperimentControl`](sinthlab_bringup/sinthlab_bringup/helpers/experiment_control.py) and ends each
   trial with `control.begin_trial(self._next_trial)` rather than starting the next one directly.
   That call is where, after a Stop, the arm holds at park instead, and where accepted live-parameter
-  changes are applied: `_reload_live()` calls `reload()` on the cue, monitor and perturbation actions.
+  changes are applied: `_reload_live()` calls `reload()` on the cue, move, admittance and task-monitor actions.
   So a change never lands mid-trial. The dashboard ([`experiment_ctrl_gui/`](experiment_ctrl_gui/README.md))
   is built on these interfaces, and anything else can use them too.
 
@@ -964,23 +899,23 @@ flowchart LR
   anywhere else  ->  mechanical zero [0, 0, 0, 0, 0, 0, 0]  ->  the task's park
   ```
 
-  and only then opens FRI and switches Cartesian impedance on. The task's park is the elbow − park `[0, −55, 0, −95, 0, 10, 0]` (Apple Pluck, Restricted Plane) or the elbow + park `[−3.6, 45, −3.6, 95, 0.7, 90, −15.7]` (every other task). The dashboard's settings line says which (`park=elbow_neg` or `park=elbow_pos`, from the sign of A4 in the task's `move_to_park.target_joint_position`); with **Choose manually** it is the sixth question. The app takes only those two words and maps them to its own pose constants (`targetPark()`): it never moves to a pose received over the network. A line without `park` (an older dashboard) means the elbow − park, as before. ROS's first move (`move_to_park`) then begins at the task's own park, so it is short and never crosses the straight elbow.
+  and only then opens FRI and switches Cartesian impedance on. Every current task's park is the elbow + park `[−3.6, 45, −3.6, 95, 0.7, 90, −15.7]`. The app also keeps the elbow − park `[0, −55, 0, −95, 0, 10, 0]`, which no current task uses (the archived Apple Pluck and Restricted Plane did). The dashboard's settings line says which (`park=elbow_neg` or `park=elbow_pos`, from the sign of A4 in the task's `move_to_park.target_joint_position`); with **Choose manually** it is the sixth question. The app takes only those two words and maps them to its own pose constants (`targetPark()`): it never moves to a pose received over the network. A line without `park` (an older dashboard) means the elbow − park, as before. ROS's first move (`move_to_park`) then begins at the task's own park, so it is short and never crosses the straight elbow.
 
-  *The handover and the torque check.* ROS checks the external torque on every joint as it switches the arm into impedance (`external_torque_limit` in `lbr_system_config.yaml` of the ROS stack, outside this repo; see the [install step](#fri-torque-limit) for checking it). On the rig (2026-12-02) a maze start failed that check at the elbow + park with the limit at 2.0 Nm (A2 read 2.2 Nm). Production (`~/lbr-stack`) runs with 4.0 Nm; the test stack (`~/lbr-test-full`) must too, or ROS cannot take over at the elbow + park. A2 reading 2.2 Nm at rest suggests the tool's load data does not match what is mounted; until December 2026 the app avoided the question by always handing over at the elbow − park, which made every elbow + task's first move cross the straight elbow under impedance (the arm visibly dropped, and it failed a few times).
+  *The handover and the torque check.* ROS checks the external torque on every joint as it switches the arm into impedance (`external_torque_limit` in `lbr_system_config.yaml` of the ROS stack, outside this repo; see the [install step](#fri-torque-limit) for checking it). On the rig (2026-12-02) a start of the fixed-rail Maze (since archived) failed that check at the elbow + park with the limit at 2.0 Nm (A2 read 2.2 Nm). Production (`~/lbr-stack`) runs with 4.0 Nm; the test stack (`~/lbr-test-full`) must too, or ROS cannot take over at the elbow + park. A2 reading 2.2 Nm at rest suggests the tool's load data does not match what is mounted; until December 2026 the app avoided the question by always handing over at the elbow − park, which made every elbow + task's first move cross the straight elbow under impedance (the arm visibly dropped, and it failed a few times).
 
   *Modeled clearance.* On a straight joint-space line between the poses (the path a synchronized PTP follows), in the pinned iiwa7 model, the apple centre (0.2155 m along the tool axis from the flange, `APPLE_M` in [`diagnostics/check_park.py`](sinthlab_bringup/diagnostics/check_park.py), in the base frame) stays:
 
   | Leg | Furthest forward | Lowest |
   | --- | --- | --- |
-  | mechanical zero → elbow − (Apple Pluck) park | 0.19 m | 1.09 m |
-  | mechanical zero → elbow + (maze-family) park | 0.20 m | 1.14 m |
+  | mechanical zero → elbow − park | 0.19 m | 1.09 m |
+  | mechanical zero → elbow + park (every current task) | 0.20 m | 1.14 m |
   | one park → the other (either way; crosses the straight elbow at 1.38 m, in position control) | 0.20 m | 1.09 m |
 
   That is above and behind the trial start (~0.5–0.6 m out, ~1.0 m up). These are geometry of the apple's centre, not measured clearance: they leave out the apple's size, the effector and the arm's other links, the chair and the animal, and the controller's actual trajectory. Physical clearance has not been measured on any leg.
 
   *Not covered: the leg to mechanical zero.* From anywhere other than a park, the app first goes to zero, and that leg starts wherever the arm was left. From a shipped task start the apple begins at the trial start, 0.51 to 0.60 m forward (Move Vertical's start, shared by several tasks: 0.594 m out, 0.99 m up), and passes back to zero; from an interrupted move, a jog or a custom park it is not modeled at all. Until that leg has been checked on the rig, start the app away from a park pose only with the chair empty.
 
-  Until December 2026 the app always went zero → a "ready" pose `[0, 10, 0, −80, 0, 90, 0]` that bowed forward and down: the apple swept out to ~0.69 m at ~0.82 m high, past the trial start and into the monkey chair, and ROS's first move from there to the maze-family park swept the same space. That broke the end effector.
+  Until December 2026 the app always went zero → a "ready" pose `[0, 10, 0, −80, 0, 90, 0]` that bowed forward and down: the apple swept out to ~0.69 m at ~0.82 m high, past the trial start and into the monkey chair, and ROS's first move from there to the elbow + park swept the same space. That broke the end effector.
 
   *Why.* The arm could otherwise be left in any posture — a previous experiment's start, a jog, a
   half-finished move — and the joint path from there to the next experiment's start is different every
@@ -1007,22 +942,23 @@ flowchart LR
   the robot's base and raised, at about **(0.2, 0, 1.1) m** in every experiment. The pose is
   `move_to_park.target_joint_position` in each experiment's YAML, also live on the dashboard; the move is `ParkMove`.
 
-  *Two postures, one place.* The experiments hold the arm in two elbow postures: apple pluck and
-  Restricted Plane bend the elbow one way (A4 < 0), the maze, rails and Free Move the other (A4 > 0).
-  Between the two, every joint-space path passes **A4 = 0 — a straight, singular elbow**, where the
+  *Two postures, one place.* The arm can hold the apple there with the elbow bent either way: A4 < 0
+  (elbow −) or A4 > 0 (elbow +). Between the two, every joint-space path passes **A4 = 0, a straight, singular elbow**, where the
   cabinet's Cartesian impedance cannot follow (the same failure as a straight arm at start-up). The
   maze's hand pose has no usable elbow-negative solution (only mirror postures 6° from the joint
-  limits), so the two families stay, and each parks at the same place with its own elbow:
+  limits), and every current task bends the elbow positive, so every current task parks elbow +.
+  The SmartPad app keeps the elbow − park, at the same place with the elbow the other way; no current
+  task uses it (the archived Apple Pluck and Restricted Plane did):
 
-  | Family | Experiments | Park pose (A1..A7, deg) |
+  | Park | Experiments | Park pose (A1..A7, deg) |
   |---|---|---|
-  | elbow − | Apple pluck (all paradigms), Restricted Plane | `[0, −55, 0, −95, 0, 10, 0]` |
-  | elbow + | Maze, Move Vertical / Horizontal, Free Move | `[−3.6, 45, −3.6, 95, 0.7, 90, −15.7]` |
+  | elbow − | none (kept in the SmartPad app) | `[0, −55, 0, −95, 0, 10, 0]` |
+  | elbow + | every current task | `[−3.6, 45, −3.6, 95, 0.7, 90, −15.7]` |
 
   A park pose whose elbow bends the other way from the start is **refused** — by the dashboard, at a
   live start-pose change, and at start-up.
 
-  *The first move.* The run's first move goes from the park pose the arm is at to this experiment's. The SmartPad app hands over at this experiment's own park, so the move is short (`move_to_park.first_move_speed_scale`, 0.5 in every experiment; a live speed change during it applies only after it). Before it, ROS waits for the arm's joint state and checks the **measured** elbow (A4) against the experiment's park ([`smartpad_link.first_move_check`](sinthlab_bringup/sinthlab_bringup/helpers/smartpad_link.py)). If it bends the other way, or is within 10° of straight, the first move would cross (or start at) a straight elbow under impedance, so it is **refused**: no move, the dashboard says *First move refused* with the reason, and the run holds where the app left the arm, at a park, out of reach. Press Stop, restart the SmartPad app with this task selected, then Start again. This happens with an app started for a task of the other family, and with every elbow + task on an app from before the per-task park (it always hands over at the elbow − park): deploy the new app with this change. The app's report (`"park"`, its sender and age) goes into the log line, but it is never trusted for this: a stray sender, a lost report or a listener that could not bind cannot cause a crossing. A Stop or Pause before the first move holds the arm where the app left it. Every later move stays on one side.
+  *The first move.* The run's first move goes from the park pose the arm is at to this experiment's. The SmartPad app hands over at this experiment's own park, so the move is short (`move_to_park.first_move_speed_scale`, 0.5 in every experiment; a live speed change during it applies only after it). Before it, ROS waits for the arm's joint state and checks the **measured** elbow (A4) against the experiment's park ([`smartpad_link.first_move_check`](sinthlab_bringup/sinthlab_bringup/helpers/smartpad_link.py)). If it bends the other way, or is within 10° of straight, the first move would cross (or start at) a straight elbow under impedance, so it is **refused**: no move, the dashboard says *First move refused* with the reason, and the run holds where the app left the arm, at a park, out of reach. Press Stop, restart the SmartPad app with this task selected, then Start again. This happens with an app holding the elbow − park: chosen by hand under **Choose manually**, or on an app from before the per-task park (it always hands over at the elbow − park; deploy the new app with this change). The app's report (`"park"`, its sender and age) goes into the log line, but it is never trusted for this: a stray sender, a lost report or a listener that could not bind cannot cause a crossing. A Stop or Pause before the first move holds the arm where the app left it. Every later move stays on one side.
   `move_to_start.speed_scale` 0.7 (live) — a little slower than the other moves.
 
   *The wait at park.* After reaching park — the first time and after every trial — the arm waits
@@ -1032,19 +968,17 @@ flowchart LR
   *Ending a run parks first.* The dashboard's Stop leaves the arm at park before anything else
   happens; FRI closes only after that (see Running an experiment).
 
-  *Arriving at the start.* Apple pluck's move to the start waits until the apple is really there
-  (`move_to_start.wait_for_physical_arrival`, within 3 cm, 1.5 s at most): it comes ~40 cm from park on
-  a soft spring and lags the command, and the quiet window — the grasp detector's tare, the pull's
-  baseline — must start with the arm at rest.
+  *Arriving at the start.* The move to the start waits until the apple is really there
+  (`move_to_start.wait_for_physical_arrival`, within 3 cm): it comes from park on a soft spring and
+  lags the command, and the quiet window (the admittance's tare) must start with the arm at rest.
 
   *Checked offline* (σ_min = smallest singular value of the Jacobian, 0 = singular): park ↔ every start
-  in its family, including the 9 random-start positions, σ_min ≥ 0.16 and ≥ 24° from every joint
-  limit. From the end of a trial straight to park: as good as from there back to the start was, for a
-  12 cm pull in any direction, the whole maze / rail region and Free Move within 0.30 m. Park takes two
+  on its side of the elbow, σ_min ≥ 0.16 and ≥ 24° from every joint
+  limit. From the end of a trial straight to park: as good as from there back to the start was, for
+  the rails, the fixed-rail maze's region (that maze is now archived; the check predates the generated maze) and Free Move within 0.30 m. Park takes two
   extra moves per trial, ~2–3 s each at speed scale 1.
 
-  *Is it out of reach?* For apple pluck, park holds the apple ~32 cm behind its start and 3 cm higher;
-  for the maze family, ~40 cm back and 10 cm up. That is a judgement from the robot's side — check
+  *Is it out of reach?* For the elbow + park, the apple is ~40 cm back from the start and 10 cm up. That is a judgement from the robot's side: check
   it against the chair. To move it, edit `move_to_park.target_joint_position` (live) keeping A4's
   sign. The dashboard checks the limits and the elbow, not the path, so check the path to the start
   first:
@@ -1068,8 +1002,7 @@ flowchart LR
     what the cabinet actually ran. It is written when the run starts (`received: false` until a report
     arrives) and rewritten when the report comes in, so it holds the report however late it arrived;
   - the dashboard shows it under *Before you start* and flags any difference from the checklist;
-  - apple pluck takes the resistance base from it, re-read at every trial
-    (`resistance.base_stiffness_n_per_m` only until a report arrives).
+  - every task's trial guard checks it before every go cue ([Checks](#smartpad-settings-from-the-dashboard)).
 
   It is best effort: if no report arrives (an older app on the cabinet, the network, a firewall), the
   experiment runs exactly as before and the sidecar says `received: false` with the reason. The port
@@ -1084,7 +1017,7 @@ flowchart LR
   - **The choices.** Four stiffness profiles: `Uniform 100`, `Uniform 400` and `Uniform 1000` (rotation 300), and `Z lock 2500, X/Y 1000, rot 120` (`{1000, 1000, 2500, 120, 120, 120}`, in the flange's axes); damping ratios 0.1, 0.2, 0.3, 0.7 and 1.0 (at 0.1 and 0.2 the elbow's damping stays at 0.3, Sunrise's minimum); elbow (null-space) stiffness 30, 15 or 5 Nm/rad. Each task's page says which it uses and why. A new profile goes into `LbrImpedanceControlServer.java` and `stiffness_profiles.py` together.
   - **Which task.** While a run the dashboard launched is going (or stopping, and until the reports of its nodes, which can outlive the launch by a few seconds, go stale), the settings it started with; otherwise the task selected on the page, with today's edits. While a run started from a terminal is reporting, nothing is sent: its settings are not known to the dashboard, and the selected task's would name the wrong task. If the app asks then, choose that run's settings by hand. *Before you start* says which task is being sent, or why nothing is. Because the dashboard sends all the time, it does not matter whether the app or the dashboard starts first.
   - **On the SmartPad.** As it starts, the app listens on 30003 for up to 3 s. With a valid line it shows the task name, the five values and the park in one dialog: **Use**, **Choose manually** (six questions: the five settings and the park) or **Cancel**. With no line it says so and offers **Try again** (open the dashboard, select the task, then tap it), **Choose manually** or **Cancel**. With a value that is not one of its own choices (a park other than `elbow_neg` or `elbow_pos` included) it logs why and asks the six questions. A line without `park` (an older dashboard, e.g. production before this change, since the cabinet's app is shared) means the elbow − park, as before. Starting the app stays a SmartPad action.
-  - **Checks.** The Per-run tab, the sender and Start all refuse `smartpad.*` values that are not among the app's. A free-move task (one whose YAML has `free_move.smartpad_stiffness_n_per_m` above 0) is also held to the one profile its trial guard demands (`required_profile`: Uniform 1000 for Free Move, the Z-lock profile for the others), and that parameter must equal the profile's X stiffness; the Per-run tab offers only that profile (plus the current one while it is wrong, so it can be changed). An edit is refused only for a problem it causes or for its own setting, so the damping can still be changed while the profile is wrong; Start names what to fix. Tasks without the guard (Apple Pluck, Restricted Plane, the fixed-rail maze) take any of the app's profiles. Free-move tasks still check the cabinet's own report before every go cue, so a different profile chosen by hand on the SmartPad is caught as before. Start also refuses a park pose with A4 = 0, and every task checks the measured elbow against its park before its first move ([The first move](#park-pose--out-of-reach-between-trials)).
+  - **Checks.** The Per-run tab, the sender and Start all refuse `smartpad.*` values that are not among the app's. Every task (each YAML has `free_move.smartpad_stiffness_n_per_m` above 0) is also held to the one profile its trial guard demands (`required_profile`: Uniform 1000 for Free Move, the Z-lock profile for the others), and that parameter must equal the profile's X stiffness; the Per-run tab offers only that profile (plus the current one while it is wrong, so it can be changed). An edit is refused only for a problem it causes or for its own setting, so the damping can still be changed while the profile is wrong; Start names what to fix. Every task still checks the cabinet's own report before every go cue, so a different profile chosen by hand on the SmartPad is caught as before. Start also refuses a park pose with A4 = 0, and every task checks the measured elbow against its park before its first move ([The first move](#park-pose--out-of-reach-between-trials)).
   - **Not sent** in demo mode, and only one dashboard should run at a time (two would both send). The port is `SETTINGS_IN_PORT` in the Java app and `PORT` in `smartpad_sender.py`; keep them equal. Sunrise opens UDP 30000 to 30010 to applications (30001: settings report, 30002: TTL commands, 30003: these settings, 30004: the report again, for the dashboard).
 
   <a id="smartpad-app-stays-alive"></a>**The app stays alive across runs.** Restarting the app costs its dialogs and its start-up moves, so it is started once per session on the SmartPad, and each dashboard Start just reconnects. Starting it stays a SmartPad action: the dashboard never starts it.
@@ -1096,8 +1029,8 @@ flowchart LR
   - **Status.** The app's report says what it is doing (`state`: `parking`, `waiting`, `asking`, `running`, `ending`), which park it holds (`park`), whether it hears the dashboard (`listening`), how many runs it has served (`runs`) and its answer to the last start request (`answered`, `answer`: `use`, `keep`, `invalid`). *Before you start* shows it. With no report (no app running, or an older app that ends after each run), Start launches as before. If the dashboard cannot listen on 30004, it says so in the log and launches as before.
   - **What is assumed until the rig shows it.** When ROS goes away during the overlay hold, the app expects a `CommandInvalidException` and parks; any other exception ends the app as before, and the SmartPad log names it. Awaiting the same FRI session again after a timed-out wait (if the cabinet refuses, the app logs *Awaiting the same FRI session again failed* and opens a new session after each wait, only while no client is connecting), a PTP right after the aborted overlay, the PTP across to the other park after **Use**, and the ROS client connecting to a new session after each run are what the first rig test checks. Off the rig, `sunrise_controller_code/sim/KeepAliveHarness.java` runs the app's keep-alive logic against stand-ins for the arm, FRI and the dialogs (`sinthlab_bringup/test/test_smartpad_app_sim.py`, which needs a JDK).
 
-  A trial is then literally a chain of actions — e.g. apple‑pluck:
-  `move_to_start → quiet_window → audio_cue → monitor → (snap cue) → move_park → repeat`.
+  A trial is then literally a chain of actions, e.g. Cued Reaches:
+  `move_to_start → switch to CLIK → quiet_window → go cue → admittance + reach monitor → reward cue → snatch → switch to joint → move_park → repeat`.
 
 ### 6.3 Hardware Bring‑up Sequence
 Controllers are spawned in a deliberate order: `joint_state_broadcaster` first (it needs no URDF
@@ -1116,15 +1049,13 @@ sequenceDiagram
     Note over Op,CAB: hold the enabling switch
     CAB->>CAB: to the task's park (park=elbow_neg / elbow_pos from the dashboard): already at a park pose, one PTP;<br/>else joint PTP to mechanical zero, then the park (position control)
     Note over CAB: opens FRI, waits for the FRI client (stays alive across runs; ends after 30 min with no run)
-    Op->>ROS: ros2 launch sinthlab_bringup iiwa7_*.launch.py
+    Op->>ROS: ros2 launch sinthlab_bringup free_move.launch.py task:=…
     ROS->>CM: start ros2_control_node (FRI client) + robot_state_publisher
     CM-->>CAB: FRI session → COMMANDING_ACTIVE
     ROS->>CM: spawn joint_state_broadcaster
     Note over CM: its spawner exits only once it is ACTIVE,<br/>i.e. the URDF has been received
     ROS->>CM: spawn estimated_wrench_interface · lbr_state_broadcaster ·<br/>force_torque_broadcaster · lbr_joint_position_command_controller
-    opt restricted-plane / maze
-        ROS->>CM: spawn kuka_clik_controller INACTIVE
-    end
+    ROS->>CM: spawn kuka_clik_controller INACTIVE
     ROS->>ORCH: start orchestrator (after startup_delay, default 0 s)
     ORCH->>ORCH: wait for the first lbr_state, then trial 1 → move to start
     ORCH-->>Op: experiment_status (dashboard status card)
@@ -1136,14 +1067,13 @@ sequenceDiagram
   Cartesian‑impedance virtual spring at 1000 Hz with a **per‑axis** `{X,Y,Z,A,B,C}` stiffness diagonal,
   so it can enforce axis‑aligned fixtures in hardware (lock a plane, firm walls on the free axes). ROS
   only streams the equilibrium to it.
-- **`LBRJointPositionCommandController` (lbr_ros2_control):** the **apple‑pluck / perturb** controller
-  — forwards joint positions straight to the FRI position command (no IK). Typed message
+- **`LBRJointPositionCommandController` (lbr_ros2_control):** the controller for the **moves to the
+  start and to park**; it forwards joint positions straight to the FRI position command (no IK). Typed message
   `lbr_fri_idl/LBRJointPositionCommand` on `…/command/lbr_joint_position_command`.
-- **`kuka_clik_controller` (IDRA Lab, vendored):** the **restricted‑plane / maze** controller — a
-  Closed‑Loop IK tracker that converts the fixture's Cartesian equilibrium into joint commands. Message
+- **`kuka_clik_controller` (IDRA Lab, vendored):** the **trial** controller, a
+  Closed‑Loop IK tracker that converts the admittance's Cartesian equilibrium into joint commands. Message
   `geometry_msgs/PoseStamped` on `…/kuka_clik_controller/target_frame`. Its `max_linear_velocity` caps
-  how fast that equilibrium may chase the operator's hand and is the main "does the fixture feel free"
-  knob.
+  how fast that equilibrium may move.
 
 **Layer 2 — Kinematics math (Python)**
 - **`optas`:** used inside the Python actions for fast Forward Kinematics (FK) and analytical
@@ -1151,11 +1081,10 @@ sequenceDiagram
   forces.
 
 **Layer 3 — State‑machine orchestration (Python)**
-The experimental flows are orchestrated by high‑level `rclpy` nodes (one per experiment), each
-composed entirely of the modular actions catalogued in §6.2 — `MoveToPositionJointSpace`,
-`PerturbInitialPosition`, `ResistanceSoftener`, `SwitchControllerAction`,
-`MoveRestrictedOnAPlaneAction` / `MoveInMazeAction`, the monitors, `AudioCue`, `VisualCue`, `WaitAction` —
-plus `TrialRecorder` and `ExperimentControl`. The per‑scenario flows are below.
+The experimental flows are orchestrated by one high‑level `rclpy` node, `free_move_orchestrator`
+(one per run), composed entirely of the modular actions catalogued in §6.2 (`MoveToPositionJointSpace`,
+`ParkMove`, `SwitchControllerAction`, `AdmittanceMoveAction`, the monitors, `AudioCue`, `VisualCue`,
+`WaitAction`) plus `TrialRecorder` and `ExperimentControl`. The flow is below.
 
 ### 6.5 Control rates — why a 1000 Hz spring but a 10 ms FRI period
 The cabinet's control loop and the FRI network exchange run on **two different clocks** — don't
@@ -1164,7 +1093,7 @@ conflate them:
 | Clock | What it does | Rate |
 |-------|--------------|------|
 | **Cabinet control loop** | Computes the Cartesian‑impedance law (`F = K·(x_target − x) − D·v`) and applies joint torques. | **1 ms (1000 Hz)** — fixed by KUKA Sunrise |
-| **FRI send period** | Network packet exchange with the ROS client: ROS pushes a new **equilibrium** (joint positions for apple‑pluck, a Cartesian pose for restricted‑plane) and reads back state. | **10 ms (100 Hz)** — you pick 1 / 2 / 5 / 10 ms |
+| **FRI send period** | Network packet exchange with the ROS client: ROS pushes a new **equilibrium** (joint positions for the start and park moves, a Cartesian pose during the trial) and reads back state. | **10 ms (100 Hz)**; you pick 1 / 2 / 5 / 10 ms |
 
 So selecting **10 ms does not slow the spring down.** The cabinet keeps evaluating the impedance
 physics every 1 ms against the latest equilibrium; FRI only refreshes the *target* (the spring's
@@ -1190,8 +1119,8 @@ spring law to that ~100 Hz link — far coarser and riskier for torque control.
 ### 6.6 Experiment State Flows
 Each flow is one trial. The event token each step logs is in brackets (see [§7](#events-per-experiment)).
 A trial runs from `trial_start` — at park, as the wait before the move to start begins — to
-`trial_end`, marked at the outcome: the threshold, the goal, the timeout, the session's end, or any
-failure (early touch, no response in time, safety trip, no grasp, Stop). These two are the
+`trial_end`, marked at the outcome: a reach or choice, the goal, the timeout, the session's end, or any
+failure (early touch, no response in time, safety trip, Stop). These two are the
 [NSP sync pulses](#sync-to-the-blackrock-nsp). The move back to park after `trial_end` is still in
 the trial's file.
 Every trial ends in `control.begin_trial(...)`: it applies any pending live changes, then starts the
@@ -1202,107 +1131,8 @@ straight to park without reward [`early_touch`], and the next trial starts only 
 **No response in time** ends the trial too, without reward, then parks [`response_timeout`]
 ([The response time-out](#the-response-time-out--no-response-no-reward)); the diagrams show it.
 
-**Flow 1 — Apple Pluck** (joint controller throughout). The **random start** paradigm runs this same flow;
-only `MoveToStart` targets that trial's start position, picked at `trial_start`. Every flow begins
-with one slow move to the [park pose](#park-pose--out-of-reach-between-trials) and ends each trial there.
-```mermaid
-stateDiagram-v2
-    [*] --> FirstPark : from wherever the arm is, slow [parking]
-    FirstPark --> MoveToStart : at park, the wait (move_to_park.hold_sec) begins [trial_start]<br/>then the move to start
-    MoveToStart --> QuietWindow : at start [at_start]
-    QuietWindow --> GoCue : quiet_window_sec (1 s) [quiet_end]
-    GoCue --> Monitor : audio + visual cue [cue_go]
-    Monitor --> Snap : baseline locked, pull softened to the resistance [armed]<br/>pull ≥ threshold (0.1 m, norm) [snap, trial_end]
-    Snap --> Snatch : snap cue [cue_snap], the resistance holds [snatch_wait]
-    Snatch --> Park : snatch_after_sec (0.5 s), quick retreat from the equilibrium [snatch, recover_start]
-    Monitor --> Park : the apple below the floor [safety_trip, trial_end]
-    Monitor --> Park : no pluck within response_timeout_sec (30 s) of armed [response_timeout, trial_end]
-    Park --> NextTrial : at park, out of reach
-    NextTrial --> MoveToStart : next trial: the wait at park [trial_start]
-    NextTrial --> [*] : after Stop: holds at park, the launch ends
-```
-
-**Flow 2 — Restricted Plane** (joint moves, CLIK fixture). Recorded by `TrialRecorder` like the others,
-with `disp_m` as the extra column.
-```mermaid
-stateDiagram-v2
-    [*] --> FirstPark : from wherever the arm is, slow [parking]
-    FirstPark --> MoveToStart : at park, the wait (move_to_park.hold_sec) begins [trial_start]<br/>then the move to start
-    MoveToStart --> SwitchToCLIK : at start [at_start]
-    SwitchToCLIK --> QuietWindow
-    QuietWindow --> GoCue : quiet_window_sec [cue_go]
-    GoCue --> Fixture : fixture + monitor + safety on [armed]
-    note right of Fixture
-      Projects the measured pose onto the active
-      fixture (sine rail by default) and streams it
-      as the cabinet-impedance equilibrium.
-    end note
-    Fixture --> Snap : pull ≥ threshold (0.12 m, z) [snap, trial_end]<br/>fixture off, snap cue
-    Snap --> SwitchToJoint : dwell (force_release_shutdown_delay_sec)
-    Fixture --> SwitchToJoint : SAFETY trip — too far / too fast [safety_trip, trial_end]
-    Fixture --> SwitchToJoint : no pull past the threshold within response_timeout_sec (30 s) [response_timeout, trial_end]
-    SwitchToJoint --> Park : [recover_start]
-    Park --> NextTrial : at park, out of reach
-    NextTrial --> MoveToStart : next trial (after Stop: holds, the launch ends)
-```
-
-**Flow 3 — Apple Pluck, perturb paradigm** (joint controller throughout). The cue comes **before** the
-perturbation: the monkey starts reaching, then the apple is displaced.
-```mermaid
-stateDiagram-v2
-    [*] --> FirstPark : from wherever the arm is, slow [parking]
-    FirstPark --> MoveToStart : at park, the wait (move_to_park.hold_sec) begins [trial_start]<br/>then the move to start
-    MoveToStart --> QuietWindow : at start [at_start]
-    QuietWindow --> GoCue : quiet_window_sec [quiet_end]
-    GoCue --> PerturbDelay : audio + visual cue [cue_go]
-    PerturbDelay --> Perturb : start_delay_sec (1.5 s) [perturb_delay_start]
-    Perturb --> Monitor : polar (r, θ) move done [perturb_applied]
-    Monitor --> Snap : settle baseline_settle_sec (1 s), pull softened to the resistance [armed]<br/>pull ≥ threshold [snap, trial_end]
-    Snap --> Park : snap cue, snatch_after_sec (0.5 s), quick retreat [snatch_wait, snatch, recover_start]
-    Monitor --> Park : no pluck within response_timeout_sec (30 s) of armed [response_timeout, trial_end]
-    Park --> NextTrial : at park, out of reach
-    NextTrial --> MoveToStart : next trial (after Stop: holds, the launch ends)
-```
-
-**Flow 3c — Apple Pluck, perturb bump paradigm** (joint controller throughout). The perturbation waits
-for the grasp, so it lands while the hand is on the apple.
-```mermaid
-stateDiagram-v2
-    [*] --> FirstPark : from wherever the arm is, slow [parking]
-    FirstPark --> MoveToStart : at park, the wait (move_to_park.hold_sec) begins [trial_start]<br/>then the move to start
-    MoveToStart --> QuietWindow : at start [at_start]<br/>resting force measured (tare)
-    QuietWindow --> GoCue : quiet_window_sec [quiet_end]
-    GoCue --> GraspWait : audio + visual cue [cue_go]
-    GraspWait --> Delay : |F − tare| ≥ threshold_n for hold_sec [grasp]
-    GraspWait --> Park : no grasp within response_timeout_sec (30 s) [response_timeout, trial_end]
-    Delay --> Perturb : grasp.delay_* (default 0, at once) [perturb_delay_start]
-    Perturb --> Monitor : polar (r, θ) move done [perturb_applied]
-    Monitor --> Snap : baseline = perturbed spring position, at once [armed]<br/>pull ≥ threshold [snap, trial_end]
-    Snap --> Park : snap cue, snatch_after_sec (0.5 s), quick retreat [snatch_wait, snatch, recover_start]
-    Monitor --> Park : no pluck within response_timeout_sec (30 s) of armed [response_timeout, trial_end]
-    Park --> NextTrial : at park, out of reach
-    NextTrial --> MoveToStart : next trial (after Stop: holds, the launch ends)
-```
-
-**Flow 4 — Maze** (joint moves, CLIK fixture)
-```mermaid
-stateDiagram-v2
-    [*] --> FirstPark : from wherever the arm is, slow [parking]
-    FirstPark --> MoveToStart : at park, the wait (move_to_park.hold_sec) begins [trial_start]<br/>then the move to start
-    MoveToStart --> SwitchToCLIK : at start [at_start]
-    SwitchToCLIK --> QuietWindow : [fixture_active]
-    QuietWindow --> GoCue : quiet_window_sec [cue_go]
-    GoCue --> Maze : rails + checkpoints + timeout + safety on [maze_armed]
-    Maze --> Maze : checkpoint reached → reward cue [checkpoint]
-    Maze --> ReleaseWait : goal [goal] or response_timeout_sec (30 s) [response_timeout], then [trial_end]<br/>fixture off, goal / timeout cue [release_wait]
-    ReleaseWait --> SwitchToJoint : operator lets go [released]
-    Maze --> SwitchToJoint : SAFETY trip — no cue, no wait [safety_trip, trial_end]
-    SwitchToJoint --> Park
-    Park --> NextTrial : at park, out of reach
-    NextTrial --> MoveToStart : next trial (after Stop: holds, the launch ends)
-```
-
-**Flow 5 — Free Move, Move Vertical, Move Horizontal** (joint moves, CLIK with admittance — on a rail, one centre-out reach per trial, for the last two)
+**The free-move flow, shown for Free Move, Move Vertical and Move Horizontal** (joint moves, CLIK with admittance; on a rail, one centre-out reach per trial, for the last two). The other tasks run the same flow with their own outcomes, on their pages in [docs/tasks](docs/tasks/README.md). The run begins
+with one slow move to the [park pose](#park-pose--out-of-reach-between-trials), and every trial ends there.
 ```mermaid
 stateDiagram-v2
     [*] --> FirstPark : from wherever the arm is, slow [parking]
@@ -1381,9 +1211,10 @@ visual_cue:
   serial_port: "/dev/ttyUSB0"   # the StarTech adapter in WSL (serial only)
   remote_board: "192.168.4.1"   # the board on its own access point (wifi only)
   brightness: 0.02              # the whole ring, 0-0.3 (0 = the board's own); live
-  colours:                      # optional, per cue site: [r, g, b, w]
-    play: [0, 255, 0, 0]        # trial start: green
-    snap: [0, 0, 0, 255]        # threshold reached, the reward: white (the reward cue in every task)
+ring_cue:
+  colours:                      # [r, g, b, w]
+    go: [0, 255, 0, 0]          # the go cue: green
+    reward: [0, 0, 0, 255]      # the reward cue, the same in every task: white
 ```
 
 | | `serial` | `wifi` |
@@ -1391,18 +1222,19 @@ visual_cue:
 | Needs | the StarTech attached to WSL (automatic with `run_gui.sh`; by hand `usbipd attach --wsl --busid <id>`) | this computer joined to the board's **`KUKA_NEOPIXEL`** network (its Ethernet link to the robot is separate) |
 | Check it | Diagnostics → Visual cue, path **Serial**: **Check board** | Diagnostics, path **Wi-Fi**: **Check board**, or `curl http://192.168.4.1/status` |
 | A cue | `CUE` or `CUE r g b w` | `GET /cue`, after `/config?r=..&g=..&b=..&w=..` for a colour |
-| A ring state (pre-training) | `SEG f colors` / `OFF` | `/segments?factor=f&colors=…` / `/off` |
+| A ring state | `SEG f colors` / `OFF` | `/segments?factor=f&colors=…` / `/off` |
 | Delivery time | a few ms, every cue | varies from cue to cue |
 | Code | [`visual_cue_serial.py`](sinthlab_bringup/sinthlab_bringup/actions/visual_cue_serial.py) | [`visual_cue_remote.py`](sinthlab_bringup/sinthlab_bringup/actions/visual_cue_remote.py) |
 
-Either way each cue site can carry its own colour (`visual_cue.colours`): green at trial start, and white
-for every reward (the snap, Maze checkpoints and goal): the reward cue, the same in every task. A Maze
-timeout is dark: no reward, no reward cue. The reward cue is sent whole, not left to the board's saved pattern
-(`VisualCue.show_reward`): the whole ring solid white for 1 s (`REWARD_FLASH_SEC`), then dark, as in the free-move tasks. Maze pays once per checkpoint per trial when `reward_pulse.maze_checkpoints` is enabled. The goal also pays. Closely spaced rewards use separate valve pulses. Commands go out from one background thread, so a
+Either way the colours are `ring_cue.colours`: green for the go cue, and white for every reward: the reward
+cue, the same in every task. A time-out is dark: no reward, no reward cue. The reward cue is sent whole, not
+left to the board's saved pattern (`RingStateCue.reward`): the whole ring solid white until the arm leaves at a
+trial's end, else for 1 s (`REWARD_FLASH_SEC`, a reward mid-session). Closely spaced rewards use separate valve pulses. Commands go out from one background thread, so a
 slow or missing board never stalls a trial; every cue is logged with its round trip, a failed one says
 why, and the board's acknowledgement — sent only once the ring is lit — is recorded as
-`cue_visual_ack`. [`VisualCue`](sinthlab_bringup/sinthlab_bringup/actions/visual_cue.py) is called
-beside `AudioCue` at all eight cue sites.
+`cue_visual_ack`. Everything that changes the ring
+([`RingStateCue`](sinthlab_bringup/sinthlab_bringup/actions/ring_state_cue.py), the early-touch flashes) goes
+out through [`VisualCue`](sinthlab_bringup/sinthlab_bringup/actions/visual_cue.py)'s one sender.
 
 **Brightness is the task's setting.** Every colour is at full value (255 on its channel), so `visual_cue.brightness` alone sets how bright the
 ring is, the same for the cue and the reward. Every task sends it (default 0.02, about 5 of 255; at most 0.3:
@@ -1412,7 +1244,7 @@ value is in each trial's record. Over serial this needs board firmware that answ
 `code.py`); older firmware replies `ERR` and the log says so. A brightness set in Diagnostics lasts until the
 next run starts.
 
-**Quarter-ring states (pre-training).** The pre-training tasks do not flash a cue; they *hold* a
+**Quarter-ring states.** The tasks do not flash a cue; they *hold* a
 state on the ring — chosen quarters green for the cue, the whole ring white for a reward (the reward cue,
 the same in every task), dark otherwise — on either path. See
 [Cued Reaches](docs/tasks/cued-reaches.md#the-rails-and-the-ring) and [Free Move](docs/tasks/free-move.md#the-trial).
@@ -1467,9 +1299,9 @@ the apple buzzes harder the closer the hand brings it to the goal. From the go u
 
 | Experiment | The goal | Default ramp |
 |---|---|---|
-| **Maze** | the nearest reward point **not yet passed** this trial: an unvisited fork (checkpoint), or the goal; distance to the edge of its sphere. A fork already passed no longer pulls | 0.06 m → 0 m |
 | **Move Horizontal** | the goal end of the rail: with `either` the nearer end, with `cued` the cued end only | 0.10 m → 0.02 m: silent within 5 cm of the centre |
 | **Move Vertical** | the same, on its rail | 0.05 m → 0.02 m: silent within 2 cm of the centre |
+| **Rails (switchable)** | the same, on the rail in force (`rails.axis`) | 0.05 m → 0.02 m on both rails (one value; the vertical rail's) |
 
 `haptic.min_pct` (30) is where the buzz starts: a coin ERM needs some drive before it spins at all.
 All of `haptic.*` is live, read at the next trial. The strength goes to the board 20 times a second;
@@ -1477,7 +1309,7 @@ the board drops the motor to 0 on its own if it stops hearing from the experimen
 experiment silences it at the trial's end and at Stop. Free Move and the experiments without a
 `haptic` block do not buzz.
 
-**The force sensor.** With `end_effector.fsr_rate_hz` > 0 (100 by default, in every experiment) the
+**The force sensor.** With `end_effector.fsr_rate_hz` > 0 (100 in every task, ready for when the sensor is installed) the
 board streams the FSR and every trial file gets four more columns (see the
 [data dictionary](#end-effector-force-sensor-all-experiments)). Before the first session, measure how
 much the motor leaks into the reading:
@@ -1487,7 +1319,7 @@ ros2 run sinthlab_bringup check_haptic_fsr.py          # no experiment running; 
 ```
 
 ### 6.8 The free-move node: admittance in a box
-Every task on `free_move_orchestrator` (Free Move, Reach Map, Restricted Move, Cued Reaches, Color Rule, N-Choice,
+Every task on `free_move_orchestrator` (Free Move, Reach Map, Cued Reaches, Color Rule, N-Choice,
 Foraging and the generated Maze) moves the arm the same way. What each task does with it, and the settings an
 operator changes (the feel, the box, the pre-task calibration, the monkey's profile), are on the task pages,
 starting with [Free Move](docs/tasks/free-move.md#the-feel). This section is how it works.
@@ -1524,8 +1356,7 @@ bursts, at 20 it trembled, so `damping_ns_per_m` stays at about 40 or above (50 
 **Where the force comes from.** The node computes the hand's force from the arm's **external joint torques**
 (`F = pinv(J)ᵀ τ_ext`), with a damped Jacobian inverse (`jacobian_damping`, per-run, 0.1) and the round threshold.
 It does not use lbr's estimated wrench topic, which applies its 2 N dead band per axis, so a diagonal push, split
-across axes that switch on and off independently, snaps between them. (That topic is still used elsewhere, e.g. the
-maze's release check.) The torques also carry the arm's own model errors (gravity, dynamics, the tool's load data), which
+across axes that switch on and off independently, snaps between them. The torques also carry the arm's own model errors (gravity, dynamics, the tool's load data), which
 the elbow amplifies most:
 
 | `jacobian_damping` | A push is read at | Direction bent by up to | 1 Nm of elbow (A4) error reads as |
@@ -1602,9 +1433,10 @@ Every guard on the free-move tasks, from the setup to the trial:
 
 The speed trip is about twice the fastest hand push recorded (0.79 m/s sustained), so a strong push passes and a
 runaway does not; the speed is measured between the arm's tf updates, using their own timestamps. None of these
-limits where the arm may go inside the workspace: they stop a runaway or a bad reading. The posture checks use the
-same robot model and limits on the dashboard and in the experiment
-([`start_grid.py`](sinthlab_bringup/sinthlab_bringup/helpers/start_grid.py): `box_problem`, `rail_problem`; a
+limits where the arm may go inside the workspace: they stop a runaway or a bad reading. The posture checks are one
+check, `shape_problem` in [`rail_shapes.py`](sinthlab_bringup/sinthlab_bringup/helpers/rail_shapes.py), run by the
+dashboard and by the experiment at start-up over the whole shape: the rail (both, on the switchable rails), the box,
+the asterisk or the maze's area ([`start_grid.py`](sinthlab_bringup/sinthlab_bringup/helpers/start_grid.py): `box_problem`, `rail_problem`; a
 too-long rail fails like this: `the rail point +0.268 m from the start straightens the elbow to A4 29 deg`). They
 check the workspace against the **start pose**, so changing the start (the start-height field,
 `move_to_start.target_joint_position`) re-checks it.
@@ -1623,17 +1455,10 @@ And **`experiment_start.json`**: when the run's experiment start sync pulse was 
 `fri_s`/`fri_ns` if the arm's state had arrived), `pulse_sent` (false with `nsp_sync.enabled` off), the
 `output`, the `experiment` and the `session_id`. The same record is in every sidecar as `experiment_start`.
 
-Verified on hardware 2026-09-23: 100 Hz, clean cabinet clock, all 10 apple-pluck events captured in
-order, every trial passing `validate_recording.py`. Every column is defined in the data dictionary
-below.
-
-| | Apple pluck (pluck) | Apple pluck (perturb) | Apple pluck (perturb bump) | Apple pluck (random start) | Restricted Plane | Maze |
-|---|---|---|---|---|---|---|
-| Columns | **42** | **42** | **42** | **42** | **42** | **47** |
-| Extra over the core | `disp_m` | `disp_m` | `disp_m` | `disp_m` | `disp_m` | `rel_a` `rel_b` `corridor` `off_rail` `rail_dist` `rail_nearest` |
-| Events | 10 | 12 | 14 (8 on `response_timeout` with no grasp) | 10 | 7 (`snap` or `safety_trip`) | 12 |
-| Sidecar extras | `paradigm`, `threshold_m` | `paradigm`, `threshold_m`, `perturbation` | `paradigm`, `threshold_m`, `perturbation` | `paradigm`, `threshold_m`, `start_position`, `start_joint_deg` | `threshold_m`, `fixture` | `maze_geometry` |
-| Size | 2.9 MB/min | 2.9 MB/min | 2.9 MB/min | 2.9 MB/min | 2.9 MB/min | 3.2 MB/min |
+The recorder was verified on hardware 2026-09-23, with a task since archived: 100 Hz, clean cabinet
+clock, every event captured in order, every trial passing `validate_recording.py`. Every column is
+defined in the data dictionary below. Each task adds its own columns to the core. For recordings of
+the archived tasks (Apple Pluck, Restricted Plane, the fixed-rail Maze), see [archive/legacy_tasks](archive/legacy_tasks/README.md).
 
 **The 41-column core**
 
@@ -1653,124 +1478,24 @@ Why each earns its place:
   `F / k`, and that lag is signal, not error. A steady offset at rest points at un-modelled tool mass.
 - **`ext_A1..A7`** measures a pull with no force sensor fitted.
 - **FRI health per sample** makes a bad trial self-diagnosing.
-- **`disp_m`** (pluck/perturb, restricted plane) is the dependent variable of the experiment. Recording it per sample is
-  also what lets the threshold crossing be interpolated to sub-millisecond, which the 10 ms cabinet
-  stamp cannot give on its own.
 
 ### Events, per experiment
 
 **Every experiment** may also record **`early_touch`** — the apple was moved or pushed in the quiet
 window ([The quiet window](#the-quiet-window--hands-off-until-the-go-cue)). The trial then ends there
-without reward: `trial_start`, `at_start` (and `fixture_active` on the CLIK), `early_touch`, `trial_end`,
+without reward: `trial_start`, `at_start`, `fixture_active`, `early_touch`, `trial_end`,
 the move to park. `validate_recording.py` accepts such a trial as complete.
 
 Every experiment may record **`response_timeout`** — no response within
 `response_timeout_sec` ([The response time-out](#the-response-time-out--no-response-no-reward)). The
-trial ends there without reward: `response_timeout`, `trial_end`, the move to park, with no `snap`,
-`cue_snap` or `snatch` (in the maze, the release wait first). `validate_recording.py` accepts such a trial as complete.
+trial ends there without reward: `response_timeout`, `trial_end`, then the hold and the snatch to park
+(`snatch_wait`, `snatch`) in a task with a trial outcome, or the move to park at once in a free-movement
+session. `validate_recording.py` accepts such a trial as complete.
 
-#### Apple pluck
+#### The free-move tasks
 
-**Records from** `_next_trial()` (at park, the wait before the move to start) **to** `on_park_complete()`
-— the whole trial including the approach and the return to park, not just the pull.
-
-**Extra column (1):** `disp_m` — displacement from the locked baseline, computed by
-`CartesianImpedanceDisplacementMonitor` every tick. **The dependent variable of the experiment.**
-
-**Events**, in trial order. Some callbacks mark more than one event:
-
-| Orchestrator callback | `event` | `event_arg` | Marked when |
-|---|---|---|---|
-| `_next_trial()` | `trial_start` | trial index | at park, the wait before the move to start begins |
-| `on_move_complete()` | `at_start` | — | the arm has reached the start pose |
-| `on_quiet_window_complete()` | `quiet_end` | — | the quiet window has elapsed |
-| `on_quiet_window_complete()` | `cue_go` | — | the audio + visual go cues have been fired |
-| `on_monitor_armed()` | `armed` | — | the baseline is locked; the animal may pull |
-| `on_monitor_snap()` | `snap` | **displacement, m** | the pull crosses the threshold |
-| `on_monitor_snap()` | `trial_end` | trial index | right after `snap`; also right after `response_timeout`, `safety_trip`, `early_touch` or `stop_requested` when one of those ends the trial |
-| `on_monitor_snap()` | `cue_snap` | — | the snap cues have been fired |
-| `on_monitor_snap()` | `snatch_wait` | hold, s | the hold (`force_release.snatch_after_sec`) before the arm leaves |
-| `on_snatch()` | `snatch` | none | the hold is over: the quick retreat to park begins, whether or not the hand holds on; then `recover_start` |
-| `_park_if_ready()` | `recover_start` | — | after `snatch`, once the elbow is bent (normally at once): the move to park begins |
-| (before 2026-12-04) | `freeze`, `release_wait` | none | the release, when the snatch could be switched off: the pull-back released, then the wait for the arm to rest. Older recordings have them; `validate_recording.py` still accepts them |
-| `_check_elbow()` | `elbow_flipped` | A4, deg | at `at_start` or before the park: the elbow bends the wrong way (the run carries on) |
-| `on_response_timeout()` | `response_timeout` | — | no pluck within `response_timeout_sec` of `armed`; followed by `trial_end`, `recover_start` and the park |
-| `on_safety_trip()` | `safety_trip` | — | the apple went more than `floor.trip_margin_m` below [the floor](#the-floor--a-height-the-end-effector-never-goes-below); followed by `trial_end`, `recover_start` and the park |
-
-**Cue delivery events** (all three experiments, fired from the cue classes rather than the state
-machine, so they can appear anywhere and more than once):
-
-| Event | Fired when | `event_arg` | Observed or inferred? |
-|---|---|---|---|
-| `cue_visual_ack` | the board acknowledges a cue (`ACK CUE` on serial, the `/cue` reply on Wi-Fi) | round trip, ms | **observed** — the firmware calls `pixels.show()` before it answers, on either path, so an ack means the ring is already lit |
-| `cue_audio_end` | the beep subprocess exits | process lifetime, s | **observed** — `[console]::Beep` blocks for exactly `duration_ms`, so the sound's START is `end − duration_ms` |
-
-These exist because `AudioCue.on_complete` fires when `Popen` *returns* — about 49 ms in on WSL2,
-and roughly 290 ms before any sound (the Windows process takes ~340 ms to spawn). Nothing else in
-the system observes either cue, so without these the record cannot say when the animal was cued.
-
-`armed` is the one that matters behaviourally — it is the moment the baseline locks and the animal
-may pull. Reaction time is `snap − armed`.
-
-#### Apple pluck, perturb paradigm
-
-Identical to the pluck paradigm, plus two events between `cue_go` and `armed`:
-
-| Orchestrator callback | `event` | `event_arg` | Marked when |
-|---|---|---|---|
-| `on_audio_complete()` | `perturb_delay_start` | delay, s | the go cue is out; the wait before the perturbation starts |
-| `on_perturb_complete()` | `perturb_applied` | magnitude, m | the perturbation move has finished |
-
-`armed` then comes after the monitor's settle (`perturb_start.baseline_settle_sec`), so the baseline is the
-post-perturbation rest pose.
-
-The applied perturbation **vector** is constant within a trial and goes in the sidecar, not in a
-column.
-
-#### Apple pluck, perturb bump paradigm
-
-As perturb, but between `cue_go` and `perturb_delay_start` the trial waits for the grasp:
-
-| Orchestrator callback | `event` | `event_arg` | Marked when |
-|---|---|---|---|
-| `on_audio_complete()` | `grasp_wait` | — | the go cue is out; the grasp detector is armed |
-| `on_grasp()` | `grasp` | force, N | the hand force (after the tare) has stayed ≥ `grasp.threshold_n` for `grasp.hold_sec` |
-| `on_response_timeout()` | `response_timeout` | — | no grasp within `response_timeout_sec`; followed by `trial_end` and `recover_start` |
-
-`perturb_delay_start` (arg: the delay this trial drew) then counts from `grasp`, and `armed` comes the
-moment the perturbation finishes, with the baseline at the perturbed spring position — no settle wait.
-Bump latency is `perturb_applied − grasp`; the detection itself lags the first contact by about the
-hold time plus the force reaching the threshold.
-
-#### Maze
-
-**Records from** `_next_trial()` (at park) **to** park complete — the approach and the settle included,
-not just the maze phase.
-
-**Extra columns (6):** `rel_a`, `rel_b`, `corridor`, `off_rail`, `rail_dist`, `rail_nearest`
-
-**Events:**
-
-| Orchestrator callback | `event` | `event_arg` |
-|---|---|---|
-| `_next_trial()` | `trial_start` | trial index |
-| `on_move_complete()` | `at_start` | — |
-| `on_switched_to_fixture()` | `fixture_active` | — |
-| `on_quiet_window_complete()` | `cue_go` | — |
-| `on_go_complete()` | `maze_armed` | — |
-| `on_checkpoint_reward(i)` | `checkpoint` | **index** |
-| `on_goal_reached()` | `goal` | — |
-| `on_timeout()` | `response_timeout` | — (not solved within `response_timeout_sec`) |
-| `on_safety_trip(reason)` | `safety_trip` | reason code |
-| the outcome above | `trial_end` | trial index |
-| `force_release.start()` | `release_wait` | — |
-| force release complete | `released` | — |
-
-`off_rail` transitions stay a column rather than events — it toggles too often to be useful as one.
-
-#### Pre-training
-
-**Records from** `_next_trial()` (at park) **to** park complete, like the maze.
+**Records from** `_next_trial()` (at park, the wait before the move to start) **to** park complete: the
+whole trial, including the approach and the return to park.
 
 **Extra columns:** all three have six of their own: `eq_dx`, `eq_dy`, `eq_dz` (the commanded equilibrium minus the start,
 base frame, m) and `f_adm_x`, `f_adm_y`, `f_adm_z` (the force that moved it: tared, filtered and
@@ -1822,7 +1547,7 @@ the same callback but arrive ~340 ms apart. Two events close that gap:
 | `cue_audio_end` | the beep process exits | lifetime, s | **observed** — `[console]::Beep` blocks for exactly `duration_ms`, so the sound's START is `end − duration_ms` |
 | `cue_visual_ack` | the board acknowledges a cue (`ACK CUE` on serial, the `/cue` reply on Wi-Fi) | round trip, ms | **observed** — the firmware calls `pixels.show()` before it answers, on either path, so an ack means the ring is already lit |
 
-There is **no photodiode and no microphone**. Robot events (snap, checkpoints, goal) align to neural
+There is **no photodiode and no microphone**. Robot events (a reach, a choice, the goal) align to neural
 data well under 10 ms; cue-locked analysis still depends on the two markers above, which over the serial link
 arrives within a few ms of the ring lighting (§6.7).
 
@@ -1847,8 +1572,7 @@ experiment started. Its send time is recorded in the run folder's **`experiment_
 every trial's sidecar (`experiment_start`), and the log says *NSP sync: experiment start pulse*. It is
 sent whether the experiment is started from the dashboard or a terminal.
 
-All of it applies to **every experiment and pre-training task**: Apple Pluck (every paradigm),
-Restricted Plane, Maze, Free Move, Move Vertical and Move Horizontal, each with the same defaults.
+All of it applies to **every task**, each with the same defaults.
 
 The settings are the `nsp_sync` block of each experiment YAML. All but the experiment start output
 are live (the dashboard's *Live* tab, applied at the next trial boundary); that one is per-run, read at
@@ -1868,16 +1592,15 @@ those jacks are cabled to.
 
 #### Reward pulse
 
-A successful trial opens the juice valve: at its outcome — the **snap** in apple pluck and restricted
-plane, the **goal** in the maze, the **centre-out reach** to a goal end in Move Vertical and Move
-Horizontal, and in Free Move a **session that runs its full `session_sec`** — the experiment sends `PULSE <reward_pulse.output> <reward_pulse.pulse_ms>`
+A successful trial opens the juice valve: at its outcome (the **goal** in the maze, the **centre-out reach** to a goal end in Move Vertical and Move
+Horizontal, and in Free Move a **session that runs its full `session_sec`**), the experiment sends `PULSE <reward_pulse.output> <reward_pulse.pulse_ms>`
 to the cabinet the same way. That output's jack, **SYNC 4**, is cabled to the reward box's **NSP**
 jack, so the valve stays open for `pulse_ms`: that is the reward size. Failures (no response, early
 touch, safety trip, Stop, a reach to the wrong end) get none. A Free Move session with `session_sec` 0
 runs until Stop, so it never sends one: set a session length to reward it.
 
 It is independent of `nsp_sync.enabled` and uses the same `nsp_sync.cabinet_ip`. Each reward is logged
-(*Reward: PULSE 4 500 (SYNC 4, valve open 500 ms) on snap.*). The settings are the `reward_pulse`
+(*Reward: PULSE 4 500 (SYNC 4, valve open 500 ms) on goal.*). The settings are the `reward_pulse`
 block of every experiment YAML, all live:
 
 | Parameter | Default | Meaning |
@@ -1888,7 +1611,7 @@ block of every experiment YAML, all live:
 | `reward_pulse.count` | `1` | pulses per reward: more than 1 gives a burst of separate drops, each `pulse_ms` long |
 | `reward_pulse.gap_ms` | `300` | closed valve between a burst's pulses, 100–5000 ms (pulses must not touch: the cabinet stretches a pulse that is still high into one long opening) |
 
-**The reward tone goes with the pulse.** Every task hands its reward tone to the reward (`ExperimentControl.set_reward_tone`), which starts it in the same step that sends the reward's first pulse: the tone is queued, then the pulse is sent, well under a millisecond apart, in every task. A reward that waits for the one before it (two Foraging zones or a maze fork then the goal, close together) gets its tone when its pulse goes. A burst plays one tone, with its first pulse. A reward not given (`reward_pulse.enabled` off, or after Stop, which also cancels pulses not yet sent) plays no tone. The tone is queued first because its path (the Windows audio player) is the slower one; the log gives the gap that remains for each reward (*Reward tone on reach: started N ms after its pulse was commanded (the Windows player's START).*), the player's own estimate of when the sound began.
+**The reward tone goes with the pulse.** Every task hands its reward tone to the reward (`ExperimentControl.set_reward_tone`), which starts it in the same step that sends the reward's first pulse: the tone is queued, then the pulse is sent, well under a millisecond apart, in every task. A reward that waits for the one before it (two Foraging zones close together) gets its tone when its pulse goes. A burst plays one tone, with its first pulse. A reward not given (`reward_pulse.enabled` off, or after Stop, which also cancels pulses not yet sent) plays no tone. The tone is queued first because its path (the Windows audio player) is the slower one; the log gives the gap that remains for each reward (*Reward tone on reach: started N ms after its pulse was commanded (the Windows player's START).*), the player's own estimate of when the sound began.
 
 **Calibrating the reward: milliseconds to microlitres.** `pulse_ms` is a time, not a volume.
 [`analysis/reward_calibration.py`](analysis/reward_calibration.py) measures the conversion. It sends the
@@ -1964,10 +1687,10 @@ folder gets plain tables of what happened, written as each trial ends:
 | `<run folder>/trials.csv` | trial | the common columns below, then the task's own (centre-out: target, closed end, chosen end, correct) |
 | `<run folder>/movements.csv` | movement | Long moves only: length, straightness, duration, peak speed, rewarded |
 | `<run folder>/tables.md` | | what every column means |
-| `analysis/sessions.csv` | run (Start to Stop) | date, subject, experiment, paradigms, trials, % success, rewards, valve time, the task's key settings at the start and what changed during the run, plus the task's own summary (centre-out: % correct) |
+| `analysis/sessions.csv` | run (Start to Stop) | date, subject, experiment, paradigms, the run's numbers (trials, % completed, % correct, time to outcome, misses; [below](#a-runs-numbers-defined-once)), rewards, valve time, the task's key settings at the start and what changed during the run, plus the task's own numbers (Cued Reaches: side bias) |
 
 **Common columns:** run, session id, **subject**, experiment, paradigm, trial, times (trial start, go
-cue, outcome, trial end; Unix s on the ROS computer), outcome (`reach`, `reach_wrong`, `snap`, `goal`,
+cue, outcome, trial end; Unix s on the ROS computer), outcome (`reach`, `reach_wrong`, `goal`,
 `response_timeout`, `early_touch`, `safety_trip`, `stop_requested`, …), success (1 / 0 / blank for an
 aborted trial), go-to-outcome latency, rewards, reward pulses and total valve-open time (as commanded; the
 sidecar keeps each reward under `rewards`, with its scheduled `count` and, if Stop cut it short, `issued`),
@@ -2004,6 +1727,19 @@ this run's folder and no other; from a terminal it is left out.
 for the recorder and the dashboard alike, so a dashboard started from a test checkout (`~/lbr-test`)
 still finds the runs.
 
+#### A run's numbers, defined once
+
+How the monkey did in a run is defined once, in [`helpers/run_stats.py`](sinthlab_bringup/sinthlab_bringup/helpers/run_stats.py) and, for a task's own numbers, in its file in `helpers/tasks/` (`correct` and `stats` in its `TaskSpec`). sessions.csv (and Today vs recent), the end-of-run summary with its notes line, and the Run view during a run all take them from there: the Run view over each number's window (the last 20 trials it counts), the other two over the whole run.
+
+- **Trials:** his trials. Stop and Pause (the operator's) and Foraging probes (nothing to complete) are counted apart (`n_stops`, `n_probes`).
+- **Completed** (`pct_completed`): trials that ended in a response, right or wrong, of his trials that were not aborted. Aborted trials (go cue failed, safety trip, SmartPad mismatch) are rarely his doing and are counted apart (`n_aborted`).
+- **Correct** (`pct_right`, of `n_scored`): only where the task has a right answer and he can be wrong, by the task's rule: Cued Reaches on a rail, the first end reached on the cued tabs; Cued Reaches Free, the Cued tab; Chained Reaches, the goal, Felt L left out; the Color Rule, the end the colour means; N-Choice, a best direction.
+- **Time to outcome** (`median_latency_s`): from the go cue, over the completed trials.
+
+These columns replaced `n_trials`, `n_success`, `success_pct` and the tasks' `pct_correct`, `pct_first_correct` and `pct_chose_best` in December 2026, when the three places were made to agree (they counted Stop, aborted trials, wrong ends and the Either end tab differently). A `sessions.csv` written before then shows "–" for them in Today vs recent until `python3 analysis/outcome_tables.py` rebuilds it; the rebuild drops the old columns, keeping them only for runs whose recordings are no longer in the data folder.
+
+**Adding a task's numbers.** Declare them in the task's file in `helpers/tasks/`, as a `Fraction` (n of the trials it counts), an `Average` (median or mean of a trials.csv column) or a `Total` (anything else, from the run's trials). Each says its label and hint, its `sessions.csv` column, and whether the Run view shows it (and over how many trials) and the end-of-run summary does; `foraging.py` and `cued_reaches.py` are worked examples.
+
 **Adding a task's columns.** Register a `TaskTables` subclass for the experiment in
 `helpers/outcome_tables.py` (the module's docstring has a template; `CentreOutTables` is a worked
 example): the columns and their descriptions, the key settings for `sessions.csv`, and how to read each
@@ -2015,7 +1751,7 @@ the common columns.
 
 Everything constant within a trial: experiment, trial index, session and subject id, all four clocks
 sampled together at trial start **and** end, FRI state, active controllers, git SHA, start pose,
-baseline, perturbation, maze geometry, and the full resolved parameter dump.
+the task's own fields (the maze's layout, for one), and the full resolved parameter dump.
 
 Two fields worth knowing:
 
@@ -2026,9 +1762,6 @@ Two fields worth knowing:
 - **`partial`** — true until the trial completes. The sidecar is written at `start()` and kept current
   on every event, so an interrupted trial still has one and identifies itself rather than looking
   like a finished trial with events missing.
-
-- **`maze_geometry`** embeds the corridors as they were *at record time*. Without it a six-month-old
-  run silently plots against whatever `maze_params.yaml` says today.
 
 ### Data dictionary
 
@@ -2091,33 +1824,13 @@ suspect, and `validate_recording.py` fails it.
 | Column | Meaning |
 |---|---|
 | `event` | Empty on most rows. On the first sample at or after an event, the token from the event tables above. Several events can land on one sample; they share the cell, joined with `|`. |
-| `event_arg` | One number whose meaning depends on the token: trial index, displacement in m at `snap`, checkpoint index, perturbation magnitude, safety reason code. Empty where the token carries no payload. |
+| `event_arg` | One number whose meaning depends on the token: trial index, the hold in s at `snatch_wait`, a dead end's index in the maze, safety reason code. Empty where the token carries no payload. |
 
 Events land on a **sample boundary**, so their time is known to ±5 ms from the row alone. Recover
 finer timing by interpolating the underlying signal — see the clock section below.
 
-#### Apple pluck / perturb only
-
-| Column | Unit | Source | Meaning |
-|---|---|---|---|
-| `disp_m` | m | `CartesianImpedanceDisplacementMonitor` | Distance of the EE from the baseline pose locked at `armed`, along `cartesian_axis` (`norm` = 3-D distance). **`nan` when the monitor is not measuring**: before `armed`, and from the end of the post-snap hold onward. **The dependent variable.** The trial ends when it crosses `cartesian_displacement_threshold_m`. Recording it per sample is what makes the crossing time recoverable to sub-millisecond by interpolation. |
-
-#### Maze only
-
-All maze coordinates are **relative to the anchor** — the EE pose captured after the fixture's
-`anchor_settle_sec` — and lie in the plane left free by `restricted_axis` (the maze is in Y-Z, so
-`a` = Y and `b` = Z).
-
-| Column | Unit | Meaning |
-|---|---|---|
-| `rel_a` | m | In-plane offset from the anchor along the first free axis. |
-| `rel_b` | m | Same, second free axis. Plot `rel_b` against `rel_a` to get the maze view. |
-| `corridor` | index | Index of the nearest corridor **when on-rail**, else **−1**. Not a strict inside/outside test: the corridors are zero-width lines, so "on rail" means within `on_rail_tol` of one. |
-| `off_rail` | 0 / 1 | 1 when the arm is further than `on_rail_tol` from every corridor — i.e. being actively pulled back by the virtual fixture. Mirrors `corridor == -1`. |
-| `rail_dist` | m | Distance to the **nearest** corridor segment, always populated. On-rail it is ≤ `on_rail_tol`; off-rail it is how hard the fixture is working. |
-
-`rail_nearest` is the index of the nearest corridor, **always populated** — on-rail or not. Off-rail,
-`corridor` reads −1, and `rail_nearest` says *which* corridor the arm has been pushed off.
+For the columns only the archived tasks recorded (`disp_m`; the fixed-rail maze's `rel_a`, `rel_b` and
+rail columns), see [archive/legacy_tasks](archive/legacy_tasks/README.md).
 
 #### End-effector force sensor (all experiments)
 
@@ -2139,8 +1852,7 @@ All four are blank (`nan`) until the first sample arrives.
 | Field | Meaning |
 |---|---|
 | `schema_version` | Bump when columns change, so loaders can branch. |
-| `experiment` | `apple_pluck` · `maze` (and the pre-training tasks). Older perturb recordings say `perturb`; `validate_recording.py` reads both |
-| `paradigm` | Apple pluck: `pluck`, `perturb`, `perturb_bump` or `random_start` |
+| `experiment` | The task's key, as in its YAML (`free_move`, `maze_gen`, `colour_rule`, …) |
 | `trial_index` | Counter within the session. |
 | `session_id` | Shared by every trial from one launch. |
 | `subject` | Animal identifier, from a ROS param. |
@@ -2150,14 +1862,7 @@ All four are blank (`nan`) until the first sample arrives.
 | `git` | Commit SHA and dirty flag of the stack that produced the file. |
 | `experiment_start` | The run's experiment start sync pulse, the same in every trial of the run: `t_wall`, `t_ros`, `fri_s`/`fri_ns` (null if the arm's state had not arrived yet), `pulse_sent`, `output`. Also in the run folder's `experiment_start.json`. |
 | `start_pose` | Commanded and measured joint vectors at trial start. |
-| `baseline` | Apple pluck / perturb: the pose `disp_m` is measured from. |
-| `resistance` | Apple pluck / perturb: `base_stiffness_n_per_m` (the SmartPad profile), `felt_stiffness_n_per_m` and `follow_fraction` this trial ran with. |
-| `perturbation` | Apple pluck, perturb / perturb bump: the perturbation (`r_m`, `theta_deg`, `plane`), its `trigger` (`go_cue` or `grasp`) and `delay_mode` (`fixed` / `random`; the delay itself is the `perturb_delay_start` event's arg). Constant per trial, hence metadata not a column. |
-| `start_position` | Apple pluck, random start paradigm: which start position this trial used — by default `C` (origin), `N`, `NE`, `E`, `SE`, `S`, `SW`, `W`, `NW`, as the monkey sees them ([random start positions](docs/tasks/apple-pluck.md#random-start-positions)). |
-| `plane`, `offset_m` | Apple pluck, random start paradigm: that position's plane and `[a, b]` offset from the start [m]. |
-| `start_joint_deg` | Apple pluck, random start paradigm: the joint pose A1..A7 [deg] it was solved to. |
-| `maze_geometry` | Maze: corridors, checkpoints and goal **as they were at record time**. Without this an old run silently plots against whatever `maze_params.yaml` says today. |
-| `moves` | Every joint-space move of the trial (start, perturbation, park), as it ran: `move`, its `speed_scale`, the **effective** limits after scaling (`v_max_deg_s` — after the 90 deg/s cap — `a_max_rad_s2`, `j_max_rad_s3`), the planned `duration_s`, `from_deg` / `to_deg`, and the `t` / CSV `row` it started at. So each move's speed is on record directly, not reconstructed from the parameters. |
+| `moves` | Every joint-space move of the trial (start, park), as it ran: `move`, its `speed_scale`, the **effective** limits after scaling (`v_max_deg_s` after the 90 deg/s cap, `a_max_rad_s2`, `j_max_rad_s3`), the planned `duration_s`, `from_deg` / `to_deg`, and the `t` / CSV `row` it started at. So each move's speed is on record directly, not reconstructed from the parameters. |
 | `live_changes` | Live parameters applied **mid-trial** (only the move `speed_scale`s do that): each with `name`, `value`, `t`, `t_wall` and the CSV `row` it took effect at. The move it applies to is the next one that starts. Absent when nothing changed. |
 | `params` | Full resolved ROS parameter dump for the orchestrator node, taken when the trial starts, so it includes any live change applied at that trial (dashboard or `ros2 param set`) and a dashboard run's per-run edits. |
 | `events` | **Every `mark()` with the moment it actually happened** — `t`, `t_wall`, `t_ros`, `fri_s`, `fri_ns` and the CSV row it landed on. The CSV column is quantised to the 10 ms sample grid; this is not. Use the column to *find* an event, this to *time* it — and it is what a TTL pulse lines up against. |
@@ -2168,7 +1873,7 @@ All four are blank (`nan`) until the first sample arrives.
 47 columns × ~12 B × 100 Hz  ≈  55 KB/s  ≈  3.3 MB/min
 ```
 
-A 10-minute maze run is ~33 MB. Rows are written **incrementally** and flushed on every event row,
+A 10-minute run is ~33 MB. Rows are written **incrementally** and flushed on every event row,
 and the sidecar is rewritten on every event — so a crash or Ctrl-C costs at most the last fraction
 of a second, and the interrupted trial is marked `partial: true` rather than looking complete.
 
@@ -2192,7 +1897,7 @@ ls -d [0-9]*/                                   # one folder per launch, newest 
 same check.
 
 ```bash
-python3 validate_recording.py --folder 20260923_M1_apple-pluck_160523
+python3 validate_recording.py --folder 20260923_M1_free-move_160523
 python3 validate_recording.py                   # just the newest trial
 python3 validate_recording.py --all             # every trial in every folder
 ```
@@ -2203,8 +1908,7 @@ It checks each trial for:
 - a monotonic cabinet clock;
 - a healthy FRI session, safety state and drives for the whole trial;
 - every expected event, once and in order;
-- a complete sidecar;
-- for pluck / perturb, that the `disp_m` peak agrees with whether `snap` happened.
+- a complete sidecar.
 
 Exit code 1 if any trial fails, so it can gate a batch script. A trial cut off by a Ctrl-C passes as
 `PASS (partial)`: what is there is sound, but it did not finish. One ended by **Stop** is
@@ -2214,8 +1918,8 @@ complete on disk (it ends at park) but carries `stop_requested` and lacks the ev
 
 ```bash
 python3 plot_trajectory.py                                        # newest trial, in a window
-python3 plot_trajectory.py --folder 20260924_M1_maze_101500 # every trial of one run, overlaid
-python3 plot_trajectory.py --file 20260924_M1_maze_101500/robot_trajectory_20260924_101512.csv
+python3 plot_trajectory.py --folder 20260924_M1_maze-gen_101500 # every trial of one run, overlaid
+python3 plot_trajectory.py --file 20260924_M1_maze-gen_101500/robot_trajectory_20260924_101512.csv
 python3 plot_trajectory.py --folder <run> --save run.png          # static image of the final frame
 python3 plot_trajectory.py --file <trial.csv> --save trial.gif    # animated GIF of the 3-D path
 ```
@@ -2235,15 +1939,8 @@ Paths are relative to `analysis/` (absolute paths work too). On WSL or any headl
 | `--stretch-x` | magnify X to show drift off the maze plane. **This distorts the view**, and the title says so |
 
 **What the two panels show:**
-- **Left, apple pluck / perturb: displacement against time.**
-  - `disp_m` in mm, with the threshold line;
-  - markers at `cue_go`, `armed`, `perturb_applied` (perturb) and `snap`;
-  - reaction time is the gap between `armed` and `snap`;
-  - with `--folder`, every trial overlaid and labelled by its start time.
-- **Left, maze: the maze face-on** (sideways a × vertical b, metres from the start).
-  - the rails in grey, the forks (checkpoints) as orange rings, the goal as a green star;
-  - the operator's path, with red dots wherever it was off a rail;
-  - rails come from the trial's sidecar, so the plot shows the maze that was actually run.
+- **Left:** drawn only for recordings of the archived tasks, from their own columns (`disp_m`, or the
+  fixed-rail maze's `rel_a` / `rel_b`); see [archive/legacy_tasks](archive/legacy_tasks/README.md).
 - **Right, every experiment: the 3-D end-effector path** in the base frame, with the start and every
   trial event marked. It is animated with `--save *.gif`. With `--folder` it shows the last trial.
 
@@ -2259,8 +1956,8 @@ python3 retime_gif.py trial.gif 57 -o synced.gif   # make it play in exactly 57.
 
 ```python
 import csv, json
-rows = list(csv.DictReader(open("20260923_M1_apple-pluck_160523/robot_trajectory_20260923_160541.csv")))
-meta = json.load(open("20260923_M1_apple-pluck_160523/robot_trajectory_20260923_160541.meta.json"))
+rows = list(csv.DictReader(open("20260923_M1_free-move_160523/robot_trajectory_20260923_160541.csv")))
+meta = json.load(open("20260923_M1_free-move_160523/robot_trajectory_20260923_160541.meta.json"))
 events = meta["events"]            # precise event times (wall, ROS and cabinet clock)
 params = meta["params"]            # every parameter this trial ran with
 ```
@@ -2274,7 +1971,7 @@ Each launch gets a folder named `YYYYMMDD_subject_task_HHMMSS`, using the rig’
 
 ```
 analysis/
-  20260923_M1_apple-pluck_160523/
+  20260923_M1_free-move_160523/
       robot_trajectory_20260923_160523.csv
       robot_trajectory_20260923_160523.meta.json
       robot_trajectory_20260923_160541.csv
@@ -2389,11 +2086,8 @@ colcon build --symlink-install
 source install/setup.bash
 ```
 
-Five offline checks run without hardware and are worth using before a deploy:
+The offline checks run without hardware. `tools/check.sh` runs all of them, as CI does (the tests, the checks below, ruff, a compile of the orchestrators, launch files and diagnostics, the dashboard's JavaScript syntax, and `experiment_ctrl_gui/demo_smoke.py`, which starts every task in demo mode, runs two trials and stops it); `--quick` leaves out the demo run. One at a time:
 ```bash
-# maze geometry: rails, connectivity, reachability, CLIK nullspace, duplicate YAML keys
-ros2 run sinthlab_bringup check_maze.py
-
 # cue ring firmware: the real code.py against stubbed CircuitPython, on a virtual clock
 python3 sinthlab-kuka-stack/end_effector_metro_code/test_code.py
 
@@ -2403,16 +2097,38 @@ python3 sinthlab-kuka-stack/experiment_ctrl_gui/check_param_docs.py
 # every dashboard task has a page in docs/tasks, with a current settings reference
 python3 sinthlab-kuka-stack/experiment_ctrl_gui/task_docs.py --check
 
+# the task settings files in config/ are what config_source/ builds
+python3 sinthlab-kuka-stack/sinthlab_bringup/config_source/build.py --check
+
 # the dashboard, against a simulated experiment (no ROS needed)
 python3 sinthlab-kuka-stack/experiment_ctrl_gui/server.py --demo
 ```
 
-**Documenting a parameter.** Every key in `sinthlab_bringup/config/*.yaml` carries a one-line
-description on its own line: what it is, with units, e.g. `polar_r_m: 0.05  # perturbation distance
-from the start [m]`. Longer reasoning goes in comment lines directly above the key. The dashboard
-shows both, under each parameter and in its hover help. Add a new parameter the same way.
+**Documenting a parameter.** Every key in the task settings files carries a one-line
+description on its own line: what it is, with units, e.g. `jump_m: 0.015  # how far the apple jumps before the grip [m]`. Longer reasoning goes in comment lines directly above the key. The dashboard
+shows both, under each parameter and in its hover help. Add a new parameter the same way, in `config_source/` ([Task settings files](#task-settings-files)).
+
+**Adding a task.** Each dashboard task is declared once, in its own file in `sinthlab_bringup/sinthlab_bringup/helpers/tasks/` (`foraging.py` is a short example): its `TaskSpec` (name, summary, group, tabs, front-page settings, which of its settings are live, the check of its settings that go together, its numbers, what a trial marks (outcomes, steps, the cues before the go, the plan its sidecar records) and the live view's drawing of its bounds), the settings blocks it owns (`OWNS`), and their labels, limits, choices and slider steps. A new task is that file, one line in `MODULES` in `tasks/__init__.py`, its settings file in `config_source/` ([Task settings files](#task-settings-files)), its page in `docs/tasks/` (`task_docs.py` starts it) and its logic: a monitor in `actions/` and its runner in `actions/task_runner.py` (one line in `RUNNERS`), the one interface through which the orchestrator runs every task's trials (what the go cue shows, how a trial ends, what its sidecar records). A monitor whose settings must make sense together holds them in a `TaskSettings` (`helpers/task_settings.py`: checked at start-up and before a live change is accepted, the previous ones kept on a bad one); a task on a maze or felt track follows the arm along it with `maze_gen.PathProgress`. The dashboard (with its live view and step strip), `live_params.py`, `analysis/validate_recording.py` and the docs read the file; `sinthlab_bringup/test/test_tasks.py` fails on a name not in the task's YAML, two files owning one block, or a task without a page. Settings every task shares (the cues, the reward, the feel, the floor) stay in `live_params.py`.
 
 **A new task uses the standard cues.** The same go, reward, wrong-choice and early-touch cues as every other task ([The cues](#the-cues-the-same-in-every-task)); `sinthlab_bringup/test/test_standard_cues.py` fails until it does.
+
+**Writing a test.** `sinthlab_bringup/test/testkit.py` (loaded by `conftest.py`) has what the tests share: the ROS stand-ins, a task's settings (`task_params("move_horizontal")`), a fake node, the real admittance built from a task's settings with the arm, hand and clock simulated (`Rig`), and `node_of(cls)`, a Mock with only what an instance of the class has, for an orchestrator whose actions a test mocks.
+
+**The orchestrator, end to end, without the robot.** `sinthlab_bringup/test/orchestrator_harness.py` builds the real `free_move_orchestrator` from a task's YAML and runs its trials on a simulated clock: the task monitors, the admittance, the quiet window, the go cue, the ring and the reward and Stop / Pause logic are the real code; ROS, the arm (a point that follows the admittance's commands), the hand (a scripted pull on the apple), the joint moves and the cue, tone and reward hardware are stand-ins that log what they were asked. `test_orchestrator_scenarios.py` runs every task's reach, time-out, early touch, safety trip, Stop and Pause (and a wrong choice on the tabs that have one), checks what must hold (the outcome, the reward or none, the park move, the end state), and compares each run with its reference file in `sinthlab_bringup/test/golden/orchestrator/`: the trial's events, sidecar annotations, rewards and trials.csv row, the park moves, the ring and tones, and the reward pulses. A change to the orchestrator or a monitor that should not change what a trial does leaves those files as they are. A change that should: regenerate them with `SINTHLAB_UPDATE_GOLDEN=1 python3 -m pytest -q sinthlab_bringup/test/test_orchestrator_scenarios.py` and read the diff before committing it. A new task gets a config there and a scripted hand (`reach_hand`); `test_every_task_has_every_scenario` fails until it does.
+
+### Task settings files
+
+Each task runs with one settings file, `sinthlab_bringup/config/<task>.yaml` (`free_move.launch.py task:=<task>` and the dashboard read it as a whole). Most of each file is the same in every task: the floor, the quiet gate, the park pose, the admittance gains, the NSP sync, the cues. So the files in `config/` are generated, and their sources are in `sinthlab_bringup/config_source/`:
+
+- `shared.yaml`: the shared sections, each between `# @section <name>` and `# @end`, with the tasks that use it.
+- `<task>.yaml`: the task's own lines, with a `# @shared <name>` line where a shared section goes.
+
+A section is shared only when every task that has those lines has them word for word, so a shared value (the park pose, the cabinet's address) is edited in one place. Two ways to change a setting:
+
+- **In `config_source/`, then `python3 sinthlab_bringup/config_source/build.py`.** For a shared value, edit it in `shared.yaml`; every task that uses the section changes. For a task's own value, edit `config_source/<task>.yaml`.
+- **In `config/`, then `python3 sinthlab_bringup/config_source/build.py --from-config`.** It rewrites `config_source/` from the files in `config/`. Use it to give one task its own value of a shared line (the section splits, and its lines move into each task's own file), to add a task (add its full file to `config/`), and after a merge that touched `config/`. Run `build.py` first if `config_source/` has edits not yet built: `--from-config` replaces them.
+
+CI runs `build.py --check` (also `sinthlab_bringup/test/test_config_source.py`), which fails when `config/` is not what `config_source/` builds. Nothing changes at run time: the launch and the dashboard read the full files in `config/`, and `config_source/` is not installed.
 
 ---
 
@@ -2473,14 +2189,9 @@ route to variable impedance, but on this arm it has hard constraints.
 
 ### Why position mode is enough
 
-**Soft-inside does not come from low stiffness.** Inside a corridor the fixture's projection returns the
-measured pose, so the spring error — and the force — is ~zero whatever K is. High K only bites at the
-walls. Firm walls and a free interior are therefore not in conflict, *provided the equilibrium can
-track the hand*. Position mode gets both from two settings:
+**Soft movement does not come from low stiffness.** The admittance ([§6.8](#68-the-free-move-node-admittance-in-a-box)) moves the cabinet spring's equilibrium after the hand, so inside the box or along a rail the spring error, and the force, stays small whatever K is; a wall is where the equilibrium stops following. Firm walls and free movement are therefore not in conflict, *provided the equilibrium can track the hand*. Position mode gets both from two settings:
 
-- **The CLIK tracking clamps:** `kuka_clik_controller.max_linear_velocity` (1.0 m/s) and
-  `max_target_step_m` (0.05 m) let the commanded equilibrium keep up with hand-guiding speed, so it never
-  falls behind cumulatively.
+- **The CLIK tracking clamp:** `kuka_clik_controller.max_linear_velocity` (1.0 m/s, well above the admittance's own `free_move.max_speed_mps`) lets the commanded equilibrium keep up with hand-guiding speed, so it never falls behind cumulatively.
 - **An anisotropic cabinet stiffness:** `LbrImpedanceControlServer` takes a full per-axis
   `{X,Y,Z,A,B,C}` diagonal, e.g. `Z lock 2500, X/Y 1000, rot 120` =
   `{1000, 1000, 2500, 120, 120, 120}` (flange frame) — lock the constrained axis hard, keep the free axes firm enough

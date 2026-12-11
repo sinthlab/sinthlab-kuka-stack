@@ -176,11 +176,3 @@ class SmartPadLink:
                    for v, want in zip(values, expected)):
             return f"reported stiffness {values}, expected {expected}"
         return None
-
-    def translational_stiffness(self) -> Optional[float]:
-        """The running profile's X stiffness [N/m] if a report has it, else None."""
-        snap = self.snapshot()
-        try:
-            return float(snap["settings"]["stiffness"][0]) if snap["received"] else None
-        except (KeyError, IndexError, TypeError, ValueError):
-            return None

@@ -7,22 +7,17 @@ Fake time, fake robot states, the real admittance / gate / calibration code; no 
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
 
 import numpy as np
 import pytest
-import yaml
+
+import testkit as kit
+from sinthlab_bringup.helpers import hand_force as hf, tare_check as tc
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
-from sinthlab_bringup.helpers import hand_force as hf, tare_check as tc  # noqa: E402
-from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction  # noqa: E402
 
 RATE = 100.0                                        # lbr_state [Hz]
 JAC = np.hstack([np.eye(6), np.zeros((6, 1))])      # a well-conditioned stand-in Jacobian: force = tau[0:3]
@@ -84,23 +79,10 @@ def test_calibration_rejects_gaps_late_starts_repeats_and_nonfinite_input():
 
 # ---------------------------------------------------------------- the admittance's calibration hold
 def admittance(monkeypatch, clock):
+    """The real admittance on the horizontal rail, reading the hand through HandForce.measure, timed by `clock`."""
     from sinthlab_bringup.actions import admittance_move as am
-    from test_switch_rails import flat
-    params = flat(yaml.safe_load((ROOT / "sinthlab_bringup/config/pretrain_move_horizontal.yaml").read_text())
-                  ["/**"]["ros__parameters"])
+    adm = kit.Rig(monkeypatch, kit.task_params("move_horizontal"), hand=hand().measure).adm
     monkeypatch.setattr(am.time, "monotonic", lambda: clock.t)
-    adm = AdmittanceMoveAction.__new__(AdmittanceMoveAction)
-    adm._node, adm._p = stubs.FakeNode(params), "free_move."
-    adm.reload()
-    adm._leash, adm._tare_max = params["free_move.leash_m"], params["free_move.tare_max_n"]
-    adm._rail, adm._shape, adm._rays, adm._box, adm._plane_n = (np.eye(3)[1], -0.15, 0.15), "y", None, None, None
-    adm._tare, adm._tare_history, adm._tare_rec, adm._rest_offset = np.zeros(3), [], {}, np.zeros(3)
-    adm._cal_tare, adm._track = None, None
-    adm._f_used, adm._debug = np.zeros(3), False
-    adm._f_filt, adm._v, adm._v_arm, adm._f_hand = np.zeros(3), np.zeros(3), np.zeros(3), np.zeros(3)
-    adm._fk = lambda q: np.eye(4)
-    adm._hand = hand()                       # the real _hand_force path, through HandForce.measure
-    adm._publish = lambda eq: None
     return adm
 
 
@@ -212,7 +194,7 @@ def test_orchestrator_pauses_for_retry_after_an_invalid_calibration(monkeypatch)
     import test_trial_guards as tg
     cls = tg._free_move_node_class(monkeypatch)
     clock = SimpleNamespace(t=100.0)
-    node = Mock()
+    node = kit.node_of(cls)
     node._stopping = node._calibrating = node._cal_only = False
     node._cal_rec = None
     params = {"tare_calibration.enabled": True, "tare_calibration.hold_sec": 4.0, "tare_calibration.settle_sec": 1.0,
@@ -266,7 +248,7 @@ def gate(monkeypatch, clock, **params):
     monkeypatch.setattr(qg, "optas", fake_optas, raising=False)
     monkeypatch.setattr(hf, "optas", fake_optas, raising=False)
     monkeypatch.setattr(qg.time, "monotonic", lambda: clock.t)
-    node = stubs.FakeNode({**QUIET, **params})
+    node = kit.FakeNode({**QUIET, **params})
     node.create_subscription = Mock()
     node.create_timer = Mock()
     done, broken, waiting = Mock(), Mock(), Mock()
@@ -442,8 +424,7 @@ def test_stop_ends_a_waiting_quiet_window(monkeypatch):
     broken.assert_not_called()
 
 
-ORCHESTRATORS = ("free_move_orchestrator.py", "apple_pluck_orchestrator.py", "maze_orchestrator.py",
-                 "restricted_plane_orchestrator.py")
+ORCHESTRATORS = sorted(p.name for p in (ROOT / "sinthlab_bringup/orchestrators").glob("*_orchestrator.py"))
 
 
 @pytest.mark.parametrize("name", ORCHESTRATORS)

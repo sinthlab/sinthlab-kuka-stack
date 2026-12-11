@@ -5,15 +5,14 @@ The arm moves park <-> start in joint space every trial. This checks, for the YA
 
   * the elbow (A4) bends the same way at park and start -- otherwise every such move passes A4 = 0,
     a straight, singular elbow;
-  * along the whole joint path park <-> start (and park <-> each random_start position, for apple
-    pluck), the arm stays well conditioned (smallest Jacobian singular value >= 0.10) and >= 10 deg
+  * along the whole joint path park <-> start, the arm stays well conditioned (smallest Jacobian singular value >= 0.10) and >= 10 deg
     from every joint limit;
   * along that path the end effector stays above the floor (`floor`, helpers/floor.py), as the run
     itself checks at start-up;
   * where the apple ends up at park, against where it starts.
 
     export IIWA7_URDF=/tmp/iiwa7.urdf     # xacro .../lbr_description/urdf/iiwa7/iiwa7.xacro > it
-    ros2 run sinthlab_bringup check_park.py --params config/maze_params.yaml
+    ros2 run sinthlab_bringup check_park.py --params config/move_free.yaml
 """
 from __future__ import annotations
 
@@ -31,7 +30,7 @@ APPLE_M = 0.2155         # apple centre along the tool axis from the flange [m]
 def main() -> int:
     here = os.path.dirname(os.path.abspath(__file__))
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--params", default=os.path.join(here, "..", "config", "apple_pluck_impedance.yaml"))
+    ap.add_argument("--params", default=os.path.join(here, "..", "config", "move_free.yaml"))
     a = ap.parse_args()
     urdf = os.environ.get("IIWA7_URDF", "")
     if not urdf or not os.path.exists(urdf):
@@ -60,14 +59,6 @@ def main() -> int:
     p = yaml.safe_load(open(a.params))["/**"]["ros__parameters"]
     park = np.radians(np.array(p["move_to_park"]["target_joint_position"], dtype=float))
     starts = {"start": p["move_to_start"]["target_joint_position"]}
-    rs = p.get("random_start", {})
-    if rs.get("positions"):        # [a, b] offsets in a plane: solved to joints as the run does
-        from sinthlab_bringup.helpers.start_grid import StartGrid
-        solved = StartGrid(robot).solve(starts["start"], rs.get("plane", "frontal"), rs["positions"])
-        for k, (q, why) in solved.items():
-            if why:
-                print(f"random_start {k}: {why}")
-            starts[f"random_start {k}"] = q
 
     from sinthlab_bringup.helpers.floor import Floor
     fl = p.get("floor")

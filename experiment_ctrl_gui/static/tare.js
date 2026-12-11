@@ -1,7 +1,8 @@
 // The standalone tare calibration (experiment_ctrl_gui/tare.py): the selected task's saved calibration, its age,
 // and Calibrate, which runs the task's own launch alone with the chair empty, and Calibrate all, which does that once
-// per start pose and stiffness profile the tasks use. Shown only between runs, for the
-// tasks that have the calibration (the free-move tasks). Uses app.js's S, $, esc, api, act and statusLive.
+// per start pose and stiffness profile the tasks use. In the run bar's Set-up step, for the tasks that have the
+// calibration (the free-move tasks); during a run the buttons stay, greyed, so the bar keeps its shape. The step is ticked while the tare needs nothing before
+// Start (valid, off, measured at Start, or not used), and during a run. Uses app.js's S, $, esc, api, act and statusLive.
 const TARE = { key: null, data: null, busy: false };
 
 function tareIdle() {
@@ -12,19 +13,33 @@ function tareIdle() {
 function renderTare() {
   const card = $("#tare-card"), d = TARE.data;
   const show = !!(d && d.applies && TARE.key === S.selected && tareIdle());
-  card.classList.toggle("hidden", !show);
-  if (!show) return;
+  const num = $("#num-setup"), running = !!(S.app && S.app.runner.state !== "idle");
+  if (running || (d && TARE.key === S.selected)) {   // a run under way got past the set-up
+    const done = running || !d.applies || !d.enabled || d.valid || d.source === "here";
+    num.classList.toggle("done", done); num.textContent = done ? "✓" : "2";
+  }
+  const busyRun = !!S.app && !tareIdle();
+  card.classList.toggle("hidden", !show && !busyRun);
+  if (!show) {
+    if (busyRun) {
+      const cal = TARE.busy || (statusLive() && statusLive().phase === "tare_calibration");
+      $("#tare-text").innerHTML = `<span class="muted">${cal ? "Calibrating…" : "Fixed during the run"}</span>`;
+      card.title = "The tare in use was set at Start; Calibrate works again once the run has stopped.";
+      $("#btn-calibrate").disabled = $("#btn-calibrate-all").disabled = true;
+    }
+    return;
+  }
   const rec = d.record;
   let text, hint = "";
-  if (!d.enabled) text = `Tare <span class="muted">off</span>`, hint = "Off: each trial's quiet window measures it. ";
-  else if (d.valid) text = `Tare <span class="ok">${esc(rec.age)} old</span>`;
-  else if (d.source === "here") text = `Tare <span class="muted">measured at Start</span>`;
+  if (!d.enabled) text = `<span class="muted">Calibration off</span>`, hint = "Off: each trial's quiet window measures the tare. ";
+  else if (d.valid) text = `Last calibrated <span class="ok">${esc(rec.age)} ago</span>`;
+  else if (d.source === "here") text = `<span class="muted">Calibrates at Start</span>`;
   else {
-    text = `Tare <span class="warn">${rec ? `too old (${esc(rec.age)})` : "none for this pose"}</span>`;
+    text = `<span class="warn">${rec ? `Last calibrated ${esc(rec.age)} ago: too old` : "Not calibrated at this pose"}</span>`;
     hint = d.source === "saved" ? "Calibrate with the chair empty before Start. " : "Start will calibrate in the run. ";
   }
   $("#tare-text").innerHTML = text;
-  card.title = hint + (rec ? `Measured ${rec.measured_at} by ${rec.by}: tare ${rec.tare_n.join(", ")} N. ` : "")
+  card.title = "The tare: the force the sensor reads with nothing touching the apple. " + hint + (rec ? `Measured ${rec.measured_at} by ${rec.by}: tare ${rec.tare_n.join(", ")} N. ` : "")
     + `Valid ${d.max_age_h} h, under ${d.profile}.`
     + (d.shared_with.length ? ` Also serves ${d.shared_with.join(", ")}.` : "");
   $("#btn-calibrate").disabled = TARE.busy || !d.enabled;

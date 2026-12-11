@@ -15,11 +15,14 @@ Offsets here are from the start (the anchor), in the base frame, in metres.
 """
 from __future__ import annotations
 
-from typing import Optional, Sequence, Tuple
+from typing import Callable, Optional, Sequence, Tuple
 
 import numpy as np
 
-SHAPES = ("none", "x", "y", "z", "frontal", "rays", "switch", "maze")   # switch: helpers/switch_rails.py; maze: helpers/maze_gen.py
+SHAPES = ("none", "x", "y", "z", "frontal", "rays", "switch", "maze", "chain")   # switch: helpers/switch_rails.py; maze: helpers/maze_gen.py; chain: helpers/chain_reach.py
+# Shapes whose recording also has the path the equilibrium is on and how far along it (maze_path, maze_s): the
+# admittance writes them (record_extra_header), validate_recording expects them.
+TRACKED_SHAPES = ("maze", "chain")
 FRONTAL_NORMAL = np.array([1.0, 0.0, 0.0])     # base X: toward the monkey
 
 # How many choices: the N-Choice card's tabs (free_move.ray_layout, per run), to work up from 2 over sessions.
@@ -74,6 +77,54 @@ def on_rays(offset: np.ndarray, dirs: np.ndarray, length: float) -> Tuple[np.nda
     pts = dirs * t[:, None]
     i = int(np.argmin(np.linalg.norm(pts - offset, axis=1)))
     return pts[i], i, float(t[i])
+
+
+def shape_problem(get: Callable[[str], object], grid, start_deg, prefix: str = "free_move.") -> Optional[str]:
+    """None if the shape free_move.rail_axis names keeps the arm's posture safe from this start pose (grid: a
+    helpers/start_grid.StartGrid), else what is not safe, why, and what to change. Checked once, over the whole shape,
+    so anything the shape lets the arm do is safe without solving it again:
+
+        x | y | z               the rail, from rail_min_m to rail_max_m
+        switch                  both rails rails.axis can pick, horizontal and vertical (helpers/switch_rails.py)
+        none | frontal | chain  the box (helpers/free_move_box.py)
+        rays                    every ray of the asterisk (rays_problem)
+        maze                    the maze's whole area, as a box (maze.left_m / right_m / depth_m)
+
+    The node runs it at start-up (actions/admittance_move.py); the dashboard at Start and on an edit
+    (helpers/floor.setup_problem). get(full name) -> value."""
+    axis = str(get(prefix + "rail_axis")).strip().lower()
+    if axis in ("x", "y", "z"):
+        problem = grid.rail_problem(start_deg, axis, float(get(prefix + "rail_min_m")), float(get(prefix + "rail_max_m")))
+        return problem and (f"The {axis} rail is not safe at this start pose: {problem}. Shorten it "
+                            f"({prefix}rail_min_m / rail_max_m).")
+    if axis == "switch":
+        from sinthlab_bringup.helpers import switch_rails
+        for which, name in (("y", "horizontal"), ("z", "vertical")):
+            lo, hi = switch_rails.rail(which, get)
+            problem = grid.rail_problem(start_deg, which, lo, hi)
+            if problem:
+                return (f"The {name} rail is not safe at this start pose: {problem}. Shorten it "
+                        f"({' / '.join(switch_rails.LENGTHS[which])}).")
+        return None
+    if axis in ("none", "frontal", "chain"):
+        from sinthlab_bringup.helpers.free_move_box import box_bounds
+        lo, hi = box_bounds(get, prefix + "box.")
+        problem = grid.box_problem(start_deg, lo, hi)
+        return problem and (f"The box ({prefix}box.preset {get(prefix + 'box.preset')}) is not safe at this start "
+                            f"pose: {problem}. Pick a smaller one ({prefix}box.preset, or custom and its x/y/z_min_m / "
+                            f"_max_m).")
+    if axis == "rays":
+        problem = rays_problem(grid, start_deg, layout_degs(get(prefix + "ray_layout")),
+                               float(get(prefix + "ray_length_m")))
+        return problem and (f"The N-choice asterisk is not safe at this start pose: {problem}. Use fewer or shorter "
+                            f"rails ({prefix}ray_layout, {prefix}ray_length_m).")
+    if axis == "maze":
+        area_min = [0.0, -float(get("maze.left_m")), -float(get("maze.depth_m"))]
+        area_max = [0.0, float(get("maze.right_m")), 0.0]
+        problem = grid.box_problem(start_deg, area_min, area_max)
+        return problem and (f"The maze's area is not safe at this start pose: {problem}. Make it smaller "
+                            f"(maze.left_m / right_m / depth_m).")
+    return None
 
 
 def rays_problem(grid, start_deg, degs: Sequence[float], length: float) -> Optional[str]:

@@ -1,0 +1,314 @@
+"""Every task's orchestrator, run end to end in the harness (orchestrator_harness.py): a reach, a time-out, an early
+touch, a safety trip, Stop and Pause, plus a wrong choice on the tabs that have one.
+
+Each run is checked twice:
+- by what must hold whatever the code looks like (the outcome, the reward or none, the park move, the end state);
+- against its reference file, test/golden/orchestrator/<config>.json: the trial's events, sidecar annotations,
+  rewards and trials.csv row, the park moves, the ring and tones, and the reward pulses, exactly.
+
+A change to the orchestrator that should not change what a trial does must leave the reference files as they are.
+A change that should: regenerate them and read the diff before committing it:
+
+    SINTHLAB_UPDATE_GOLDEN=1 python3 -m pytest -q sinthlab_bringup/test/test_orchestrator_scenarios.py
+"""
+import json
+import os
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from orchestrator_harness import Run, plain
+from sinthlab_bringup.helpers import rail_shapes
+from sinthlab_bringup.helpers.outcome_tables import SUCCESS
+
+GOLDEN = Path(__file__).resolve().parent / "golden" / "orchestrator"
+UPDATE = os.environ.get("SINTHLAB_UPDATE_GOLDEN") == "1"
+DIRS = {"right": np.array([0.0, 1.0, 0.0]), "left": np.array([0.0, -1.0, 0.0]),
+        "up": np.array([0.0, 0.0, 1.0]), "down": np.array([0.0, 0.0, -1.0])}
+FAR = 0.3               # a reach aims this far: past every rail's end, so the hand pushes until the outcome
+EVERY = ("reach", "timeout", "early_touch", "safety", "stop", "pause")
+
+# config -> (task, parameter overrides, scenarios). The first config of a task is its YAML as shipped (its first
+# tab); the others are its other tabs, run for a reach and, where he can be wrong, a wrong choice.
+CONFIGS = {
+    "move_horizontal": ("move_horizontal", {}, EVERY),
+    "move_horizontal.cued": ("move_horizontal", {"centre_out.target": "cued"}, ("reach", "wrong")),
+    "move_horizontal.retry": ("move_horizontal", {"centre_out.target": "retry"}, ("reach", "wrong")),
+    "move_horizontal.restricted": ("move_horizontal", {"centre_out.target": "restricted"}, ("reach",)),
+    "move_vertical": ("move_vertical", {}, EVERY),
+    "move_rails": ("move_rails", {}, EVERY),
+    "move_rails.vertical": ("move_rails", {"rails.axis": "vertical"}, ("reach",)),
+    "colour_rule": ("colour_rule", {}, EVERY + ("wrong",)),
+    "colour_rule.frontal": ("colour_rule", {"free_move.rail_axis": "frontal"}, ("reach", "wrong")),
+    "move_free": ("move_free", {}, EVERY),
+    "move_free.cued": ("move_free", {"free_reach.cue": "cued"}, ("reach", "wrong")),
+    "chained_reach": ("chained_reach", {}, EVERY),
+    "chained_reach.felt_t": ("chained_reach", {"chain.mode": "felt_t"}, ("reach", "wrong")),
+    "chained_reach.free": ("chained_reach", {"chain.mode": "free"}, ("reach",)),
+    "n_choice": ("n_choice", {}, EVERY),
+    "n_choice.4": ("n_choice", {"free_move.ray_layout": "4"}, ("reach",)),
+    "maze_gen": ("maze_gen", {}, EVERY),
+    "forage": ("forage", {}, EVERY),
+    "forage.3d": ("forage", {"free_move.rail_axis": "none"}, ("reach",)),
+    # Free Move and the Reach Map run until Stop as shipped (session_sec 0): here a session of 6 s.
+    "free_move": ("free_move", {"session_sec": 6.0}, EVERY),
+    "free_move.each_move": ("free_move", {"session_sec": 6.0, "long_move.reward": "each_move"}, ("reach",)),
+    "reach_map": ("reach_map", {"session_sec": 6.0}, EVERY),
+    "reach_map.new_best": ("reach_map", {"session_sec": 6.0, "long_move.reward": "new_best"}, ("reach",)),
+}
+# What a trial records about how far it got, at its outcome and at a time-out.
+RESULT = {"move_free": "free_reach_result", "chained_reach": "chain_result", "maze_gen": "maze_result",
+          "forage": "forage_result"}
+CASES = [(c, s) for c, (_, _, scenarios) in CONFIGS.items() for s in scenarios]
+
+
+# ---------------------------------------------------------------- the hand: where it pulls the apple, per task
+def responding(run) -> bool:
+    """After the go (armed), until the trial's end: the hand lets go as the trial ends."""
+    return run.marked("armed") and not run.marked("trial_end")
+
+
+def target_dir(run) -> np.ndarray:
+    """The cued end or direction; for either end or any direction, diagonally (on a rail: up or right)."""
+    return DIRS.get(run.arg("target"), np.array([0.0, 1.0, 1.0]) / np.sqrt(2))
+
+
+def reach_hand(task):
+    """The right response, task by task."""
+    if task in ("move_horizontal", "move_vertical", "move_rails", "colour_rule", "move_free"):
+        return lambda run: target_dir(run) * FAR if responding(run) else None
+    if task == "n_choice":
+        def ray(run):
+            if not responding(run):
+                return None
+            deg = rail_shapes.layout_degs(run.node.get_parameter("free_move.ray_layout").value)[0]
+            return rail_shapes.frontal_dir(deg) * FAR
+        return ray
+    if task == "chained_reach":
+        return chain_hand(wrong=False)
+    if task == "maze_gen":
+        return maze_hand
+    if task == "forage":
+        return forage_hand
+    if task in ("free_move", "reach_map"):
+        def moves(run):         # out 12 cm to the right, back, out again: long movements, then still
+            if not responding(run):
+                return None
+            t = run.sim.t - run.when("armed")
+            return None if t > 4.5 else DIRS["right"] * (0.12 if (t % 3.0) < 1.5 else 0.0)
+        return moves
+    raise KeyError(task)
+
+
+def wrong_hand(task):
+    """A wrong choice: the other end or direction (can correct: then the right one); Chained Reaches, the wrong
+    second leg."""
+    if task == "chained_reach":
+        return chain_hand(wrong=True)
+
+    def other(run):
+        if not responding(run):
+            return None
+        u = target_dir(run)
+        return u * FAR if run.marked("wrong_end") else -u * FAR
+    return other
+
+
+def chain_hand(wrong: bool):
+    def hand(run):
+        if not responding(run):
+            return None
+        rec = run.meta().get("chain") or {}
+        leg = float(run.node.get_parameter("chain.leg_m").value)
+        corner = DIRS[rec["first"]] * leg
+        if not run.marked("corner"):
+            return corner + DIRS[rec["first"]] * 0.004          # just past the corner: its cue lights
+        second = DIRS[rec["second"]] * (-1.0 if wrong else 1.0)
+        return corner + second * (leg + 0.05)
+    return hand
+
+
+def maze_hand(run):
+    """Along the route, 2 cm ahead of the nearest point of it: the push picks the branch at each fork."""
+    if not responding(run):
+        return None
+    pts = run.node.admittance.maze().route_pts()
+    here = run.sim.offset()[1:3]
+    i = int(np.argmin(np.linalg.norm(pts - here, axis=1)))
+    ahead = np.cumsum(np.r_[0.0, np.linalg.norm(np.diff(pts[i:], axis=0), axis=1)])
+    j = i + int(np.searchsorted(ahead, 0.02))
+    goal = pts[min(j, len(pts) - 1)] if j < len(pts) else pts[-1] + (pts[-1] - pts[-2]) / max(
+        np.linalg.norm(pts[-1] - pts[-2]), 1e-9) * 0.02
+    return np.r_[0.0, goal]
+
+
+def forage_hand(run):
+    """To each zone in turn, staying in it until it pays."""
+    if not responding(run):
+        return None
+    zones = (run.meta().get("forage") or {}).get("zones") or []
+    k = sum(1 for e, _ in run.events() if e == "zone")
+    return np.asarray(zones[min(k, len(zones) - 1)], dtype=float) if zones else None
+
+
+def early_hand(run):
+    """A push during the quiet window, after its baseline: the window is broken."""
+    t = run.when("fixture_active")
+    if t is None or run.marked("trial_end") or run.sim.t < t + 0.25:
+        return None
+    return np.array([0.0, 0.05, 0.05])
+
+
+# ---------------------------------------------------------------- the scenarios
+def play(monkeypatch, config: str, scenario: str) -> Run:
+    task, overrides, _ = CONFIGS[config]
+    if scenario == "timeout" and task in ("free_move", "reach_map"):   # the time-out before the session's end
+        overrides = {**overrides, "response_timeout_sec": 4.0}
+    run = Run(monkeypatch, task, overrides)
+    hand = reach_hand(task)
+    next_trial = lambda n: lambda: run.trial() >= n          # noqa: E731
+    if scenario == "reach":
+        run.sim.hand = hand
+        run.run_until(next_trial(2), 120)
+    elif scenario == "wrong":
+        run.sim.hand = wrong_hand(task)
+        run.run_until(next_trial(2), 120)
+    elif scenario == "timeout":
+        run.run_until(next_trial(2), 120)
+    elif scenario == "early_touch":
+        run.sim.hand = early_hand
+        run.run_until(next_trial(2), 60)
+    elif scenario == "safety":
+        run.sim.hand = hand
+        run.until_marked("armed")
+        run.run_for(0.1)
+        run.trip()
+        run.run_until(next_trial(2), 60)
+    elif scenario == "stop":
+        run.sim.hand = hand
+        run.until_marked("armed")
+        run.run_for(0.1)
+        run.stop()
+        run.run_until(lambda: run.status().get("held"), 30)
+        run.run_for(1.0)
+    elif scenario == "pause":
+        run.sim.hand = hand
+        run.until_marked("armed")
+        run.run_for(0.1)
+        run.pause()
+        run.run_until(lambda: run.status().get("held"), 30)
+        run.run_for(2.0)
+        run.resume()
+        run.run_until(next_trial(3), 120)
+    else:
+        raise KeyError(scenario)
+    return run
+
+
+def outcome(rec, trial=1) -> str:
+    return next(t["row"]["outcome"] for t in rec["trials"] if t["trial"] == trial)
+
+
+def reward_pulses(rec, trial=1):
+    t = next(t for t in rec["trials"] if t["trial"] == trial)
+    return t["row"]["reward_pulses"]
+
+
+def check_scenario(config: str, scenario: str, rec: dict) -> None:
+    """What must hold, whatever the reference files say."""
+    task = CONFIGS[config][0]
+    out = outcome(rec)
+    moves = [m[1:] for m in rec["moves"]]
+    if scenario == "reach":
+        assert out in SUCCESS or out == "choice_unrewarded", out
+        if out != "choice_unrewarded":
+            assert reward_pulses(rec) >= 1
+        assert ["park", "retreat"] in moves                       # the snatch
+    elif scenario == "wrong":
+        if config.endswith(".retry"):
+            assert out == "reach" and any(e[1] == "wrong_end" for e in rec["trials"][0]["events"])
+        else:
+            assert out == "reach_wrong", out
+            assert reward_pulses(rec) == 0
+    elif scenario == "timeout":
+        assert out == "response_timeout", out
+        assert reward_pulses(rec) == 0
+        if task in RESULT:                                         # how far the trial got, as at an outcome
+            assert RESULT[task] in rec["trials"][0]["annotations"], RESULT[task]
+    elif scenario == "early_touch":
+        assert out == "early_touch", out
+        assert reward_pulses(rec) == 0
+        assert any(c[1:] == ["tone", "early_touch"] for c in rec["cues"])
+        penalty = rec["trials"][0]["row"]  # the park hold after it is longer by quiet_gate.penalty_sec
+        holds = [m[1] for m in moves if m[0] == "park.hold"]
+        assert holds[1] > holds[0], holds
+        assert penalty["t_go"] == ""                               # no go cue
+    elif scenario == "safety":
+        assert out == "safety_trip", out
+        assert reward_pulses(rec) == 0
+        assert not any(e[1] == "snatch" for e in rec["trials"][0]["events"])
+    elif scenario == "stop":
+        assert out == "stop_requested", out
+        assert rec["end"]["held"] and rec["end"]["phase"] == "stopped"
+        assert [t["trial"] for t in rec["trials"]] == [1]
+        assert rec["trials"][0]["saved"] is not None
+    elif scenario == "pause":
+        assert out == "paused", out
+        assert not rec["end"]["held"]
+        assert outcome(rec, 2) in SUCCESS or outcome(rec, 2) == "choice_unrewarded"
+    for t in rec["trials"]:
+        if t["saved"] is not None:
+            assert [e[1] for e in t["events"]].count("trial_end") == 1, (task, t["trial"])
+
+
+# ---------------------------------------------------------------- the reference files
+def _dumps(x, indent=0) -> str:
+    """JSON with short lists and objects on one line, so a diff shows what changed."""
+    flat = json.dumps(x)
+    if len(flat) + indent <= 110 or not isinstance(x, (dict, list)) or not x:
+        return flat
+    pad, inner = " " * indent, " " * (indent + 1)
+    if isinstance(x, dict):
+        items = [f"{inner}{json.dumps(k)}: {_dumps(v, indent + 1)}" for k, v in x.items()]
+        return "{\n" + ",\n".join(items) + "\n" + pad + "}"
+    return "[\n" + ",\n".join(inner + _dumps(v, indent + 1) for v in x) + "\n" + pad + "]"
+
+
+def golden(config: str) -> Path:
+    return GOLDEN / f"{config}.json"
+
+
+@pytest.mark.parametrize("config,scenario", CASES, ids=[f"{c}-{s}" for c, s in CASES])
+def test_a_trial_does_what_it_did(config, scenario, monkeypatch):
+    run = play(monkeypatch, config, scenario)
+    rec = plain(run.record())
+    check_scenario(config, scenario, rec)
+    errors = [line for line in run.sim.log if line[1] in ("error", "fatal")
+              and not (scenario == "safety" and "SAFETY ABORT" in line[2])]
+    assert not errors, errors
+    path = golden(config)
+    if UPDATE:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        have = json.loads(path.read_text()) if path.exists() else {}
+        have[scenario] = rec
+        order = [s for s in CONFIGS[config][2] if s in have]
+        path.write_text(_dumps({s: have[s] for s in order}) + "\n")
+        return
+    assert path.exists(), f"no reference file {path.name}: run with SINTHLAB_UPDATE_GOLDEN=1 (module doc)"
+    want = json.loads(path.read_text()).get(scenario)
+    assert want is not None, f"{path.name} has no {scenario}: run with SINTHLAB_UPDATE_GOLDEN=1 (module doc)"
+    for key in want:
+        assert rec[key] == want[key], f"{config} {scenario}: {key} differs from {path.name}"
+    assert set(rec) == set(want)
+
+
+def test_every_reference_file_is_a_config():
+    names = {p.stem for p in GOLDEN.glob("*.json")}
+    assert names <= set(CONFIGS), sorted(names - set(CONFIGS))
+
+
+def test_every_task_has_every_scenario():
+    from sinthlab_bringup.helpers import tasks
+    for t in tasks.TASKS:
+        assert CONFIGS[t.key][0] == t.key and CONFIGS[t.key][2][:len(EVERY)] == EVERY, t.key

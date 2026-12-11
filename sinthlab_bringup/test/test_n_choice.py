@@ -5,19 +5,16 @@ trials.csv / sessions.csv columns, and its card.
 """
 import json
 import random
-import sys
 from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
+import testkit as kit
+from sinthlab_bringup.helpers import live_params, outcome_tables as ot
+from sinthlab_bringup.helpers.bandit_schedule import DepletingBandit
+from sinthlab_bringup.actions.n_choice import NChoiceMonitor
 
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
-from sinthlab_bringup.helpers import live_params, outcome_tables as ot  # noqa: E402
-from sinthlab_bringup.helpers.bandit_schedule import DepletingBandit  # noqa: E402
-from sinthlab_bringup.actions.n_choice import NChoiceMonitor  # noqa: E402
+ROOT = Path(__file__).resolve().parents[2]
 
 DIRS = ["right", "up", "left", "down"]
 
@@ -76,7 +73,7 @@ def monitor(**over):
     params = {"n_choice.end_tol_m": 0.01, "n_choice.p_max": 1.0, "n_choice.p_min": 0.0,
               "n_choice.deplete": 1.0, "n_choice.recover": 1.0, "n_choice.start": "full"}
     params.update({"n_choice." + k: v for k, v in over.items()})
-    node, ast = stubs.FakeNode(params), Asterisk()
+    node, ast = kit.FakeNode(params), Asterisk()
     return node, ast, NChoiceMonitor(node, ast)
 
 
@@ -110,7 +107,7 @@ def test_state_before_the_choice_and_depletion_after():
 
 
 def test_needs_an_asterisk():
-    node = stubs.FakeNode({"n_choice.p_max": 0.9})
+    node = kit.FakeNode({"n_choice.p_max": 0.9})
     with pytest.raises(ValueError):
         NChoiceMonitor(node, Asterisk(degs=[]))
 
@@ -131,7 +128,6 @@ def gate(monkeypatch, mon, node):
     monkeypatch.setattr(ec, "SetParametersResult", SimpleNamespace)
     ctl = control(None)
     ctl._experiment, ctl._node, ctl._smartpad = "n_choice", node, Mock()
-    ctl._smartpad.translational_stiffness.return_value = None
     ctl._validators, ctl._pending, ctl._immediate, ctl._change_log = [mon.check_live], {}, {}, None
     ctl._publish = lambda: None
 
@@ -210,7 +206,7 @@ def test_n_choice_columns_and_session(tmp_path):
         (run / f"t{m['trial_index']}.meta.json").write_text(json.dumps(m))
         ot.append_trial(run, m)
     s = ot.session_row(run)
-    assert (s["n_choices"], s["reward_rate"], s["pct_chose_best"], s["pct_switch"]) == (3, 66.7, 66.7, 50.0)
+    assert (s["n_scored"], s["reward_rate"], s["pct_right"], s["pct_switch"]) == (3, 66.7, 66.7, 50.0)
     assert s["choice_counts"] == "right=2; up=1"
 
 
@@ -218,9 +214,8 @@ def test_n_choice_columns_and_session(tmp_path):
 def test_card_config_and_registry():
     experiments = pytest.importorskip("experiments")
     e = experiments.BY_KEY["n_choice"]
-    assert e.group == "experiments" and e.launch_file == "iiwa7_n_choice.launch.py"
-    import yaml
-    d = yaml.safe_load((ROOT / "sinthlab_bringup/config/n_choice.yaml").read_text())["/**"]["ros__parameters"]
+    assert e.group == "choices" and e.launch_file == "free_move.launch.py" and e.task == "n_choice"
+    d = kit.ros_params("n_choice")
     assert d["experiment"] == "n_choice" and d["free_move"]["rail_axis"] == "rays"
     assert d["free_move"]["ray_layout"] == "2" and "centre_out" not in d     # start with 2 choices
     assert e.paradigm_param == "free_move.ray_layout"
@@ -252,7 +247,7 @@ def test_layouts_are_evenly_spaced_and_symmetric():
 
 
 def test_monitor_names_follow_the_layout():
-    node = stubs.FakeNode({"n_choice.end_tol_m": 0.01, "n_choice.p_max": 0.9, "n_choice.p_min": 0.1,
+    node = kit.FakeNode({"n_choice.end_tol_m": 0.01, "n_choice.p_max": 0.9, "n_choice.p_min": 0.1,
                            "n_choice.deplete": 0.3, "n_choice.recover": 0.1, "n_choice.start": "full"})
     mon = NChoiceMonitor(node, Asterisk(degs=[180, 270, 0]))
     assert mon.names == ["left", "down", "right"] and set(mon.state()["p"]) == {"left", "down", "right"}

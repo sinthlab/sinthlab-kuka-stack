@@ -4,15 +4,10 @@
 """
 import json
 import shutil
-import sys
 import time
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 pytest.importorskip("experiments")
 cal = pytest.importorskip("calibration")

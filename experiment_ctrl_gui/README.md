@@ -36,7 +36,7 @@ flowchart LR
         PAR["params.py · experiments.py<br/>YAML → typed, tiered params"]
     end
     subgraph R["ROS 2 (namespace /lbr)"]
-        L["ros2 launch sinthlab_bringup<br/>iiwa7_*.launch.py<br/>[params_file:=runs/…yaml]<br/>[clik_nullspace_cfg:=runs/…yaml]"]
+        L["ros2 launch sinthlab_bringup<br/>free_move.launch.py task:=…<br/>[params_file:=runs/…yaml]"]
         O["orchestrator<br/>+ ExperimentControl"]
         HW["lbr_state_broadcaster"]
     end
@@ -69,7 +69,7 @@ flowchart LR
 | `runner.py` | runs one `ros2 launch` in its own process group, pumps its output into the log ring buffer (5000 lines) and `logs/`, and stops it: SIGINT → 20 s → SIGTERM → 5 s → SIGKILL |
 | `ros_bridge.py` | `RosBridge`: an rclpy node on a background executor that subscribes to `experiment_status`, `lbr_state` and the CLIK's `target_frame` (the live view's pull point) and calls `set_parameters_atomically` / `stop`. `UnavailableBridge` when ROS is not sourced. `DemoBridge` for `--demo` |
 | `kinematics.py` | solves the start pose from a requested height: 6-D IK straight up or down from the current start, checked against reach, joint limits, the elbow and the floor. Builds the iiwa7 URDF with xacro, so it needs ROS sourced; without it the field says why |
-| `experiments.py` | the experiments (launch file, YAML, orchestrator node, SmartPad profile, controllers, run name, `group`): definitions grouped under **Experiments** and **Pre-training** (`GROUPS`); an experiment's `paradigms` appear as nested tabs on its card and set its `paradigm_param` for the next Start (apple pluck: pluck / perturb / perturb bump / random start, `paradigm`; Move Vertical / Horizontal: either / cued end, `centre_out.target`), and parameters of some paradigms only (`live_params.PARADIGM_ONLY`) are shown only under those; cautions and linked parameters |
+| `experiments.py` | the experiments (launch file, YAML, orchestrator node, SmartPad profile, controllers, run name, `group`): definitions grouped by training stage (`GROUPS`: Handling, Cued reaching, Routes, Choices, Search), and `PROFILE` (the Reach Map: run from the monkey's Profile… dialog, not the task menu); an experiment's `paradigms` appear as nested tabs on its card and set its `paradigm_param` for the next Start (Free Move: Session / Long moves, `long_move.reward`; Move Vertical / Horizontal: either / cued end, `centre_out.target`), and parameters of some paradigms only (`live_params.PARADIGM_ONLY`) are shown only under those; cautions and linked parameters |
 | `params.py` | YAML → flat dotted names; descriptions and notes; type coercion; per-run edits; the edited YAML and CLIK posture files; the Fixed tab's sections |
 | `board.py` | the Diagnostics page's Visual cue tab: sends each board command over the board's Wi-Fi or, as `GET /<cmd>`, over the serial link through the StarTech adapter; `FakeBoard` for `--demo` |
 | `ttl.py` | the Diagnostics page's TTL sync tab: relays `STATUS` / `ALLOFF` / `PULSE` to the cabinet's UDP 30002; `FakeCabinet` for `--demo` |
@@ -109,7 +109,7 @@ makes an orchestrator controllable from outside. Every orchestrator uses the fol
 
 The orchestrators end each trial with `control.begin_trial(self._next_trial)`. That call is where,
 after a Stop, the arm holds at park, and where accepted changes are applied: `_reload_live()` calls `reload()` on the cue,
-monitor and perturbation actions and updates the quiet-window and timeout durations. The next trial’s sidecar records the values in effect. Move speed changes apply from the next move, as described below.
+monitor and task actions and updates the quiet-window and timeout durations. The next trial’s sidecar records the values in effect. Move speed changes apply from the next move, as described below.
 
 ---
 
@@ -124,34 +124,28 @@ monitor and perturbation actions and updates the quiet-window and timeout durati
 `live_params.py` has no ROS import, so the dashboard loads it from the source tree whether or not
 ROS is sourced; the orchestrators import the same module, so the two cannot disagree. It also holds
 the checks, which `check_value()` applies on both sides:
-- `LIMITS` (ranges), `CHOICES` (enums) and `STEPS` (a step makes the dashboard draw a **slider**
-  next to the text box — e.g. the resistance, 10 N/m; the text box still takes any value in range).
-  `limits_for(name, context)` narrows a range that depends on another value — the resistance slider
-  runs from 50 N/m up to the SmartPad base entered, so the dashboard passes the current values when it
-  describes the parameters;
+- `LIMITS` (ranges), `CHOICES` (enums) and `STEPS` (a step makes the dashboard draw a **slider** next to the text box, e.g. the maze's turns, in steps of 1; the text box still takes any value in range). `limits_for(name, context)` looks the range up in `LIMITS`; it accepts the other values in effect (`context`) for a range that would depend on another value, but no range does now;
 - **poses** (`check_pose`): 7 values, within `IIWA7_LIMITS_DEG`, and not a straight arm
   (max(|A2|, |A4|, |A6|) ≥ `STRAIGHT_BELOW_DEG`, 12°: below that the arm is singular);
-- **pairs**, checked against the other values in force (`context`): the perturbation's r against its plane's cap (`PERTURB_R_MAX`), and the start pose against the park pose, whose elbows (A4) must bend the same way (`check_same_elbow`).
+- **pairs**, checked against the other values in force (`context`): the start pose against the park pose, whose elbows (A4) must bend the same way (`check_same_elbow`); a rail's ends and the choice geometry against their tolerances (`CHOICE_GEOMETRY`); N-Choice's `p_min` against `p_max`; the sync and reward outputs, which must all differ; and the haptic ranges.
 
-Live motion parameters: every move's `speed_scale` is live in every experiment, and IMMEDIATE (`live_params.IMMEDIATE`): `ExperimentControl.apply_immediately` hands it straight to the move's `set_speed_scale`, used from that move's next start, and logs it with `TrialRecorder.note_change`. The dashboard marks such rows *next move*. The base limits `move_to_pos_*` are per-run. The start pose is live in apple pluck only (`_POSE`), re-read at the trial boundary.
+Live motion parameters: every move's `speed_scale` is live in every experiment, and IMMEDIATE (`live_params.IMMEDIATE`): `ExperimentControl.apply_immediately` hands it straight to the move's `set_speed_scale`, used from that move's next start, and logs it with `TrialRecorder.note_change`. The dashboard marks such rows *next move*. The base limits `move_to_pos_*` are per-run. The start pose is per-run in every experiment; the park pose is live, first used when the next trial ends.
 
 **Dashboard-only checks and conveniences** (`experiments.py`, `params.py`):
 - `CAUTION`: amber notes on parameters other things depend on. They never lock anything.
-- **Parallel arrays** (`corridor_*`, `checkpoint_*`) must keep their length.
 - **Coercion:** values from the browser are coerced to the YAML default's exact type, because ROS
   refuses a set that changes a parameter's type.
 
 **Launch overrides** (`ExperimentParams.launch_overrides()`):
 - With any edit, the YAML is written to `runs/<exp>_<time>.yaml` and passed as `params_file:=`.
-- If a CLIK experiment's start pose was edited, a matching `runs/<exp>_<time>_clik_nullspace.yaml` is
-  passed as `clik_nullspace_cfg:=`. `iiwa7_hardware.launch.py` joins that argument onto the package
-  directory, and an absolute path replaces the package part, so the generated file is used as is.
+- Every Start passes `task:=` (the YAML's name, `Experiment.task`). The launch builds the CLIK posture from the
+  start pose of the file it runs, so an edited start pose needs nothing more.
 
 ---
 
 ## Monkey profiles
 
-Each monkey has a profile shared by Free Move, Reach Map, Restricted Move, Cued Reaches, Color Rule, and N-Choice. Apple Pluck, Restricted Plane, and Maze use their task YAML files and per-run edits.
+Each monkey has a profile shared by every task: Free Move, Reach Map, Cued Reaches, Color Rule, N-Choice, Foraging, and Maze.
 
 | Layer | Settings | Location |
 |---|---|---|
@@ -167,7 +161,7 @@ Pending edits take precedence over a profile, and profile values take precedence
 - **Profile records.** Each save increments the profile version and appends a record to `<ID>.changes.jsonl` with the timestamp, version, source, note, and changed values. The generated run YAML names the profile and version and records its values. The recording folder contains a snapshot in `subject_profile.yaml`.
 - **New profiles.** Select **New monkey…** to create a profile using the default values. If an existing subject has no profile, **Create** in the Monkey menu uses the selected task’s current settings. The `test` subject uses task defaults and has no profile.
 - **Changing subjects.** Saved live edits follow their monkey. If you have other pending edits, choose whether to keep them, clear them, or cancel. If you enter a different subject ID in the **Start** dialog, the dashboard selects that monkey first so you can review the settings. **Session history** can display another subject’s sessions independently.
-- **Reach Map.** This pre-training task measures reach in the frontal plane from the vertical tasks’ start pose. **Long moves** rewards movements that reach the distance threshold (`long_move.min_m`). **New best** rewards a movement when it exceeds the previous best in its direction by at least `reach_map.margin_m`. Both modes can be selected during a run. A direction’s best is tracked for the whole run.
+- **Reach Map.** This handling task measures reach in the frontal plane from the vertical tasks’ start pose. **Long moves** rewards movements that reach the distance threshold (`long_move.min_m`). **New best** rewards a movement when it exceeds the previous best in its direction by at least `reach_map.margin_m`. Both modes can be selected during a run. A direction’s best is tracked for the whole run.
 - **Reach Map results.** The map uses the run’s trajectory CSVs and refreshes every 5 seconds during a run. It shows the farthest point of each outward movement and the farthest and comfortable reach by direction. Comfortable reach is the 80th percentile by default (`reach_map.percentile`). Directions limited by the workspace are unchecked by default. Horizontal reach is measured about 5 cm below the horizontal rail, where there is more room to reach sideways. Selected values and the map record can be saved only to the recorded monkey’s profile. See [the map endpoint](reach_view.py) and [reach calculations](../sinthlab_bringup/sinthlab_bringup/helpers/reach_map.py).
 
 ---
@@ -179,7 +173,7 @@ The help text comes from the YAML files (`params.yaml_docs()`):
 ```yaml
     # Notes: the rationale, measurements, or tuning guidance. Comment lines directly above the key,
     # with no blank line between, belong to that key (or to that block, above a block).
-    polar_r_m: 0.05  # perturbation distance from the start [m]      <- the description
+    low_force_n: 10.0  # below this force the damping rises toward low_force_damping_ns_per_m [N]      <- the description
 ```
 
 - **Description:** the comment on the key's own line. It is shown under the parameter and at the top
@@ -187,7 +181,7 @@ The help text comes from the YAML files (`params.yaml_docs()`):
 - **Notes:** the comment block above the key. Prose lines are reflowed into paragraphs; indented
   lines (tables, diagrams) keep their columns.
 - **Borrowed notes:** a key with no notes of its own borrows a sibling's notes when they mention it
-  by name. The perturbation's notes sit above `polar_r_m` but explain θ and plane too.
+  by name: one comment block often explains several keys but sits above only the first of them.
 - **Enforcement:** `check_param_docs.py` walks every YAML in `sinthlab_bringup/config/` and exits 1
   listing any undocumented key.
 
@@ -253,14 +247,12 @@ The **Arm** section of the trial card shows motion and trial bounds during a run
 
 - **Bounds.** The server uses the run’s configuration and reported live values. Before the trial is armed, bounds relative to the start are drawn around the nominal end-effector position. Once armed, the display uses the measured position at that moment. The experiment may anchor its bounds at a different point in the trial, leading to differences of a few millimetres.
 - **Arm and pull point.** The view calculates the end-effector position from the measured joints on `lbr_state` and shows its last 8 seconds of motion. CLIK experiments also show `target_frame`, the spring’s target.
-- **Trial progress.** The server tracks the centre-out target and reached endpoint, as well as forks passed in Maze. Opening the view mid-trial shows the progress so far.
+- **Trial progress.** The server tracks the centre-out target and reached endpoint. Opening the view mid-trial shows the progress so far.
 
 | Experiment | Bounds shown |
 |---|---|
 | All experiments | the start; the floor (`floor.height_m`, for the flange at the start's orientation) and its safety trip line; the safety distance (`*_safety.max_displacement_m`) where it is on |
-| Apple Pluck | the pull threshold (`cartesian_displacement_threshold_m`): a sphere, or two planes for one axis. Perturb / perturb bump: the perturbed start. Random start: every start position |
-| Restricted Plane | the active fixture (`virtual_fixture_profile`): the sine rail, a locked plane, a box (`x_min`, `x_max`, `z_min`) or a cylinder; the pull threshold along its axis |
-| Maze | the rails (a corridor with width as a box), the forks (filled once passed this trial), the goal |
+| Maze | the run's maze: the route and the dead ends as rails, each dead end's end, and the goal (`maze.end_tol_m`) |
 | Free Move | the box, as `free_move.box.preset` sets it (a preset, or the custom x/y/z min and max from the start) |
 | Move Vertical / Horizontal | the rail and its end zones (`centre_out.end_tol_m`); the goal end filled green once lit (both for `either`), red once reached |
 
@@ -311,7 +303,7 @@ POSTs need the header `X-Experiment-Ctrl: 1`; errors return 409 with `{"ok": fal
 | Method | Path | Does |
 |---|---|---|
 | GET | `/api/experiments` | every experiment, its tab (`group`) and its SmartPad selections |
-| GET | `/api/groups` | the experiment-list tabs, in order: `experiments`, `pretraining` |
+| GET | `/api/groups` | the groups, in training order, each with `menu` (in the task menu): `profile` (not in the menu: run from the Profile… dialog), `handling`, `cued_reaching`, `routes`, `choices`, `search` |
 | GET | `/api/params/<exp>` | `params` (typed rows with tier, value, default, description, notes, caution, links, limits, choices, step), `groups` (block docs), `fixed` (Fixed tab sections) |
 | GET | `/api/state` | runner state, ROS availability, status, robot, data folder, edit counts |
 | GET | `/api/logs` | the log ring buffer |

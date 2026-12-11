@@ -4,10 +4,8 @@
 
 ## How it was tested
 
-- [ ] `python3 -m pytest sinthlab_bringup/test analysis` passes (CI runs it too)
-- [ ] `python3 experiment_ctrl_gui/check_param_docs.py` passes (CI runs it too)
-- [ ] `python3 experiment_ctrl_gui/task_docs.py --check` passes (CI runs it too)
-- [ ] Demo mode checked, if the dashboard changed
+- [ ] `tools/check.sh` passes (CI runs it too: the tests, the docs and settings checks, ruff, the firmware tests and a demo run of every task)
+- [ ] Demo mode checked by hand, if the dashboard's page changed
 
 ## Rig check
 
