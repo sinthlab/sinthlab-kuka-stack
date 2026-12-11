@@ -81,9 +81,13 @@ def test_the_same_trial_started_twice_in_one_second_replaces_nothing(recorder, m
     first = Path(trial(rec, node, 3))
     text = first.read_text()
     second = Path(trial(rec, node, 3))
-    assert second.name == "robot_trajectory_20261211_101500_003-2.csv"
+    assert second.name == "robot_trajectory_20261211_101500_003_2.csv"
     assert first.read_text() == text
     assert Path(str(second)[:-4] + ".meta.json").exists()
+    folder = first.parent        # every consumer sorts by name: the restart must list after the original
+    assert sorted(p.name for p in folder.glob("robot_trajectory_*.csv"))[-2:] == [first.name, second.name]
+    assert sorted(p.name for p in folder.glob("robot_trajectory_*.meta.json"))[-2:] == [
+        first.name[:-4] + ".meta.json", second.name[:-4] + ".meta.json"]
 
 
 def test_a_kill_mid_sidecar_write_leaves_the_previous_sidecar_whole(recorder, monkeypatch):
