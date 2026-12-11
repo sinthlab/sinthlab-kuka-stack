@@ -60,7 +60,7 @@ function renderControls() {
   const fault = (!a.ros.available && !a.ros.demo) || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));
   // The SmartPad app's own move (start-up, settling, a park) waits for Start on the SmartPad (server.py _smartpad_app).
   const sp = a.smartpad_app, spPaused = !!(sp && sp.alive && sp.paused);
-  const pausedText = spPaused ? `Motion paused${sp.mode && sp.mode !== "unknown" ? ` (${sp.mode})` : ""}. `
+  const pausedText = spPaused ? `SmartPad: motion paused${sp.mode && sp.mode !== "unknown" ? ` (${sp.mode})` : ""}. `
     + (sp.press || "Hold the enabling switch and press Start on the SmartPad.") : "";
   setLamp(fault ? "err" : spPaused ? "warn" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
     : pl.classList.contains("warn") ? "warn" : "idle",
