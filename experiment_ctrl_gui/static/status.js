@@ -62,9 +62,10 @@ function renderControls() {
   const sp = a.smartpad_app, spPaused = !!(sp && sp.alive && sp.paused);
   const pausedText = spPaused ? `SmartPad: motion paused${sp.mode && sp.mode !== "unknown" ? ` (${sp.mode})` : ""}. `
     + (sp.press || "Hold the enabling switch and press Start on the SmartPad.") : "";
+  const lampText = !a.ros.available && !a.ros.demo ? `ROS not available · ${pl.textContent}` : pl.textContent;
   setLamp(fault ? "err" : spPaused ? "warn" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
     : pl.classList.contains("warn") ? "warn" : "idle",
-    spPaused ? pausedText : !a.ros.available && !a.ros.demo ? `ROS not available · ${pl.textContent}` : pl.textContent);
+    spPaused ? (fault ? `${lampText} · ${pausedText}` : pausedText) : lampText);     // a fault keeps its own text first
 
   // banner
   const bn = $("#banner");
@@ -78,7 +79,8 @@ function renderControls() {
   if (s && s.phase === "tare_calibration" && !s.held) { msg = "Calibrating: the arm goes to the start pose and holds still for a few seconds. Keep clear of the apple."; }
   if (s && s.phase === "park_mismatch") { msg = `First move refused: ${s.phase_arg}.`; }
   if (s && s.phase === "early_touch") { msg = "Early touch. The apple moved before the go cue. The trial ends without reward. The arm parks and waits before the next trial."; }
-  if (spPaused) { msg = pausedText; cls = "banner paused"; }      // before every other message: nothing moves until Start
+  // Nothing moves until Start, so the paused sentence comes before every other message; after a fault's, which stays.
+  if (spPaused) { if (fault && msg) msg = `${msg} ${pausedText}`; else { msg = pausedText; cls = "banner paused"; } }
   bn.className = msg ? cls : "banner hidden"; bn.textContent = msg;
 
   // run info
