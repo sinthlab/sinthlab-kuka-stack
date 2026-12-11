@@ -308,7 +308,7 @@ curl http://192.168.4.1/cue                                      # try it withou
 
 | Field | Values | What it does |
 |---|---|---|
-| `brightness` | 0.0–1.0 | scales the whole ring. **Not capped — [read this](#power--read-before-raising-brightness).** |
+| `brightness` | 0.0–1.0 | scales the whole ring. **Not capped — [read this](#power--read-before-raising-brightness).** In an experiment the task's `visual_cue.brightness` (default 0.02) replaces it at every run start and change, in RAM; the saved value applies only when that setting is 0. |
 | `mode` | `pulse` `follow` | who owns the cue's length — `duration`, or the wire |
 | `active_low` | 0 / 1 | trigger polarity — **flip this if the trigger reads inverted, without opening the box** |
 | `debounce_ms` | 1–200 | how long the input must hold a level |
@@ -939,9 +939,11 @@ it down. The LED refresh itself (~2.4 ms for 60 RGBW pixels) happens before the 
    cues, ring states and settings go over the serial link (2.6–5.6 ms a round trip on the rig); the Wi-Fi
    access point is still up for Diagnostics and `/fs`, but nothing in a task needs it.
 2. **Colour and brightness come from ROS.** Each cue can carry a colour (`CUE r g b w`, or `/config` before
-   `/cue` over Wi-Fi, in RAM, never saved), and every task sends its `visual_cue.brightness` (default 0.02)
-   when it starts, over serial as `GET /config?brightness=...`, into RAM. Pattern and duration are the
-   board's saved settings.
+   `/cue` over Wi-Fi, in RAM, never saved), and every task sends its `visual_cue.brightness` (default 0.02,
+   about 5 of 255) when it starts and on each change, over serial as `GET /config?brightness=...`, into RAM.
+   The board's saved brightness applies only when that setting is 0. Before the reflash the old firmware
+   refused it and the ring used the brightness saved over Wi-Fi. Pattern and duration are the board's saved
+   settings, which Diagnostics can change over serial or Wi-Fi.
 3. **The X76 plug's contacts are held by tape, not by its insulating insert,** which would not seat.
    Recheck the link (Diagnostics → Visual cue, path **Serial**, **Check board**) after the plug is unplugged and refitted.
 4. **The unused `D2` input stays in the firmware.** Its pull-up keeps it idle, so it cannot fire a cue.
