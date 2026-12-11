@@ -20,17 +20,30 @@ THE READER. Every line the board sends goes through one reader thread: a sample 
 (`S <t_ms> <raw> <hap>`) updates latest() and never reaches a command; anything else is a reply,
 handed to the command waiting for it. So samples can stream continuously between commands.
 
+A LATE REPLY IS NEVER TAKEN FOR ANOTHER COMMAND'S. The board's replies name their command (ACK SEG,
+ERR unknown command: FSR, ERR HAP: ...; reply_owner()), so a command waiting for its reply skips one
+that belongs to an earlier command that timed out, and a late HAP or FSR refusal still stops those
+requests, whether it arrives during a later command's wait or while the writer is idle. 2026-12-11: a
+slow board's late `ERR unknown command: FSR` was taken as the go cue's reply, and the go cue failed
+with the ring already lit. Not covered: two commands with the same word (a SEG that timed out, then
+another SEG) cannot be told apart, so the second may take the first one's late ACK and report a round
+trip that is too short.
+
 THE ACK MARKS THE LIGHT. The firmware writes ACK CUE only after pixels.show(), so the ack's arrival
 here is within ~1 ms of the ring lighting. Each cue's round trip is reported through on_result.
 
 HAPTICS ARE A LEVEL, NOT A QUEUE. set_haptic() only records the strength wanted; the writer sends it
-when it changes, and re-sends it every HAPTIC_REFRESH_SEC while it is above 0 -- the board drops the
+when it changes, and re-sends it every haptic_level.REFRESH_SEC while it is above 0 -- the board drops the
 motor to 0 if a HAP is not refreshed within 0.5 s, so a stalled or dead computer cannot leave it
 buzzing. Only the latest strength is ever sent: a burst of changes never queues up behind a cue.
+The motor is optional (helpers/haptic_level.py): nothing is sent while the strength is 0, a board
+without the motor's driver (or firmware without HAP) gets no more HAP after its first ERR, and any
+other failure waits a second before the next try, so haptics can never hold up a cue.
 
 THE STREAM IS KEPT ALIVE. With a stream rate set, FSR <rate> is sent when the port opens and again
 whenever no sample has arrived for STREAM_RESTART_SEC (the board was power-cycled, or the link was
-re-attached).
+re-attached). A board that cannot stream (firmware without FSR, or no sensor input) is not asked
+again until the port is reopened.
 
 GUARANTEES
     * No call waits on the port: commands go out from one background thread.
@@ -50,11 +63,12 @@ from typing import Dict, Optional, Tuple
 
 from rclpy.node import Node as rclpyNode
 
+from sinthlab_bringup.helpers.haptic_level import HapticLevel
+
 BAUD = 115200
 REPLY_TIMEOUT_SEC = 0.5         # the board answers within a few ms; this only bounds a dead link
 STALE_SEC = 0.5                 # a cue older than this when its turn comes is dropped, never lit late
 REOPEN_WARN_SEC = 10.0          # repeat "cannot open the port" at most this often
-HAPTIC_REFRESH_SEC = 0.2        # re-send a held strength this often (the board's watchdog is 0.5 s)
 STREAM_RESTART_SEC = 1.0        # no sample for this long while streaming: send FSR <rate> again
 IDLE_TICK_SEC = 0.02            # the writer checks the haptic level and the stream this often
 
@@ -73,6 +87,27 @@ def command_for(path: str) -> Optional[str]:
         return f"SEG {factor} {colours}" if colours else "OFF"
     if parsed.path == "/cue":
         return "CUE"
+    return None
+
+
+_WORDS = ("CUE", "SEG", "OFF", "PING", "GET", "HAP", "FSR")
+
+
+def reply_owner(reply: str) -> Optional[str]:
+    """The command word a reply belongs to (PONG -> PING, OK -> GET, ACK X / ERR X ... / ERR unknown command:
+    X -> X), or None when it does not say (ERR not text, ERR line too long, ERR colour values ...)."""
+    parts = reply.split()
+    if not parts:
+        return None
+    if parts[0] == "PONG":
+        return "PING"
+    if parts[0] == "OK":
+        return "GET"
+    if reply.startswith("ERR unknown command:") and len(parts) > 3:
+        return parts[3]
+    if parts[0] in ("ACK", "ERR") and len(parts) > 1:
+        word = parts[1].rstrip(":")
+        return word if word in _WORDS else None
     return None
 
 
@@ -114,13 +149,13 @@ class SerialCueTrigger:
         self._last_open_warn = 0.0
         self._jobs: queue.SimpleQueue = queue.SimpleQueue()
         self._replies: queue.SimpleQueue = queue.SimpleQueue()
-        # Haptics: the strength wanted, and what was last sent and when.
-        self._hap_want = 0
-        self._hap_sent: Optional[int] = None
-        self._hap_sent_at = 0.0
+        # Haptics: the strength wanted, what was last sent and when, and whether the board has the motor.
+        self._hap = HapticLevel()
         # The force-sensor stream: the rate wanted, and the latest sample.
         self._stream_rate = 0
         self._stream_asked_at = 0.0
+        self._stream_unsupported = False      # the board cannot stream: ask again only after a reopen
+        self._last_reply = ""
         self._sample: Optional[Tuple[int, int, int, float]] = None   # (t_ms, raw, hap, received monotonic)
         threading.Thread(target=self._run, name="ee_serial_writer", daemon=True).start()
         threading.Thread(target=self._read, name="ee_serial_reader", daemon=True).start()
@@ -154,7 +189,7 @@ class SerialCueTrigger:
     def set_haptic(self, pct: int) -> None:
         """The haptic strength wanted, 0-100 %. Returns immediately; the writer sends it (see the
         module doc, "HAPTICS ARE A LEVEL")."""
-        self._hap_want = max(0, min(100, int(pct)))
+        self._hap.set(pct)
 
     def set_stream(self, rate_hz: int) -> None:
         """Stream force samples at rate_hz (0 stops). Returns immediately; kept alive by the writer."""
@@ -187,25 +222,33 @@ class SerialCueTrigger:
                 self._log.warn(f"End-effector serial link: unexpected error, carrying on: {exc!r}")
 
     def _service_haptic(self) -> None:
-        want, now = self._hap_want, time.monotonic()
-        due = want != self._hap_sent or (want > 0 and now - self._hap_sent_at >= HAPTIC_REFRESH_SEC)
-        if not due:
+        now = time.monotonic()
+        pct = self._hap.due(now)
+        if pct is None:
             return
-        if self._send(f"HAP {want}", None, now, False, quiet=True):
-            self._hap_sent, self._hap_sent_at = want, now
-        else:
-            self._hap_sent = None                  # unknown: try again at the next tick
+        if self._send(f"HAP {pct}", None, now, False, quiet=True):
+            self._hap.confirmed(pct, now)
+            return
+        note = self._hap.failed(self._last_reply, time.monotonic())
+        if note:
+            self._log.info(note)
 
     def _service_stream(self) -> None:
-        if self._stream_rate <= 0:
+        if self._stream_rate <= 0 or self._stream_unsupported:
             return
         now = time.monotonic()
         last_rx = self._sample[3] if self._sample is not None else 0.0
         if now - last_rx < STREAM_RESTART_SEC or now - self._stream_asked_at < STREAM_RESTART_SEC:
             return
+        if not self._open():                       # open first: a fresh port resets _stream_asked_at
+            return
         self._stream_asked_at = now
         if self._send(f"FSR {self._stream_rate}", None, now, False, quiet=True):
             self._log.info(f"Force sensor: streaming at {self._stream_rate} samples/s.")
+        elif self._last_reply.startswith(("ERR unknown command: FSR", "ERR FSR: no force sensor")):
+            self._stream_unsupported = True
+            self._log.info(f"Force sensor off: the end-effector board answered {self._last_reply!r}. "
+                           "The trial files' fsr_* columns stay blank.")
 
     def _open(self) -> bool:
         with self._port_lock:
@@ -217,7 +260,8 @@ class SerialCueTrigger:
                 self._port = serial.Serial(self._port_name, BAUD, timeout=REPLY_TIMEOUT_SEC)
                 self._port.reset_input_buffer()
                 self._stream_asked_at = 0.0         # (re)start the stream on a fresh port
-                self._hap_sent = None
+                self._stream_unsupported = False    # the board may have been reflashed
+                self._hap.reopened()
                 return True
             except Exception as exc:
                 now = time.monotonic()
@@ -237,7 +281,9 @@ class SerialCueTrigger:
 
     def _send(self, cmd: str, label: Optional[str], queued_at: float, droppable: bool,
               quiet: bool = False) -> bool:
-        """Write one command and wait for its reply. True if the board confirmed it."""
+        """Write one command and wait for its reply. True if the board confirmed it. The reply (or "") is
+        left in _last_reply. quiet: the caller deals with a failure, so log none here."""
+        self._last_reply = ""
         waited = time.monotonic() - queued_at
         if droppable and waited > (0.25 if label and label.startswith("go_") else STALE_SEC):
             self._log.warn(
@@ -250,11 +296,14 @@ class SerialCueTrigger:
                 self._log.warn(f"{what} NOT sent: the serial port is not open.")
             return False
 
-        while True:                                   # a stale reply must not pass for this one's
-            try:
-                self._replies.get_nowait()
+        while True:                                   # a stale reply must not pass for this one's,
+            try:                                      # but a late HAP or FSR refusal still counts
+                stale = self._replies.get_nowait()
             except queue.Empty:
                 break
+            owner = reply_owner(stale)
+            if owner is not None:
+                self._late_reply(stale, owner)
         sent_at = time.monotonic()
         try:
             self._port.write((cmd + "\n").encode())
@@ -262,14 +311,25 @@ class SerialCueTrigger:
             self._close()
             self._log.warn(f"{what} NOT sent: serial error ({exc}). {_HINT}", throttle_duration_sec=5.0)
             return False
-        try:
-            reply = self._replies.get(timeout=REPLY_TIMEOUT_SEC)
-        except queue.Empty:
-            reply = ""
+        word = "PING" if cmd == "PING" else cmd.split()[0]
+        deadline = sent_at + REPLY_TIMEOUT_SEC
+        while True:
+            try:
+                reply = self._replies.get(timeout=max(0.0, deadline - time.monotonic()))
+            except queue.Empty:
+                reply = ""
+                break
+            owner = reply_owner(reply)
+            if owner is None or owner == word:
+                break
+            self._late_reply(reply, owner)              # an earlier command's: not this one's answer
         ms = (time.monotonic() - sent_at) * 1000
+        self._last_reply = reply
 
         expected = "OK" if cmd.startswith("GET ") else {"PING": "PONG"}.get(cmd, "ACK " + cmd.split()[0])
         if not reply.startswith(expected):
+            if quiet:
+                return False
             why = "no reply" if not reply else f"replied {reply!r}"
             hint = ("The board's firmware cannot change settings over the serial link: update it "
                     "(end_effector_metro_code/code.py), or set the brightness over Wi-Fi in Diagnostics."
@@ -294,6 +354,19 @@ class SerialCueTrigger:
         elif cmd.startswith("CUE"):
             self._log.info(f"Visual cue '{label}' fired over the serial link ({ms:.1f} ms round trip).")
         return True
+
+    def _late_reply(self, reply: str, owner: str) -> None:
+        """A reply that arrived after its command gave up waiting. What it says still counts for the
+        haptics and the stream (a board that cannot do them is not asked again); nothing else needs it."""
+        if owner == "HAP" and not reply.startswith("ACK"):
+            note = self._hap.failed(reply, time.monotonic())
+            if note:
+                self._log.info(note)
+        elif owner == "FSR" and reply.startswith(("ERR unknown command: FSR", "ERR FSR: no force sensor")):
+            if not self._stream_unsupported:
+                self._stream_unsupported = True
+                self._log.info(f"Force sensor off: the end-effector board answered {reply!r}. "
+                               "The trial files' fsr_* columns stay blank.")
 
     # ---------------------------------------------------------------- the reader
     def _read(self) -> None:
