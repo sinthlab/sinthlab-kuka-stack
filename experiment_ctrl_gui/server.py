@@ -46,6 +46,7 @@ from live_view import LiveView  # noqa: E402
 import ttl  # noqa: E402
 import smartpad_sender  # noqa: E402
 import tare  # noqa: E402
+import trial_text  # noqa: E402
 import settings_check  # noqa: E402
 from sinthlab_bringup.helpers import tare_store  # noqa: E402
 from sinthlab_bringup.helpers import stiffness_profiles  # noqa: E402
@@ -1159,6 +1160,8 @@ def make_handler(app: App):
                     "card": e.card, "card_label": ex.CARDS.get(e.card, ("", ""))[0] if e.card else "",
                     "card_summary": ex.CARDS.get(e.card, ("", ""))[1] if e.card else "", "variant": e.variant,
                 } for e in ex.EXPERIMENTS])
+            if path == "/api/trial_text":        # the words for a trial's steps, phases and outcomes
+                return self._json(trial_text.served())
             if path == "/api/groups":
                 return self._json([{"key": k, "label": v, "menu": k != ex.PROFILE} for k, v in ex.GROUPS])
             if path == "/api/live_view":

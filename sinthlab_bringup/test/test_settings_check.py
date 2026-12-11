@@ -117,7 +117,7 @@ def test_an_edit_that_fails_another_check_is_refused(monkeypatch):
 
 
 def test_last_sessions_settings_fit_once_the_refused_one_is_tried_again(dashboard):  # noqa: F811
-    """"Use last session's settings" sends the edits in the history's order (app.js wireHistory): 5 zones at the
+    """"Use last session's settings" sends the edits in the history's order (history.js wireHistory): 5 zones at the
     current 3 cm radius does not fit and is refused, the 2 cm radius is taken, and the zones, tried again after
     the rest, then fit. The toast counts what stays refused."""
     app, post = dashboard()
@@ -137,6 +137,6 @@ def test_last_sessions_settings_fit_once_the_refused_one_is_tried_again(dashboar
 
 
 def test_the_history_copy_retries_refused_edits_and_counts_them():
-    js = (ROOT / "experiment_ctrl_gui" / "static" / "app.js").read_text()
+    js = (ROOT / "experiment_ctrl_gui" / "static" / "history.js").read_text()
     apply = js[js.index("const apply = async (pairs) =>"):js.index("const same = $(\"#hist-same\")")]
     assert "refused.push" in apply and "progress" in apply and "refused:" in apply

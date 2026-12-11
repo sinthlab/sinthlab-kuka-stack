@@ -2,7 +2,7 @@
 // and Calibrate, which runs the task's own launch alone with the chair empty, and Calibrate all, which does that once
 // per start pose and stiffness profile the tasks use. In the run bar's Set-up step, for the tasks that have the
 // calibration (the free-move tasks); during a run the buttons stay, greyed, so the bar keeps its shape. The step is ticked while the tare needs nothing before
-// Start (valid, off, measured at Start, or not used), and during a run. Uses app.js's S, $, esc, api, act and statusLive.
+// Start (valid, off, measured at Start, or not used), and during a run. Uses S, act and statusLive (state.js) and $, esc and api (common.js).
 const TARE = { key: null, data: null, busy: false };
 
 function tareIdle() {
