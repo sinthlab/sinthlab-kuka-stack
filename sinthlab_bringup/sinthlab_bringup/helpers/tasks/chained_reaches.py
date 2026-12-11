@@ -61,6 +61,8 @@ LIMITS = {
 
 CHOICES = {
     "chain.mode": ["felt_l", "felt_t_retry", "felt_t", "free"],   # helpers/chain_reach.MODES
+    # A list: any of these, each once (helpers/free_reach.DIRECTIONS). The dashboard draws a check box each.
+    "chain.first": ["right", "left", "down", "up"],
 }
 
 # chain.mode is the tab: the rails' corner and tolerance when felt, the cone when free.

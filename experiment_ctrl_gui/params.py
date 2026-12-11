@@ -372,8 +372,9 @@ class ExperimentParams:
         problem = ex.live_params.check_value(name, value, context)
         if problem is None:
             ch = ex.choices(self.exp, name, self.defaults)
-            if ch is not None and str(value) not in ch:
-                problem = f"{name} must be one of {ch}"
+            items = value if isinstance(value, list) else [value]     # a list setting: each item one of them
+            if ch is not None and any(str(v) not in ch for v in items):
+                problem = f"{name} must be one of {ch}" if items is not value else f"{name}: each must be one of {ch}"
         if problem is None and (name in ex.sp.SETTINGS or name == ex.sp.GUARD_PARAM):
             # The SmartPad settings together, as this task's trial guard will check them (the same check
             # runs before they are sent to the app and at Start). A problem that was there before this

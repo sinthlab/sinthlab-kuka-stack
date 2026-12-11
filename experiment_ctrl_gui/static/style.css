@@ -176,6 +176,9 @@ input:focus, select:focus, button:focus-visible { outline: 2px solid color-mix(i
 .param .help.linked { color: var(--info); }
 .param .ctl { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .param .ctl input[type=text], .param .ctl input[type=number] { flex: 1; min-width: 60px; font-family: var(--mono); }
+.param .ctl .checks { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.param .ctl .check { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+.param .ctl .check input { margin: 0; accent-color: var(--accent); }
 .param .ctl .default { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
 .param .ctl .revert { border: 0; background: none; color: var(--muted); cursor: pointer; font-size: 14px; }
 .param .ro { font-family: var(--mono); font-size: 12.5px; word-break: break-all; }
