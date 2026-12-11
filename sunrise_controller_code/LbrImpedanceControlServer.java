@@ -40,49 +40,43 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * position targets via FRI from the ROS 2 driver.
  *
  * Start-up order (run()):
- *   1. With no prompt, put the arm at the PARK pose of the task being started, in plain POSITION control.
- *      The task's park is one of two (targetPark()): elbow negative (Apple Pluck, Restricted Plane) or
- *      elbow positive (the maze, rails, Free Move and the other tasks), both about 0.2 m in front of the
- *      base and 1.1 m up. The dashboard's settings line says which (park=elbow_neg|elbow_pos), or the
- *      park question when the settings are chosen manually. If the arm is already within PARK_TOL_DEG of
- *      either park, a joint PTP to the task's park (onto it, or straight across to the other park, high
- *      over the base; see HANDOVER below); otherwise joint PTP to MECHANICAL ZERO, then to the task's park:
- *      pulled back over the base and raised, out of the monkey's reach, and well conditioned. Starting
- *      Cartesian impedance in an arbitrary posture can put the arm in or near a singular
- *      configuration, where the spring cannot act in some directions, so ROS joint targets are tracked
- *      badly or the arm locks up. The cabinet's own position controller has no such problem, so this
+ *   1. With no prompt, put the arm at the PARK pose, in plain POSITION control: elbow positive, about 0.2 m
+ *      in front of the base and 1.1 m up (PARK_DEG, every task's park). If the arm is already within
+ *      PARK_TOL_DEG of it, one joint PTP onto it (see HANDOVER below); otherwise joint PTP to MECHANICAL
+ *      ZERO, then to the park: pulled back over the base and raised, out of the monkey's reach, and well
+ *      conditioned. Starting Cartesian impedance in an arbitrary posture can put the arm in or near a
+ *      singular configuration, where the spring cannot act in some directions, so ROS joint targets are
+ *      tracked badly or the arm locks up. The cabinet's own position controller has no such problem, so this
  *      is done BEFORE impedance is switched on.
+ *      Until 2026-12 there was a second park, elbow negative, for Apple Pluck and Restricted Plane; it was
+ *      retired with them (archive/legacy_tasks/), and a dashboard line naming it (park=elbow_neg) is refused.
  *      Until 2026-12 the app always went zero -> a "ready" pose [0, 10, 0, -80, 0, 90, 0] that bowed
  *      forward and down, sweeping the apple ~0.69 m toward the monkey at ~0.8 m high: it broke the end
  *      effector on the monkey chair. Every start-up move now stays above and behind the trial start.
  *   2. Wait for the ROS 2 client over FRI (dashboard Start), up to IDLE_LIMIT_MS (30 min) after the app
  *      started or the last run ended. This comes after the PTPs, so the first state ROS reads -- and the
- *      start of its first move -- is the task's own park: that first move is short and never crosses the
- *      straight elbow (A4 = 0).
+ *      start of its first move -- is the park: that first move is short and never crosses the straight
+ *      elbow (A4 = 0).
  *   3. Hold the pose in Cartesian impedance with the FRI overlay; ROS moves the equilibrium.
  *   4. When the run ends (ROS goes away: the dashboard's Stop parks the arm first, then ends the launch)
- *      with the arm at a park, hold that park and wait for the next run (SETTLE below: usually no move).
+ *      with the arm at the park, hold it and wait for the next run (SETTLE below: usually no move).
  *      Started ONCE PER SESSION on the SmartPad; each dashboard Start just reconnects.
  *
- * KEPT ALIVE ACROSS RUNS (see KEEP_ALIVE below). Between runs the arm holds the park the run ended at, out of
- * reach (SETTLE). It never
- * crosses to the other park without a person: if the run ended at the park other than the app's, that park
- * becomes the app's, and a Start for the other park asks first. If a run ends with the arm away from both parks (a fault, a safety stop, Stop pressed twice, a
- * ROS crash), nothing moves until someone answers a SmartPad dialog: Move to park (via mechanical zero, to
- * the park of the task selected on the dashboard) / End app. With no run for IDLE_LIMIT_MS (30 min) the app ends by itself, unless a dashboard Start is under way (its
- * start=<id> on the line, then or within ENDING_GRACE_MS while the report says "ending").
+ * KEPT ALIVE ACROSS RUNS (see KEEP_ALIVE below). Between runs the arm holds the park, out of reach (SETTLE). If
+ * a run ends with the arm away from the park (a fault, a safety stop, Stop pressed twice, a ROS crash), nothing
+ * moves until someone answers a SmartPad dialog: Move to park (via mechanical zero) / End app. With no run for
+ * IDLE_LIMIT_MS (30 min) the app ends by itself, unless a dashboard Start is under way (its start=<id> on the
+ * line, then or within ENDING_GRACE_MS while the report says "ending").
  * While it waits, the app keeps ONE FRI session open and awaits ROS on it AWAIT_STEP_S at a time; between
  * two awaits it looks at the dashboard's settings line. (If awaiting a timed-out session again fails on
  * the cabinet, it falls back to a new session each time, closing the old one only while no client is
  * connecting: SESSION_STATE.) A new session is opened after each run, and after Use changes the send
  * period or remote IP, which are the session's own settings. The line names the task selected, so
  * browsing tasks changes nothing here. Every dashboard Start adds "start=<id>" to its line (a new id per
- * Start, kept for the run). If the app holds that task's settings, park included, nothing happens and ROS
- * connects. If not, the dashboard holds the launch and the app shows ONE dialog with the task's settings: Use /
- * Keep current / End app. After Use the app takes them (a task of the other park family: the arm first moves to
- * that park, one PTP high over the base, with no FRI session open), reports them, and the dashboard launches
- * by itself; after Keep
- * current it does not launch. A dialog cannot be closed from the app, so a Start cancelled on the dashboard leaves
+ * Start, kept for the run). If the app holds that task's settings, nothing happens and ROS connects. If not,
+ * the dashboard holds the launch and the app shows ONE dialog with the task's settings: Use / Keep current /
+ * End app. After Use the app takes them (nothing moves), reports them, and the dashboard launches by itself;
+ * after Keep current it does not launch. A dialog cannot be closed from the app, so a Start cancelled on the dashboard leaves
  * it open; Use then applies nothing unless that Start is still on the line ("cancelled"). If ROS connects while the line asks for other settings (a dashboard that
  * cannot hear this app's report launches at once), the app closes that session and asks, rather than run
  * with the wrong settings; the operator then starts the run again. With no line from the dashboard at all,
@@ -92,12 +86,12 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * SETTINGS_WAIT_MS for one line from the dashboard (experiment_ctrl_gui/smartpad_sender.py) with the
  * settings of the task running there, else the task selected: the FRI send period, remote IP, stiffness
  * profile, damping, elbow stiffness and park. Each must be one of this app's own choices; the park is a
- * token (elbow_neg or elbow_pos) that the app maps to its OWN pose constants, so no pose is ever taken
- * from the network. A line with no park (an older dashboard) means the elbow-negative park, as before.
+ * token (elbow_pos, the one park left) that names the app's OWN pose constant, so no pose is ever taken from
+ * the network. A line with no park (an older dashboard) means that park.
  * With a valid line, ONE dialog shows them for that task: Use / Choose manually / Cancel. With no line, a
  * dialog says so: Try again (start the dashboard, then tap it) / Choose manually / Cancel. With an invalid
- * line (the reason is logged) or "Choose manually", the app asks its six questions (the five settings
- * and the park). The dashboard sends once a second all the time, so the app and the dashboard can start
+ * line (the reason is logged) or "Choose manually", the app asks its five questions (the park has one
+ * choice, so it is not asked). The dashboard sends once a second all the time, so the app and the dashboard can start
  * in either order. The dashboard's values live in each task's YAML (smartpad.*; the park follows the sign
  * of A4 in move_to_park.target_joint_position).
  *
@@ -210,9 +204,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     private volatile DatagramSocket listen_socket_ = null; // null while SETTINGS_IN_PORT cannot be opened
     private volatile long idle_since_ = 0;                // the last run's end, dialog answer or move (IDLE_LIMIT_MS)
     private String run_start_ = "";                       // the line's start=<id> when ROS connected for the run
-    // The task's park (targetPark()): the dashboard's park=..., or the park question. Also in the report. The
-    // arm holds it between runs (KEEP_ALIVE).
-    private String park_token_ = "elbow_neg";
+    // The park token (park_tokens_: one since 2026-12), as the dashboard's park=... names it. In the report.
+    private String park_token_ = "elbow_pos";
 
     // FRI Networking Parameters
     private String client_name_;
@@ -243,17 +236,15 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     // dashboard's SmartPad checklist) and the README.
     private String[] stiffness_profiles_ = {
         "Uniform 100",
-        "Uniform 400",
         "Uniform 1000",
         "Z lock 2500, X/Y 1000, rot 120"
     };
     private double[][] stiffness_vals_ = {
-        // Apple pluck. The resistance slider softens it further from ROS (50 N/m up to this base).
+        // Soft everywhere. No current task uses it (it was Apple Pluck's, archived 2026-12); for runs chosen
+        // by hand. (Uniform 400, Apple Pluck's stiffer base, was retired with it.)
         {  100.0,  100.0,  100.0, 300.0, 300.0, 300.0 },
-        // Apple pluck with a stiffer base: the resistance slider then spans 50-400 N/m.
-        {  400.0,  400.0,  400.0, 300.0, 300.0, 300.0 },
-        // Restricted plane (the sine rail) and Free Move: firm everywhere, so the arm follows its
-        // moving equilibrium closely; the fixture or the admittance decides where that is.
+        // Free Move: firm everywhere, so the arm follows its moving equilibrium closely; the admittance
+        // decides where that is.
         { 1000.0, 1000.0, 1000.0, 300.0, 300.0, 300.0 },
         // Maze and the rail pre-training tasks (vertical Y-Z plane, restricted_axis "x"):
         //   The axes are the FLANGE's (Sunrise impedance refers to the frame of the motion command,
@@ -270,27 +261,22 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     };
 
     // Start-up sequence (class doc, step 1). Degrees, A1..A7.
-    // The two park poses, as in the experiments' YAMLs (move_to_park.target_joint_position): the same
-    // place, about 0.2 m in front of the base and 1.1 m up, with the elbow bent either way. Already
-    // within PARK_TOL_DEG of one (every joint), the app goes straight to the task's park (HANDOVER,
-    // moveToStartupPose).
-    private static final double[] PARK_ELBOW_NEG_DEG = { 0.0, -55.0, 0.0, -95.0, 0.0, 10.0, 0.0 };     // apple pluck, Restricted Plane
-    private static final double[] PARK_ELBOW_POS_DEG = { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7 };  // maze, rails, Free Move, ...
+    // The park pose, as in every task's YAML (move_to_park.target_joint_position): about 0.2 m in front of the
+    // base and 1.1 m up, elbow positive. Already within PARK_TOL_DEG of it (every joint), the app goes straight
+    // onto it (HANDOVER, moveToStartupPose).
+    private static final double[] PARK_DEG = { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7 };
     // The park tokens (the dashboard's park=..., the report's "park"; PARKS in
-    // sinthlab_bringup/helpers/stiffness_profiles.py), the poses they name, and the park question's choices.
-    private static final String[] park_tokens_ = { "elbow_neg", "elbow_pos" };
-    private static final double[][] PARK_POSES_DEG = { PARK_ELBOW_NEG_DEG, PARK_ELBOW_POS_DEG };
-    private String[] park_options_ = { "Elbow negative (Apple Pluck, Restricted Plane)",
-                                       "Elbow positive (maze, rails, Free Move, other tasks)" };
+    // sinthlab_bringup/helpers/stiffness_profiles.py) and how the dialogs name them. One since 2026-12: the
+    // elbow-negative park went with Apple Pluck and Restricted Plane, so park=elbow_neg is refused.
+    private static final String[] park_tokens_ = { "elbow_pos" };
+    private String[] park_options_ = { "Elbow positive (every task)" };
     // 5 deg, not less: ROS accepts park within 0.15 rad of the command and the impedance spring sags a few
     // cm, so the measured arm at park can be a few degrees off. Anything this close is still out of reach.
     private static final double PARK_TOL_DEG = 5.0;
-    // Anywhere else: MECHANICAL ZERO (a known route whatever the arm was left in), then the task's park.
-    // Apple centre on the way (base frame), zero -> elbow-negative park: x 0 to 0.19 m in front of the
-    // base, y 0, z 1.48 down to 1.10 m; zero -> elbow-positive park: x 0 to 0.20 m, |y| <= 0.02 m, z 1.48
-    // down to 1.14 m. Both stay above and behind the trial start (~0.5-0.6 m out). Smallest singular value
-    // of the Jacobian 0.235 and 0.241 at the parks (0.0 = singular; zero itself is singular, but this is
-    // position control). README, "Start-up posture".
+    // Anywhere else: MECHANICAL ZERO (a known route whatever the arm was left in), then the park. Apple centre
+    // on the way (base frame): x 0 to 0.20 m in front of the base, |y| <= 0.02 m, z 1.48 down to 1.14 m, above
+    // and behind the trial start (~0.5-0.6 m out). Smallest singular value of the Jacobian 0.241 at the park
+    // (0.0 = singular; zero itself is singular, but this is position control). README, "Start-up posture".
     private static final double[] ZERO_POSE_DEG = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
     private static final double STARTUP_VEL_REL = 0.2;   // PTP speed, fraction of the joint limits
 
@@ -346,8 +332,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         if ((c[2] = ask("Select Cartesian Stiffness (K diagonal):", stiffness_profiles_)) < 0) return false;
         if ((c[3] = ask("Select Damping Ratio (D0):", damping_options_)) < 0) return false;
         if ((c[4] = ask("Select Null-space (elbow) Stiffness [Nm/rad]:", ns_stiffness_options_)) < 0) return false;
-        if ((c[5] = ask("Select the task's park pose (the arm goes there now, and ROS takes over there):",
-                        park_options_)) < 0) return false;
+        c[5] = 0;                   // the one park: not asked
         settings_source_ = "smartpad";
         settings_task_ = "";
         applySelections(c);
@@ -356,9 +341,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
 
     /**
      * Set up the app from one choice per set-up question: c = indices into send_periods_, client_names_,
-     * stiffness_profiles_, damping_vals_, ns_stiffness_vals_ and park_tokens_ -- from the six dialogs or
-     * from the dashboard's line (configure()). c[5] = -1: the line had no park (an older dashboard), so the
-     * elbow-negative park, as before.
+     * stiffness_profiles_, damping_vals_, ns_stiffness_vals_ and park_tokens_ -- from the five dialogs or
+     * from the dashboard's line (configure()). c[5] = -1: the line had no park (an older dashboard): the park.
      */
     private void applySelections(int[] c) {
         choices_ = norm(c);
@@ -378,7 +362,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         ns_stiffness = ns_stiffness_vals_[c[4]];
         getLogger().info("Null-space stiffness set to: " + ns_stiffness);
         park_token_ = park_tokens_[Math.max(c[5], 0)];
-        getLogger().info("Park set to: " + park_token_ + (c[5] < 0 ? " (the dashboard did not say: as before)" : ""));
+        getLogger().info("Park set to: " + park_token_ + (c[5] < 0 ? " (the dashboard did not say)" : ""));
 
         // Setup the Cartesian Impedance Control Mode with per-axis stiffness & damping
         control_mode_ = new CartesianImpedanceControlMode();
@@ -393,8 +377,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     }
 
     /**
-     * The settings, from the dashboard if it sent a valid line (one dialog), else from the six questions (the
-     * five settings and the park; class doc). Returns false if Cancel was chosen.
+     * The settings, from the dashboard if it sent a valid line (one dialog), else from the five questions
+     * (class doc). Returns false if Cancel was chosen.
      */
     private boolean configure() {
         String line = receiveSettingsLine();
@@ -431,9 +415,9 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                 + "Stiffness: " + stiffness_profiles_[c[2]] + "\n"
                 + "Damping: " + damping_options_[c[3]] + "\n"
                 + "Elbow stiffness: " + ns_stiffness_options_[c[4]] + " Nm/rad\n"
-                + "Park: " + (c[5] < 0 ? park_options_[0] + " (the dashboard did not say)" : park_options_[c[5]])
-                + "\n\n" + USE + " moves the arm at once, in position control: "
-                + startupRoute(park_tokens_[Math.max(c[5], 0)]) + ". Clear the space around the arm first.";
+                + "Park: " + park_options_[0] + (c[5] < 0 ? " (the dashboard did not say)" : "")
+                + "\n\n" + USE + " moves the arm at once, in position control: " + startupRoute()
+                + ". Clear the space around the arm first.";
             int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION, text,
                                                      USE, CHOOSE_MANUALLY, CANCEL);
             if (i == 0) {
@@ -512,7 +496,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
 
     /**
      * The dashboard's values as indices into the app's own choices (applySelections); any other value is
-     * refused. No park field (an older dashboard): c[5] = -1, the elbow-negative park.
+     * refused (park=elbow_neg too: retired 2026-12). No park field (an older dashboard): c[5] = -1, the park.
      */
     private int[] settingsChoices(Map<String, String> f) {
         int[] c = new int[6];
@@ -578,57 +562,38 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     }
 
     /**
-     * The park pose (degrees, A1..A7) for a park token: elbow_neg or elbow_pos, mapped to this app's own
-     * constants. The one place the choice is made; any other token is refused (IllegalArgumentException).
+     * Put the arm at the park, in position control, with no prompt (class doc, step 1): from within
+     * PARK_TOL_DEG of it, one joint PTP onto it; from anywhere else, mechanical zero, then the park.
      */
-    static double[] targetPark(String token) {
-        return PARK_POSES_DEG[choiceIndex("park", park_tokens_, token)];
-    }
-
-    /**
-     * Put the arm at the park of `parkToken` (targetPark()), in position control, with no prompt (class
-     * doc, step 1): from within PARK_TOL_DEG of either park, one joint PTP to it; from anywhere else,
-     * mechanical zero, then the park.
-     */
-    private void moveToStartupPose(String parkToken) {
-        double[] park = targetPark(parkToken);
-        JointPosition now = lbr_.getCurrentJointPosition();
-        // HANDOVER. ROS takes over at the task's own park, right after a PTP under the position controller,
-        // so its first move is short and stays on the task's side of the straight elbow. ROS checks the
-        // external torque on every joint as it switches the arm into impedance (external_torque_limit in
-        // lbr_system_config.yaml). On the rig (2026-12-02) a maze start failed that check at the elbow-
-        // positive park with the limit at 2.0 Nm (A2 read 2.2 Nm); production runs with 4.0 Nm, and the
-        // test stack must too. From one park to the other the PTP crosses the straight elbow high over the
-        // base, in position control: the apple stays 0.17-0.20 m in front of the base, |y| <= 0.02 m, and
-        // 1.10-1.38 m up, above and behind the trial start, in either direction (README, "Start-up posture").
-        if (nearAPark(now)) {
-            getLogger().info("Already at a park pose: moving to the " + parkToken + " park in position control.");
-            ptpDeg(park);
-            getLogger().info("At the " + parkToken + " park.");
+    private void moveToStartupPose() {
+        // HANDOVER. ROS takes over at the park, right after a PTP under the position controller, so its first
+        // move is short and stays on the elbow-positive side of the straight elbow. ROS checks the external
+        // torque on every joint as it switches the arm into impedance (external_torque_limit in
+        // lbr_system_config.yaml). On the rig (2026-12-02) a maze start failed that check at the park with the
+        // limit at 2.0 Nm (A2 read 2.2 Nm); production runs with 4.0 Nm, and the test stack must too.
+        if (atPark()) {
+            getLogger().info("Already at the park: one PTP onto it in position control.");
+            ptpDeg(PARK_DEG);
+            getLogger().info("At the park.");
             idle_since_ = System.currentTimeMillis();
             return;
         }
         getLogger().info("Moving to mechanical zero in position control...");
         ptpDeg(ZERO_POSE_DEG);
-        getLogger().info("Moving to the " + parkToken + " park in position control...");
-        ptpDeg(park);
-        getLogger().info("At the " + parkToken + " park.");
+        getLogger().info("Moving to the park in position control...");
+        ptpDeg(PARK_DEG);
+        getLogger().info("At the park.");
         idle_since_ = System.currentTimeMillis();
     }
 
-    /** True if the arm is within PARK_TOL_DEG of either park: moveToStartupPose then goes there in one PTP. */
-    private static boolean nearAPark(JointPosition q) {
-        return near(q, PARK_ELBOW_NEG_DEG) || near(q, PARK_ELBOW_POS_DEG);
+    /** True if the arm is within PARK_TOL_DEG of the park on every joint. */
+    private boolean atPark() {
+        return near(lbr_.getCurrentJointPosition(), PARK_DEG);
     }
 
-    /** How moveToStartupPose would take the arm from where it is now to the `parkToken` park, for the dialogs. */
-    private String startupRoute(String parkToken) {
-        JointPosition now = lbr_.getCurrentJointPosition();
-        if (!nearAPark(now)) {
-            return "to mechanical zero, then to that park";
-        }
-        return near(now, targetPark(parkToken)) ? "one short move onto that park"
-                                                : "one move to that park, high over the base";
+    /** How moveToStartupPose would take the arm from where it is now, for the start dialog. */
+    private String startupRoute() {
+        return atPark() ? "one short move onto the park" : "to mechanical zero, then to the park";
     }
 
     /** True if every joint of `q` is within PARK_TOL_DEG of `deg`. */
@@ -735,21 +700,20 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     }
 
     /**
-     * After a run that ended at the `park` park (SETTLE): true if no settling move is needed, because ROS's last
-     * command was that park. Logs the gap between the commanded and measured joints either way.
+     * After a run that ended at the park (SETTLE): true if no settling move is needed, because ROS's last command
+     * was the park. Logs the gap between the commanded and measured joints either way.
      */
-    private boolean settledByRos(String park) {
+    private boolean settledByRos() {
         double[] cmd = commandedDeg();
         double[] now = degrees(lbr_.getCurrentJointPosition());
-        double[] pose = targetPark(park);
+        double[] pose = PARK_DEG;
         if (cmd == null) {
-            getLogger().info("Run " + runs_ + " ended at the " + park + " park; the commanded pose is unknown, so one "
-                             + "settling PTP.");
+            getLogger().info("Run " + runs_ + " ended at the park; the commanded pose is unknown, so one settling PTP.");
             return false;
         }
         double off = maxGapDeg(cmd, pose);
-        getLogger().info(String.format(Locale.ROOT, "Run %d ended at the %s park: measured %.2f deg from the commanded "
-                         + "pose (A%d), commanded %.2f deg from the park (A%d).", runs_, park, maxGapDeg(now, cmd),
+        getLogger().info(String.format(Locale.ROOT, "Run %d ended at the park: measured %.2f deg from the commanded "
+                         + "pose (A%d), commanded %.2f deg from the park (A%d).", runs_, maxGapDeg(now, cmd),
                          maxGapJoint(now, cmd), off, maxGapJoint(cmd, pose)));
         if (SETTLE_PTP.equals(settleMode())) {
             getLogger().info("The dashboard asks for a settling PTP after every run (settle=ptp).");
@@ -1125,7 +1089,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             return true;
         }
         if (Arrays.equals(norm(c), choices_)) {
-            return true;                    // the same settings and park: the dashboard launches by itself
+            return true;                    // the same settings: the dashboard launches by itself
         }
         String task = f.containsKey("task") ? f.get("task") : "?";
         String text = "The dashboard wants to start " + task + " with other settings:\n\n"
@@ -1133,14 +1097,10 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             + "Remote IP: " + client_names_[c[1]] + "\n"
             + "Stiffness: " + stiffness_profiles_[c[2]] + "\n"
             + "Damping: " + damping_options_[c[3]] + "\n"
-            + "Elbow stiffness: " + ns_stiffness_options_[c[4]] + " Nm/rad\n"
-            + "Park: " + park_options_[norm(c)[5]] + "\n\n"
-            + "Now: " + profile_name_ + ", " + parkName(park_token_)
-            + (settings_task_.length() > 0 ? " (" + settings_task_ + ")" : "") + "."
-            + (norm(c)[5] != choices_[5] ? "\n\n" + USE + " moves the arm first, in position control: "
-               + startupRoute(park_tokens_[norm(c)[5]]) + ". Clear the space around the arm first." : "");
-        // "asking" until the answer is carried out; "waiting" again only once awaitRos has a session open, so
-        // the dashboard never launches ROS during the move to another park (start_gate).
+            + "Elbow stiffness: " + ns_stiffness_options_[c[4]] + " Nm/rad\n\n"
+            + "Now: " + profile_name_ + (settings_task_.length() > 0 ? " (" + settings_task_ + ")" : "") + "."
+            + "\n\nNothing moves.";
+        // "asking" until the answer is carried out; "waiting" again only once awaitRos has a session open.
         state_ = "asking";
         int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION, text, USE, KEEP_CURRENT, END_APP);
         idle_since_ = System.currentTimeMillis();
@@ -1159,18 +1119,11 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         if (i == 0) {
             getLogger().info("Using the dashboard's settings for " + task + ".");
             boolean sessionChanged = c[0] != choices_[0] || c[1] != choices_[1];
-            boolean parkChanged = norm(c)[5] != choices_[5];
-            if (parkChanged) {
-                state_ = "parking";         // before the report shows the new park: no launch until the arm is there
-            }
             settings_source_ = "dashboard";
             settings_task_ = task;
             applySelections(c);
-            if (sessionChanged || parkChanged) {
-                closeFri();                 // send period and remote IP belong to the session; no client during a PTP
-            }
-            if (parkChanged) {
-                moveToStartupPose(park_token_);     // the task's own park before FRI opens again (HANDOVER)
+            if (sessionChanged) {
+                closeFri();                 // send period and remote IP belong to the session
             }
             answer_ = new String[] { start, "use" };
         } else {
@@ -1189,57 +1142,11 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         return end < 0 ? line.substring(i + 7) : line.substring(i + 7, end);
     }
 
-    /** `c` with no park (-1, an older dashboard) as the elbow-negative park, which it means: for comparisons. */
+    /** `c` with no park (-1, an older dashboard) as the park, which it means: for comparisons. */
     private static int[] norm(int[] c) {
         int[] n = c.clone();
         n[5] = Math.max(n[5], 0);
         return n;
-    }
-
-    /** The park question's text for a park token. */
-    private String parkName(String token) {
-        return park_options_[choiceIndex("park", park_tokens_, token)];
-    }
-
-    /**
-     * Set the app's park (its sixth setting; the report says it) without changing the other settings. They no
-     * longer are one task's, so the report names no task.
-     */
-    private void setPark(String token) {
-        park_token_ = token;
-        choices_[5] = choiceIndex("park", park_tokens_, token);
-        settings_task_ = "";
-        getLogger().info("Park set to: " + park_token_);
-    }
-
-    /**
-     * The park of the next task on the dashboard (its fresh, valid line), else the app's own: where "Move to
-     * park" goes after a run that ended away from park. The ended run's own line (its start=<id>, sent while the
-     * dashboard stops it) does not count.
-     */
-    private String nextTaskPark() {
-        String line = latest_line_;
-        if (line != null && System.currentTimeMillis() - latest_line_ms_ <= LINE_FRESH_MS
-                && !(run_start_.length() > 0 && run_start_.equals(startOf(line)))) {
-            try {
-                int[] c = norm(settingsChoices(settingsFields(line)));
-                return park_tokens_[c[5]];
-            } catch (IllegalArgumentException e) {
-                // invalid: the app's own park
-            }
-        }
-        return park_token_;
-    }
-
-    /** The park token whose pose the arm is within PARK_TOL_DEG of, or null if neither. */
-    private String parkAt() {
-        JointPosition now = lbr_.getCurrentJointPosition();
-        for (int i = 0; i < PARK_POSES_DEG.length; i++) {
-            if (near(now, PARK_POSES_DEG[i])) {
-                return park_tokens_[i];
-            }
-        }
-        return null;
     }
 
     @Override
@@ -1265,7 +1172,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         }
         // To the task's park in position control BEFORE ROS connects -- see the class doc.
         state_ = "parking";
-        moveToStartupPose(park_token_);
+        moveToStartupPose();
         while (true) {
             if (!awaitRos()) {
                 state_ = "ending";          // not "waiting" while the report runs on until dispose()
@@ -1273,7 +1180,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             }
             runs_++;
             state_ = "running";
-            getLogger().info("Run " + runs_ + " of this app session: ROS has taken over at the " + park_token_ + " park.");
+            getLogger().info("Run " + runs_ + " of this app session: ROS has taken over at the park.");
             try {
                 // Hold, with the overlay: ROS 2 moves the equilibrium. Ends when ROS goes away.
                 lbr_.getFlange().move(
@@ -1286,52 +1193,31 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                 closeFri();
             }
             idle_since_ = System.currentTimeMillis();
-            String at = parkAt();
-            if (at != null) {
-                // Hold the park the run ended at (KEEP_ALIVE), never cross to the other one without a person: if
-                // that is not the app's park (a run from a terminal, a YAML with the other park), the app takes
-                // it as its park, and a Start for the other park asks first (Use). At most one short PTP onto the
-                // same park runs here, with no prompt, and none if ROS left it commanded there (SETTLE).
-                if (!at.equals(park_token_)) {
-                    getLogger().info("Run " + runs_ + " ended at the " + at + " park, not the app's " + park_token_
-                                     + ": holding it. A Start for the other park asks on the SmartPad first.");
-                    setPark(at);
-                }
-                if (!settledByRos(at)) {
+            if (atPark()) {
+                // Hold the park (KEEP_ALIVE): at most one short PTP onto it, with no prompt, and none if ROS left
+                // it commanded there (SETTLE).
+                if (!settledByRos()) {
                     state_ = "parking";
-                    ptpDeg(targetPark(at));
+                    ptpDeg(PARK_DEG);
                 }
                 idle_since_ = System.currentTimeMillis();
                 continue;
             }
-            // Away from both parks: a fault, a safety stop, Stop pressed twice, a crash. The monkey may be in
-            // reach, so nothing moves without someone at the SmartPad. The park is the next task's, read again
-            // after the tap: if it changed while the dialog was open, ask again with the new one.
+            // Away from the park: a fault, a safety stop, Stop pressed twice, a crash. The monkey may be in reach,
+            // so nothing moves without someone at the SmartPad.
             state_ = "asking";
-            String park = nextTaskPark();
-            while (true) {
-                int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION,
-                    "Run " + runs_ + " ended with the arm away from park.\n\n"
-                    + MOVE_TO_PARK + " goes to mechanical zero, then the " + parkName(park) + " park, in position "
-                    + "control. Clear the space around the arm first.",
-                    MOVE_TO_PARK, END_APP);
-                if (i != 0) {
-                    state_ = "ending";
-                    getLogger().info("Ended after run " + runs_ + " (arm away from park).");
-                    return;
-                }
-                String now = nextTaskPark();
-                if (now.equals(park)) {
-                    break;
-                }
-                getLogger().info("The dashboard's task changed to the " + now + " park while the dialog was open: asking again.");
-                park = now;
-            }
-            if (!park.equals(park_token_)) {
-                setPark(park);
+            int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION,
+                "Run " + runs_ + " ended with the arm away from park.\n\n"
+                + MOVE_TO_PARK + " goes to mechanical zero, then the park, in position control. Clear the space "
+                + "around the arm first.",
+                MOVE_TO_PARK, END_APP);
+            if (i != 0) {
+                state_ = "ending";
+                getLogger().info("Ended after run " + runs_ + " (arm away from park).");
+                return;
             }
             state_ = "parking";
-            moveToStartupPose(park_token_);
+            moveToStartupPose();
         }
     }
 

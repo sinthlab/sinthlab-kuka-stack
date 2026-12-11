@@ -15,7 +15,6 @@ from typing import Dict, List, Optional, Tuple
 # experiment's stiffness_profile must be one of these (checked at import).
 SMARTPAD_PROFILES: Dict[str, List[float]] = {
     "Uniform 100": [100.0, 100.0, 100.0, 300.0, 300.0, 300.0],
-    "Uniform 400": [400.0, 400.0, 400.0, 300.0, 300.0, 300.0],
     "Uniform 1000": [1000.0, 1000.0, 1000.0, 300.0, 300.0, 300.0],
     "Z lock 2500, X/Y 1000, rot 120": [1000.0, 1000.0, 2500.0, 120.0, 120.0, 120.0],
 }
@@ -113,17 +112,19 @@ def option(value: object, values: List[float], options: List[str]) -> str:
             break
     return str(value)
 
-# The app's park poses, by token: the dashboard's park=... and the report's "park" (park_tokens_ in the
-# Java, which maps each to its own pose constant), and the app's names for them (park_options_). A task's
-# park is the one whose elbow (A4) bends the same way as its move_to_park.target_joint_position.
-PARKS: List[str] = ["elbow_neg", "elbow_pos"]
-PARK_OPTIONS: List[str] = ["Elbow negative (Apple Pluck, Restricted Plane)",
-                           "Elbow positive (maze, rails, Free Move, other tasks)"]
+# The app's parks, by token: the dashboard's park=... and the report's "park" (park_tokens_ in the Java, which
+# maps it to its own pose constant), and the app's names for them (park_options_). A task's park is the one
+# whose elbow (A4) bends the same way as its move_to_park.target_joint_position. One since 2026-12: the
+# elbow-negative park went with Apple Pluck and Restricted Plane (archive/legacy_tasks/), so a task whose park
+# bends the elbow negative is refused (settings_problem); park_of still names the side, for the first-move check.
+PARKS: List[str] = ["elbow_pos"]
+PARK_OPTIONS: List[str] = ["Elbow positive (every task)"]
 PARK_KEY = "move_to_park.target_joint_position"
 
 
 def park_of(park_deg) -> str:
-    """The park token for a park pose (A1..A7, degrees): elbow_pos if A4 > 0, elbow_neg if A4 < 0.
+    """The side of the straight elbow a park pose (A1..A7, degrees) is on: elbow_pos if A4 > 0, elbow_neg if A4 < 0
+    (not a park the app has any more: settings_problem refuses it).
     ValueError for A4 = 0 (a straight elbow is neither) or a pose that is not seven numbers."""
     try:
         joints = [float(v) for v in park_deg]
@@ -133,7 +134,7 @@ def park_of(park_deg) -> str:
         raise ValueError(f"{PARK_KEY} must have 7 joints, got {len(joints)}")
     if joints[3] == 0.0:
         raise ValueError(f"{PARK_KEY} has A4 = 0, a straight elbow: neither park")
-    return PARKS[1] if joints[3] > 0 else PARKS[0]
+    return "elbow_pos" if joints[3] > 0 else "elbow_neg"
 
 
 # The task YAML's keys, in the order the app asks for them (the park last).
@@ -155,7 +156,9 @@ def settings_problem(values: Dict[str, object]) -> Optional[str]:
             return f"smartpad.damping must be one of {DAMPINGS}"
         if not any(abs(float(values["smartpad.nullspace_stiffness"]) - k) < 1e-9 for k in NULLSPACE_STIFFNESSES):
             return f"smartpad.nullspace_stiffness must be one of {NULLSPACE_STIFFNESSES}"
-        park_of(values[PARK_KEY])
+        if park_of(values[PARK_KEY]) not in PARKS:
+            return (f"{PARK_KEY} bends the elbow negative (A4 < 0): the SmartPad app has only the elbow-positive "
+                    f"park since 2026-12")
     except KeyError as exc:
         return f"{exc.args[0]} is missing"
     except (TypeError, ValueError) as exc:
