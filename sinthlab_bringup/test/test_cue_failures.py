@@ -22,6 +22,14 @@ def test_each_missing_part_and_stage_has_its_own_reason_and_hint():
     assert cf.go_cue_message("x") == "Go cue not confirmed: x. The arm is staying at the start. Press Stop to end the run."
 
 
+def test_no_reason_contains_the_csv_event_joiner():
+    """The trial CSV joins the args of events at the same sample with "|", so a reason must never contain one."""
+    for stage in ("preview", "release"):
+        for missing in (set(), {"visual"}, {"audio"}, {"audio", "visual"}):
+            assert "|" not in cf.go_cue_reason(stage, missing, 250)
+    assert not any("|" in hint for hint in cf.HINTS.values())
+
+
 def test_a_silent_tone_at_the_go_is_named(monkeypatch):
     node, gate, audio, quiet, ready, clock, commands, events = gf.make_gate(monkeypatch)
     gate.start(lambda label: None, visual_enabled=True, keep_lit=True)
