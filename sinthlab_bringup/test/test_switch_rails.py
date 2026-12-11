@@ -83,6 +83,22 @@ def test_the_centre_out_follows_a_switch_from_the_next_trial():
     assert got == [(goal, True)]
 
 
+def test_either_end_lights_the_current_rails_two_ends():
+    """Either end shows both allowed directions, and follows a switch: left and right, then down and up."""
+    p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails."))}
+    node = kit.FakeNode(p)
+    arm = SwitchArm(node)
+    mon = CentreOutMonitor(node, arm)
+    node.params["centre_out.target"] = "either"
+    mon.reload()
+    assert mon.pick_target() == "either" and mon.quarters() == [1, 3]
+    mon.stop()
+    node.params["rails.axis"] = "vertical"
+    arm.reload()
+    mon.reload()
+    assert mon.pick_target() == "either" and mon.quarters() == [0, 2]
+
+
 def _cfg(name):
     return kit.task_params(CFG.parent / name)
 

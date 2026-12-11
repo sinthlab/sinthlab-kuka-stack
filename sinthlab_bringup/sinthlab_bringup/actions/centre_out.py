@@ -13,8 +13,9 @@ the arm reaches:
                     rule's wrong choice snatches, as a reach
     neither within response_timeout_sec -> `response_timeout`, as in every experiment
 
-    centre_out.target  either -- both ends are goals; the WHOLE ring lights green at the go cue: no
-                                 direction is cued, so nothing tells him which way to go
+    centre_out.target  either -- both ends are goals; BOTH ends' quarters light green at the go cue
+                                 (left and right, or down and up): either way is allowed, and nothing
+                                 says which one to take
                        restricted -- RESTRICTED CUED: one end drawn at random per trial (never more than
                                  max_repeats of the same end in a row); only its quarter lights green, and
                                  the other half of the rail is CLOSED, so the arm can only move toward the
@@ -223,10 +224,11 @@ class CentreOutMonitor:
 
     def quarters(self) -> List[int]:
         """The ring quarters to light green for this trial: the goal end's quarter when one end is the goal
-        (restricted cued, cued end); the whole ring for either end, so no direction is cued."""
+        (restricted cued, cued end); both ends' quarters for either end, which shows the two allowed
+        directions without favouring one."""
         if self._target in self._ends:
             return [self._quarter[self._target]]
-        return [0, 1, 2, 3]
+        return sorted({self._quarter[end] for end in self._ends})
 
     def start(self, on_end: Callable[[str, bool], None], on_wrong: Optional[Callable[[str], None]] = None) -> None:
         """At the go cue: watch until the arm reaches an end, then call on_end(end, rewarded) once. Cued, can
