@@ -76,6 +76,7 @@ from sinthlab_bringup.helpers import run_stats
 # a launch and the dashboard of the same workspace always agree.
 DATA_DIR_ENV = "SINTHLAB_DATA_DIR"
 PRODUCTION_WS = "~/lbr-stack"                     # kuka main's workspace: its recordings are the real data
+PRODUCTION_WS_ENV = "KUKA_MAIN_WS"                 # kuka.sh's override for it, read here by the same rule
 REPO_DIR = "sinthlab-kuka-stack"                  # this repo's folder under a workspace's src/
 TEST_DATA_DIR = "test-recordings"                 # beside src/ in any other workspace (kuka.sh, target test)
 
@@ -89,13 +90,20 @@ def _workspace(path: Path) -> Optional[Path]:
     return None
 
 
+def production_ws() -> Path:
+    """kuka main's workspace, as kuka.sh picks it: $KUKA_MAIN_WS, else ~/lbr-stack."""
+    return Path(os.environ.get(PRODUCTION_WS_ENV) or PRODUCTION_WS).expanduser()
+
+
 def data_dir(code: Optional[Path] = None) -> Path:
     """The data folder (README §7, "The data folder"):
 
       1. $SINTHLAB_DATA_DIR if set (the kuka command sets it for every dashboard it starts);
       2. else, from the workspace this code runs from, by kuka.sh's own rule: production's workspace
-         (~/lbr-stack) records into its checkout's analysis/, any other workspace into <workspace>/test-recordings;
-      3. else (a plain checkout, outside any workspace: a laptop) that checkout's own analysis/.
+         ($KUKA_MAIN_WS, else ~/lbr-stack) records into its checkout's analysis/, any other workspace into
+         <workspace>/test-recordings;
+      3. else (a plain checkout, outside any workspace: a laptop) that checkout's own analysis/. An install
+         space copied somewhere without its src/ would land inside install/ here; nothing does that today.
 
     Never production's folder from another workspace: before, a launch without the variable (a terminal
     `ros2 launch` in the test workspace) recorded into production whatever checkout it ran from (review B9).
@@ -106,7 +114,7 @@ def data_dir(code: Optional[Path] = None) -> Path:
     for path in (code, code.resolve()):            # the installed copy may be a symlink into the source
         ws = _workspace(path)
         if ws is not None:
-            if ws.resolve() == Path(PRODUCTION_WS).expanduser().resolve():
+            if ws.resolve() == production_ws().resolve():
                 return ws / "src" / REPO_DIR / "analysis"
             return ws / TEST_DATA_DIR
     return code.resolve().parents[3] / "analysis"    # <checkout>/sinthlab_bringup/sinthlab_bringup/helpers/

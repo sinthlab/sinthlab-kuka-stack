@@ -185,6 +185,7 @@ def rig_home(monkeypatch, tmp_path):
     """A home with production's workspace (~/lbr-stack), a test workspace and a plain checkout, and no
     SINTHLAB_DATA_DIR: what a terminal `ros2 launch` sees."""
     monkeypatch.delenv(ot.DATA_DIR_ENV, raising=False)
+    monkeypatch.delenv(ot.PRODUCTION_WS_ENV, raising=False)
     monkeypatch.setenv("HOME", str(tmp_path))
     for ws in ("lbr-stack", "lbr-test-full"):
         (tmp_path / ws / "src" / "sinthlab-kuka-stack").mkdir(parents=True)
@@ -213,6 +214,16 @@ def test_an_installed_symlink_into_production_source_is_still_its_own_workspace(
     link.parent.mkdir(parents=True)
     link.symlink_to(rig_home / "lbr-stack" / "src" / "sinthlab-kuka-stack" / HELPER)
     assert ot.data_dir(link) == ws / "test-recordings"
+
+
+def test_production_moved_with_kuka_main_ws_is_still_production(rig_home, monkeypatch):
+    """kuka.sh honours KUKA_MAIN_WS; a terminal launch in that workspace must record where kuka main looks,
+    and ~/lbr-stack is then just another workspace."""
+    moved = rig_home / "data" / "lbr"
+    (moved / "src" / "sinthlab-kuka-stack").mkdir(parents=True)
+    monkeypatch.setenv(ot.PRODUCTION_WS_ENV, str(moved))
+    assert ot.data_dir(moved / INSTALLED) == moved / "src" / "sinthlab-kuka-stack" / "analysis"
+    assert ot.data_dir(rig_home / "lbr-stack" / INSTALLED) == rig_home / "lbr-stack" / "test-recordings"
 
 
 def test_without_the_variable_a_plain_checkout_uses_its_own_analysis_folder(rig_home):
