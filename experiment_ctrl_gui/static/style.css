@@ -72,6 +72,8 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
   background: color-mix(in srgb, var(--warn) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); }
 .banner.ok { background: color-mix(in srgb, var(--ok) 12%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
 .banner.demo { background: color-mix(in srgb, var(--live) 12%, var(--panel)); border-color: color-mix(in srgb, var(--live) 45%, transparent); }
+/* The SmartPad app's move waits for Start (status.js): nothing proceeds until someone presses it, so it is loud. */
+.banner.paused { color: #111; background: var(--warn); border-color: var(--warn); font-weight: 700; font-size: 16px; }
 
 /* ---------- layout ---------- */
 @media (min-width: 1500px) {
