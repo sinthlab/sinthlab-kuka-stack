@@ -6,11 +6,8 @@
     # six questions (these and the park). Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
     # "SmartPad settings from the dashboard".
     smartpad:  # the SmartPad app's settings for this task
-      send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
-      remote_ip: 172.31.1.148  # where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100
       stiffness_profile: "Z lock 2500, X/Y 1000, rot 120"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
-      damping: 0.7  # Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0
-      nullspace_stiffness: 30.0  # elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5
+      # @shared smartpad.send_period_ms..nullspace_stiffness
     # @shared floor..quiet_ramp
 
     # REACH MAP: how far THIS MONKEY reaches in each direction, measured while he moves the arm freely in the
@@ -68,17 +65,16 @@
       percentile: 80.0  # dashboard: a direction's reach = this percentile of its movements' reaches (comfortable reach) [%]
 
     move_to_start:  # joint-space move to the trial start pose (the vertical tasks' start)
-      update_rate: 200  # Action loop rate [Hz]
       # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
       # +X toward the subject.
       # The CLIK's redundancy posture is built from it at launch.
       target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
-      # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
+      # @shared move_to_start.update_rate..physical_arrival_timeout_sec
     # @shared move_to_park
 
     # ---- THE FEEL (live: change between trials from the dashboard) ----
     free_move:  # admittance: the equilibrium moves at force / damping
-      # @shared free_move.damping_ns_per_m..smartpad_stiffness_n_per_m
+      # @shared free_move.damping_ns_per_m..debug_log_rate_hz
       rail_axis: frontal  # frontal = free in the plane facing the monkey (base Y and Z); fixed in this task
       # THE BOX: the equilibrium stays inside it -- a soft wall, like the floor. ITS ORIGIN IS THE START POSITION (the end effector at the start pose):
       # every bound is an offset from the start, base frame -- X toward the subject, Y sideways, Z up. The dashboard and the experiment at start-up refuse a box
@@ -95,8 +91,6 @@
         y_max_m: 0.18  # (custom) how far toward +Y from the start [m], >= 0
         z_min_m: -0.08  # (custom) down: how far below the start [m], <= 0
         z_max_m: 0.06  # (custom) up: how far above the start [m], >= 0
-      debug_log_enabled: false  # print force, speed and position twice a second while moving
-      debug_log_rate_hz: 2.0  # how often that line prints [Hz]
 
     # Runaway stop: the speed, and a distance well past the box's farthest corner (this box's is 0.20 m from
     # the start: 5 cm back, 18 cm sideways, 8 cm down).
@@ -119,5 +113,5 @@
       off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       quarters: [0, 1, 2, 3]  # all four quarters (ring quarters 0-3 = pixels 0-14, 15-29, 30-44, 45-59)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
-        go: [0, 255, 0, 0]  # free to move -- green
+        go: [0, 255, 0, 0]  # the go cue, and any direction cue -- green (no other cue uses it)
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

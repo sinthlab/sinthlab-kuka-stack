@@ -6,11 +6,8 @@
     # six questions (these and the park). Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
     # "SmartPad settings from the dashboard".
     smartpad:  # the SmartPad app's settings for this task
-      send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
-      remote_ip: 172.31.1.148  # where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100
       stiffness_profile: "Z lock 2500, X/Y 1000, rot 120"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
-      damping: 0.7  # Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0
-      nullspace_stiffness: 30.0  # elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5
+      # @shared smartpad.send_period_ms..nullspace_stiffness
     # @shared floor..quiet_ramp
 
     # CUED REACHES, RAILS (SWITCHABLE) (the Cued Reaches card, Rails; experiment key move_rails). Free Move on
@@ -70,20 +67,17 @@
       up_m: 0.07  # the vertical rail's upper end, from the start [m] (per-run): the arm's reach ends just above
 
     move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
-      update_rate: 200  # Action loop rate [Hz]
       # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
       # +X toward the subject.
       # The CLIK's redundancy posture is built from it at launch.
       target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
-      # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
+      # @shared move_to_start.update_rate..physical_arrival_timeout_sec
     # @shared move_to_park
 
     # ---- THE FEEL (live: change between trials from the dashboard) ----
     free_move:  # admittance: the equilibrium moves at force / damping
-      # @shared free_move.damping_ns_per_m..smartpad_stiffness_n_per_m
+      # @shared free_move.damping_ns_per_m..debug_log_rate_hz
       rail_axis: "switch"  # the rail: horizontal or vertical as the rails block says, switched between trials
-      debug_log_enabled: false  # print force, speed and position twice a second while moving
-      debug_log_rate_hz: 2.0  # how often that line prints [Hz]
 
     # Runaway stop -- SPEED ONLY: the rail's ends bound the motion, so the distance check is off.
     free_move_safety:  # Runaway motion limits
@@ -113,5 +107,5 @@
       off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       quarters: [0, 1, 2, 3]  # every quarter (the centre-out cue lights only the cued end's), 0-3
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
-        go: [0, 255, 0, 0]  # free to move -- green
+        go: [0, 255, 0, 0]  # the go cue, and any direction cue -- green (no other cue uses it)
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)
