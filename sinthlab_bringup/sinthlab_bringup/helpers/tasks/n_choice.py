@@ -27,8 +27,8 @@ TASKS = [
         # setting, not tabs (rig results 2026-12-07, follow-up 4).
         paradigms=(("2", "2 choices"), ("3", "3"), ("4", "4"), ("5", "5"), ("6", "6"), ("7", "7"), ("8", "8")),
         paradigm_param="free_move.ray_layout", paradigm_tabs=False,
-        task_settings=("free_move.ray_layout", "n_choice.p_max", "n_choice.p_min", "n_choice.deplete", "n_choice.recover", "n_choice.start",
-                       "n_choice.end_tol_m", "free_move.ray_length_m"),
+        task_settings=("free_move.ray_layout", "n_choice.p_max", "n_choice.p_min", "n_choice.deplete",
+                       "n_choice.recover", "n_choice.start", "n_choice.end_tol_m", "free_move.ray_length_m"),
         # The asterisk (free_move.rail_axis, ray_layout, ray_length_m) is per-run.
         live=("n_choice.*",),
         outcomes=("choice", "choice_unrewarded"), steps=("choice",), plan="n_choice", plan_fields=("p",),
