@@ -96,7 +96,7 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/segments?factor=4&colors=0,255,0,0.0,255,0,0.0,255,0,0.0,255,0,0"],
+   [4.56, "go_1_preview", "/segments?factor=4&colors=0,255,0,0.0,0,0,0.0,255,0,0.0,0,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [5.01, "ring_off", "/off"],
    [5.1, "haptic", "on"],

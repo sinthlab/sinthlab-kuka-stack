@@ -19,7 +19,7 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
 1. **Park, then the start.** The trial starts at park (`trial_start`). The arm waits `move_to_park.hold_sec` (2 s), moves to the start pose (`at_start`) and hands over to the admittance (`fixture_active`).
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s), guarded (see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`. The guard stays on through the cue in step 3, so moving during the cue is an early touch too. The window counts only fresh, valid force readings: if the robot state stalls, it waits (`quiet_state_wait`, "No valid robot state" on the dashboard) until readings return.
 3. **The cue.** The goal is drawn now (`target`), and the ring shows it in green (`cue_preview`):
-   - **Either end:** the whole ring; `target` is `either`.
+   - **Either end:** both ends' quarters (left and right on Horizontal, down and up on Vertical), showing that either way pays; `target` is `either`.
    - **Restricted cued**, **Cued, can correct**, **Cued, one choice:** one end at random (never more than `centre_out.max_repeats` of the same end in a row); only that end's quarter lights (`centre_out.quarter_*`). **Restricted cued** also closes the other half of the rail (`closed_end`, marked first), so the arm can only move toward the cue.
    - **Free, Any direction:** the whole ring; `target` is `any`. **Free, Cued:** one direction (right, left, down, up) from shuffled blocks; its quarter lights.
 
@@ -63,7 +63,7 @@ The rail ends come from the monkey's profile (**Left**, **Right**, **Down**, **U
 
 | Tab (`centre_out.target`) | Cue | Rail | Wrong end | Use it |
 |---|---|---|---|---|
-| **Either end** (`either`, default) | Whole ring | Open | Both ends pay | Free choice: no direction cued |
+| **Either end** (`either`, default) | Both ends' quarters | Open | Both ends pay | Free choice: both directions shown, neither favoured |
 | **Restricted cued** (`restricted`) | Cued end's quarter | The other half closed | Cannot be reached | Following the cue with only one way to go |
 | **Cued, can correct** (`retry`) | Cued end's quarter | Open | `wrong_end`, nothing else; he can go on to the cued end | The first step with both directions open |
 | **Cued, one choice** (`cued`) | Cued end's quarter | Open | `reach_wrong`: no juice, parks at once | A real choice |
