@@ -34,7 +34,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 | `choice_unrewarded` | He reaches a rail's end and the draw does not pay | No | Wrong-choice tone (400 Hz); ring dark | Success (a completed choice; `rewarded` is 0) |
 | `response_timeout` | No rail end within `response_timeout_sec` | No | Silent; ring dark | Failure |
 | `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz); yellow flashes | Failure |
-| `safety_trip`, `smartpad_mismatch`, `go_cue_failed`, `stop_requested`, `paused` | A safety limit, the wrong SmartPad profile, an unconfirmed go cue, **Stop** or **Pause** | No | | Aborted |
+| `safety_trip`, `smartpad_mismatch`, `go_cue_failed`, `stop_requested`, `paused`, `arm_lost` | A safety limit, the wrong SmartPad profile, an unconfirmed go cue, **Stop**, **Pause** or [the arm lost](../../README.md#arm-lost) | No | | Aborted |
 
 Both kinds of choice count as success in `trials.csv`: the task has no wrong answer, only better and worse directions. Whether a choice paid is the `rewarded` column; whether it was a best direction is `chose_best`.
 

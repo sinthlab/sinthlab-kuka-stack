@@ -117,7 +117,7 @@ BUMP_GRASPED = ["grasp", "perturb_delay_start", "perturb_applied", "armed", "sna
 
 
 # Tokens that end a trial during the snatch's hold, before the arm leaves (`snatch` then never comes).
-SNATCH_ABORTS = ("safety_trip", "stop_requested", "paused")
+SNATCH_ABORTS = ("safety_trip", "stop_requested", "paused", "arm_lost")
 
 
 def snatch_or_release(tokens, got):

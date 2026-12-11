@@ -546,6 +546,14 @@ class App:
         if self.stopping and status.get("held") and self.runner.running():
             self.stopping = False
             self.runner.stop("the arm is parked and holding")
+        # The arm lost (actions/command_watch.py): ROS cannot move it, so the launch ends at once and the SmartPad app
+        # takes the arm.
+        if status.get("phase") == "arm_lost" and self.runner.running():
+            self.stopping = False
+            self.runner.emit(f"ARM LOST: {status.get('phase_arg')}. ROS cannot move the arm: ending the launch so the "
+                             "SmartPad app takes it and holds it. Clear the space around the arm, then choose Move to "
+                             "park on the SmartPad.", "error")
+            self.runner.stop("ROS lost control of the arm")
         # Calibrate: once the calibration is saved (or refused) and the arm holds at park, the launch ends.
         launch = self._run_launch
         if (launch is not None and launch.calibration and status.get("held") and self.runner.running()
@@ -829,7 +837,7 @@ class App:
                                f"({s.get('node')}). Stop it in its terminal first.")
         if not self.demo:
             # The arm must run this checkout's code: the settings come from here (install_check.py).
-            stale = install_check.problem(ex.REPO)
+            stale = install_check.problem(ex.REPO) or install_check.lbr_guard_problem()
             if stale:
                 raise RuntimeError(f"Not starting: {stale}")
             # Leftovers of an earlier run (e.g. an old ros2_control_node holding the FRI connection) make
@@ -958,6 +966,25 @@ class App:
         self.runner.emit(f"{'Resume' if resume else 'Pause'}: {msg}", "gui" if ok else "warn")
         if not ok:
             raise RuntimeError(msg)
+        return {"ok": True, "message": msg}
+
+    def park_now(self) -> dict:
+        """Park now, the emergency button: the orchestrator ends the trial and parks at once, quickly, even while Stop
+        waits for the arm to park (ExperimentControl, PARK NOW); the run then holds at park, paused. If the
+        orchestrator does not answer, the launch is ended instead, so the SmartPad app takes the arm (Move to park on
+        the SmartPad). If ROS has lost the arm, the orchestrator ends the run itself (phase arm_lost, _on_status)."""
+        exp = self.running_experiment()
+        if exp is None or not self.runner.running():
+            raise RuntimeError("nothing is running")
+        ok, msg = self.bridge.park_now(exp)
+        if not ok:
+            self.stopping = False
+            self.runner.emit(f"Park now: the orchestrator did not answer ({msg}). Ending the launch so the SmartPad app "
+                             "takes the arm: clear the space around it, then choose Move to park on the SmartPad.",
+                             "error")
+            self.runner.stop("Park now: the orchestrator did not answer")
+            return {"ok": True, "message": "the launch is ending; Move to park on the SmartPad"}
+        self.runner.emit(f"Park now: {msg}", "warn")
         return {"ok": True, "message": msg}
 
     def cancel_start(self) -> dict:
@@ -1300,6 +1327,8 @@ def make_handler(app: App):
                 return app.cancel_start()
             if path in ("/api/pause", "/api/resume"):
                 return app.pause(resume=path == "/api/resume")
+            if path == "/api/park_now":
+                return app.park_now()
             if path == "/api/select":           # the task selected on the page (the SmartPad settings sent)
                 return app.select(str(body.get("experiment", "")))
             if path == "/api/subject":

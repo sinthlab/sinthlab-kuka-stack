@@ -267,6 +267,7 @@ class AdmittanceMoveAction:
         self._f_hand = np.zeros(3)                      # tared hand force, every direction, filtered (the grip)
         self._disp = None                               # displace(): (eq0, offset, t0, duration, on_done)
         self._push = None                               # push(): (force, t_end, on_done)
+        self._command_log = None                        # report_commands_to(): each equilibrium published
 
         node.create_subscription(LBRState, state_topic, self._on_state, 1)
         self._pub = node.create_publisher(PoseStamped, cmd_topic, 1)
@@ -555,6 +556,10 @@ class AdmittanceMoveAction:
         self._open = (lo, hi)
         self._node.get_logger().info(f"Free move: rail open from {lo:+.3f} to {hi:+.3f} m this trial.")
 
+    def report_commands_to(self, fn) -> None:
+        """Report every equilibrium as it is published, [m, base frame] (actions/command_watch.py)."""
+        self._command_log = fn
+
     # ------------------------------------------------------------------ outputs
     def max_excursion_m(self) -> float:
         """Farthest the arm has been moved from where it was at the go cue [m] (the response time-out)."""
@@ -758,3 +763,5 @@ class AdmittanceMoveAction:
         cmd.pose.orientation.x, cmd.pose.orientation.y = float(qx), float(qy)
         cmd.pose.orientation.z, cmd.pose.orientation.w = float(qz), float(qw)
         self._pub.publish(cmd)
+        if self._command_log is not None:
+            self._command_log(xyz)

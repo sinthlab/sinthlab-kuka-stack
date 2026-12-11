@@ -41,7 +41,7 @@ The rewards come during the session (events `long_move` or `new_best`); the sess
 | `response_timeout` | Arm not moved more than `quiet_gate.move_m` within `response_timeout_sec` of the go | No | Silent; ring dark; parks at once, no hold | Failure |
 | `early_touch` | Hand on the apple in the quiet window | No | Early-touch tone (220 Hz); yellow flashes; quick park | Failure |
 | `smartpad_mismatch`, `go_cue_failed` | As in [Free Move](free-move.md#outcomes-and-reward), with "Z lock 2500, X/Y 1000, rot 120" | No | | Aborted |
-| `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | | Aborted |
+| `safety_trip`, `stop_requested`, `paused`, `arm_lost` | A safety limit, **Stop**, **Pause** or [the arm lost](../../README.md#arm-lost) | No | | Aborted |
 
 A run that ends with **Stop** is usually one session marked `stop_requested`: aborted in `trials.csv`, but its movements and rewards are all recorded.
 

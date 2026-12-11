@@ -155,7 +155,7 @@ def _node(monkeypatch, tmp_path, **over):
     cls = tg._free_move_node_class(monkeypatch)
     monkeypatch.setenv("SINTHLAB_DATA_DIR", str(tmp_path))
     node = kit.node_of(cls)
-    node._stopping = node._calibrating = node._cal_only = False
+    node._stopping = node._calibrating = node._cal_only = node._lost = False
     node._cal_rec = None
     node.experiment = "move_horizontal"
     params = {"tare_calibration.enabled": True, "tare_calibration.source": "saved", "tare_calibration.max_age_h": 4.0,

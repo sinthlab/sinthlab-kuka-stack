@@ -5,6 +5,7 @@
     <ns>/<orchestrator>/stop     std_srvs/Trigger                 end the trial NOW, park, and hold
     <ns>/<orchestrator>/pause    std_srvs/Trigger                 end the trial NOW, park, hold until resume
     <ns>/<orchestrator>/resume   std_srvs/Trigger                 start the next trial
+    <ns>/<orchestrator>/park_now std_srvs/Trigger                 park at once, from any state; then hold, paused
     ros2 param set <ns>/<orchestrator> <name> <value>             live parameters only
 
 LIVE PARAMETERS apply at the next trial boundary, never mid-trial, so each trial runs under one
@@ -23,6 +24,13 @@ PAUSE is Stop without the end: the same stop hooks end the trial at once (marked
 `stop_requested`) and park the arm, and begin_trial then holds at park, keeping the next trial, until
 RESUME starts it. The launch, FRI and the SmartPad app keep running throughout, so a pause costs no
 restart. Live changes made while paused apply from the resumed trial. Stop while paused ends the run.
+
+PARK NOW (the dashboard's emergency button) is Pause that does not wait: the orchestrator's park-now hooks end the
+trial at once (marked `park_now`, then `paused`) and send the arm to park at the quick retreat's speed, starting the
+park move again from where the arm is if one is already under way (Stop and Pause leave that one to finish), and
+the run then holds at park, paused (Resume continues, Stop ends). After Stop it parks the same way and the run still
+ends. An earned reward finishes, as with Pause. If ROS has lost the arm (actions/command_watch.py), no park move
+can help: the orchestrator ends the run instead (end_run, phase `arm_lost`) and the SmartPad app takes the arm.
 
 NSP SYNC. `on_event` is what TrialRecorder calls synchronously inside mark(); with
 `nsp_sync.enabled`, trial_start and trial_end each send the cabinet one UDP datagram, and so does
@@ -134,6 +142,7 @@ class ExperimentControl:
         self._pending: Dict[str, object] = {}               # accepted, applies at the next trial
         self._reloaders: List[Callable[[], None]] = []
         self._stop_hooks: List[Callable[[], None]] = []
+        self._park_hooks: List[Callable[[], None]] = []
         self._validators: List[Callable[[str, object, dict], Optional[str]]] = []
         self._immediate: Dict[str, Callable[[object], None]] = {}   # name -> apply(value), right away
         self._change_log: Optional[Callable[[str, object], None]] = None
@@ -157,6 +166,7 @@ class ExperimentControl:
         node.create_service(Trigger, "~/stop", self._on_stop)
         node.create_service(Trigger, "~/pause", self._on_pause)
         node.create_service(Trigger, "~/resume", self._on_resume)
+        node.create_service(Trigger, "~/park_now", self._on_park_now)
         node.add_on_set_parameters_callback(self._gate)
         node.create_timer(_HEARTBEAT_SEC, self._publish)
         self._publish()
@@ -216,6 +226,11 @@ class ExperimentControl:
     def on_stop_request(self, fn: Callable[[], None]) -> None:
         """Register the orchestrator's Stop: end the trial in progress at once and park."""
         self._stop_hooks.append(fn)
+
+    def on_park_now(self, fn: Callable[[], None]) -> None:
+        """Register the orchestrator's Park now: end the trial at once and park at the quick retreat's speed, even
+        if a park move is under way (module doc, PARK NOW)."""
+        self._park_hooks.append(fn)
 
     def stop_token(self) -> str:
         """The outcome the orchestrator's stop hook marks the interrupted trial with: `paused` for a pause,
@@ -524,6 +539,25 @@ class ExperimentControl:
                     except Exception as exc:
                         self._log.error(f"pause (stop hook) failed: {exc}")
             response.message = "pausing: the trial ends now, the arm parks, then holds until Resume"
+        self._publish()
+        return response
+
+    def _on_park_now(self, request, response):
+        """Park now (module doc): paused unless stopped, then the park-now hooks, whatever the run is doing."""
+        response.success = True
+        if self._held:
+            response.message = "already holding at park"
+        else:
+            if not self._stopped:
+                self._paused, self._pause_note = True, None
+            self._log.warn("PARK NOW requested: ending the trial and moving to park at once; then holding.")
+            for fn in self._park_hooks:
+                try:
+                    fn()
+                except Exception as exc:
+                    self._log.error(f"park now hook failed: {exc}")
+            response.message = ("parking now; the run then ends" if self._stopped else
+                                "parking now; then holding at park until Resume")
         self._publish()
         return response
 

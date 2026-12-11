@@ -26,6 +26,8 @@ const PHASE_TEXT = {
   early_touch: "Early touch. Trial unrewarded. Parking before the penalty wait",
   response_timeout: "Response timed out. Trial unrewarded. Moving to park",
   stopped: "Stopped. Holding at park", cue_audio_end: null,
+  park_now: "Park now. Ending the trial and moving to park",
+  arm_lost: "ROS lost the arm. Launch ending: choose Move to park on the SmartPad",
   paused: "Pausing. Ending the trial and moving to park", paused_held: "Paused at park. Press Resume to continue",
   // The pre-task calibration (tare_calibration): at Start, before the monkey is in.
   tare_calibration: "Calibrating at the start pose. Keep clear of the apple",
@@ -377,6 +379,8 @@ function renderControls() {
   $("#btn-pause").disabled = !s || stopping;
   $("#btn-pause").textContent = paused ? "▶ Resume" : "⏸ Pause";
   $("#btn-pause").classList.toggle("primary", paused);
+  $("#btn-park").classList.toggle("hidden", !mine);
+  $("#btn-park").disabled = !s || !!s.held;
   const showStatus = !!(s || r.state !== "idle");
   if (showStatus === $("#status-card").classList.contains("hidden")) {
     $("#status-card").classList.toggle("hidden", !showStatus);
@@ -400,6 +404,7 @@ function renderControls() {
   const pl = $("#pill-run");
   pl.title = pending ? pending.message : "Experiment state";
   if (stopping) { pl.className = "pill warn"; pl.textContent = "Stopping…"; }
+  else if (s && s.phase === "arm_lost") { pl.className = "pill err"; pl.textContent = `Arm lost · ${expLabel(s.experiment)}`; }
   else if (s && s.phase === "park_mismatch") { pl.className = "pill warn"; pl.textContent = `Refused · ${expLabel(s.experiment)}`; }
   else if (s && s.held && s.paused && s.pause_note === "calibrated") { pl.className = "pill pause"; pl.textContent = `Calibrated, waiting · ${expLabel(s.experiment)}`; }
   else if (s && s.held && s.paused) { pl.className = "pill pause"; pl.textContent = `Paused · ${expLabel(s.experiment)}`; }
@@ -408,7 +413,7 @@ function renderControls() {
   else if (mine) { pl.className = "pill warn"; pl.textContent = `Starting ${exp(r.experiment)?.label ?? ""}…`; }
   else if (pending) { pl.className = "pill warn"; pl.textContent = `Waiting for the SmartPad · ${pending.task}`; }
   else { pl.className = "pill"; pl.textContent = r.exit_code != null ? `Idle (last exit ${r.exit_code})` : "Idle"; }
-  const fault = (!a.ros.available && !a.ros.demo) || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));
+  const fault = (!a.ros.available && !a.ros.demo) || (s && ["safety_trip", "park_mismatch", "arm_lost"].includes(s.phase));
   setLamp(fault ? "err" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
     : pl.classList.contains("warn") ? "warn" : "idle", !a.ros.available && !a.ros.demo ? `ROS not available · ${pl.textContent}` : pl.textContent);
 
@@ -423,6 +428,7 @@ function renderControls() {
   if (s && s.held && s.paused && s.pause_note === "calibration_failed") { msg = "Calibration failed: the force reading at the start pose was not steady, or not valid throughout the hold (someone touched the apple, the arm had not settled, or the robot state dropped out). Keep clear of it and press Resume to try again. The log has the reason."; }
   if (s && s.phase === "tare_calibration" && !s.held) { msg = "Calibrating: the arm goes to the start pose and holds still for a few seconds. Keep clear of the apple."; }
   if (s && s.phase === "park_mismatch") { msg = `First move refused: ${s.phase_arg}.`; }
+  if (s && s.phase === "arm_lost") { msg = `ROS lost control of the arm (${s.phase_arg}). The launch is ending so the SmartPad app holds the arm. Clear the space around it, then choose Move to park on the SmartPad.`; }
   if (s && s.phase === "early_touch") { msg = "Early touch. The apple moved before the go cue. The trial ends without reward. The arm parks and waits before the next trial."; }
   bn.className = msg ? cls : "banner hidden"; bn.textContent = msg;
 
@@ -464,7 +470,7 @@ function renderStatus() {
   renderRunStats();
   const s = statusLive();
   $("#st-trial").textContent = s ? s.trial || "–" : "–";
-  const phaseName = s ? (s.held && !["park_mismatch", "tare_saved", "tare_not_saved"].includes(s.phase) ? (s.paused ? (s.pause_note ? `paused_${s.pause_note}` : "paused_held") : "stopped") : s.phase) : null;
+  const phaseName = s ? (s.held && !["park_mismatch", "tare_saved", "tare_not_saved", "arm_lost"].includes(s.phase) ? (s.paused ? (s.pause_note ? `paused_${s.pause_note}` : "paused_held") : "stopped") : s.phase) : null;
   const text = s ? ((PHASE_TEXT_BY_EXP[s.experiment] || {})[phaseName] ?? PHASE_TEXT[phaseName] ?? phaseName) : "Not running";
   $("#st-phase").textContent = text;
   $("#st-phase-t").textContent = s ? `${Math.max(0, (Date.now() / 1000 - s.phase_t)).toFixed(0)} s` : "–";
@@ -1759,6 +1765,7 @@ async function init() {
     act(() => api(paused ? "/api/resume" : "/api/pause", {}).then((r) => ({ ...r, message: "" })),
         paused ? "Resuming: the next trial starts" : "Pausing: the trial ends, the arm parks and waits for Resume");
   };
+  $("#btn-park").onclick = () => act(() => api("/api/park_now", {}), "Park now: the trial ends and the arm parks");
   $("#btn-validate").onclick = () => act(() => api("/api/validate", {}), "Validating recording. See the log for details.");
   $("#btn-reset-edits").onclick = async () => { await act(() => api(`/api/params/${S.selected}/reset`, {}), "Edits cleared"); loadParams(S.selected, true); };
   document.querySelectorAll(".tab[data-tab]").forEach((t) => t.onclick = () => { S.tab = t.dataset.tab; store.set("tab", S.tab); renderParams(true); });

@@ -16,10 +16,16 @@ deactivate is not ``active``. So this action POLLS ``list_controllers`` until ev
 the state the switch needs -- to activate: ``inactive``; to deactivate: ``active`` -- and only then
 switches. A controller already in its target state is left out of the request. A rejected switch is
 retried while ``load_timeout_sec`` lasts, and the states are logged if it still fails.
+
+``before`` (optional) runs as the switch starts, a list_controllers round trip ahead of the switch itself. The
+switch back to the joint controller passes ParkMove.hold_commanded: lbr's joint controller keeps the last
+command it ever received, across deactivation, and writes it the moment it is active again. Without a fresh one
+that is the last start move's end, the start pose, so every park after a reach first pulled the arm back toward
+the start (toward the monkey) for the few cycles before the park move's first setpoint.
 """
 from __future__ import annotations
 
-from typing import Callable, List
+from typing import Callable, List, Optional
 
 from rclpy.duration import Duration
 from rclpy.node import Node as rclpyNode
@@ -31,8 +37,10 @@ class SwitchControllerAction:
 
     def __init__(self, node: rclpyNode, *, activate: List[str], deactivate: List[str],
                  on_complete: Callable[[], None], name: str = "switch_controller",
-                 load_timeout_sec: float = 20.0, poll_period_sec: float = 0.3) -> None:
+                 load_timeout_sec: float = 20.0, poll_period_sec: float = 0.3,
+                 before: Optional[Callable[[], None]] = None) -> None:
         self._node = node
+        self._before = before
         self._activate = list(activate)
         self._deactivate = list(deactivate)
         self._on_complete = on_complete
@@ -66,6 +74,11 @@ class SwitchControllerAction:
             )
             return
         self._busy = True
+        if self._before is not None:
+            try:
+                self._before()
+            except Exception as exc:
+                self._node.get_logger().error(f"{self._name}: before the switch: {exc}")
         # Poll until the controllers we touch are loaded, THEN switch (see module docstring).
         self._deadline = self._node.get_clock().now() + Duration(seconds=self._load_timeout)
         self._list_pending = False

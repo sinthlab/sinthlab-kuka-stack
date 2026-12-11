@@ -1,0 +1,32 @@
+diff --git a/lbr_fri_ros2/src/guards/command_guard.cpp b/lbr_fri_ros2/src/guards/command_guard.cpp
+index a44982b..ab79889 100644
+--- a/lbr_fri_ros2/src/guards/command_guard.cpp
++++ b/lbr_fri_ros2/src/guards/command_guard.cpp
+@@ -49,17 +49,23 @@ bool CommandGuard::command_in_velocity_limits_(const_idl_state_t_ref lbr_state)
+     prev_measured_joint_position_ = lbr_state.measured_joint_position;
+     return true;
+   }
++  // sinthlab patch (sinthlab-kuka-stack, patches/lbr_fri_ros2/): always move the reference on. Upstream kept the
++  // previous sample after a violation, so one fast sample (a hand yanking the arm, a late FRI packet) latched the
++  // check: every later command was replaced by the measured position, which under the cabinet's Cartesian
++  // impedance leaves no spring at all (the arm goes limp) until ROS restarts. Now only that sample's command is
++  // replaced.
++  const auto prev = prev_measured_joint_position_;
++  prev_measured_joint_position_ = lbr_state.measured_joint_position;
+   for (std::size_t i = 0; i < lbr_state.measured_joint_position.size(); ++i) {
+-    if (std::abs(prev_measured_joint_position_[i] - lbr_state.measured_joint_position[i]) / dt >
+-        parameters_.max_velocities[i]) {
++    if (std::abs(prev[i] - lbr_state.measured_joint_position[i]) / dt > parameters_.max_velocities[i]) {
+       RCLCPP_ERROR_STREAM(rclcpp::get_logger(LOGGER_NAME),
+                           ColorScheme::ERROR << "Velocity not in limits for joint '"
+-                                             << parameters_.joint_names[i].c_str() << "'"
++                                             << parameters_.joint_names[i].c_str()
++                                             << "' (sinthlab no-latch guard: this command only)"
+                                              << ColorScheme::ENDC);
+       return false;
+     }
+   }
+-  prev_measured_joint_position_ = lbr_state.measured_joint_position;
+   return true;
+ }
+ 

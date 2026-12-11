@@ -9,6 +9,12 @@ start pose) and the controller YAMLs from there, while the dashboard shows and s
 installed orchestrators, package modules, launch files and git-tracked config files with the checkout's, and
 refuses to start if they differ. A --symlink-install build links straight to the checkout, so it always
 matches.
+
+THE LBR STACK'S COMMAND GUARD (lbr_guard_problem). Upstream lbr_fri_ros2 (jazzy-v2.4.3) latches its velocity
+check: after one fast joint sample it replaces every later ROS command with the measured position, and under the
+cabinet's Cartesian impedance the arm goes limp until ROS restarts (a monkey's early grab, 2026-12-11). This repo's
+patch (patches/lbr_fri_ros2/, tools/apply_lbr_patches.sh) replaces only that one command. Start is refused while
+the lbr_fri_ros2 library the launch would load lacks it: its error message carries GUARD_MARK.
 """
 from __future__ import annotations
 
@@ -18,14 +24,36 @@ from pathlib import Path
 from typing import List, Optional, Tuple
 
 PACKAGE = "sinthlab_bringup"
+LBR_PACKAGE = "lbr_fri_ros2"
+GUARD_MARK = b"sinthlab no-latch guard"     # in the patched library's error message (patches/lbr_fri_ros2/)
 
 
-def installed_prefix() -> Optional[Path]:
-    """The install prefix `ros2 launch` resolves sinthlab_bringup from: the first on AMENT_PREFIX_PATH."""
+def installed_prefix(package: str = PACKAGE) -> Optional[Path]:
+    """The install prefix `ros2 launch` resolves `package` from: the first on AMENT_PREFIX_PATH."""
     for p in os.environ.get("AMENT_PREFIX_PATH", "").split(os.pathsep):
-        if p and (Path(p) / "share" / PACKAGE).is_dir():
+        if p and (Path(p) / "share" / package).is_dir():
             return Path(p)
     return None
+
+
+def lbr_guard_problem() -> Optional[str]:
+    """None if the lbr_fri_ros2 library the launch would load has this repo's command-guard fix (module doc), or
+    if there is no lbr_fri_ros2 on AMENT_PREFIX_PATH to check (no ROS here); else why not, and what to do."""
+    prefix = installed_prefix(LBR_PACKAGE)
+    if prefix is None:
+        return None
+    libs = sorted((prefix / "lib").glob(f"lib{LBR_PACKAGE}*.so*"))
+    if not libs:
+        return None
+    try:
+        if any(GUARD_MARK in lib.read_bytes() for lib in libs):
+            return None
+    except OSError as exc:
+        return f"cannot read {libs[0]} to check the lbr_fri_ros2 command-guard fix ({exc})"
+    ws = prefix.parent.parent if prefix.parent.name == "install" else prefix.parent
+    return (f"the lbr_fri_ros2 in {prefix} lacks this repo's command-guard fix: without it a fast tug on the apple "
+            f"can leave the arm limp, out of ROS's control, until the run restarts (README, Building the Stack, step 4). "
+            f"Apply it and rebuild: tools/apply_lbr_patches.sh {ws}, then restart the dashboard")
 
 
 def _site_package(prefix: Path) -> Optional[Path]:
