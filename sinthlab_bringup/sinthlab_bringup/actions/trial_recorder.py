@@ -15,7 +15,7 @@ Used by the free-move orchestrator (every task). What it guarantees:
   * WRITES INCREMENTALLY, so a crash or Ctrl-C loses at most the last fraction of a second.
   * NEVER OVERWRITES. Each trial's files are named by the time and the trial number,
     robot_trajectory_<YYYYMMDD_HHMMSS>_<trial>.csv (+ .meta.json), and created exclusively: a name already
-    taken gets -2, -3, ... rather than replacing an earlier trial. The sidecar is written to a temporary file
+    taken gets _2, _3, ... rather than replacing an earlier trial. The sidecar is written to a temporary file
     and swapped in, so a kill mid-write leaves the previous version, never half a JSON file.
 
 It is a class the orchestrator owns, not a separate node: events are direct calls with no topic hop or
@@ -96,10 +96,10 @@ def write_json(path: str, obj) -> None:
 def _create_trial_file(folder: str, stamp: str, trial_index: int):
     """(path, open file) for a new trial's CSV: robot_trajectory_<stamp>_<trial>.csv, created exclusively ("x"),
     so no earlier trial is ever replaced. Two starts in one second for the same trial number (a restart) get
-    -2, -3, ...; the sidecar takes the same stem."""
+    _2, _3, ...; the sidecar takes the same stem. "_" sorts after "." so the restart lists after the original."""
     base = f"robot_trajectory_{stamp}_{int(trial_index):03d}"
     for n in range(1, 1000):
-        path = os.path.join(folder, f"{base}{'' if n == 1 else f'-{n}'}.csv")
+        path = os.path.join(folder, f"{base}{'' if n == 1 else f'_{n}'}.csv")
         try:
             return path, open(path, "x", newline="")
         except FileExistsError:
