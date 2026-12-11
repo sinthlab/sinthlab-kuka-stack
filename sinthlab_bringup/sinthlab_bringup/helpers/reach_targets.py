@@ -4,7 +4,7 @@ A rail has two ends, named by where they are (actions/centre_out.END_NAMES): ("d
 Vertical's rail, ("left", "right") on Move Horizontal's, ("min", "max") otherwise; the first is the
 rail_min_m end. centre_out.target picks the trial's goal:
 
-    either      both ends are goals                                (a free choice: the whole ring lit)
+    either      both ends are goals                                (a free choice: both ends' quarters lit)
     restricted  RESTRICTED CUED: one end per trial, drawn at random  (the cued end's quarter lit; the arm
                 (never more than max_repeats of the same end in a     can only move toward it)
                 row), the other half of the rail CLOSED
