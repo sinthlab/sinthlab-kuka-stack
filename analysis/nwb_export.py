@@ -22,6 +22,9 @@ SYNC  (reward_and_sync_box/README.md, "Sync: TTL pulses to the NSP")
   the robot's trial_start / trial_end events (their wall-clock times), and a straight line
   t_nsp = slope * t_wall + intercept is fitted to the matched pairs (offset and clock drift). Every
   robot time in the file is converted with it, so the whole file runs on the NSP's clock.
+  The export refuses (with the reason) rather than write a fit it cannot vouch for: a robot event inside the
+  NSP recording with no edge (a lost pulse, or the host clock stepped mid-run), or trials so regular that the
+  run shifted by whole trials would line up nearly as well (align()).
   Output 3 pulses once per run, before trial 1 (experiment start); its edges (default
   ainp4) are stored as they are, not used for the fit. A missing experiment start channel is noted, not
   an error.
@@ -400,6 +403,17 @@ def rising_edges(raw, stream: dict, k: int, threshold_v: float, progress: Option
 
 # ----------------------------------------------------------------------------------------- sync
 
+# How align() picks the offset (see its doc). A runner-up alignment that matches at least AMBIGUOUS_MATCHED of the
+# best one's events, with residuals under AMBIGUOUS_RMS times the best one's (never under AMBIGUOUS_RMS_FLOOR_MS,
+# the scale of the pulses' own latency jitter), is "nearly as good": the export refuses rather than guess.
+SEED_EVENTS = 40                 # robot events per line, spread over the run, whose pairings seed the offsets
+REFINED = 8                      # the best-scoring distinct offsets that get a full fit
+AMBIGUOUS_MATCHED = 0.8
+AMBIGUOUS_RMS = 3.0
+AMBIGUOUS_RMS_FLOOR_MS = 1.0
+_MAX_PAIRS = 20_000_000          # robot x NSP differences scored per line; a longer run is scored on a sample
+
+
 @dataclass
 class Sync:
     slope: float
@@ -409,6 +423,7 @@ class Sync:
     max_ms: float
     unmatched_robot: Dict[str, int] = field(default_factory=dict)
     unmatched_nsp: Dict[str, int] = field(default_factory=dict)
+    runner_up: Optional[dict] = None                 # the next-best distinct alignment: matched, rms_ms, shift_s
 
     def nsp_time(self, t_wall):
         return self.slope * np.asarray(t_wall, dtype=np.float64) + self.intercept
@@ -417,7 +432,8 @@ class Sync:
         return {"matched": {k: len(v) for k, v in self.pairs.items()},
                 "unmatched_robot_events": self.unmatched_robot, "unmatched_nsp_edges": self.unmatched_nsp,
                 "drift_ppm": round((self.slope - 1.0) * 1e6, 2), "rms_ms": round(self.rms_ms, 3),
-                "max_ms": round(self.max_ms, 3), "slope": self.slope, "intercept": self.intercept}
+                "max_ms": round(self.max_ms, 3), "slope": self.slope, "intercept": self.intercept,
+                "runner_up": self.runner_up}
 
 
 def _match(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], slope: float, intercept: float,
@@ -439,50 +455,134 @@ def _match(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], slope: floa
     return out
 
 
-def align(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], coarse_tol: float = 0.5,
-          tol: float = 0.05) -> Sync:
-    """Fit t_nsp = slope * t_wall + intercept from the sync edges (see the module doc).
+def _spread(t: np.ndarray, n: int) -> np.ndarray:
+    """At most n of the times, evenly spread from the first to the last."""
+    return t if len(t) <= n else t[np.unique(np.linspace(0, len(t) - 1, n).round().astype(int))]
 
-    The offset is found by trying every robot/NSP pairing of the first edges on each line and keeping
-    the one under which the most events line up (within coarse_tol); a straight line is then fitted
-    and the events re-matched within tol."""
-    cands = []
-    for line in robot:
-        for t in robot[line][:20]:
-            for n in nsp.get(line, np.array([])):
-                cands.append(float(n - t))
-    if not cands:
-        raise ExportError("no sync edges to match: " + ", ".join(
-            f"{line}: {len(robot[line])} robot events, {len(nsp.get(line, []))} NSP edges" for line in robot))
-    sample = {line: (rt if len(rt) <= 100 else rt[np.linspace(0, len(rt) - 1, 100).astype(int)])
-              for line, rt in robot.items()}          # scoring on a sample keeps long sessions fast
-    best, best_key = None, None
-    for off in np.unique(np.round(cands, 3)):
-        m = _match(sample, nsp, 1.0, off, coarse_tol)
-        n = sum(len(v) for v in m.values())
-        resid = sum(abs(b - a - off) for v in m.values() for a, b in v)
-        key = (n, -resid)
-        if best_key is None or key > best_key:
-            best, best_key = off, key
-    slope, intercept = 1.0, best
-    for _ in range(3):
-        m = _match(robot, nsp, slope, intercept, coarse_tol if _ == 0 else tol)
+
+def _offsets(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], coarse_tol: float) -> List[float]:
+    """Candidate offsets (t_nsp - t_wall), best first, at most REFINED of them and each more than coarse_tol from
+    the others. The candidates pair robot events spread over the whole run (not only its first trials, which an
+    NSP recording started late does not have) with every NSP edge on the same line; each is scored by how many
+    of all robot x NSP differences on a line fall within coarse_tol of it, i.e. how many events it lines up."""
+    seeds, diffs = [], []
+    for line, rt in robot.items():
+        rt = np.sort(np.asarray(rt, dtype=np.float64))
+        nt = np.asarray(nsp.get(line, []), dtype=np.float64)
+        if not len(rt) or not len(nt):
+            continue
+        seeds.append((nt[None, :] - _spread(rt, SEED_EVENTS)[:, None]).ravel())
+        diffs.append((nt[None, :] - _spread(rt, max(1, _MAX_PAIRS // len(nt)))[:, None]).ravel())
+    if not seeds:
+        return []
+    cands = np.unique(np.round(np.concatenate(seeds), 3))
+    d = np.sort(np.concatenate(diffs))
+    score = np.searchsorted(d, cands + coarse_tol, "right") - np.searchsorted(d, cands - coarse_tol, "left")
+    picked: List[float] = []
+    for k in np.argsort(-score, kind="stable"):
+        if all(abs(cands[k] - p) > coarse_tol for p in picked):
+            picked.append(float(cands[k]))
+            if len(picked) == REFINED:
+                break
+    return picked
+
+
+def _fit(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], offset: float, coarse_tol: float,
+         tol: float) -> Tuple[float, float, Dict[str, List[Tuple[float, float]]], np.ndarray]:
+    """From an offset, a straight-line fit: matched within coarse_tol, fitted, then re-matched within tol."""
+    slope, intercept = 1.0, offset
+    for it in range(3):
+        m = _match(robot, nsp, slope, intercept, coarse_tol if it == 0 else tol)
         pts = np.array([p for v in m.values() for p in v])
         if len(pts) >= 2 and np.ptp(pts[:, 0]) > 1.0:
             slope, intercept = np.polyfit(pts[:, 0], pts[:, 1], 1)
         elif len(pts):
             intercept = float(np.mean(pts[:, 1] - pts[:, 0]))
     m = _match(robot, nsp, slope, intercept, tol)
-    pts = np.array([p for v in m.values() for p in v])
-    n_robot = sum(len(v) for v in robot.values())
-    if len(pts) < 2 or len(pts) < 0.5 * min(n_robot, sum(len(v) for v in nsp.values())):
-        raise ExportError(
-            f"the sync edges do not line up with the robot events ({len(pts)} matched of {n_robot} robot "
-            "events): check the NSP recording belongs to this run and that the sync channels are right")
+    pts = np.array([p for v in m.values() for p in v]).reshape(-1, 2)
     res = (pts[:, 1] - (slope * pts[:, 0] + intercept)) * 1e3
-    return Sync(float(slope), float(intercept), m, float(np.sqrt(np.mean(res ** 2))), float(np.max(np.abs(res))),
+    return float(slope), float(intercept), m, res
+
+
+def _missing(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], fit: tuple, tol: float) -> List[Tuple[str, float]]:
+    """The robot events a fit leaves without an edge although they fall inside the NSP recording's span (its first
+    to its last sync edge): (line, t_wall). Events before or after it are expected (Central started late or
+    stopped early)."""
+    slope, intercept, m, _ = fit
+    edges = np.concatenate([np.asarray(nsp.get(line, []), dtype=np.float64) for line in robot])
+    lo, hi = float(edges.min()) - tol, float(edges.max()) + tol
+    out = []
+    for line, rt in robot.items():
+        matched = {a for a, _ in m[line]}
+        out += [(line, float(t)) for t in rt if float(t) not in matched and lo <= slope * t + intercept <= hi]
+    return out
+
+
+def _rms(res: np.ndarray) -> float:
+    return float(np.sqrt(np.mean(res ** 2))) if len(res) else float("inf")
+
+
+def align(robot: Dict[str, np.ndarray], nsp: Dict[str, np.ndarray], coarse_tol: float = 0.5,
+          tol: float = 0.05) -> Sync:
+    """Fit t_nsp = slope * t_wall + intercept from the sync edges (see the module doc).
+
+    The offset is searched over pairings of robot events spread across the whole run with every NSP edge on the
+    same line (_offsets); the best few distinct offsets each get a straight-line fit, and the one that matches
+    the most events (then the smallest residuals) wins. It is refused (ExportError) when:
+      * too few events match: the recording is not this run's, or the channels are wrong;
+      * a different alignment fits nearly as well (AMBIGUOUS_*): trials so regular that the run could be shifted
+        by whole trials and still line up, which happens when the NSP recording lacks the run's first or last
+        trials. The fit would look clean and be wrong by whole trials;
+      * a robot event inside the NSP recording's span has no edge: a pulse missing, or the robot's wall clock
+        stepped mid-run. Either way part of the run would be on the wrong clock. Robot events before the
+        recording's first edge or after its last (Central started late or stopped early) are expected and allowed.
+    """
+    robot = {line: np.sort(np.asarray(t, dtype=np.float64)) for line, t in robot.items()}
+    offsets = _offsets(robot, nsp, coarse_tol)
+    if not offsets:
+        raise ExportError("no sync edges to match: " + ", ".join(
+            f"{line}: {len(robot[line])} robot events, {len(nsp.get(line, []))} NSP edges" for line in robot))
+    fits = sorted((_fit(robot, nsp, off, coarse_tol, tol) for off in offsets),
+                  key=lambda f: (-len(f[3]), _rms(f[3])))
+    slope, intercept, m, res = fits[0]
+    n_robot = sum(len(v) for v in robot.values())
+    n_nsp = sum(len(nsp.get(line, [])) for line in robot)
+    if len(res) < 2 or len(res) < 0.5 * min(n_robot, n_nsp):
+        raise ExportError(
+            f"the sync edges do not line up with the robot events ({len(res)} matched of {n_robot} robot "
+            "events): check the NSP recording belongs to this run and that the sync channels are right")
+    rms = _rms(res)
+    every = np.concatenate([v for v in robot.values() if len(v)])
+    t0 = float(every.min())
+    missing = _missing(robot, nsp, fits[0], tol)
+    if missing:
+        shown = ", ".join(f"{line} at {t - t0:.1f} s" for line, t in missing[:5])
+        raise ExportError(
+            f"{len(missing)} robot event(s) inside the NSP recording have no sync edge ({shown}"
+            f"{', ...' if len(missing) > 5 else ''}; seconds from the run's first event). Either pulses were "
+            "lost or the robot's wall clock stepped during the run; part of the run cannot be put on the NSP clock")
+
+    # The runner-up: the best other fit that is a different alignment (shifted by more than coarse_tol mid-run)
+    # and would itself pass the check above. One that pairs every robot event with every NSP edge cannot be a
+    # shifted copy of the run, so it stands whatever the runner-up.
+    mid = float(np.median(every))
+    runner_up = None
+    for f in fits[1:]:
+        shift = (f[0] * mid + f[1]) - (slope * mid + intercept)
+        if abs(shift) > coarse_tol and len(f[3]) and not _missing(robot, nsp, f, tol):
+            runner_up = {"matched": int(len(f[3])), "rms_ms": round(_rms(f[3]), 3), "shift_s": round(float(shift), 3)}
+            break
+    complete = len(res) == n_robot == n_nsp
+    if runner_up and not complete and (runner_up["matched"] >= AMBIGUOUS_MATCHED * len(res) and
+                                       runner_up["rms_ms"] < AMBIGUOUS_RMS * max(rms, AMBIGUOUS_RMS_FLOOR_MS)):
+        raise ExportError(
+            f"the sync edges fit two alignments nearly equally well: {len(res)} events matched with "
+            f"{rms:.1f} ms rms, or {runner_up['matched']} with {runner_up['rms_ms']:.1f} ms rms shifted by "
+            f"{runner_up['shift_s']:+.1f} s. The trials are too regular to tell which trial each pulse belongs to "
+            "(likely the NSP recording lacks the run's first or last trials); the export will not guess")
+    return Sync(slope, intercept, m, rms, float(np.max(np.abs(res))),
                 {line: int(len(robot[line]) - len(m[line])) for line in robot},
-                {line: int(len(nsp.get(line, [])) - len(m[line])) for line in robot})
+                {line: int(len(nsp.get(line, [])) - len(m[line])) for line in robot}, runner_up)
 
 
 # ------------------------------------------------------------------------------------------ NWB
