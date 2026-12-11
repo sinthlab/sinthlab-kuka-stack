@@ -51,6 +51,11 @@
 //  Every clearance hole and slot takes up to M5, so the brackets print the same for any size.
 //  Print the pads and saddle with 6 walls so the screws bite into solid plastic.
 //
+//  Status (2026-12-11): brackets and hood v1 fitted on the robot. The v1 hood print failed
+//  where the dome starts to narrow, so v1 is the straight dome only, cut clean at its open end,
+//  with no neck, collar or saddle. The fit is good. Planned v2: neck + collar as a separate short
+//  piece that screws to the dome's open end, sized once the loom is bought.
+//
 //  Numbers marked EST come from photos (2026-12-10). Re-render after any change:
 //       openscad -D 'part="hood"' -o hood.stl base_port_cover.scad
 // =====================================================================
