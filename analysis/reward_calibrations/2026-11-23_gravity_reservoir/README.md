@@ -17,4 +17,4 @@ Things to know:
 - **Every opening costs about 0.45 mL** before the width counts (the fits' intercepts: 0.46 mL for one pulse, 0.60 for two, 0.70 for three): a 30 ms single pulse still gave 0.5 mL in the pilot. So more pulses give more juice for the same valve time, and the smallest reward is about 0.5 mL.
 - **The reservoir level matters**: the pilot (`pilot.csv`, earlier, fuller reservoir, 20 rewards per batch) gave 0.82–0.87 mL at 100 ms against 0.78 mL here, 5–10 % more. Read these volumes as ±10 %.
 - **Bursts were calibrated with a 100 ms gap**; the task YAMLs' default `reward_pulse.gap_ms` is 300. The dashboard warns when a burst's gap differs from its calibration.
-- Widths outside a profile's range are extrapolated along its straight-line fit and marked as such.
+- Widths outside a profile's range are extrapolated from the calibrated end along its straight-line fit's slope, and marked as such (`reward_calibration.volume_for`, the one rule for the dashboard, the Check job and the CLI). The shipped `reward_pulse.pulse_ms` of 500 ms is outside the single-pulse range: about 2.00 mL, extrapolated. A sweep that reaches 500 ms is needed.

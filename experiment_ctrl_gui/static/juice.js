@@ -1,6 +1,28 @@
 // Juice: mL from the valve calibration (GET /api/reward/calibration; reward_volume.py does the same sums in
-// Python). Pure functions of their arguments, loaded before app.js, which passes the calibration in.
+// Python). Pure functions of their arguments, loaded before app.js and calib.js, which pass the calibration in.
 // sinthlab_bringup/test/test_juice_estimate.py runs them under Node.
+
+// THE REWARD VOLUME for one profile and width: {ul, extrapolated}. The rule, and why it extrapolates rather than
+// clamps, is analysis/reward_calibration.py's volume_for, which this mirrors line for line: the profile's model
+// inside the calibrated widths (interp: segments between the per-width means; linear: the fitted line); outside,
+// from the calibrated end along the fit's slope; never below 0. One table of cases
+// (sinthlab_bringup/test/golden/reward_volume_cases.json) is checked against both.
+function profileVolume(p, ms) {
+  ms = Number(ms);
+  const interp = (p.model || "interp") === "interp", pts = p.points, s = p.slope_ul_per_ms, c = p.intercept_ul;
+  const [lo, hi] = p.valid_width_ms;
+  const [w0, v0] = interp ? pts[0] : [lo, s * lo + c], [w1, v1] = interp ? pts[pts.length - 1] : [hi, s * hi + c];
+  let ul;
+  if (ms < w0) ul = v0 + s * (ms - w0);
+  else if (ms > w1) ul = v1 + s * (ms - w1);
+  else if (interp) {
+    let i = 0;
+    while (i < pts.length - 2 && ms > pts[i + 1][0]) i++;
+    const [a, va] = pts[i], [b, vb] = pts[Math.min(i + 1, pts.length - 1)];
+    ul = b === a ? va : va + (vb - va) * (ms - a) / (b - a);
+  } else ul = s * ms + c;
+  return { ul: Math.max(ul, 0), extrapolated: !(ms >= lo && ms <= hi) };
+}
 
 function fmtMl(v) { return v == null ? "–" : v === 0 ? "0 mL" : v >= 100 ? `${Math.round(v)} mL` : `${v.toFixed(v < 10 ? 2 : 1)} mL`; }
 
@@ -9,19 +31,15 @@ function fmtMl(v) { return v == null ? "–" : v === 0 ? "0 mL" : v >= 100 ? `${
 function rewardVolumeFrom(cal, ms, count = 1, gap = null) {
   const p = ((cal && cal.profiles) || []).find((x) => x.burst === Number(count));
   if (!p) return { ml: null, status: "none", note: cal && cal.set ? `no calibration for ${count} pulse(s)` : "no reward calibration" };
-  const [lo, hi] = p.valid_width_ms; ms = Number(ms);
-  let ul, status = "calibrated", note = "";
-  if (ms >= lo && ms <= hi) {
-    const pts = p.points; let i = 0;
-    while (i < pts.length - 2 && ms > pts[i + 1][0]) i++;
-    const [w0, v0] = pts[i], [w1, v1] = pts[i + 1];
-    ul = v0 + (v1 - v0) * (ms - w0) / (w1 - w0);
-  } else { ul = p.slope_ul_per_ms * ms + p.intercept_ul; status = "extrapolated"; note = `calibrated ${lo}–${hi} ms`; }
+  const [lo, hi] = p.valid_width_ms;
+  const { ul, extrapolated } = profileVolume(p, ms);
+  const status = extrapolated ? "extrapolated" : "calibrated";
+  let note = extrapolated ? `calibrated ${lo}–${hi} ms` : "";
   // A burst's volume depends on its gap too (the valve and the line refill between pulses): a different gap
   // than the calibration's is flagged.
   const gapDiffers = Number(count) > 1 && !!p.gap_ms && gap != null && gap !== "" && Number(gap) !== p.gap_ms;
   if (gapDiffers) note = [note, `calibrated with a ${p.gap_ms} ms gap`].filter(Boolean).join("; ");
-  return { ml: Math.max(ul, 0) / 1000, status, note, gapDiffers };
+  return { ml: ul / 1000, status, note, gapDiffers };
 }
 
 // A trials.csv row's rewards as bursts {pulses, ms, gap}: one per reward with a pulse commanded. Rows with
@@ -85,4 +103,4 @@ function juiceText(j, long = false) {
   return `${j.unsure ? "≈ " : ""}${fmtMl(j.ml)}`;
 }
 
-if (typeof module !== "undefined" && module.exports) module.exports = { fmtMl, rewardVolumeFrom, rewardBursts, juiceTotal, juiceText };
+if (typeof module !== "undefined" && module.exports) module.exports = { fmtMl, profileVolume, rewardVolumeFrom, rewardBursts, juiceTotal, juiceText };

@@ -353,12 +353,65 @@ def fit_profile(rows: Sequence[dict], density: float, model: str = "linear", max
     }
 
 
-def volume_for(profile: dict, width_ms: float) -> float:
-    """uL per pulse the profile predicts for a width."""
-    if profile["model"] == "interp":
+# THE REWARD VOLUME, one rule for every caller: this CLI, the dashboard's reward_volume.py and calibration.py (Python),
+# and static/juice.js, profileVolume / profileWidth (the page; calib.js uses it too). One table of cases,
+# sinthlab_bringup/test/golden/reward_volume_cases.json, is checked against both languages.
+#
+#   inside the calibrated widths   the profile's model: `interp`, straight segments between the per-width means;
+#                                  `linear`, the fitted line
+#   outside them                   EXTRAPOLATED, continuing from the calibrated end along the fitted line's slope,
+#                                  so the volume never falls as the valve stays open longer, and is continuous at
+#                                  the ends. Never below 0. Callers mark such a volume as extrapolated.
+# Why extrapolate rather than clamp to the end: a valve held open longer gives more juice, so a clamp under-reports
+# every reward past the end (the shipped 500 ms against a 100-400 ms profile: 1.693 mL clamped, 1.997 mL
+# extrapolated), and the dashboard, the Check job and the CLI must all say the same.
+def _model(profile: dict) -> str:
+    return profile.get("model") or "interp"       # profiles served to the dashboard before it carried the model
+
+
+def _ends(profile: dict) -> Tuple[Tuple[float, float], Tuple[float, float]]:
+    """((first width, its volume), (last width, its volume)) by the profile's model."""
+    lo, hi = profile["valid_width_ms"]
+    if _model(profile) == "interp":
         w, v = zip(*profile["points"])
-        return float(np.interp(width_ms, w, v))
-    return profile["slope_ul_per_ms"] * width_ms + profile["intercept_ul"]
+        return (float(w[0]), float(v[0])), (float(w[-1]), float(v[-1]))
+    s, c = profile["slope_ul_per_ms"], profile["intercept_ul"]
+    return (float(lo), s * lo + c), (float(hi), s * hi + c)
+
+
+def in_range(profile: dict, width_ms: float) -> bool:
+    lo, hi = profile["valid_width_ms"]
+    return lo <= width_ms <= hi
+
+
+def volume_for(profile: dict, width_ms: float) -> float:
+    """uL per reward (one burst of the profile's count) the profile predicts for a width (the rule above)."""
+    (w0, v0), (w1, v1) = _ends(profile)
+    slope = profile["slope_ul_per_ms"]
+    if width_ms < w0:
+        ul = v0 + slope * (width_ms - w0)
+    elif width_ms > w1:
+        ul = v1 + slope * (width_ms - w1)
+    elif _model(profile) == "interp":
+        w, v = zip(*profile["points"])
+        ul = float(np.interp(width_ms, w, v))
+    else:
+        ul = slope * width_ms + profile["intercept_ul"]
+    return max(float(ul), 0.0)
+
+
+def exact_width_for(profile: dict, volume_ul: float) -> float:
+    """The width [ms, not rounded] that gives a volume: volume_for inverted, extrapolating the same way."""
+    (w0, v0), (w1, v1) = _ends(profile)
+    slope = profile["slope_ul_per_ms"]
+    if volume_ul < v0:
+        return w0 + (volume_ul - v0) / slope
+    if volume_ul > v1:
+        return w1 + (volume_ul - v1) / slope
+    if _model(profile) == "interp":
+        w, v = zip(*profile["points"])
+        return float(np.interp(volume_ul, v, w))
+    return (volume_ul - profile["intercept_ul"]) / slope
 
 
 def width_for(profile: dict, volume_ul: float, allow_outside: bool = False) -> Tuple[int, float]:
@@ -370,12 +423,7 @@ def width_for(profile: dict, volume_ul: float, allow_outside: bool = False) -> T
     if not lo - 1e-9 <= volume_ul <= hi + 1e-9 and not allow_outside:
         raise ValueError(f"{volume_ul:g} uL is outside this profile's calibrated range {lo:.0f}-{hi:.0f} uL "
                          f"({profile['valid_width_ms'][0]}-{profile['valid_width_ms'][1]} ms): extend the sweep")
-    if profile["model"] == "interp":
-        w, v = zip(*profile["points"])
-        exact = float(np.interp(volume_ul, v, w))
-    else:
-        exact = (volume_ul - profile["intercept_ul"]) / profile["slope_ul_per_ms"]
-    width = int(round(exact))
+    width = int(round(exact_width_for(profile, volume_ul)))
     return width, volume_for(profile, width)
 
 
