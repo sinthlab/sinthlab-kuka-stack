@@ -36,7 +36,7 @@ from __future__ import annotations
 
 import random
 import time
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
 import numpy as np
 from rclpy.node import Node as rclpyNode
@@ -116,7 +116,7 @@ class ForageMonitor:
         self._t0, self._prev, self._path = now, None, 0.0
         self._warm, self._warm_since, self._warm_total = False, None, 0.0
         self._flash_until = 0.0
-        self._flash_at: Optional[float] = None   # a paid zone's white ring, due when its pulse goes
+        self._flashes: List[float] = []          # the paid zones' white rings still to show, each due when its pulse goes
         self._pulse_at = 0.0                     # when the latest paid zone's pulse goes (now, or later if queued)
         self._t_zone = {}
         self._paid = []
@@ -186,12 +186,13 @@ class ForageMonitor:
                 if self._on_zone is not None:
                     self._on_zone(i)
                 if not self._tracker.done():
-                    self._flash_at = self._pulse_at              # the white ring with the pulse, never before
-                    self._flash_until = self._pulse_at + REWARD_FLASH_SEC
+                    self._flashes.append(self._pulse_at)         # the white ring with the pulse, never before
             else:
                 self._mark("zone_revisit" if ev == "revisit" else "zone_enter", i)
-        if self._flash_at is not None and now >= self._flash_at:
-            self._flash_at = None
+        due = [t for t in self._flashes if now >= t]
+        if due:                                                  # each pulse lights the ring for 1 s from it
+            self._flashes = [t for t in self._flashes if now < t]
+            self._flash_until = max(due) + REWARD_FLASH_SEC
             self._end_warm(now)                                  # the reward cue takes the ring
             self._ring.reward()
         if self._tracker.done():

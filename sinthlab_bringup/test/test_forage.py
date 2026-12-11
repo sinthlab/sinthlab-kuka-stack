@@ -228,14 +228,18 @@ def test_a_search_with_the_warm_cue_a_reward_flash_and_the_end(monkeypatch):
 
 def queued_monitor(monkeypatch, delay_ms, **over):
     """The monitor with a stand-in for the reward queue: every zone pays, its pulse delay_ms after it is earned (as
-    when the previous zone's reward still holds the queue: ExperimentControl's `delay_ms`)."""
+    when the previous zone's reward still holds the queue: ExperimentControl's `delay_ms`). A list gives each zone
+    paid its own delay, in order."""
     clock = Clock()
     monkeypatch.setattr(fa, "time", clock)
     node, arm, ring, marks = kit.FakeNode({**yaml_params(), "subject": "M1", **over}), FakeArm(), FakeRing(), []
 
     def mark(e, a=None):
         marks.append((e, a))
-        return {"output": 4, "ms": 120, "count": 1, "gap_ms": 300, "delay_ms": delay_ms} if e == "zone" else None
+        if e != "zone":
+            return None
+        delay = delay_ms.pop(0) if isinstance(delay_ms, list) else delay_ms
+        return {"output": 4, "ms": 120, "count": 1, "gap_ms": 300, "delay_ms": delay}
     mon = fa.ForageMonitor(node, arm, ring, mark)
     return node, arm, ring, mon, marks, clock
 
@@ -264,6 +268,38 @@ def test_a_queued_zone_reward_lights_the_ring_with_its_pulse_not_before(monkeypa
     arm.pos = np.zeros(3)
     tick(node)
     assert ring.state() == "off" and got == []                                       # ... then over
+
+
+def test_two_queued_zones_each_light_the_ring_with_their_own_pulse(monkeypatch):
+    """Zone B found before zone A's queued pulse has gone: A's pulse still lights the ring (B's does not replace it),
+    the ring is not white between the two flashes, and B's pulse lights it again for 1 s."""
+    node, arm, ring, mon, marks, clock = queued_monitor(monkeypatch, [400.0, 1500.0], **{"forage.n_zones": 3,
+                                                                                      "forage.zone_radius_m": 0.02})
+    mon.pick(1)
+    got, paid = [], []
+    mon.start(paid.append, got.append)
+    seen = []
+
+    def at(t, pos=None):
+        if pos is not None:
+            arm.pos = pos.copy()
+        clock.t = t
+        tick(node)
+        seen.append((t, ring.state() == "reward"))
+    at(0.0, mon.zones[0])          # A: its pulse at 0.4 s
+    at(0.1, mon.zones[1])          # B: its pulse at 1.6 s
+    at(0.2, np.zeros(3))
+    at(0.39)
+    at(0.41)                       # A's pulse: white
+    at(1.39)
+    at(1.42)                       # A's second is over, B's pulse not yet: not white
+    at(1.59)
+    at(1.61)                       # B's pulse: white again
+    at(2.58)
+    at(2.62)
+    assert paid == [0, 1] and got == []
+    assert seen == [(0.0, False), (0.1, False), (0.2, False), (0.39, False), (0.41, True), (1.39, True),
+                    (1.42, False), (1.59, False), (1.61, True), (2.58, True), (2.62, False)]
 
 
 def test_the_last_zone_ends_the_trial_when_its_pulse_goes(monkeypatch):
