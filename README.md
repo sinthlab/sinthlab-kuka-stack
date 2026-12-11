@@ -1241,8 +1241,10 @@ ring is, the same for the cue and the reward. Every task sends it (default 0.02,
 the POWER note in `end_effector_metro_code/code.py`) to the board when it starts and whenever it is changed
 (Live), into the board's RAM only, so the ring is as bright as the task says whatever it was left at, and the
 value is in each trial's record. Over serial this needs board firmware that answers `GET` (the current
-`code.py`); older firmware replies `ERR` and the log says so. A brightness set in Diagnostics lasts until the
-next run starts.
+`code.py`); older firmware replies `ERR` and the log says so. The rig's board runs it since its reflash on
+2026-12-11 (issue #15), so every task's `visual_cue.brightness` (default 0.02) now takes effect; before, the
+board kept its own saved brightness, so the ring may look dimmer than it used to. A brightness set in
+Diagnostics lasts until the next run starts.
 
 **Quarter-ring states.** The tasks do not flash a cue; they *hold* a
 state on the ring — chosen quarters green for the cue, the whole ring white for a reward (the reward cue,
