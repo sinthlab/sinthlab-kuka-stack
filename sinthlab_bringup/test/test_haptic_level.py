@@ -3,6 +3,7 @@ the cues (helpers/haptic_level.py). 2026-12-11: the board's old firmware answere
 re-sent it every 20 ms, the board went silent on serial, and every go cue waited behind HAP time-outs."""
 import importlib
 import queue
+import threading
 import sys
 import time
 import types
@@ -228,3 +229,33 @@ def test_a_late_reply_is_not_taken_for_the_next_commands(monkeypatch):
     assert _wait(lambda: "go_1_preview" in acks)
     assert [m for lvl, m in node.log.lines if lvl == "info" and m.startswith("Force sensor off")]
     assert not [m for lvl, m in node.log.lines if lvl == "warn" and "go_1" in m]
+
+
+class _IdleLateFsrBoard(_Board):
+    """Old firmware whose FSR error arrives after the FSR gave up waiting, while the writer is idle."""
+
+    def write(self, data):
+        cmd = data.decode().strip()
+        if cmd.startswith("FSR"):
+            self.written.append(cmd)
+            threading.Timer(0.15, self._out.put, args=("ERR unknown command: FSR",)).start()
+            return
+        super().write(data)
+
+
+def test_a_late_refusal_read_while_idle_still_stops_the_stream(monkeypatch):
+    board = _IdleLateFsrBoard("ERR unknown command: HAP")
+    link, node = _link(monkeypatch, board)
+    from sinthlab_bringup.actions import visual_cue_serial as vcs
+    monkeypatch.setattr(vcs, "REPLY_TIMEOUT_SEC", 0.1)
+    monkeypatch.setattr(vcs, "STREAM_RESTART_SEC", 0.3)
+    acks = []
+    link._on_result = lambda label, ok, ms: acks.append(label)
+    link.set_stream(100)
+    assert _wait(lambda: any(c.startswith("FSR") for c in board.written))
+    time.sleep(0.25)                         # the refusal lands in the queue with the writer idle
+    link.show("/segments?factor=1&colors=0,255,0,0", "go_1_preview")
+    assert _wait(lambda: "go_1_preview" in acks)
+    time.sleep(0.8)                          # well past STREAM_RESTART_SEC: FSR is not asked again
+    assert len([c for c in board.written if c.startswith("FSR")]) == 1
+    assert [m for lvl, m in node.log.lines if lvl == "info" and m.startswith("Force sensor off")]

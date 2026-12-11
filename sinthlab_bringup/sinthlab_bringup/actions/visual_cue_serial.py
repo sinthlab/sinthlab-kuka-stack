@@ -22,8 +22,12 @@ handed to the command waiting for it. So samples can stream continuously between
 
 A LATE REPLY IS NEVER TAKEN FOR ANOTHER COMMAND'S. The board's replies name their command (ACK SEG,
 ERR unknown command: FSR, ERR HAP: ...; reply_owner()), so a command waiting for its reply skips one
-that belongs to an earlier command that timed out. 2026-12-11: a slow board's late `ERR unknown
-command: FSR` was taken as the go cue's reply, and the go cue failed with the ring already lit.
+that belongs to an earlier command that timed out, and a late HAP or FSR refusal still stops those
+requests, whether it arrives during a later command's wait or while the writer is idle. 2026-12-11: a
+slow board's late `ERR unknown command: FSR` was taken as the go cue's reply, and the go cue failed
+with the ring already lit. Not covered: two commands with the same word (a SEG that timed out, then
+another SEG) cannot be told apart, so the second may take the first one's late ACK and report a round
+trip that is too short.
 
 THE ACK MARKS THE LIGHT. The firmware writes ACK CUE only after pixels.show(), so the ack's arrival
 here is within ~1 ms of the ring lighting. Each cue's round trip is reported through on_result.
@@ -236,6 +240,8 @@ class SerialCueTrigger:
         last_rx = self._sample[3] if self._sample is not None else 0.0
         if now - last_rx < STREAM_RESTART_SEC or now - self._stream_asked_at < STREAM_RESTART_SEC:
             return
+        if not self._open():                       # open first: a fresh port resets _stream_asked_at
+            return
         self._stream_asked_at = now
         if self._send(f"FSR {self._stream_rate}", None, now, False, quiet=True):
             self._log.info(f"Force sensor: streaming at {self._stream_rate} samples/s.")
@@ -290,11 +296,14 @@ class SerialCueTrigger:
                 self._log.warn(f"{what} NOT sent: the serial port is not open.")
             return False
 
-        while True:                                   # a stale reply must not pass for this one's
-            try:
-                self._replies.get_nowait()
+        while True:                                   # a stale reply must not pass for this one's,
+            try:                                      # but a late HAP or FSR refusal still counts
+                stale = self._replies.get_nowait()
             except queue.Empty:
                 break
+            owner = reply_owner(stale)
+            if owner is not None:
+                self._late_reply(stale, owner)
         sent_at = time.monotonic()
         try:
             self._port.write((cmd + "\n").encode())
