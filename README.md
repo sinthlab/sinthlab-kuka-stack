@@ -1723,9 +1723,7 @@ are different subjects, and `0`, `False` or `null` are IDs like any other. The d
 `start_id:=<id>`, which the recorder writes into the run folder (`run_launch.json`) so the dashboard finds
 this run's folder and no other; from a terminal it is left out.
 
-**The data folder** is `~/lbr-stack/src/sinthlab-kuka-stack/analysis`, or `$SINTHLAB_DATA_DIR` if set,
-for the recorder and the dashboard alike, so a dashboard started from a test checkout (`~/lbr-test`)
-still finds the runs.
+**The data folder** is the same for the recorder and the dashboard (`outcome_tables.data_dir`): `$SINTHLAB_DATA_DIR` if set, which `kuka` sets for every dashboard it starts (`~/lbr-stack/src/sinthlab-kuka-stack/analysis` for `kuka main`, `~/lbr-test-full/test-recordings` for `kuka test`). Without it, a launch from a terminal follows the workspace it runs from, by the same rule: production's workspace (`~/lbr-stack`) records into its checkout's `analysis/`, any other workspace into `<workspace>/test-recordings`, and a plain checkout outside a workspace into its own `analysis/`. A launch outside production's workspace never records into production's folder.
 
 #### A run's numbers, defined once
 
