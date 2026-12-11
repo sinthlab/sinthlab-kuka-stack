@@ -859,7 +859,7 @@ class CentreOutTables(TaskTables):
         "rail": "the rail: horizontal or vertical (Rails, switchable: rails.axis; else the task's own)",
         "end_tol_m": "how close to an end counted as reaching it [m]",
     }
-    settings = ["centre_out.target", "rails.axis", "centre_out.max_repeats", "centre_out.wrong_timeout_sec",
+    settings = ["centre_out.target", "rails.axis", "centre_out.max_repeats", "wrong_timeout_sec",
                 "centre_out.end_tol_m", "reward_pulse.pulse_ms"]
 
     def trial_fields(self, tr):

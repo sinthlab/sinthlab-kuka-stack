@@ -83,16 +83,15 @@
     # rail's two ends. At the go cue the ring lights (the whole ring for either end, the goal's quarter otherwise); the first end the arm reaches ends the
     # trial -- a goal end gives the reward (event `reach`), the other end none (`reach_wrong`). Then
     # the snatch, as in every free-move trial: the arm holds force_release.snatch_after_sec and leaves for
-    # park, taking the apple from the hand. In cued, one choice, a wrong end parks at once. No reach within
+    # park, taking the apple from the hand. In cued, one choice, a wrong end snatches the same way. No reach within
     # response_timeout_sec ends it too (no reward), with the same snatch.
     # With it on, session_sec does not apply.
     centre_out:  # one rewarded reach per trial, from the centre to an end of the rail
       enabled: true  # off = plain free movement on the rail, one session per trial (the session's end rewards)
       # Work-up, switchable mid-session (the card's tabs): restricted cued -> cued, can correct -> cued, one choice -> either end.
-      target: "either"  # either = both ends are goals, the whole ring lights (no direction cued) | restricted = restricted cued: one end drawn at random per trial, only its quarter lights, the other half of the rail is closed | retry = cued, can correct: drawn the same way, the whole rail open, the other end does nothing (event wrong_end) and he may go on to the cued end | cued = cued, one choice: drawn the same way, the whole rail open, only the cued end is rewarded; the other end ends the trial and parks at once
+      target: "either"  # either = both ends are goals, the whole ring lights (no direction cued) | restricted = restricted cued: one end drawn at random per trial, only its quarter lights, the other half of the rail is closed | retry = cued, can correct: drawn the same way, the whole rail open, the other end does nothing (event wrong_end) and he may go on to the cued end | cued = cued, one choice: drawn the same way, the whole rail open, only the cued end is rewarded; the other end ends the trial (no reward, then the snatch)
       max_repeats: 3  # restricted / cued: at most this many trials in a row to the same end (0 = no cap)
       end_tol_m: 0.02  # this close to an end counts as reaching it [m]
-      wrong_timeout_sec: 0.0  # cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s]
       quarter_down: 2  # ring quarter (0-3) lit for the down end (rail_min_m, -Z) (docs/tasks/cued-reaches.md, "The rails and the ring")
       quarter_up: 0  # ring quarter (0-3) lit for the up end (rail_max_m, +Z)
 
@@ -217,6 +216,7 @@
     # ---- cues (live) ----
     quiet_window_sec: 0.5  # the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum
     response_timeout_sec: 30.0  # maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand; in plain rail sessions this is the initial movement deadline
+    wrong_timeout_sec: 0.0  # a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s]
     audio_cue:  # Enable audio cues
       enabled: true  # Enable audio cues
     audio_cue_play:  # the go tone: the same in every task (helpers/standard_cues.py, checked by CI)

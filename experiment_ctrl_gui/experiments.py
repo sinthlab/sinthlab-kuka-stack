@@ -165,6 +165,7 @@ CAUTION: Dict[str, str] = {
 LABELS: Dict[str, str] = {
     "session_sec": "Session length [s]",
     "response_timeout_sec": "Time to respond [s]",
+    "wrong_timeout_sec": "Time-out after a wrong choice [s]",
     "quiet_window_sec": "Quiet window [s]",
     "quiet_ramp.enabled": "Quiet window staircase",
     "quiet_ramp.step_sec": "Staircase: step up [s]",

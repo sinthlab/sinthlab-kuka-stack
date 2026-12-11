@@ -158,6 +158,7 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
     node = kit.node_of(cls)
     node._trial_ending = node._stopping = node._ended = False
     node._snatch_sec = 0.5
+    node._wrong_timeout = 0.0
     node.trial_count = 4
     node.task = _runner(node, "centre_out", "either")
     node.control.pays.return_value = True
@@ -190,6 +191,7 @@ def test_choice_deadline_holds_then_snatches(task, monkeypatch):
     node = kit.node_of(cls)
     node._trial_ending = node._stopping = node._ended = False
     node._snatch_sec = 0.5                   # the snatch: the hold, then park (no release wait any more)
+    node._wrong_timeout = 0.0
     node.trial_count = 2
     node.task = _runner(node, "n_choice" if task == "n_choice" else "centre_out")
     node.response_timeout.duration_sec.return_value = 30
@@ -310,13 +312,44 @@ def test_successful_reach_still_snatches_with_the_shipped_settings(monkeypatch):
     node.switch_to_joint.start.assert_called_once()
 
 
-def test_wrong_single_choice_still_parks_at_once(monkeypatch):
+def test_a_wrong_single_choice_holds_then_snatches_like_a_right_one(monkeypatch):
+    """Zach, 2026-12-07: it parked at once, while the hand still pushed, and the arm shook for about 0.2 s. Now it
+    holds snatch_after_sec, then snatches; only the reward and the tones differ from a right choice."""
     node = _trial_node(monkeypatch, mode="cued")
     reach(node, "left", False)
-    assert _marks(node) == ["reach_wrong", "trial_end"]
-    node.move_park.penalize.assert_called_once_with(0.0)  # the quick retreat, centre_out.wrong_timeout_sec 0
+    assert _marks(node) == ["reach_wrong", "trial_end", "snatch_wait"]
+    node.snatch_wait.set_duration.assert_called_once_with(0.5)
+    node.switch_to_joint.start.assert_not_called()
+    node.move_park.penalize.assert_not_called()           # wrong_timeout_sec 0 as shipped: no time-out at park
+    node.on_snatch()
+    node.move_park.retreat.assert_called_once()
     node.switch_to_joint.start.assert_called_once()
-    node.snatch_wait.start.assert_not_called()
+
+
+@pytest.mark.parametrize("config,task,mode,wrong", [
+    ("move_horizontal.yaml", "centre_out", "cued", "reach_wrong"),
+    ("colour_rule.yaml", "centre_out", "rule", "reach_wrong"),
+    ("n_choice.yaml", "n_choice", "either", "choice_unrewarded"),
+])
+def test_wrong_timeout_sec_waits_at_park_after_the_snatch_in_every_choice_task(monkeypatch, config, task, mode, wrong):
+    node = _trial_node(monkeypatch, config, task=task, mode=mode)
+    node._wrong_timeout = 3.0
+    node._end_trial(wrong, "left")
+    node.move_park.penalize.assert_called_once_with(3.0)  # added to the next wait at park (ParkMove.wait_then)
+    node.snatch_wait.start.assert_called_once()           # after the hold and the snatch, as every outcome
+    node.switch_to_joint.start.assert_not_called()
+    right = _trial_node(monkeypatch, config, task=task, mode=mode)
+    right._wrong_timeout = 3.0
+    right._end_trial("choice" if task == "n_choice" else "reach", "left")
+    right.move_park.penalize.assert_not_called()          # a paid choice: no time-out
+
+
+@pytest.mark.parametrize("config", ["move_horizontal.yaml", "move_vertical.yaml", "move_rails.yaml", "colour_rule.yaml",
+                                    "move_free.yaml", "chained_reach.yaml", "n_choice.yaml"])
+def test_every_choice_task_has_the_one_wrong_timeout(config):
+    params = _shipped(config)
+    assert params["wrong_timeout_sec"] == 0.0
+    assert not any(k.endswith(".wrong_timeout_sec") for k in params)
 
 
 def test_foraging_probe_end_is_snatched_too(monkeypatch):
@@ -404,10 +437,10 @@ def _outcome_node(cls, *, mode="either", n_choice=False, paid=False):
     node = kit.node_of(cls)
     node._trial_ending = node._stopping = node._ended = False
     node._snatch_sec = 0.5
+    node._wrong_timeout = 0.0
     node.trial_count = 3
     node.task = _runner(node, "n_choice" if n_choice else "centre_out", mode)
     node.control.pays.return_value = paid
-    node.has_parameter.return_value = False   # centre_out.wrong_timeout_sec absent: no time-out at park
     for name in TASK_METHODS:
         setattr(node, name, getattr(cls, name).__get__(node))
     return node
@@ -416,7 +449,7 @@ def _outcome_node(cls, *, mode="either", n_choice=False, paid=False):
 @pytest.mark.parametrize("case", ["cued_wrong", "rule_wrong", "n_choice_unpaid", "n_choice_paid", "reach_paid"])
 def test_a_choice_plays_the_reward_or_the_wrong_choice_tone(case, monkeypatch):
     """helpers/standard_cues.py: the reward tone with a reward; the wrong-choice tone for a choice not paid --
-    a wrong reach (cued, one choice parks at once; the colour rule holds, then snatches) or an N-Choice ray that
+    a wrong reach (cued, one choice or the colour rule: it holds, then snatches, like a right one) or an N-Choice ray that
     did not pay. The reward tone is the reward's own, started with its pulse in the outcome's mark
     (test_reward_tone_with_pulse.py), so the orchestrator never starts it here."""
     cls = _free_move_node_class(monkeypatch)
@@ -433,11 +466,9 @@ def test_a_choice_plays_the_reward_or_the_wrong_choice_tone(case, monkeypatch):
         node.ring.reward.assert_called_once()
     else:
         node.ring.show.assert_called_with("off")       # no reward: the ring dark
-    if case == "cued_wrong":                            # parks at once, no hold
-        node.switch_to_joint.start.assert_called_once()
-        node.snatch_wait.start.assert_not_called()
-    else:                                               # the hold, then the snatch
-        node.snatch_wait.start.assert_called_once()
+    node.snatch_wait.start.assert_called_once()         # every outcome: the hold, then the snatch
+    node.switch_to_joint.start.assert_not_called()
+    node.move_park.penalize.assert_not_called()         # wrong_timeout_sec 0: no time-out at park
 
 
 def test_a_session_end_leaves_the_reward_tone_to_the_reward(monkeypatch):
