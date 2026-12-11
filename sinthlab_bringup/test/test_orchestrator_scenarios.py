@@ -28,6 +28,7 @@ DIRS = {"right": np.array([0.0, 1.0, 0.0]), "left": np.array([0.0, -1.0, 0.0]),
         "up": np.array([0.0, 0.0, 1.0]), "down": np.array([0.0, 0.0, -1.0])}
 FAR = 0.3               # a reach aims this far: past every rail's end, so the hand pushes until the outcome
 EVERY = ("reach", "timeout", "early_touch", "safety", "stop", "pause")
+SPRING = {"free_move.spring.enabled": True, "free_move.spring.stiffness_n_per_m": 50.0}
 
 # config -> (task, parameter overrides, scenarios). The first config of a task is its YAML as shipped (its first
 # tab); the others are its other tabs, run for a reach and, where he can be wrong, a wrong choice.
@@ -56,6 +57,14 @@ CONFIGS = {
     "free_move.each_move": ("free_move", {"session_sec": 6.0, "long_move.reward": "each_move"}, ("reach",)),
     "reach_map": ("reach_map", {"session_sec": 6.0}, EVERY),
     "reach_map.new_best": ("reach_map", {"session_sec": 6.0, "long_move.reward": "new_best"}, ("reach",)),
+    # The elastic (free_move.spring.*), off in every config above: a reach against it, its record in the sidecar, and
+    # the outcome's hold, Stop and the time-out with a spring that would bring the apple back. Soft springs: the
+    # simulated hand pulls at most 12 N (orchestrator_harness.HAND_MAX_N), along the rail only on the cued tab (the
+    # either-end hand pulls diagonally), and about 8 N along the maze (2 cm ahead on its 400 N/m spring).
+    "move_horizontal.spring": ("move_horizontal", {**SPRING, "centre_out.target": "cued"}, ("reach", "stop")),
+    "maze_gen.spring": ("maze_gen", {**SPRING, "free_move.spring.stiffness_n_per_m": 20.0,
+                                     "free_move.spring.return_speed_mps": 0.05}, ("reach", "timeout")),
+    "chained_reach.spring": ("chained_reach", {**SPRING, "free_move.spring.return_speed_mps": 0.05}, ("reach",)),
 }
 # What a trial records about how far it got, at its outcome and at a time-out.
 RESULT = {"move_free": "free_reach_result", "chained_reach": "chain_result", "maze_gen": "maze_result",

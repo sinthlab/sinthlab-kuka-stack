@@ -193,6 +193,14 @@
       tare_max_n: 10.0  # a resting force above this means someone touched it: keep the previous tare [N]
       tare_tol_n: 2.0  # a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N]
       leash_m: 0.03  # the equilibrium never runs more than this ahead of the arm (force <= K * leash) [m]
+      # THE ELASTIC: a virtual spring toward the trial's start, Apple Pluck's spring pull on the admittance:
+      # v = (F - k x) / damping, x measured along the rail, in the plane or the box, or along the maze's path.
+      # Holding the apple x from the start takes k x. It only resists: it moves the apple back toward the start
+      # by itself at most return_speed_mps, never past it, and does nothing before the go or after the outcome.
+      spring:  # the elastic: the apple is harder to move the farther it is from the start (actions/admittance_move.py)
+        enabled: false  # true = a spring pulls the apple back toward the trial's start (live, from the next trial)
+        stiffness_n_per_m: 100.0  # how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N
+        return_speed_mps: 0.0  # with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go
       smartpad_stiffness_n_per_m: 1000.0  # X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m]
       rail_axis: frontal  # frontal = free in the plane facing the monkey (base Y and Z); fixed in this task
       # THE BOX: the equilibrium stays inside it -- a soft wall, like the floor. ITS ORIGIN IS THE START POSITION (the end effector at the start pose):

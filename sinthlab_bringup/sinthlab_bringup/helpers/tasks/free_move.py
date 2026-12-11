@@ -1,6 +1,6 @@
 """Free Move: move freely in the workspace, rewarded at the session's end or for each long movement
 (actions/long_move.py). The handling stage, and where the monkey's feel is tuned."""
-from sinthlab_bringup.helpers.tasks.base import TaskSpec, Total, num
+from sinthlab_bringup.helpers.tasks.base import ELASTIC, TaskSpec, Total, num
 
 
 def _long_moves(rows):
@@ -27,7 +27,7 @@ TASKS = [
         summary="Move freely within the workspace. Reward the session or individual movements.",
         # The reward: the session's end, or each long movement (long_move.reward, live: switchable mid-run).
         paradigms=(("session", "Session"), ("each_move", "Long moves")), paradigm_param="long_move.reward",
-        task_settings=("session_sec", "long_move.min_m", "long_move.min_straightness", "long_move.min_gap_sec"),
+        task_settings=("session_sec", "long_move.min_m", "long_move.min_straightness", "long_move.min_gap_sec") + ELASTIC,
         live=("long_move.*",),
         stats=LONG_MOVE_STATS,
         outcomes=("session_end",), steps=("session_end",),

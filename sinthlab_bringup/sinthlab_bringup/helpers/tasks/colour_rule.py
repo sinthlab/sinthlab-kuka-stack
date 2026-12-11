@@ -2,7 +2,7 @@
 rule reverses without warning at criterion. Rail or No rail is the run's option (free_move.rail_axis, per-run), with
 the same criterion. It reuses the centre-out reach (centre_out.*, owned by cued_reaches.py) with its mode fixed to
 the rule."""
-from sinthlab_bringup.helpers.tasks.base import Fraction, TaskSpec, Total, scored, yes
+from sinthlab_bringup.helpers.tasks.base import ELASTIC, Fraction, TaskSpec, Total, scored, yes
 
 
 def _choices_to_criterion(rows):
@@ -21,7 +21,7 @@ TASKS = [
         summary="Ring color cues left or right. The rule reverses without warning at criterion.",
         paradigms=(("y", "Rail"), ("frontal", "No rail")), paradigm_param="free_move.rail_axis",
         task_settings=("rule.red_end", "rule.window", "rule.criterion_pct", "rule.min_trials", "rule.max_repeats",
-                       "centre_out.end_tol_m", "centre_out.free_reach_m"),
+                       "centre_out.end_tol_m", "centre_out.free_reach_m") + ELASTIC,
         hidden=("centre_out.enabled", "centre_out.target",
                 "centre_out.max_repeats", "centre_out.quarter_left", "centre_out.quarter_right"),
         # The centre-out mode is fixed to the rule, so of centre_out.* only the reach distances are live.
