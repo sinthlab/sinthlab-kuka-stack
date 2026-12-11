@@ -219,6 +219,9 @@ def test_n_choice_columns_and_session(tmp_path):
     row = ot.trial_row(metas[1])
     assert (row["choice"], row["rewarded"], row["p_chosen"], row["chose_best"], row["success"]) == ("right", 0, 0.66, 0, 1)
     assert row["p_values"].startswith("right=0.66; up=0.9")
+    assert row["rotated"] == ""                                     # not recorded (an older run)
+    assert ot.trial_row({**metas[1], "params": {"free_move.ray_rotated": True}})["rotated"] == 1
+    assert ot.trial_row({**metas[1], "params": {"free_move.ray_rotated": False}})["rotated"] == 0
     run = tmp_path / "expt_n"
     run.mkdir()
     for m in metas:

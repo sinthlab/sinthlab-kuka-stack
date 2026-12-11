@@ -125,6 +125,8 @@ No problems recorded yet; this task has not been run on the rig.
 
 **Sidecar:** each trial has an `n_choice` block, written before the choice: `p` (every direction's probability), `best` (the direction or directions with the highest) and `choices` (choices so far in the run).
 
+**Orientation:** `rotated` in `trials.csv` says per trial whether the rails were turned (`free_move.ray_rotated`). After a turn mid-run, the session's settings column keeps the run's first value, so group trials by `rotated` (or by the direction names) rather than by session: the probabilities start again at a turn, so the trials before and after it are two separate bandits.
+
 **Learning measures:** per trial, `choice`, `rewarded`, `p_chosen`, `best`, `chose_best` and `p_values`; per session, `reward_rate`, `pct_right`, `pct_switch` and `choice_counts`. The columns are listed in the reference below. Every trial's probabilities are recorded so that learning models can be fitted to the choices.
 
 ## Code
@@ -350,6 +352,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 **trials.csv**
 
 - `n_options`: how many directions there were to choose from
+- `rotated`: 1 = the rails were turned by half a step (free_move.ray_rotated, live), 0 = not, blank = not recorded
 - `choice`: the direction chosen (the rail whose end was reached), blank if none
 - `rewarded`: 1 = the choice paid, 0 = it did not, blank = no choice
 - `p_chosen`: the chosen direction's reward probability, before the choice
