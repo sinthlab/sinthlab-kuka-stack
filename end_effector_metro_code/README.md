@@ -308,7 +308,7 @@ curl http://192.168.4.1/cue                                      # try it withou
 
 | Field | Values | What it does |
 |---|---|---|
-| `brightness` | 0.0–1.0 | scales the whole ring. **Not capped — [read this](#power--read-before-raising-brightness).** In an experiment the task's `visual_cue.brightness` (default 0.02) replaces it at every run start and change, in RAM; the saved value applies only when that setting is 0. |
+| `brightness` | 0.0–1.0 | scales the whole ring. **Not capped: [read this](#power--read-before-raising-brightness).** In an experiment the task's `visual_cue.brightness` (default 0.02) replaces it at every run start and change, in RAM; the saved value applies only when that setting is 0. |
 | `mode` | `pulse` `follow` | who owns the cue's length — `duration`, or the wire |
 | `active_low` | 0 / 1 | trigger polarity — **flip this if the trigger reads inverted, without opening the box** |
 | `debounce_ms` | 1–200 | how long the input must hold a level |
@@ -682,7 +682,7 @@ Two things worth knowing:
    reads them to auto-join a network as a *client*. This board has no native Wi-Fi, so nothing
    automatic happens — `code.py` reads them itself and uses them to **create an AP**.
 2. **⚠️ The committed copy has the password masked out (`####`), and that masked form is not valid
-   TOML** — `#` starts a comment, so the value is lost. This is deliberate (the real credential is not
+   TOML**: `#` starts a comment, so the value is lost. This is deliberate (the real credential is not
    in the repo), and it is why **the repo's `settings.toml` is never copied to the board**: the board
    keeps its own, and a fresh board gets one written by hand with a real, quoted password. WPA2 requires
    **8–63 characters**. If the board prints `WiFi/HTTP unavailable: invalid syntax for integer with base
