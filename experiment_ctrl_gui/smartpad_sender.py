@@ -157,7 +157,9 @@ def start_gate(report: Optional[dict], age: float, values: Dict[str, object], to
         return "wait", f"Waiting for the SmartPad app: its move is paused. {press_start(report)}"
     if state != "waiting":
         doing = {"parking": "is moving to park", "asking": "shows a dialog",
-                 "running": "is still serving the last run"}.get(str(state), f"is {state}")
+                 "running": "is still serving the last run", "starting": "is still being set up on the SmartPad",
+                 "ending": "is ending after 30 min with no run; this Start keeps it if it arrives in time"
+                 }.get(str(state), f"is {state}")
         return "wait", f"Waiting for the SmartPad app: it {doing}."
     return "launch", "The SmartPad app holds these settings."
 

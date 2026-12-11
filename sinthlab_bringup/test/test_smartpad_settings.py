@@ -58,6 +58,38 @@ def test_python_lists_equal_the_apps_choices():
     assert [[float(v) for v in r] for r in rows] == list(sp.SMARTPAD_PROFILES.values())
 
 
+def test_the_other_ports_and_the_cabinet_address_are_written_alike():
+    """Review 2026-12-06, section 5 item 4: UDP 30001 (the app's report to ROS), 30002 (TTL pulses) and the
+    cabinet's address, each written in Python and Java."""
+    from sinthlab_bringup.helpers import smartpad_link
+    import ttl
+    ttl_java = (ROOT / "sunrise_controller_code" / "TtlPulser.java").read_text()
+    control = (ROOT / "sinthlab_bringup" / "sinthlab_bringup" / "helpers" / "experiment_control.py").read_text()
+    calibration = (ROOT / "analysis" / "reward_calibration.py").read_text()
+    sender = (ROOT / "experiment_ctrl_gui" / "smartpad_sender.py").read_text()
+    assert f"SETTINGS_PORT = {smartpad_link.SETTINGS_PORT};" in JAVA
+    assert f"DEFAULT_PORT = {ttl.PORT};" in ttl_java
+    assert re.search(r"^PULSE_PORT = (\d+)$", control, re.M).group(1) == str(ttl.PORT)   # needs ROS to import
+    cabinet = re.search(r'os\.environ\.get\("KUKA_CABINET_IP", "([\d.]+)"\)', sender).group(1)   # the default
+    assert re.search(r'^DEFAULT_CABINET = "([\d.]+)"', calibration, re.M).group(1) == cabinet
+    for exp in ex.EXPERIMENTS:
+        doc = yaml.safe_load((ex.CONFIG / exp.params_yaml).read_text())
+        assert doc["/**"]["ros__parameters"]["nsp_sync"]["cabinet_ip"] == cabinet, exp.params_yaml
+    assert f"nc -u -w1 {cabinet} {ttl.PORT}" in ttl_java        # the example in its doc
+
+
+def test_every_state_the_app_reports_is_documented_and_handled():
+    """Review B10: smartpad_link's doc and the dashboard's Start gate know every state the app reports."""
+    from sinthlab_bringup.helpers import smartpad_link
+    states = set(re.findall(r'(?<!\w)state_ = "(\w+)"', JAVA))
+    assert states == {"starting", "parking", "waiting", "asking", "running", "ending"}
+    listed = re.search(r"`state`: ([a-z /]+);", smartpad_link.__doc__).group(1)
+    assert set(listed.split(" / ")) == states
+    for state in states - {"waiting"}:
+        verdict, msg = smartpad_sender.start_gate(_report(state=state), 0.5, VALUES, "tok", waiting=True)
+        assert verdict == "wait" and msg != f"Waiting for the SmartPad app: it is {state}.", state   # its own words
+
+
 def test_port_and_magic_match_the_app():
     assert f"SETTINGS_IN_PORT = {smartpad_sender.PORT};" in JAVA
     assert f'SETTINGS_MAGIC = "{smartpad_sender.MAGIC}";' in JAVA
@@ -70,7 +102,7 @@ def test_the_apps_report_and_answers_are_what_the_dashboard_reads():
         assert f'\\"{field}\\"' in JAVA, field
     for state in ("parking", "waiting", "asking", "running"):
         assert f'state_ = "{state}"' in JAVA, state
-    for answer in ("use", "keep", "invalid"):
+    for answer in ("use", "keep", "invalid", "cancelled"):
         assert f'answer_ = new String[] {{ start, "{answer}" }}' in JAVA, answer
     assert 'indexOf(";start=")' in JAVA
     assert "String why = startLineRefusal();" in JAVA          # refuses ROS for a Start with other settings
@@ -169,6 +201,8 @@ def test_settings_difference():
     (_report(state="parking", paused=True, mode="AUT"), 0.5, True, "wait", "paused. Press Start on the SmartPad"),
     (_report(state="parking", paused=True, mode="T1"), 0.5, True, "wait", "Hold the enabling switch and press Start"),
     (_report(state="asking", paused=True), 0.5, True, "wait", "Hold the enabling switch"),   # no mode: say both
+    (_report(state="ending"), 0.5, True, "wait", "30 min with no run"),     # a Start now still keeps the app
+    (_report(state="starting"), 0.5, False, "wait", "set up"),
 ])
 def test_start_gate(report, age, waiting, verdict, words):
     got, msg = smartpad_sender.start_gate(report, age, VALUES, "tok", waiting=waiting)

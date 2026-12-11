@@ -14,7 +14,8 @@ import java.util.concurrent.TimeoutException;
  * the arm, FRI and the SmartPad dialogs (stubs/, com.kuka.sim.Sim). Checks the order of what the app reports while
  * it answers a Start for the other park, the idle limit after a late answer, what it does when a run ends at the
  * other park or away from park, whether it settles onto the park after a run (SETTLE), the paused-move report,
- * and the settings listener's recovery. Not a substitute for the rig: the stubs
+ * a Use tapped after Cancel start, a Start at the idle limit, the route the dialogs name, and the settings
+ * listener's recovery. Not a substitute for the rig: the stubs
  * only have the methods the app calls, and they behave as the README assumes the cabinet does.
  * Run by sinthlab_bringup/test/test_smartpad_app_sim.py; exit code 1 on any failed check.
  */
@@ -243,6 +244,69 @@ public class KeepAliveHarness {
         check("false".equals(field(report(), "paused")) && "T1".equals(field(report(), "mode")), "not paused after the move");
         call("watchMove");
         check("false".equals(field(report(), "paused")), "nor between moves, however still the arm");
+
+        // 11. Cancel start on the dashboard while the Use dialog is open: a later Use applies nothing.
+        System.out.println("11. Use tapped after Cancel start");
+        fresh(0);
+        Sim.jointsRad = rad(NEG);
+        call("openFri");
+        line(";park=elbow_pos;start=c1");
+        answers.add((Runnable) () -> { try { line(";park=elbow_pos"); } catch (Exception e) { throw new RuntimeException(e); } });   // Cancel start
+        answers.add(0);                                     // Use, on the dialog left open
+        Sim.await = () -> { throw new IllegalStateException("harness: end"); };
+        try { call("awaitRos"); } catch (IllegalStateException e) { /* the harness's end */ }
+        check(dialogs.size() == 1 && dialogs.get(0).contains("one move to that park, high over the base"), "the dialog names the route: one move high over the base");
+        check(first("ptp") < 0, "nothing moves");
+        check("elbow_neg".equals(field(report(), "park")), "the app keeps its park");
+        check("cancelled".equals(((String[]) get("answer_"))[1]) && "c1".equals(((String[]) get("answer_"))[0]), "answered cancelled for that Start");
+        // ... and if another Start replaced it, that one is asked anew and Use applies it.
+        fresh(0);
+        Sim.jointsRad = rad(NEG);
+        call("openFri");
+        line(";park=elbow_pos;start=c1");
+        answers.add((Runnable) () -> { try { line(";park=elbow_pos;start=c2"); } catch (Exception e) { throw new RuntimeException(e); } });
+        answers.add(0);                                     // Use for c1: no longer asked for
+        answers.add(0);                                     // Use for c2
+        final int[] w = { 0 };
+        Sim.await = () -> { if (w[0]++ == 0) throw new TimeoutException(); };
+        check((Boolean) call("awaitRos"), "ROS connects for the new Start");
+        check(dialogs.size() == 2 && ptps().size() == 1 && ptps().get(0).startsWith("ptp [-3.6, 45.0"), "asked again; one PTP, to the new Start's park");
+        check("c2".equals(((String[]) get("answer_"))[0]) && "use".equals(((String[]) get("answer_"))[1]), "answered use for the new Start");
+
+        // 12. The idle limit: a Start under way keeps the app; otherwise "ending" for ENDING_GRACE_MS, then it ends.
+        System.out.println("12. Idle limit and a Start under way");
+        long grace = (Long) get("ENDING_GRACE_MS");
+        fresh(0);
+        set("idle_since_", System.currentTimeMillis() - limit - 1000);
+        set("run_start_", "r7");
+        line(";park=elbow_neg;start=r7");                   // only the ended run's own id, still sent
+        Sim.await = () -> {};
+        long t0 = System.currentTimeMillis();
+        boolean stays = (Boolean) call("awaitRos");
+        check(!stays && System.currentTimeMillis() - t0 >= grace, "ends after the grace (the last run's id does not count)");
+        check("ending".equals(field(report(), "state")), "reporting ending");
+        fresh(0);
+        set("idle_since_", System.currentTimeMillis() - limit - 1000);
+        line(";park=elbow_neg;start=u1");                   // a Start the dashboard just launched (it saw waiting)
+        Sim.await = () -> {};
+        t0 = System.currentTimeMillis();
+        check((Boolean) call("awaitRos") && System.currentTimeMillis() - t0 < grace, "a Start under way at the limit: ROS connects, no grace needed");
+        check(System.currentTimeMillis() - (Long) get("idle_since_") < 5000, "the idle time starts again");
+        fresh(0);
+        set("idle_since_", System.currentTimeMillis() - limit - 1000);
+        set("latest_line_", null);
+        new Thread(() -> { try { Thread.sleep(500); line(";park=elbow_neg;start=g1"); } catch (Exception e) { throw new RuntimeException(e); } }).start();
+        Sim.await = () -> {};
+        check((Boolean) call("awaitRos"), "a Start that arrives during the grace keeps the app");
+
+        // 13. The route the dialogs name is the one moveToStartupPose takes.
+        System.out.println("13. The route in the dialogs");
+        fresh(0);
+        Sim.jointsRad = rad(NEG);
+        check("one short move onto that park".equals(call("startupRoute", "elbow_neg")), "at that park: one short move");
+        check("one move to that park, high over the base".equals(call("startupRoute", "elbow_pos")), "at the other park: one move high over the base");
+        Sim.jointsRad = rad(new double[] { 30, 20, 0, -60, 0, 40, 0 });
+        check("to mechanical zero, then to that park".equals(call("startupRoute", "elbow_pos")), "anywhere else: via mechanical zero");
 
         System.out.println(failures == 0 ? "ALL OK" : failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);

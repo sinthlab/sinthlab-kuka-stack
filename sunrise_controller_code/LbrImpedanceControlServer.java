@@ -69,7 +69,8 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * crosses to the other park without a person: if the run ended at the park other than the app's, that park
  * becomes the app's, and a Start for the other park asks first. If a run ends with the arm away from both parks (a fault, a safety stop, Stop pressed twice, a
  * ROS crash), nothing moves until someone answers a SmartPad dialog: Move to park (via mechanical zero, to
- * the park of the task selected on the dashboard) / End app. With no run for IDLE_LIMIT_MS (30 min) the app ends by itself.
+ * the park of the task selected on the dashboard) / End app. With no run for IDLE_LIMIT_MS (30 min) the app ends by itself, unless a dashboard Start is under way (its
+ * start=<id> on the line, then or within ENDING_GRACE_MS while the report says "ending").
  * While it waits, the app keeps ONE FRI session open and awaits ROS on it AWAIT_STEP_S at a time; between
  * two awaits it looks at the dashboard's settings line. (If awaiting a timed-out session again fails on
  * the cabinet, it falls back to a new session each time, closing the old one only while no client is
@@ -81,7 +82,8 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * Keep current / End app. After Use the app takes them (a task of the other park family: the arm first moves to
  * that park, one PTP high over the base, with no FRI session open), reports them, and the dashboard launches
  * by itself; after Keep
- * current it does not launch. If ROS connects while the line asks for other settings (a dashboard that
+ * current it does not launch. A dialog cannot be closed from the app, so a Start cancelled on the dashboard leaves
+ * it open; Use then applies nothing unless that Start is still on the line ("cancelled"). If ROS connects while the line asks for other settings (a dashboard that
  * cannot hear this app's report launches at once), the app closes that session and asks, rather than run
  * with the wrong settings; the operator then starts the run again. With no line from the dashboard at all,
  * the app runs with the settings in use, as an app started by hand always has.
@@ -125,7 +127,7 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * and no dialog or move is under way), the operating mode ("mode": T1, T2, AUT, ...; "unknown" if it cannot be
  * read), whether one of its moves stands still waiting for Start ("paused"; SETTLE), whether it hears the dashboard's line ("listening"), how many runs it
  * has served ("runs"; the run in progress is that number) and its answer to the dashboard's last start request ("answered",
- * "answer"). ROS records them once per run (smartpad_params.json in the run's folder; "startup": "park"
+ * "answer": use, keep, invalid or cancelled). ROS records them once per run (smartpad_params.json in the run's folder; "startup": "park"
  * marks an app with the park start-up, an older app sends no "startup"; an app before the per-task park
  * sends no "park") and checks them against the experiment (sinthlab_bringup/helpers/smartpad_link.py). The
  * report is not trusted for safety: ROS checks the MEASURED elbow (A4) against the task's park and refuses
@@ -186,6 +188,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     private static final long IDLE_LIMIT_MS = 30L * 60L * 1000L;   // no run for this long: the app ends
     private static final int AWAIT_STEP_S = 1;            // one await for ROS; then the dashboard's line again
     private static final long LINE_FRESH_MS = 3000;       // a settings line older than this is ignored
+    private static final long ENDING_GRACE_MS = 3000;     // at the idle limit: "ending" this long, a Start still keeps it
     private static final String KEEP_CURRENT = "Keep current";
     private static final String END_APP = "End app";
     private static final String MOVE_TO_PARK = "Move to park";
@@ -428,7 +431,9 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                 + "Stiffness: " + stiffness_profiles_[c[2]] + "\n"
                 + "Damping: " + damping_options_[c[3]] + "\n"
                 + "Elbow stiffness: " + ns_stiffness_options_[c[4]] + " Nm/rad\n"
-                + "Park: " + (c[5] < 0 ? park_options_[0] + " (the dashboard did not say)" : park_options_[c[5]]);
+                + "Park: " + (c[5] < 0 ? park_options_[0] + " (the dashboard did not say)" : park_options_[c[5]])
+                + "\n\n" + USE + " moves the arm at once, in position control: "
+                + startupRoute(park_tokens_[Math.max(c[5], 0)]) + ". Clear the space around the arm first.";
             int i = applicationUi.displayModalDialog(ApplicationDialogType.QUESTION, text,
                                                      USE, CHOOSE_MANUALLY, CANCEL);
             if (i == 0) {
@@ -596,7 +601,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         // test stack must too. From one park to the other the PTP crosses the straight elbow high over the
         // base, in position control: the apple stays 0.17-0.20 m in front of the base, |y| <= 0.02 m, and
         // 1.10-1.38 m up, above and behind the trial start, in either direction (README, "Start-up posture").
-        if (near(now, PARK_ELBOW_NEG_DEG) || near(now, PARK_ELBOW_POS_DEG)) {
+        if (nearAPark(now)) {
             getLogger().info("Already at a park pose: moving to the " + parkToken + " park in position control.");
             ptpDeg(park);
             getLogger().info("At the " + parkToken + " park.");
@@ -609,6 +614,21 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         ptpDeg(park);
         getLogger().info("At the " + parkToken + " park.");
         idle_since_ = System.currentTimeMillis();
+    }
+
+    /** True if the arm is within PARK_TOL_DEG of either park: moveToStartupPose then goes there in one PTP. */
+    private static boolean nearAPark(JointPosition q) {
+        return near(q, PARK_ELBOW_NEG_DEG) || near(q, PARK_ELBOW_POS_DEG);
+    }
+
+    /** How moveToStartupPose would take the arm from where it is now to the `parkToken` park, for the dialogs. */
+    private String startupRoute(String parkToken) {
+        JointPosition now = lbr_.getCurrentJointPosition();
+        if (!nearAPark(now)) {
+            return "to mechanical zero, then to that park";
+        }
+        return near(now, targetPark(parkToken)) ? "one short move onto that park"
+                                                : "one move to that park, high over the base";
     }
 
     /** True if every joint of `q` is within PARK_TOL_DEG of `deg`. */
@@ -965,7 +985,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         getLogger().info("Waiting for ROS (Start on the dashboard), connecting to " + client_name_
                          + ". The app ends after " + (IDLE_LIMIT_MS / 60000) + " min with no run.");
         while (true) {
-            if (System.currentTimeMillis() - idle_since_ > IDLE_LIMIT_MS) {
+            if (System.currentTimeMillis() - idle_since_ > IDLE_LIMIT_MS && !startArrives()) {
                 getLogger().info("No run for " + (IDLE_LIMIT_MS / 60000) + " min: ending the app. "
                                  + "Start it again on the SmartPad for the next run.");
                 return false;
@@ -1007,6 +1027,45 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             getLogger().info("FRI connection established.");
             return true;
         }
+    }
+
+    /** The start=<id> on the dashboard's fresh line, or "" (no fresh line, or no Start on it). */
+    private String freshStart() {
+        String line = latest_line_;
+        return line != null && System.currentTimeMillis() - latest_line_ms_ <= LINE_FRESH_MS ? startOf(line) : "";
+    }
+
+    /**
+     * True if a dashboard Start is under way: its id is on the fresh line, it is not the last run's own (still
+     * sent while the dashboard stops that run) and it was not declined here (keep, invalid, cancelled).
+     */
+    private boolean startUnderWay() {
+        String start = freshStart();
+        String[] answer = answer_;
+        return start.length() > 0 && !start.equals(run_start_) && !(start.equals(answer[0]) && !"use".equals(answer[1]));
+    }
+
+    /**
+     * At the idle limit (IDLE_LIMIT): true if a Start is under way now, or arrives within ENDING_GRACE_MS while
+     * the report says "ending"; the idle time then starts again. A Start the dashboard launched as the limit
+     * passed (it saw "waiting") puts its id on the line within a second, before ROS can connect.
+     */
+    private boolean startArrives() {
+        long until = System.currentTimeMillis() + ENDING_GRACE_MS;
+        state_ = "ending";
+        while (!startUnderWay()) {
+            if (System.currentTimeMillis() >= until) {
+                return false;
+            }
+            try {
+                Thread.sleep(100);
+            } catch (InterruptedException e) {
+                return false;
+            }
+        }
+        getLogger().info("A Start from the dashboard is under way at the idle limit: the app stays.");
+        idle_since_ = System.currentTimeMillis();
+        return true;
     }
 
     /**
@@ -1078,7 +1137,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             + "Park: " + park_options_[norm(c)[5]] + "\n\n"
             + "Now: " + profile_name_ + ", " + parkName(park_token_)
             + (settings_task_.length() > 0 ? " (" + settings_task_ + ")" : "") + "."
-            + (norm(c)[5] != choices_[5] ? "\n\n" + USE + " moves the arm to that park first (one move, high over the base)." : "");
+            + (norm(c)[5] != choices_[5] ? "\n\n" + USE + " moves the arm first, in position control: "
+               + startupRoute(park_tokens_[norm(c)[5]]) + ". Clear the space around the arm first." : "");
         // "asking" until the answer is carried out; "waiting" again only once awaitRos has a session open, so
         // the dashboard never launches ROS during the move to another park (start_gate).
         state_ = "asking";
@@ -1087,6 +1147,14 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         if (i == 2) {
             getLogger().info("Ended from the dashboard's start request.");
             return false;
+        }
+        if (i == 0 && !start.equals(freshStart())) {
+            // The dialog cannot be closed from here, so a Start cancelled on the dashboard (or replaced by
+            // another) leaves it open: its Use must not apply the old request. A new Start is asked anew.
+            getLogger().info("Use tapped for " + task + ", but the dashboard no longer asks for that Start (Cancel "
+                             + "start, or another Start): keeping the current settings.");
+            answer_ = new String[] { start, "cancelled" };
+            return true;
         }
         if (i == 0) {
             getLogger().info("Using the dashboard's settings for " + task + ".");
