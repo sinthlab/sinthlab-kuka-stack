@@ -23,6 +23,8 @@
 //  z up from the mounting surface.
 //
 //  Parts (export one at a time):
+//     hood_v1  the straight dome only, cut where the neck starts: the version fitted on the robot
+//              (2026-12-11). Same print setup as the hood, 122 mm tall.
 //     hood     dome + neck + upper half of the collar. Prints on its open back (the
 //              panel-side rim on the bed), no supports. 228 mm tall as printed.
 //     saddle   lower half of the collar; sits under the loom, 4 screws down through the
@@ -60,7 +62,7 @@
 //       openscad -D 'part="hood"' -o hood.stl base_port_cover.scad
 // =====================================================================
 
-part = "assembly"; // [assembly, hood, saddle, bracket_l, bracket_r, washer, stud_washer, stud_knob, section]
+part = "assembly"; // [assembly, hood, hood_v1, saddle, bracket_l, bracket_r, washer, stud_washer, stud_knob, section]
 
 /* [Robot base] */
 panel_w_bot  = 160;  // width of the flat rear face at the floor (trapezoid, ghost only) [mm] EST
@@ -291,6 +293,7 @@ module assembly() {
 
 if (part == "assembly")  assembly();
 if (part == "hood")      hood();
+if (part == "hood_v1")   intersection() { hood(); translate([-500, -10, -10]) cube([1000, L_dome + 10, 500]); }   // straight dome only, as fitted 2026-12-11
 if (part == "saddle")    saddle();
 if (part == "bracket_l") bracket(-1);
 if (part == "bracket_r") bracket(1);
