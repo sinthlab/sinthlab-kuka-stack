@@ -32,7 +32,8 @@ import sys
 import numpy as np
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-PARAMS = os.path.join(HERE, "..", "sinthlab_bringup", "config", "maze_params.yaml")
+# The fixed-rails maze is archived (archive/legacy_tasks/README.md); its YAML is the fallback for its old runs.
+PARAMS = os.path.join(HERE, "..", "archive", "legacy_tasks", "sinthlab_bringup", "config", "maze_params.yaml")
 
 
 def load_csv(path):

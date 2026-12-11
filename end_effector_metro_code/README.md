@@ -867,24 +867,23 @@ come first, is the
 
 ### The ROS side
 
-[`sinthlab_bringup/actions/visual_cue.py`](../sinthlab_bringup/sinthlab_bringup/actions/visual_cue.py)
-mirrors `AudioCue` and is called beside it at every cue site — all four experiments, eight sites —
-and [`ring_state_cue.py`](../sinthlab_bringup/sinthlab_bringup/actions/ring_state_cue.py) holds the
-pre-training quarter states. Both hand each request to the sender `visual_cue.trigger` selects:
+[`sinthlab_bringup/actions/visual_cue.py`](../sinthlab_bringup/sinthlab_bringup/actions/visual_cue.py) holds the link to the board (the sender `visual_cue.trigger` selects, the brightness, clearing the ring), and [`ring_state_cue.py`](../sinthlab_bringup/sinthlab_bringup/actions/ring_state_cue.py) sends the ring's states: which quarters light, in which colour (the go cue, the reward cue, a task's own cues). Every task sets them the same way:
 
 ```yaml
 visual_cue:
   enabled: true                 # master switch
+  brightness: 0.02              # the one brightness control
   trigger: "serial"             # serial or wifi
   serial_port: "/dev/ttyUSB0"   # serial only
   remote_board: "192.168.4.1"   # wifi only
-  colours:                      # optional: [r, g, b, w] per cue site
-    play: [0, 255, 0, 0]        # green
-    snap: [0, 0, 0, 255]        # white: the reward cue
+ring_cue:
+  quarters: [1, 3]              # which quarters light, 0-3
+  colours:                      # [r, g, b, w], each at full value
+    go: [0, 255, 0, 0]          # green: the go cue
+    reward: [0, 0, 0, 255]      # white: the reward cue
 ```
 
-The cue sites are `play` and `snap` in apple pluck and perturb, and `play`, `reward`, `goal` and
-`timeout` in the maze. The trigger is a live parameter, read at every cue.
+The go and reward colours are the standard cues (`helpers/standard_cues.py`) and cannot be changed per task. The trigger is a live parameter, read at every cue. (The archived tasks, `archive/legacy_tasks/`, used per-site `visual_cue.colours` instead.)
 
 - **[`visual_cue_serial.py`](../sinthlab_bringup/sinthlab_bringup/actions/visual_cue_serial.py)**
   is the one serial link per port, shared by the visual cue, the haptic guidance and the force sensor.

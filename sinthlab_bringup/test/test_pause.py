@@ -4,17 +4,11 @@ marks the interrupted trial with control.stop_token() and parks into control.beg
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
-from pathlib import Path
 from types import SimpleNamespace
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_reward_burst  # noqa: E402,F401  (ROS stand-ins for experiment_control)
-from sinthlab_bringup.helpers.experiment_control import ExperimentControl  # noqa: E402
-from sinthlab_bringup.helpers import outcome_tables as ot  # noqa: E402
+from sinthlab_bringup.helpers.experiment_control import ExperimentControl
+from sinthlab_bringup.helpers import outcome_tables as ot
 
 
 class Log:

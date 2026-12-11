@@ -3,20 +3,15 @@
     python3 -m pytest sinthlab_bringup/test
 """
 import math
-import sys
-from pathlib import Path
 
 import numpy as np
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-import test_centre_out_monitor as stubs  # noqa: E402,F401  (installs the ROS stand-ins where ROS is missing)
-from sinthlab_bringup.helpers import live_params  # noqa: E402
-from sinthlab_bringup.helpers.long_moves import LongMoveRule, Movement, MovementSegmenter  # noqa: E402
-from sinthlab_bringup.actions.long_move import LongMoveMonitor  # noqa: E402
+import testkit as kit
+from sinthlab_bringup.helpers import live_params
+from sinthlab_bringup.helpers.long_moves import LongMoveRule, Movement, MovementSegmenter
+from sinthlab_bringup.actions.long_move import LongMoveMonitor
 
 DT = 0.02   # the monitor's 50 Hz
 
@@ -116,7 +111,7 @@ def monitor(**over):
               "long_move.min_gap_sec": 1.0, "long_move.start_speed_mps": 0.03, "long_move.stop_speed_mps": 0.02,
               "long_move.stop_sec": 0.3, "long_move.confirm_m": 0.02}
     params.update({"long_move." + k: v for k, v in over.items()})
-    node, arm = stubs.FakeNode(params), Arm()
+    node, arm = kit.FakeNode(params), Arm()
     return node, arm, LongMoveMonitor(node, arm)
 
 

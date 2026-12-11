@@ -7,9 +7,6 @@
     d <= ramp_full_m                    max_pct
 
 The experiment supplies the distance (distance_fn, None = silent):
-    maze             to the nearest reward point not yet passed this trial -- an unvisited
-                     checkpoint, or the goal (CheckpointMonitor.distance_to_next_reward). A
-                     checkpoint already passed no longer pulls.
     Move Vertical /  to the goal end of the rail (CentreOutMonitor.distance_to_goal): with
     Horizontal       `either`, the nearer end; with `cued`, the cued end only. Silent around the
                      centre: ramp_start_m is shorter than half the rail.

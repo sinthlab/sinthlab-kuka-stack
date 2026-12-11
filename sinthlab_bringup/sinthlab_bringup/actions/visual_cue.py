@@ -17,10 +17,6 @@ Both carry the same things -- a cue, a cue in a colour, and the ring states Ring
 both report each cue's acknowledgement (the board answers only once the ring is lit). They differ in
 timing: the serial link answers in a few ms, every time; the Wi-Fi delay varies from cue to cue.
 
-THE REWARD CUE is the exception (show_reward): the same in every task, so this sends its pattern and length
-too -- the whole ring solid white for REWARD_FLASH_SEC (helpers/standard_cues.py) -- and the board's saved
-pattern plays no part.
-
 WHAT THE CUE LOOKS LIKE is set on the board -- brightness, pattern, segments, duration and the
 default colour -- over its own Wi-Fi access point; see end_effector_metro_code/README.md. Set from here:
 an optional colour per cue site, and the ring's BRIGHTNESS (visual_cue.brightness, live), sent at the
@@ -36,7 +32,6 @@ from rclpy.node import Node as rclpyNode
 from sinthlab_bringup.actions.visual_cue_remote import RemoteCueTrigger
 from sinthlab_bringup.actions.visual_cue_serial import SerialCueTrigger
 from sinthlab_bringup.helpers.node_utils import get_required_param
-from sinthlab_bringup.helpers.standard_cues import REWARD_FLASH_SEC, WHITE, reward_ring_path
 
 TRIGGERS = ("serial", "wifi")
 
@@ -66,7 +61,6 @@ class VisualCue:
     # the board go out one at a time whichever object sends them.
     _senders = {}
     _warned_trigger = None
-    _ring_sent = 0      # counts what the ring is given (send), so a timed reward clear never darkens a later cue
 
     @staticmethod
     def warmup(node: rclpyNode) -> None:
@@ -170,9 +164,7 @@ class VisualCue:
     @classmethod
     def send(cls, sender, path: str, label: str) -> None:
         """Show a ring state (`/segments?...` or `/off`) through `sender`. Everything that changes the ring
-        goes through here -- the cue sites, RingStateCue, the early-touch flashes -- so a reward ring's timed
-        clear (show_reward) knows when something else has been shown since and leaves it."""
-        cls._ring_sent += 1
+        goes through here: the cue sites, RingStateCue, the early-touch flashes."""
         sender.show(path, label)
 
     @classmethod
@@ -192,35 +184,11 @@ class VisualCue:
             if any(colour):
                 VisualCue.send(sender, "/segments?factor=1&colors=" + ",".join(map(str, colour)), label)
 
-    def show_reward(self) -> None:
-        """The reward cue, the same in every task: the whole ring solid in this site's colour (white, checked
-        by test_standard_cues.py) for REWARD_FLASH_SEC, then dark -- the ring free-move tasks show
-        (RingStateCue.reward). The pattern and length are sent from here, not the board's saved cue."""
-        if self._enabled:
-            try:
-                sender = VisualCue.sender(self._node)
-                if sender is not None:
-                    colour = self._colour if self._colour is not None else tuple(WHITE)
-                    VisualCue.send(sender, reward_ring_path(colour), self._label)
-                    shown = VisualCue._ring_sent
-                    node, timer = self._node, []
-
-                    def end():
-                        timer[0].cancel()
-                        node.destroy_timer(timer[0])
-                        if VisualCue._ring_sent == shown:       # nothing else shown since: the reward's end
-                            VisualCue.clear_ring(node, label=f"{self._label}_off")
-                    timer.append(node.create_timer(REWARD_FLASH_SEC, end))
-            except Exception as exc:    # a missing cue is bad; a stalled experiment is worse
-                self._node.get_logger().warn(f"Visual cue '{self._label}' not sent: {exc}")
-        self._shutdown()
-
     def start(self) -> None:
         if self._enabled:
             try:
                 sender = VisualCue.sender(self._node)
                 if sender is not None:
-                    VisualCue._ring_sent += 1
                     sender.fire(self._label, self._colour)
             except Exception as exc:    # a missing cue is bad; a stalled experiment is worse
                 self._node.get_logger().warn(f"Visual cue '{self._label}' not sent: {exc}")

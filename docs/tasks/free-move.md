@@ -10,7 +10,7 @@ Move freely within the workspace. Reward the session or individual movements.
 - **One trial** is one free-movement **session**: after the go tone he moves the arm anywhere inside a box around the start, for **Session length** (`session_sec`) or until **Stop**.
 - **Juice:** on **Session**, once, when a timed session runs its full `session_sec`. On **Long moves**, for every movement of at least **Shortest rewarded move** (`long_move.min_m`, 0.10 m), as it ends. With `session_sec` 0 (the default) on **Session**, he gets no juice at all, on purpose: an untimed session gets him used to handling the arm without a trial structure (Zach, 2026-12-03).
 - **Variants:** two tabs, **Session** and **Long moves**, switchable during a run (from the next session).
-- **Where it sits:** the first pre-training task. It leads to Restricted Move, the Reach Map and Cued Reaches. The feel tuned here is saved to the monkey's profile and used by every free-move task.
+- **Where it sits:** the first task, under Handling. It leads to the Reach Map (run from **Profile…**) and Cued Reaches. The feel tuned here is saved to the monkey's profile and used by every free-move task.
 - **Arm:** the free-move node at the maze start (end effector about (0.38, 0.01, 1.03) m, tool along +X toward him), in the `standard` box (8 × 36 × 13 cm). SmartPad "Uniform 1000" (the only profile the dashboard allows for this task), damping 0.7, elbow 30, park elbow positive.
 - **Unusual:** the feel is set on the dashboard (the monkey's profile), not on the SmartPad. At **Start** the arm measures its force reading at the start pose before the monkey is brought in: keep hands off the apple until it says **Calibrated**. No session waits for him to let go: at the end the arm takes the apple back (the snatch).
 
@@ -35,15 +35,15 @@ A trial is one session. A "trial" row in `trials.csv` is one session, from the w
 
 Every free-move task subtracts a resting force (the tare) from the arm's force reading. It is measured with nobody touching the apple: the arm goes to the start pose and holds there untouched for `tare_calibration.hold_sec` (4 s). The mean reading after `settle_sec` (1 s) is the tare, and the resting sag, for the whole run. It must be the start pose, not park: the error in the reading depends on the arm's posture.
 
-**Calibrate, then switch tasks freely.** With the chair empty, select the task, have the SmartPad app running (started as for a run, once per session; if it asks for this task's settings, tap **Use**), and press **Calibrate** in the top bar (under the monkey). The selected task's own launch runs alone: the first move, the hold at the start pose, park; the calibration is saved and the launch ends. Every later run whose start pose and stiffness profile match uses it for `tare_calibration.max_age_h` (12 h: calibrate once a day at room set-up, and it lasts the work day), so the monkey can be brought in once and tasks switched as often as needed. The top bar shows the calibration's age; hovering it shows the tasks that share it. With today's settings three calibrations cover every free-move task:
+**Calibrate, then switch tasks freely.** With the chair empty, select the task, have the SmartPad app running (started as for a run, once per session; if it asks for this task's settings, tap **Use**), and press **Calibrate** in the top bar's Set-up step. The selected task's own launch runs alone: the first move, the hold at the start pose, park; the calibration is saved and the launch ends. Every later run whose start pose and stiffness profile match uses it for `tare_calibration.max_age_h` (12 h: calibrate once a day at room set-up, and it lasts the work day), so the monkey can be brought in once and tasks switched as often as needed. The top bar shows the calibration's age; hovering it shows the tasks that share it. With today's settings three calibrations cover every free-move task:
 
 | Start pose | Profile | Tasks |
 |---|---|---|
-| The maze start | Z lock | Cued Reaches Horizontal, Restricted Move Horizontal, Color Rule, Generated Maze |
-| 5 cm lower | Z lock | Cued Reaches Vertical, Rails and Free, N-Choice, Foraging, Reach Map, Restricted Move Vertical |
+| The maze start | Z lock | Cued Reaches Horizontal, Color Rule, Generated Maze |
+| 5 cm lower | Z lock | Cued Reaches Vertical, Rails and Free, N-Choice, Foraging, Reach Map |
 | The maze start | Uniform 1000 | Free Move |
 
-**Calibrate all** (beside **Calibrate**, in the top bar) measures them all in one go, for room set-up: one calibration launch per start pose and profile, one after another, each started as soon as the one before has saved and ended. The selected task's group goes first and measures with that task; the others measure with Cued Reaches Horizontal or Vertical (the plainest launch) and Free Move. The SmartPad app stays alive between the launches: when the next one needs another stiffness profile (the Free Move group is "Uniform 1000", the others the Z lock), it waits for **Use** on the SmartPad; all of them use the elbow-positive park, so **Use** moves nothing. **Keep current** or **Cancel start** at that point ends the sequence. A start pose measured in the last 30 min is skipped, so pressing it again after a failure or **Stop** measures only what is left. **Stop** ends the sequence; a launch that saves nothing ends it too. Its button's tooltip lists the launches it would run.
+**Calibrate all** (beside **Calibrate**, in the top bar's Set-up step) measures them all in one go, for room set-up: one calibration launch per start pose and profile, one after another, each started as soon as the one before has saved and ended. The selected task's group goes first and measures with that task; the others measure with Cued Reaches Horizontal or Vertical (the plainest launch) and Free Move. The SmartPad app stays alive between the launches: when the next one needs another stiffness profile (the Free Move group is "Uniform 1000", the others the Z lock), it waits for **Use** on the SmartPad; all of them use the elbow-positive park, so **Use** moves nothing. **Keep current** or **Cancel start** at that point ends the sequence. A start pose measured in the last 30 min is skipped, so pressing it again after a failure or **Stop** measures only what is left. **Stop** ends the sequence; a launch that saves nothing ends it too. Its button's tooltip lists the launches it would run.
 
 Why it is keyed this way: the tare is the cabinet model's error at rest, which changes with posture, so it belongs to a start pose. The cabinet's stiffness does not change the tare, but the resting sag is the error divided by the stiffness, so the profile counts too. The park does not enter it (every free-move task parks at the elbow-positive park anyway). A calibration is also refused if the cabinet reported another tool than it did at the calibration.
 
@@ -118,7 +118,7 @@ The arm reaches only about 3 cm up from this start but 12 cm down, so most of th
 
 ### The monkey's profile
 
-The feel, the pacing (quiet window and its guard, time to respond) and the reward belong to the monkey, not the task: one profile per monkey, applied to every task on the free-move node (all but Apple Pluck, Restricted Plane and the fixed-rails Maze). Tune the feel here during a run, then **Save to profile**: the next run of any free-move task starts with it. A running task keeps the profile it started with. Each save bumps the profile's version; the run's parameter file names it, and at the end of the run the dashboard copies the profile into the run's recording folder (`subject_profile.yaml`). It finds that folder by the run's Start id (`start_id` in `run_launch.json`), not by the newest folder, and the folder name carries the subject as typed (`001` stays `001`). The `test` subject has no profile and uses the YAML. Details in the dashboard README, [Monkey profiles](../../experiment_ctrl_gui/README.md#monkey-profiles).
+The feel, the pacing (quiet window and its guard, time to respond) and the reward belong to the monkey, not the task: one profile per monkey, applied to every task (all run on the free-move node). Tune the feel here during a run, then **Save to profile**: the next run of any free-move task starts with it. A running task keeps the profile it started with. Each save bumps the profile's version; the run's parameter file names it, and at the end of the run the dashboard copies the profile into the run's recording folder (`subject_profile.yaml`). It finds that folder by the run's Start id (`start_id` in `run_launch.json`), not by the newest folder, and the folder name carries the subject as typed (`001` stays `001`). The `test` subject has no profile and uses the YAML. Details in the dashboard README, [Monkey profiles](../../experiment_ctrl_gui/README.md#monkey-profiles).
 
 ### The SmartPad
 
@@ -148,7 +148,7 @@ Suggested; not yet tried with a monkey.
 1. **Prerequisites:** none. This is the first task with the arm.
 2. **Session,** untimed and unrewarded: free handling to get him used to the arm, the damping lowered as he gets confident (not below about 40).
 3. **Long moves,** once he moves the arm: start at `min_m` 0.10 m and raise it live as his movements lengthen. `movements.csv` shows the lengths.
-4. **Then:** the Reach Map, to set his profile's reach, and Restricted Move or Cued Reaches on a rail: the horizontal rail, then the vertical rail, then the [Maze](maze.md).
+4. **Then:** the Reach Map, to set his profile's reach, and Cued Reaches on a rail: the horizontal rail, then the vertical rail, then the [Maze](maze.md).
 
 No criterion for moving on has been set. If he rests his hand on the apple without moving it, the session ends at `response_timeout_sec`; if early touches pile up, shorten `quiet_window_sec` or relax the guard in his profile.
 
@@ -156,7 +156,7 @@ No criterion for moving on has been set. If he rests his hand on the apple witho
 
 Do these without a monkey, from `kuka test`, with a hand on the E-stop:
 
-- [ ] **The handover.** With Free Move selected on the dashboard, start the SmartPad app (chair empty): the dialogs show "Uniform 1000" and **Park pose** "Elbow positive", the arm goes to that park, and ROS takes over there (the log says "First move: the arm is on this task's side of the elbow"); the first move is short, with no drop. Then, after an Apple Pluck run (the app holds the elbow-negative park), select Free Move and press **Start**: nothing launches until **Use** on the SmartPad, the arm then crosses to the elbow-positive park high over the base, and only then does ROS take over.
+- [ ] **The handover.** With Free Move selected on the dashboard, start the SmartPad app (chair empty): the dialogs show "Uniform 1000" and **Park pose** "Elbow positive", the arm goes to that park, and ROS takes over there (the log says "First move: the arm is on this task's side of the elbow"); the first move is short, with no drop. Then, with the app holding the elbow-negative park (chosen by hand on the SmartPad), select Free Move and press **Start**: nothing launches until **Use** on the SmartPad, the arm then crosses to the elbow-positive park high over the base, and only then does ROS take over.
 - [ ] **The profile check.** On the Per-run tab the stiffness list offers only "Uniform 1000".
 - [ ] **Sign check (T1).** With `free_move.debug_log_enabled` on (per-run), push the tool gently sideways: the arm must move with the push. If it moves against it, stop at once: the force frame is wrong.
 - [ ] **No creep.** Leave the arm untouched for 10 s: it must not move. Then move it around the space he will use and tune `damping_ns_per_m` and `deadband_n` live.
@@ -184,7 +184,7 @@ Problems seen so far: damping 30 rang and 20 trembled, and an acceleration limit
 
 ## Data
 
-One trial file per session, recorded from `trial_start` at park to the end of the park move (root README, [Pre-training](../../README.md#pre-training) under Data Collected).
+One trial file per session, recorded from `trial_start` at park to the end of the park move (root README, [The free-move tasks](../../README.md#the-free-move-tasks) under Data Collected).
 
 **Events:** `trial_start`, `at_start`, `fixture_active`, (`quiet_state_wait`, `quiet_state_ok`, if the quiet window stalled for want of readings), `cue_preview`, `cue_go`, `armed`, then on **Long moves** `move_start` (a movement has gone `long_move.confirm_m`), `move_end` (argument `length=..;straightness=..;duration=..;peak_speed=..`) and `long_move` (its length) for each rewarded one; then the outcome, `trial_end`, and after `session_end` `snatch_wait` (its argument the hold, s) and `snatch` (the arm leaves). Recordings from before 2026-12-04 have `release_wait`, `released` instead.
 
@@ -212,6 +212,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-05 (Zach): the task menu is grouped by training stage (Handling, Cued reaching, Routes, Choices, Search), with Free Move and the Reach Map under Handling; this settles the open question about a heading for the unrewarded tasks. Restricted Move is archived (`archive/legacy_tasks/`): tasks with trials and rewards matter more, and Free Move covers getting him used to the arm.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#40, Zach): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. A paid `session_end` now plays its tone at the outcome, with the pulse, instead of once the arm leaves (this settles the open question about it).
 - 2026-12-04 (#25, Zach): no session waits for him to let go. After `session_end` the arm holds `force_release.snatch_after_sec` (0.5 s), then parks at the quick-retreat speed (`snatch_wait`, `snatch` replace `release_wait`, `released`); `force_release.snatch` and the release waiter are gone. A session nobody moved in still parks at once on time-out (#30).
@@ -231,7 +232,6 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 - 2026-10-26: recordings of the arm moved by hand set the damping (50 N s/m) and the acceleration limit (4 m/s²).
 - 2026-10-13: the hand's force computed from the joint torques instead of the estimated wrench (Navin Modi).
 - 2026-09-30: pre-training tasks added, Free Move among them (Navin Modi).
-- Open (Zach): whether the unrewarded tasks get a heading of their own on the dashboard (for example Acclimatization), apart from the rewarded ones, or whether Pre-training is renamed Training with these under it.
 - Open (Zach): live changes (the tab, `long_move.min_m`) apply from the next session, so during an untimed session they need **Pause** and **Resume**. Intended, or should the long-move settings apply within a session?
 - Open: no criterion for moving from **Session** to **Long moves**, or on to the rail tasks.
 - Not built yet: **Touch and hold**, where the arm holds still and the reward comes for holding the apple (a force above a level for a time). It would teach contact and needs only the force reading.
@@ -239,16 +239,16 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 ## Settings reference
 
 <!-- BEGIN GENERATED: reference (python3 experiment_ctrl_gui/task_docs.py; do not edit by hand) -->
-Generated from the task's YAML, `live_params.py`, `experiments.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML, then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run. In this task a trial is a whole session, so a change applies from the next session: with an untimed session (`session_sec` 0), only after **Pause** and **Resume**; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
+Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `live_params.py`, `profiles.py` and `outcome_tables.py`. To change a description, edit the comment on the key's line in the YAML's source in `sinthlab_bringup/config_source/` and run its `build.py` ([Task settings files](../../README.md#task-settings-files)), then run `python3 experiment_ctrl_gui/task_docs.py`. **Live** settings can change during a run. In this task a trial is a whole session, so a change applies from the next session: with an untimed session (`session_sec` 0), only after **Pause** and **Resume**; *Live, next move* settings apply from the arm's next move. **Per-run** settings are fixed from Start to Stop.
 
 ### `free_move`
 
 | | |
 |---|---|
-| Dashboard | Pre-training › Free Move |
+| Dashboard | Handling › Free Move |
 | Tabs | **Session** · Long moves (default in bold). They set `long_move.reward`, live: clicking a tab during a run switches from the next session. |
-| Parameter file | [`pretrain_free_move.yaml`](../../sinthlab_bringup/config/pretrain_free_move.yaml) |
-| Launch file | [`iiwa7_pretrain_free_move.launch.py`](../../sinthlab_bringup/launch/iiwa7_pretrain_free_move.launch.py) |
+| Parameter file | [`free_move.yaml`](../../sinthlab_bringup/config/free_move.yaml) |
+| Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=free_move` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Uniform 1000; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
@@ -312,7 +312,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `long_move.stop_sec` | `0.3` | 0.05 – 2 | how long the arm must be slow for a movement to end [s] *Only in: Long moves.* |
 | `long_move.confirm_m` | `0.02` | 0.005 – 0.1 | a movement counts (event move_start) once it has gone this far from where it started [m] *Only in: Long moves.* |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
-| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used when the current session ends) |
+| `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.early_touch_speed_scale` | `1.25` | 0.25 – 2 | Speed multiplier for the park move after an early touch, a snatch or a cued wrong end only (0.25-2), so the arm leaves the hand at once; the next park move is back at speed_scale |
 | `move_to_park.hold_sec` | `2.0` | 0 – 600 | Time at park before moving to the next trial’s start [s] |
@@ -330,7 +330,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | the arm not moved more than quiet_gate.move_m within this long after the go cue -> the session ends (event response_timeout), park [s] |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
-| `nsp_sync.enabled` | `true` |  | send a pulse at experiment start and at every trial start and trial end |
+| `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
@@ -391,7 +391,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_max_n` | `10.0` |  | a resting force above this means someone touched it: keep the previous tare [N] |
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
-| `free_move.rail_axis` | `"none"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` | none = free in every direction; x \| y \| z = only along that base axis through the start (Move Vertical / Horizontal) |
+| `free_move.rail_axis` | `"none"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | none = free in every direction; x \| y \| z = only along that base axis through the start (Move Vertical / Horizontal) |
 | `free_move.box.preset` | `"standard"` | `standard` · `more_x` · `most_x` · `centred` · `custom` | standard \| more_x \| most_x \| centred \| custom (the six values below) |
 | `free_move.box.x_min_m` | `-0.05` |  | (custom) back: how far toward -X from the start [m], &lt;= 0 |
 | `free_move.box.x_max_m` | `0.03` |  | (custom) forward: how far toward +X, toward the subject, from the start [m], >= 0 |
@@ -438,6 +438,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 **sessions.csv**
 
+- `longest_move_m`: the longest movement of the run [m]
 - `n_movements`: movements in the run
 - `n_long_moves`: rewarded movements
 

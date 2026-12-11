@@ -162,7 +162,7 @@ def main():
                f"trench centred at {c % 360:.0f}° is fed by a channel ({best:.0f}° off centre, "
                f"trench half-span {v['trench_span']/2:.0f}°)")
         report(best >= v["trench_span"] / 2 - half_ch * 2,
-               f"  ...and the channel meets it at an END, not the middle")
+               "  ...and the channel meets it at an END, not the middle")
 
     print("\nwire pass-throughs")
     for lbl, bore, n, d, a0 in (("tier 1", v["cable_bore_d"], v["hub_port_n"], v["hub_port_d"], v["hub_port_a0"]),
@@ -204,7 +204,7 @@ def main():
     report(drop_r + v["drop_d"] / 2 < v["trench_ri"],
            f"drops clear the tier-1 trenches (drop outer {drop_r + v['drop_d']/2:.0f} < trench inner {v['trench_ri']:.0f})")
     report(drop_r - v["drop_d"] / 2 > v["tier2_bore_d"] / 2 + v["hub_wall"],
-           f"drops sit outboard of the tier-2 hub wall")
+           "drops sit outboard of the tier-2 hub wall")
     for i in range(int(v["drop_n"])):
         a = math.radians(v["drop_a0"] + i * 360 / v["drop_n"])
         dx, dy = drop_r * math.cos(a), drop_r * math.sin(a)

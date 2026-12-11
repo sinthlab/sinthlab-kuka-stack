@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Shared machinery for the move / perturb actions.
+"""Shared machinery for the joint-space move actions.
 
 ``MoveActionBase`` owns everything the concrete actions have in common: the ``LBRState``
 subscription, the Ruckig joint-trajectory stepping, the start/step/shutdown lifecycle, and the
@@ -9,12 +9,12 @@ forward-kinematics handle. Concrete subclasses provide ONLY the parts that actua
   * ``_configure_command(node, ns)`` - set ``self._cmd_topic`` and create ``self._pub``
   * ``_publish_setpoint(q)``         - publish one trajectory sample
   * ``_completion_reached()``        - decide when the move is done
-  * ``_resolve_target()`` (optional) - recompute the target at run time (perturbation)
+  * ``_resolve_target()`` (optional) - recompute the target at run time
   * ``_describe_target()`` (optional)- one-line description for the init log
 
 Concrete classes (one focused file each):
-  * ``MoveToPositionJointSpace``     - move_to_position_joint_space.py
-  * ``PerturbInitialPosition``       - perturb_initial_position.py
+  * ``MoveToPositionJointSpace``     - move_to_position_joint_space.py (and ParkMove, park_move.py, through it)
+(The archived Apple Pluck's PerturbInitialPosition was the other: archive/legacy_tasks/.)
 """
 from __future__ import annotations
 

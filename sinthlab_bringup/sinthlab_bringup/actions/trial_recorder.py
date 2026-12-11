@@ -2,7 +2,7 @@
 
 Design and the full data dictionary: README.md section 7, Data Collected.
 
-Used by the apple pluck, perturb and maze orchestrators. What it guarantees:
+Used by the free-move orchestrator (every task). What it guarantees:
 
   * THE CABINET CLOCK IS RECORDED. LBRState carries the cabinet's own timestamp (fri_s / fri_ns), not
     just time.time() sampled inside a Python callback. The cabinet stamp is an exact, jitter-free
@@ -10,7 +10,7 @@ Used by the apple pluck, perturb and maze orchestrators. What it guarantees:
     aligned to the Blackrock NSP with.
   * FK IS DONE HERE, not read from TF, so the EE pose and the joint values in a row come from the
     SAME sample on the SAME clock rather than two differently-stamped pipelines.
-  * EVENTS LIVE IN THE FILE. The snap, the checkpoint rewards, the cues -- in the CSV and, precisely
+  * EVENTS LIVE IN THE FILE. The go, the reach, the cues -- in the CSV and, precisely
     timed, in the sidecar.
   * WRITES INCREMENTALLY, so a crash or Ctrl-C loses at most the last fraction of a second.
 
@@ -21,13 +21,13 @@ nothing against a 10 ms budget.
 
 Usage from an orchestrator:
 
-    self.recorder = TrialRecorder(self, experiment="apple_pluck",
+    self.recorder = TrialRecorder(self, experiment="free_move",
                                   extra_header=["disp_m"],
                                   extra_fn=lambda T: [self.monitor.current_disp()])
     ...
     self.recorder.start(trial_index=self.trial_count, baseline=None)
     self.recorder.mark("armed")
-    self.recorder.mark("snap", disp)
+    self.recorder.mark("reach", "left")
     self.recorder.stop_and_save()
 """
 from __future__ import annotations
@@ -137,8 +137,8 @@ class TrialRecorder:
         self._path: Optional[str] = None
         self._t0: Optional[float] = None
         self._rows = 0
-        # A LIST, not one slot. Several marks routinely land between two 10 ms samples -- snap,
-        # cue_snap and freeze all fire in the same callback -- and a single slot silently kept only
+        # A LIST, not one slot. Several marks routinely land between two 10 ms samples -- an
+        # outcome, its cue and the reward all fire in the same callback -- and a single slot silently kept only
         # the last of them. They are joined with "|" into the one CSV cell they share.
         self._pending: list = []
         self._events: list = []

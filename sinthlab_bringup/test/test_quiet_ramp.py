@@ -2,19 +2,16 @@
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
-import types
 from pathlib import Path
 
 import pytest
-import yaml
+
+from sinthlab_bringup.helpers import live_params as lp
+from sinthlab_bringup.helpers import quiet_ramp as qr
+from sinthlab_bringup.helpers.experiment_control import ExperimentControl
+from testkit import FakeNode, Log, ros_params
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-from sinthlab_bringup.helpers import live_params as lp  # noqa: E402
-from sinthlab_bringup.helpers import quiet_ramp as qr  # noqa: E402
 
 ON = qr.RampSettings(enabled=True, step_sec=0.1, after_trials=3, back_sec=0.1, min_sec=0.3, max_sec=0.8)
 CONFIGS = sorted(p for p in (ROOT / "sinthlab_bringup" / "config").glob("*.yaml") if "move_to_park:" in p.read_text())
@@ -55,7 +52,7 @@ def test_stays_within_min_and_max():
 
 @pytest.mark.parametrize("path", CONFIGS, ids=lambda p: p.name)
 def test_every_task_starts_short_with_the_staircase_off(path):
-    p = next(iter(yaml.safe_load(path.read_text()).values()))["ros__parameters"]
+    p = ros_params(path)
     assert p["quiet_window_sec"] == 0.5
     s = qr.settings_from(lambda n: p["quiet_ramp"][n.split(".")[1]])
     assert s.enabled is False and s.min_sec <= p["quiet_window_sec"] <= s.max_sec
@@ -64,49 +61,11 @@ def test_every_task_starts_short_with_the_staircase_off(path):
 
 
 # ---------------------------------------------------------------- ExperimentControl runs it
-import test_reward_burst  # noqa: E402,F401  (ROS stand-ins for experiment_control)
-from sinthlab_bringup.helpers.experiment_control import ExperimentControl  # noqa: E402
-
-
-class _Result:
-    successful, reason = True, ""
-
-
-class _Node:
-    def __init__(self, **params):
-        self.params, self.set = params, []
-
-    def has_parameter(self, n):
-        return n in self.params
-
-    def get_parameter(self, n):
-        return types.SimpleNamespace(value=self.params[n])
-
-    def set_parameters(self, ps):
-        for p in ps:
-            self.params[p.name] = p.value
-            self.set.append((p.name, p.value))
-        return [_Result()]
-
-
-class _Log:
-    def __init__(self):
-        self.lines = []
-
-    def info(self, m):
-        self.lines.append(m)
-
-    warn = info
-
-
 def control(enabled=True):
-    sys.modules.setdefault("rclpy.parameter", types.ModuleType("rclpy.parameter"))
-    if not hasattr(sys.modules["rclpy.parameter"], "Parameter"):
-        sys.modules["rclpy.parameter"].Parameter = lambda name, value: types.SimpleNamespace(name=name, value=value)
     c = ExperimentControl.__new__(ExperimentControl)        # no ROS: only on_event
-    c._nsp_enabled, c._reward, c._trial, c._log = False, None, 0, _Log()
+    c._nsp_enabled, c._reward, c._trial, c._log = False, None, 0, Log()
     c._set_phase = lambda phase, arg=None: None
-    c._node = _Node(**{"quiet_window_sec": 0.5, **{f"quiet_ramp.{k}": v for k, v in {
+    c._node = FakeNode({"quiet_window_sec": 0.5, **{f"quiet_ramp.{k}": v for k, v in {
         "enabled": enabled, "step_sec": 0.1, "after_trials": 2, "back_sec": 0.1, "min_sec": 0.3, "max_sec": 2.0}.items()}})
     return c
 
@@ -126,7 +85,7 @@ def test_control_steps_the_live_quiet_window_after_each_trial():
     assert c._node.set[-1] == ("quiet_window_sec", 0.5)
     trial(c, 4, "stop_requested")                               # neither: nothing
     assert len(c._node.set) == 2
-    assert any("staircase" in line for line in c._log.lines)
+    assert "staircase" in c._log.text()
 
 
 def test_control_leaves_the_window_alone_when_off_or_absent():

@@ -134,7 +134,7 @@ def report(fri, mono, wall, nsec_vals, sample_time, jump_ms=50.0):
             print("           samples is known only to +/-half a period from the stamp alone -- recover")
             print("           sub-ms event times by interpolating the signal, not by reading the clock.")
         else:
-            print(f"        -> finer than the sample period; true sub-ms clock. Safe to align on directly.")
+            print("        -> finer than the sample period; true sub-ms clock. Safe to align on directly.")
 
     # Find steps FIRST: one step makes the drift fit meaningless, and reporting a contaminated
     # slope as if it were a crystal rate would be worse than reporting nothing.

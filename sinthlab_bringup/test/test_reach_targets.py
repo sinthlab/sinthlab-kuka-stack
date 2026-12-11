@@ -3,17 +3,12 @@
 No ROS needed:  python3 -m pytest sinthlab_bringup/test
 """
 import random
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
-from sinthlab_bringup.helpers import live_params  # noqa: E402
-from sinthlab_bringup.helpers.reach_targets import (  # noqa: E402
+from sinthlab_bringup.helpers import live_params
+from sinthlab_bringup.helpers.reach_targets import (
     TargetPicker, check_mode, modes_for, open_span)
 
 H = ("left", "right")       # Move Horizontal's ends (rail_min_m, rail_max_m)

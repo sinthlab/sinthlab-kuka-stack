@@ -10,7 +10,6 @@ from launch.substitutions import (
     PathJoinSubstitution,
 )
 from launch.conditions import IfCondition
-from launch_ros.actions import Node
 from launch_ros.substitutions import FindPackageShare
 from launch_ros.parameter_descriptions import ParameterValue
 

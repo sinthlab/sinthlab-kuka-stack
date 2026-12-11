@@ -58,19 +58,18 @@ def height_of(start_deg, reference: str) -> Optional[float]:
     return reference_z(_MODEL[0](np.radians(np.asarray(start_deg, dtype=float))), reference)
 
 
-# Edits that can move something relative to the floor: the dashboard re-checks the setup after them.
+# Edits that can move something relative to the floor: the dashboard re-checks the setup after them
+# (settings_check.py; other edits cannot change it, and the check is slow).
 FLOOR_RELEVANT = ("floor.", "move_to_start.target_joint_position", "move_to_park.target_joint_position",
-                  "apple_pluck_impedance_control_displacement.cartesian_displacement_threshold_m", "paradigm",
-                  "random_start.", "perturb_start.polar_", "virtual_fixture", "free_move.rail_",
-                  "free_move.box.", "free_move.ray_", "maze.left_m", "maze.right_m", "maze.depth_m")
+                  "free_move.rail_",
+                  "free_move.box.", "free_move.ray_", "maze.left_m", "maze.right_m", "maze.depth_m",
+                  "rails.left_m", "rails.right_m", "rails.down_m", "rails.up_m")
 
 
 def floor_problem(current: dict) -> Optional[str]:
     """None if the configuration leaves the floor clear of the task (helpers/floor.setup_problem), else
-    the reason. None also when there is no robot model (no ROS): the run still checks at start-up."""
-    problem = ex.live_params.choice_geometry_problem(current)
-    if problem:
-        return problem
+    the reason. None also when there is no robot model (no ROS): the run still checks at start-up. The choice
+    geometry (a reach's end tolerance against its rail) is its own check (settings_check.py)."""
     _load()
     if _MODEL is None or "floor.height_m" not in current:
         return None

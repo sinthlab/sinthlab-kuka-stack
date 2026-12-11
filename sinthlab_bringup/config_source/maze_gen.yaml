@@ -1,0 +1,101 @@
+/**:
+  ros__parameters:
+    # ---- THE SMARTPAD APP (per-run) ----
+    # LbrImpedanceControlServer's settings for this task. The dashboard sends them to the app (UDP 30003) for
+    # the task running, else the one selected, and the app shows them in one dialog to confirm instead of
+    # six questions (these and the park). Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
+    # "SmartPad settings from the dashboard".
+    smartpad:  # the SmartPad app's settings for this task
+      send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
+      remote_ip: 172.31.1.148  # where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100
+      stiffness_profile: "Z lock 2500, X/Y 1000, rot 120"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
+      damping: 0.7  # Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0
+      nullspace_stiffness: 30.0  # elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5
+    # @shared floor..quiet_ramp
+
+    # THE GENERATED MAZE. A felt maze in the plane facing the monkey, BELOW the start: he pushes the apple
+    # along its rails from the start to the goal, one reward at the goal. Nothing shows the layout (felt only):
+    # the go cue starts the trial, the reward cue (the whole ring white) ends it. A new maze each day: with
+    # maze.seed 0 the layout comes from the date and the monkey (a restart the same day gets the same maze).
+    #
+    # THE LAYOUT (the maze block; helpers/maze_gen.py): a route of straight legs on a grid, alternately
+    # sideways and DOWN (never up: climbing fights the arm's gravity residual), with maze.turns turns, and
+    # maze.forks dead ends. EVERY FORK IS A T: where the route comes down and turns sideways, a dead end goes
+    # sideways the other way, so the leg he comes down ends in a wall and he must push left or right. Every
+    # corner, the T's included, is an arc of maze.corner_radius_m (0 = sharp corners, as the original maze had).
+    # A straight bar joins the T's two exits; maze.junction_room opens the head of the T to move about in. The
+    # layout is live: change the radius, the turns or the seed between trials, no restart. The dashboard draws it.
+    #
+    # HOW: the free-move admittance on the maze's rails (actions/admittance_move.py): along a rail only the
+    # force along it moves the apple, so leaning on a wall does nothing; within 2 cm of a junction or a sharp
+    # corner the whole push in the plane counts, and at a junction the arm carries on into the branch the push
+    # points into (a push straight into the head of a T is held there). The trial: actions/maze_monitor.py.
+    #
+    # >>> SmartPad: "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30 -- as N-Choice.
+    #
+    # REACH, holding the tool orientation: from this start (the maze start, EE ~(0.38, 0.01, 1.03) m) down to
+    # -0.12 m is fine, sideways much more than the area uses. The AREA (maze.left_m / right_m / depth_m) is
+    # checked at start-up with the same posture check as Free Move's box, so any maze drawn inside it is safe.
+    # At depth 0.105 m the apple bottom stays ~3 cm above the 0.88 m floor.
+    #
+    # GRAVITY: the equilibrium is moved by force, never copied from the arm, so an untouched arm holds its
+    # place on the maze (as in Free Move); the floor still applies below.
+    experiment: "maze_gen"  # Maze, generated: the experiment this YAML runs, on the free-move node
+    # @shared state_topic..end_effector_link
+
+    session_sec: 0.0  # Session length [s]. Use 0 to run until Stop. With a timed session, the next session starts automatically.
+
+    # THE MAZE (helpers/maze_gen.py, actions/maze_monitor.py). The layout and end_tol_m are live, from the next
+    # trial (a change that cannot make a maze is refused with the reason); the area is per-run. Each trial's
+    # record has the layout it ran on (`maze`) and what he did (`maze_result`).
+    maze:  # the generated maze
+      turns: 2  # how many times the route to the goal turns: its complexity (0 = one straight rail)
+      forks: 0  # how many dead ends: each fork is a T where the route turns from down to sideways and the dead end goes the other way (at most (turns + 1) / 2)
+      corner_radius_m: 0.015  # every corner and branch is an arc of this radius; 0 = sharp corners and T junctions; below cell_m [m]
+      cell_m: 0.035  # the grid the rails run on: every straight leg is a whole number of cells [m]
+      branch_cells: 2  # a dead end is at most this many cells long
+      seed: 0  # which maze: 0 = today's (from the date and the monkey); any other number always gives the same maze
+      junction_room: true  # true = the head of each T (the area its two arcs and the bar enclose) is open to move about in, so neither choice feels constrained; needs corner_radius_m > 0
+      end_tol_m: 0.01  # this close to the end of the route counts as the goal (and to a dead end's end as reaching it) [m]
+      left_m: 0.12  # the area: how far the maze may reach to the left of the start (base -Y) [m]. Per-run
+      right_m: 0.12  # the area: how far to the right (base +Y) [m]. Per-run
+      depth_m: 0.105  # the area: how far below the start [m]. Per-run
+
+    move_to_start:  # joint-space move to the trial start pose (the maze's start, its top)
+      update_rate: 200  # Action loop rate [Hz]
+      # The maze start: EE ~ (0.38, 0.01, 1.03) m, tool along +X toward the subject; the maze hangs below it.
+      # The CLIK's redundancy posture is built from it at launch.
+      target_joint_position: [1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 2.0]  # start pose, joint angles A1..A7 [deg]
+      # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
+    # @shared move_to_park
+
+    # ---- THE FEEL (live: change between trials from the dashboard) ----
+    free_move:  # admittance: the equilibrium moves at force / damping
+      # @shared free_move.damping_ns_per_m..smartpad_stiffness_n_per_m
+      rail_axis: "maze"  # the generated maze's rails in the frontal plane (helpers/maze_gen.py). Per-run
+      debug_log_enabled: false  # print force, speed and position twice a second while moving
+      debug_log_rate_hz: 2.0  # how often that line prints [Hz]
+
+    # Runaway stop -- SPEED ONLY: the maze's area bounds the motion, so the distance check is off.
+    free_move_safety:  # Runaway motion limits
+      # @shared free_move_safety.update_rate..ee_frame
+      max_displacement_m: 0.0  # 0 = no distance limit (the maze bounds the motion)
+      # @shared free_move_safety.max_speed_mps..debug_log_rate_hz
+    # @shared tare_calibration..quiet_window_sec
+    response_timeout_sec: 30.0  # the trial's time limit from the go cue [s] (the monkey's profile sets it); no goal by then: no reward, then the snatch to park (force_release.snatch_after_sec)
+    # @shared audio_cue..audio_cue_reward
+    # @shared nsp_sync
+
+    reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
+      enabled: true  # send the reward pulse at the goal (event goal); a time-out, early touch, safety trip and Stop get none
+      # @shared reward_pulse.output..gap_ms
+    # @shared end_effector
+    # @shared visual_cue
+    # A brief green flash marks the go cue. It does not indicate a direction (felt only). The goal lights the whole
+    # ring white (the reward cue, the same in every task); a time-out leaves it dark.
+    ring_cue:  # which quarters light, and in what colour
+      off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
+      quarters: [0, 1, 2, 3]  # the whole ring, 0-3
+      colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
+        go: [0, 255, 0, 0]  # free to move -- green
+        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

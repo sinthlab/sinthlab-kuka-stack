@@ -5,22 +5,17 @@ ones the dashboard shows and sends).
     python3 -m pytest sinthlab_bringup/test
 """
 import os
-import re
 import shutil
 import subprocess
-import sys
-from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
-import pytest  # noqa: E402
+import pytest
 
-import experiments as ex  # noqa: E402
-import install_check as ic  # noqa: E402
+import experiments as ex
+import install_check as ic
 
-TASK_YAML = "config/pretrain_move_horizontal.yaml"
-POSTURE_YAML = "config/clik_nullspace_pretrain.yaml"
+TASK_YAML = "config/move_horizontal.yaml"
+POSTURE_YAML = "config/clik_nullspace_default.yaml"
 
 
 def make(tmp_path, mode, ws="ws"):
@@ -105,8 +100,8 @@ def test_a_symlink_install_follows_checkout_yaml_edits(tmp_path, monkeypatch):
 def test_editor_files_in_config_are_ignored_without_git(tmp_path, monkeypatch):
     repo, prefix = make(tmp_path, "link")
     monkeypatch.setenv("AMENT_PREFIX_PATH", str(prefix))
-    (repo / "sinthlab_bringup/config/.pretrain_move_horizontal.yaml.swp").write_text("x")
-    (repo / "sinthlab_bringup/config/pretrain_move_horizontal.yaml~").write_text("x")
+    (repo / "sinthlab_bringup/config/.move_horizontal.yaml.swp").write_text("x")
+    (repo / "sinthlab_bringup/config/move_horizontal.yaml~").write_text("x")
     assert ic.problem(repo) is None
 
 
@@ -138,8 +133,8 @@ def test_only_git_tracked_config_files_are_compared(tmp_path, monkeypatch):
     subprocess.run([*git, "add", "."], env=env, check=True)
     subprocess.run([*git, "commit", "-qm", "fixture"], env=env, check=True)
     config = repo / "sinthlab_bringup/config"
-    for stray in ("pretrain_move_horizontal.yaml.orig", "#pretrain_move_horizontal.yaml#",
-                  "pretrain_move_horizontal.yaml.save", "pretrain_move_horizontal.yaml:Zone.Identifier"):
+    for stray in ("move_horizontal.yaml.orig", "#move_horizontal.yaml#",
+                  "move_horizontal.yaml.save", "move_horizontal.yaml:Zone.Identifier"):
         (config / stray).write_text("response_timeout_sec: 99.0\n")
     assert ic.problem(repo) is None
     (config / "forage.yaml").write_text("new: 1\n")
@@ -148,26 +143,13 @@ def test_only_git_tracked_config_files_are_compared(tmp_path, monkeypatch):
     assert msg and "1 file(s)" in msg and "config/forage.yaml" in msg and "Rebuild:" in msg
 
 
-def _launch_defaults(launch_file):
-    """The config files a wrapper launch loads when the dashboard passes no override."""
-    text = (ex.BRINGUP / "launch" / launch_file).read_text()
-    params = re.findall(r'FindPackageShare\("sinthlab_bringup"\), "config", "([^"]+)"', text)
-    posture = re.findall(r'"clik_nullspace_cfg",\s*default_value="config/([^"]+)"', text)
-    return params, posture
-
-
 def test_every_config_a_launch_reads_by_default_is_checked_and_is_what_the_dashboard_shows(tmp_path):
-    # With no edits the dashboard passes no params_file / clik_nullspace_cfg, so ros2 launch reads the
-    # wrapper defaults from the install. Those must be the files the dashboard reads (and so shows and
-    # sends) from the checkout, and the install check must compare them.
+    # With no edits the dashboard passes only task:=, so ros2 launch reads config/<task>.yaml from the install
+    # (and builds the CLIK posture from it). That must be the file the dashboard reads (and so shows and sends)
+    # from the checkout, and the install check must compare it.
     checked = {name for name, _, _ in ic._pairs(ex.REPO, tmp_path)}
-    _, base_posture = _launch_defaults("experiment_base.launch.py")
-    assert f"config/{base_posture[0]}" in checked
+    assert "launch/free_move.launch.py" in checked and "sinthlab_bringup/helpers/clik_posture.py" in checked
     assert "config/iiwa7_hardware_controllers.yaml" in checked     # controller gains, read by iiwa7_hardware
+    assert "config/clik_nullspace_default.yaml" in checked         # iiwa7_hardware's default posture
     for exp in ex.BY_KEY.values():
-        params, posture = _launch_defaults(exp.launch_file)
-        assert params == [exp.params_yaml], exp.key
-        assert f"config/{exp.params_yaml}" in checked, exp.key
-        if exp.clik_nullspace:
-            assert (posture or base_posture) == [exp.clik_nullspace], exp.key
-            assert f"config/{exp.clik_nullspace}" in checked, exp.key
+        assert f"config/{exp.task}.yaml" == f"config/{exp.params_yaml}" and f"config/{exp.params_yaml}" in checked, exp.key

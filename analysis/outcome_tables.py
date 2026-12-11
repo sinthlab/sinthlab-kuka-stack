@@ -50,7 +50,7 @@ def rebuild(run: Path, sessions: Path) -> str:
         return f"no trials{note}"
     row = ot.update_sessions(run, sessions)
     return (f"{n} trials -> trials.csv"
-            + (f"; {row['n_success']} successful, {row['n_rewards']} rewards" if row else "") + note)
+            + (f"; {row['n_completed']} completed, {row['n_rewards']} rewards" if row else "") + note)
 
 
 def main(argv=None) -> int:

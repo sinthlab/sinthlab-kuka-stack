@@ -1,0 +1,146 @@
+/**:
+  ros__parameters:
+    # ---- THE SMARTPAD APP (per-run) ----
+    # LbrImpedanceControlServer's settings for this task. The dashboard sends them to the app (UDP 30003) for
+    # the task running, else the one selected, and the app shows them in one dialog to confirm instead of
+    # six questions (these and the park). Each must be one of the app's own choices (helpers/stiffness_profiles.py). README,
+    # "SmartPad settings from the dashboard".
+    smartpad:  # the SmartPad app's settings for this task
+      send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
+      remote_ip: 172.31.1.148  # where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100
+      stiffness_profile: "Z lock 2500, X/Y 1000, rot 120"  # Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py)
+      damping: 0.7  # Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0
+      nullspace_stiffness: 30.0  # elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5
+    # @shared floor..quiet_ramp
+
+    # CUED REACHES, FREE (3-D): the Cued Reaches card's third variant, beside the horizontal and vertical rails.
+    # The same cue modes as the rails (free_reach.cue, the card's tabs, LIVE: switch between trials):
+    #   either  any direction counts; the whole ring lights. Every reach is rewarded.
+    #   cued    the cued direction's quarter lights; a reach within free_reach.cone_deg of it is rewarded
+    #           (`reach`), one outside it is not (`reach_wrong`), as the rails' cued end.
+    # Instead of a rail, the apple is free in 3-D inside the box below: he can push or pull it toward or away
+    # from himself. Only the movement's part in the plane facing him (sideways, up / down) is scored: depth
+    # neither counts toward the reach's length nor against its direction. A reach ends when that part has
+    # gone free_reach.distance_m from where it started.
+    # The PERTURBATIONS (perturb.kind, LIVE; cued only) are what the free variant adds:
+    # none | jump (the apple jumps before he grips it) | bump (it is pushed across the cue, and in
+    # depth, once he has started). Trials come in shuffled blocks: every direction free_reach.block_trials
+    # times, round(probability x block_trials) of them perturbed, cycling through the angles (and the bump's
+    # depth rules); never more than perturb.max_in_row perturbed trials together. A change starts a new block.
+    #
+    # HOW: the free-move admittance in its box (actions/admittance_move.py; a jump drives its equilibrium,
+    # displace(), and a bump adds a force pulse to the hand's, push()) and actions/free_reach.py, with the
+    # trial logic in helpers/free_reach.py.
+    #
+    # >>> SmartPad: "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30 -- as Move Vertical. The stiff
+    #     cabinet spring is what makes a jump or bump move the hand: K x offset, ~15 N for 1.5 cm sideways.
+    #
+    # REACH, holding the tool orientation: it starts where N-Choice and Move Vertical do (5 cm below the
+    # maze start), where the arm has about 7 cm up and 7 cm down, and much more sideways. So with all four
+    # directions a reach is 5 cm; drop "up" (mazes descend) and it can be 6 cm; left / right only, 12 cm.
+    # The run refuses settings whose reaches, jumps or bumps need the apple outside the box (with 5 mm to
+    # spare), at start-up and on every live change. Confirm the box on the rig before a monkey uses it.
+    experiment: "move_free"  # Cued Reaches, free (3-D): the experiment this YAML runs, on the free-move node
+    # @shared state_topic..end_effector_link
+
+    session_sec: 0.0  # Session length [s]. Unused: every trial is one reach
+
+    # THE REACH (actions/free_reach.py, helpers/free_reach.py). All live, from the next trial.
+    free_reach:  # one reach per trial, free in 3-D
+      cue: "either"  # the card's tabs: either = any direction, all rewarded | cued = the lit quarter's direction
+      directions: ["right", "left", "down", "up"]  # cued directions, from the monkey's side (right, left, down, up); each lights its ring quarter
+      distance_m: 0.05  # a reach ends when the apple has gone this far, in the plane facing him, from where it started [m]
+      cone_deg: 15.0  # cued: the reach is correct if it ends within this angle of the cued direction [deg]
+      block_trials: 6  # trials per direction in each shuffled block
+      cue_delay_min_sec: 0.3  # the cue shows at least this long before the go tone [s]; 0.3 = the standard flash (ring_cue.off_at sets when its light goes out)
+      cue_delay_max_sec: 0.3  # ... and at most this long, drawn per trial: an instructed delay [s]
+
+    # THE PERTURBATIONS (cued only). Angles are from the cued direction, as the monkey sees the plane: 90 = a
+    # quarter turn counter-clockwise (right -> up), 270 = clockwise; [90, 270] = perpendicular, both sides.
+    # A jump is a minimum-jerk move of the apple: 1.5 cm in 0.1 s peaks at 0.28 m/s. A bump is a force pulse
+    # added to the hand's own force, so he can push back at once (bump_force_n).
+    perturb:  # jumps and bumps
+      kind: "none"  # none | jump (before the grip) | bump (once he has started, across the cue and in depth)
+      probability: 0.33  # fraction of trials perturbed (balanced in each block); 0 = cued reaches only
+      max_in_row: 1  # at most this many perturbed trials in a row (0 = no cap)
+      jump_m: 0.015  # how far the apple jumps before the grip [m]
+      jump_sec: 0.1  # how long the jump takes [s]
+      jump_angles_deg: [90.0, 270.0]  # jump directions, from the cued direction [deg]
+      jump_delay_min_sec: 0.1  # the jump comes this long after the go cue at the earliest [s] (none if he has gripped)
+      jump_delay_max_sec: 0.3  # ... and at the latest [s], drawn per trial
+      bump_force_n: 5.0  # the bump: a force pulse across the cue, added to his own force, so he can push back at once [N]; uncorrected it moves the apple bump_force_n x bump_sec / free_move.damping_ns_per_m (5 N, 0.15 s, 50 N s/m: 1.5 cm)
+      bump_sec: 0.15  # how long the bump's force pulse lasts [s]
+      bump_angles_deg: [90.0, 270.0]  # bump directions, from the cued direction [deg]
+      bump_at_m: 0.025  # the bump comes once he has gone this far along the cued direction [m]
+      # THE BUMP'S DEPTH (3-D only): the same bump also pushes the apple toward or away from him, set per trial
+      # from his depth movement at its onset. Rules, balanced over the bumped trials like the angles: against =
+      # opposite to how he is moving in depth, with = the same way, toward / away = fixed. "How he is moving" is
+      # his depth velocity if at least bump_depth_still_mps, else the depth he has moved it so far (5 mm or more),
+      # else toward or away at random. Scaled down if the box has less room that way than it would move the apple.
+      bump_depth_force_n: 3.0  # the bump's depth part [N]; 0 = none (3 N for 0.15 s at 50 N s/m: 0.9 cm uncorrected)
+      bump_depth_rules: ["against", "with"]  # against | with (his depth movement at the onset) | toward | away (fixed)
+      bump_depth_still_mps: 0.02  # slower than this in depth counts as not moving in depth [m/s]
+
+    # THE GRIP (event `grip`, its time the reaction time). No touch sensor is read: it is the hand's force
+    # on the apple from the joint torques, or the apple being moved.
+    grip:  # when he takes hold of the apple
+      threshold_n: 3.0  # force on the apple that counts as a grip, every direction, after the tare [N]
+      hold_sec: 0.03  # ... held at least this long [s]
+      move_m: 0.005  # or the apple moved this far from where the reach starts [m]
+
+    move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
+      update_rate: 200  # Action loop rate [Hz]
+      # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
+      # +X toward the subject.
+      # The CLIK's redundancy posture is built from it at launch.
+      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
+      # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
+    # @shared move_to_park
+
+    # ---- THE FEEL (live: change between trials from the dashboard) ----
+    free_move:  # admittance: the equilibrium moves at force / damping
+      # @shared free_move.damping_ns_per_m..smartpad_stiffness_n_per_m
+      rail_axis: "none"  # none = free in 3-D inside the box (depth free, not scored) | frontal = held to the plane facing the monkey. Per-run
+      # THE BOX: the equilibrium stays inside it -- a soft wall, like the floor. ITS ORIGIN IS THE START POSITION:
+      # every bound is an offset from the start, base frame -- X toward the subject, Y sideways, Z up. The dashboard
+      # and the experiment at start-up refuse a box whose corners, edge middles or face centres would bend the elbow
+      # (A4) under 30 deg, come within 10 deg of a joint limit or near a singular posture. This one is the standard
+      # box's space seen from this start (5 cm lower), a little narrower sideways. X is the depth he may push or pull:
+      # 3 cm toward him, 5 cm away (the standard box's; more needs the posture check on the rig).
+      box:  # the box the equilibrium stays in; origin = the start position
+        preset: "custom"  # standard | more_x | most_x | centred | custom (the six values below)
+        x_min_m: -0.05  # (custom) back: how far toward -X from the start [m], <= 0
+        x_max_m: 0.03  # (custom) forward: how far toward +X, toward the subject, from the start [m], >= 0
+        y_min_m: -0.15  # (custom) how far toward -Y from the start [m], <= 0
+        y_max_m: 0.15  # (custom) how far toward +Y from the start [m], >= 0
+        z_min_m: -0.07  # (custom) down: how far below the start [m], <= 0
+        z_max_m: 0.06  # (custom) up: how far above the start [m], >= 0
+      debug_log_enabled: false  # print force, speed and position twice a second while moving
+      debug_log_rate_hz: 2.0  # how often that line prints [Hz]
+
+    # Runaway stop -- SPEED ONLY: the box bounds the motion, so the distance check is off.
+    free_move_safety:  # Runaway motion limits
+      # @shared free_move_safety.update_rate..ee_frame
+      max_displacement_m: 0.0  # 0 = no distance limit (the box bounds the motion)
+      # @shared free_move_safety.max_speed_mps..debug_log_rate_hz
+    # @shared tare_calibration..quiet_window_sec
+    response_timeout_sec: 30.0  # longest time from the go to the end of the reach [s]; shorten over training, toward 1 s
+    # @shared audio_cue..audio_cue_reward
+    # @shared audio_cue_wrong
+    # @shared nsp_sync
+
+    reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
+      enabled: true  # send the reward pulse at a reach to the target (event reach); a reach outside it, no response, early touch, safety trip and Stop get none
+      # @shared reward_pulse.output..gap_ms
+    # @shared end_effector
+    # @shared visual_cue
+    # The cue: the cued direction's quarter (the whole ring with no cue), green, for the instructed delay. With
+    # off_at move (as set here) the go is the tone alone and the cue stays lit until the arm has moved 1 cm;
+    # with off_at go it goes dark at the go tone. A rewarded reach lights the whole ring white (the reward cue,
+    # the same in every task) until the arm leaves for park, force_release.snatch_after_sec after the outcome.
+    ring_cue:  # which quarters light, and in what colour
+      off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
+      quarters: [0, 1, 2, 3]  # unused here: the trial's cue sets the quarters (0 up, 1 right, 2 down, 3 left)
+      colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
+        go: [0, 255, 0, 0]  # the cue -- green
+        reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

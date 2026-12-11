@@ -41,11 +41,17 @@ from rclpy.node import Node as rclpyNode
 from sinthlab_bringup.helpers import forage as fg
 from sinthlab_bringup.helpers.node_utils import get_launch_param, get_required_param
 from sinthlab_bringup.helpers.standard_cues import REWARD_FLASH_SEC   # a zone's reward cue, then back to the warm cue
+from sinthlab_bringup.helpers.task_settings import TaskSettings
 
 RATE_HZ = 100.0
 ALL = [0, 1, 2, 3]
 LIVE = ("forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.mode", "warm.start_factor", "warm.shrink_trials",
         "warm.fade_trials", "probe.probability", "probe.after_trial")
+
+
+def _keep_environment(new: fg.ForageSettings, old: fg.ForageSettings) -> None:
+    """The live settings change from the next trial; today's environment (the zones) stays for the run."""
+    new.seed, new.n_zones, new.zone_radius_m = old.seed, old.n_zones, old.zone_radius_m
 
 
 class ForageMonitor:
@@ -54,10 +60,8 @@ class ForageMonitor:
         if admittance.shape() not in fg.SPACES or admittance.box() is None:
             raise ValueError("Foraging needs free_move.rail_axis frontal or none, inside the box (the arena)")
         self._node, self._adm, self._ring, self._mark = node, admittance, ring, mark
-        self._s = self._read()
-        problem = fg.settings_problem(self._s)
-        if problem:
-            raise ValueError(f"Foraging: {problem}")
+        self._live = TaskSettings("Foraging", LIVE, self._read, fg.settings_problem, lambda n: get_required_param(node, n),
+                                  node.get_logger().error, carry=_keep_environment)
         subject = str(get_launch_param(node, "subject", "") or "")
         self.seed = self._s.seed or fg.day_seed(subject)
         self.zones = fg.zones_for(self._s, self.seed)        # raises with the reason if they do not fit
@@ -72,9 +76,11 @@ class ForageMonitor:
         node.create_timer(1.0 / RATE_HZ, self._tick)
 
     # ------------------------------------------------------------------ parameters
-    def _read(self, override: Optional[dict] = None) -> fg.ForageSettings:
-        over = override or {}
-        get = lambda n: over[n] if n in over else get_required_param(self._node, n)  # noqa: E731
+    @property
+    def _s(self) -> fg.ForageSettings:
+        return self._live.now
+
+    def _read(self, get) -> fg.ForageSettings:
         s = fg.settings_from(lambda n: get(n) if not n.startswith("free_move.box.") or n == "free_move.box.shape"
                              else 0.0)
         lo, hi = self._adm.box()                               # the box as the admittance holds it (any preset)
@@ -84,18 +90,10 @@ class ForageMonitor:
 
     def reload(self) -> None:
         """The live settings (dwell, warm cue, probes), from the next trial. The environment stays."""
-        s = self._read()
-        problem = fg.settings_problem(s)
-        if problem:
-            self._node.get_logger().error(f"Foraging: {problem}; keeping the previous settings.")
-            return
-        s.seed, s.n_zones, s.zone_radius_m = self._s.seed, self._s.n_zones, self._s.zone_radius_m
-        self._s = s
+        self._live.reload()
 
     def check_live(self, name: str, value, context: dict) -> Optional[str]:
-        if name not in LIVE:
-            return None
-        return fg.settings_problem(self._read({**{k: v for k, v in context.items() if k in LIVE}, name: value}))
+        return self._live.check(name, value, context)
 
     def settings(self) -> fg.ForageSettings:
         return self._s

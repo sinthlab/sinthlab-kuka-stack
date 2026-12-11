@@ -28,9 +28,6 @@ RUNS_DIR = Path(__file__).resolve().parent / "runs"
 # not left to block Start. Name -> why it went.
 RETIRED_SETTINGS = {
     "force_release.snatch": "the snatch is the standard in every task (no release option)",
-    # Apple Pluck's hold after the snap; Restricted Plane still has it, so it is not dropped there.
-    "apple_pluck_impedance_control_displacement.force_release_shutdown_delay_sec":
-        "Apple Pluck has no hold after the snap any more: the snatch parks the arm",
 }
 
 
@@ -294,7 +291,7 @@ class ExperimentParams:
         rows = []
         for name, yaml_default in self.defaults.items():
             default = base[name]
-            lim = ex.live_params.limits_for(name, cur)      # some ranges follow other values (resistance)
+            lim = ex.live_params.limits_for(name, cur)
             rows.append({
                 "name": name,
                 "group": name.split(".")[0] if "." in name else "general",
@@ -316,12 +313,12 @@ class ExperimentParams:
                 "notes": self._notes_for(name),
                 "caution": ex.caution(name),
                 "linked": (["kuka_clik_controller.nullspace_desired_configuration"]
-                           if name == ex.START_POSE and self.exp.clik_nullspace else []),
+                           if name == ex.START_POSE and self.exp.ros_controller == "kuka_clik_controller" else []),
                 "choices": self._choices(name, cur),
                 "limits": list(lim) if lim else None,
                 "step": ex.live_params.step_for(name),     # set -> the dashboard draws a slider
                 "immediate": ex.live_params.is_immediate(name),  # live and applied at once (next move), not next trial
-                # Paradigm experiments (apple pluck, the rails' centre-out target): the paradigm is chosen with the card's nested tabs,
+                # Paradigm experiments (the rails' centre-out target, Cued Reaches Free's cue): the paradigm is chosen with the card's nested tabs,
                 # and parameters of one paradigm only are shown only under it.
                 # The go, reward and wrong-choice cues are the same in every task (standard_cues): not settings.
                 "hidden": ((bool(self.exp.paradigms) and name == self.exp.paradigm_param) or name in self.exp.hidden
@@ -382,12 +379,6 @@ class ExperimentParams:
             # runs before they are sent to the app and at Start). A problem that was there before this
             # edit and is about another setting does not block it; Start still refuses it.
             problem = ex.sp.edit_problem(self.exp.key, name, self.current(), context)
-        if problem is None and isinstance(default, list) and len(value) != len(default) and (
-                ".corridor_" in name or ".checkpoint_" in name):
-            # Rails and checkpoints are parallel arrays: one entry per rail / checkpoint across
-            # several parameters. Changing one array's length alone breaks the set.
-            problem = (f"{name} must keep {len(default)} entries -- it is one of several parallel "
-                       f"arrays. To add or remove a rail or checkpoint, edit the YAML.")
         if problem:
             raise ValueError(problem)
         # Editing a saved value replaces it on disk. Reverting the row removes it from both layers.
@@ -421,36 +412,19 @@ class ExperimentParams:
     def start_pose(self):
         return self.current().get(ex.START_POSE)
 
-    def clik_posture_edited(self) -> bool:
-        return bool(self.exp.clik_nullspace) and ex.START_POSE in self.edits
-
     def reset(self) -> None:
         self.session_edits.clear()
         self.live_edits.clear()
 
     def launch_overrides(self) -> Dict[str, str]:
-        """Launch arguments for this Start: the edited YAML, and -- when a CLIK experiment's start
-        pose was edited -- a CLIK posture file that matches it. Empty when nothing was edited."""
+        """Launch arguments for this Start: the edited YAML, or nothing when nothing was edited. The launch
+        builds the CLIK posture from whichever file it runs (free_move.launch.py), so an edited start pose
+        carries its posture with it."""
         out: Dict[str, str] = {}
         over = self.overlay()[0]
         if not self.edits and all(self.defaults[k] == v for k, v in over.items()):
             return out
         out["params_file"] = str(self.write_run_file())
-        if self.clik_posture_edited():
-            out["clik_nullspace_cfg"] = str(self._write_clik_posture())
-        return out
-
-    def _write_clik_posture(self) -> Path:
-        # The CLIK resolves the arm's redundant DOF toward this posture, so it must equal the start
-        # pose (see the notes in config/clik_nullspace_*.yaml). iiwa7_hardware.launch.py joins it
-        # onto the package directory; an absolute path replaces that, so this file is used as is.
-        RUNS_DIR.mkdir(exist_ok=True)
-        out = RUNS_DIR / f"{self.exp.key}_{time.strftime('%Y%m%d_%H%M%S')}_clik_nullspace.yaml"
-        doc = {"/**/kuka_clik_controller": {"ros__parameters": {
-            "nullspace_desired_configuration": [float(v) for v in self.start_pose()]}}}
-        out.write_text(f"# Generated by experiment_ctrl_gui: follows the edited "
-                       f"{ex.START_POSE}, replacing sinthlab_bringup/config/{self.exp.clik_nullspace}\n"
-                       + ros_dump(doc, default_flow_style=None))
         return out
 
     def write_run_file(self) -> Path:
@@ -491,7 +465,8 @@ LAUNCH_HELP = {
     "orchestrator": "the experiment's state machine node",
     "ctrl": "controller spawned ACTIVE (moves to start and park)",
     "extra_inactive_ctrl": "second controller spawned INACTIVE; the orchestrator switches to it for the fixture",
-    "clik_nullspace_cfg": "CLIK redundancy posture file (must equal the start pose)",
+    "task": "the settings file free_move.launch.py runs: config/<task>.yaml",
+    "clik_nullspace_cfg": "CLIK redundancy posture: built at launch from the start pose it must equal",
     "params_file": "the experiment parameter YAML loaded onto the orchestrator",
 }
 
@@ -513,15 +488,15 @@ def read_fixed_config(exp: ex.Experiment, p: "ExperimentParams") -> List[dict]:
         "title": "Launch arguments",
         "source": f"sinthlab_bringup/launch/{exp.launch_file} → experiment_base.launch.py",
         "rows": [{"name": k, "value": v, "help": LAUNCH_HELP.get(k, "")} for k, v in
-                 {**ex.COMMON_LAUNCH_ARGS, "orchestrator": exp.node + ".py",
+                 {"task": exp.task, **ex.COMMON_LAUNCH_ARGS, "orchestrator": exp.node + ".py",
                   **exp.launch_args,
                   "params_file": (f"copy of config/{exp.params_yaml} with "
                                   + " and ".join(x for x in (f"profile {p.profile_tag()}" if p.profile_tag() else "",
                                                              "today's edits" if p.edits else "") if x)
                                   + ", written to runs/ at Start"
                                   if p.edits or p.profile_tag() else f"config/{exp.params_yaml}"),
-                  **({"clik_nullspace_cfg": "generated in runs/ at Start (follows the edited start pose)"}
-                     if p.clik_posture_edited() else {})}.items()],
+                  **({"clik_nullspace_cfg": "built at launch from move_to_start.target_joint_position"}
+                     if exp.ros_controller == "kuka_clik_controller" else {})}.items()],
     }]
     # The go, reward and wrong-choice cues (tones, go and reward colours): the same in every task, so shown here
     # and not editable.
@@ -541,14 +516,11 @@ def read_fixed_config(exp: ex.Experiment, p: "ExperimentParams") -> List[dict]:
         if rows:
             sections.append({"title": f"{name}", "source": "sinthlab_bringup/config/iiwa7_hardware_controllers.yaml",
                              "rows": rows})
-    if exp.clik_nullspace:
-        ns = yaml.safe_load((ex.CONFIG / exp.clik_nullspace).read_text())
-        for block, body in ns.items():
-            rows = _documented_rows(ex.CONFIG / exp.clik_nullspace, block, body["ros__parameters"])
-            source = f"sinthlab_bringup/config/{exp.clik_nullspace}"
-            if p.clik_posture_edited():
-                rows = [{**rows[0], "value": p.start_pose()}]
-                source += " — overridden: follows the edited move_to_start pose"
-            sections.append({"title": "kuka_clik_controller — redundancy posture",
-                             "source": source, "rows": rows})
+    if exp.ros_controller == "kuka_clik_controller":
+        sections.append({"title": "kuka_clik_controller — redundancy posture",
+                         "source": "built at launch from move_to_start.target_joint_position "
+                                   "(sinthlab_bringup/sinthlab_bringup/helpers/clik_posture.py)",
+                         "rows": [{"name": "nullspace_desired_configuration", "value": p.start_pose(),
+                                   "help": "preferred arm posture A1..A7 [deg]: the CLIK resolves the arm's "
+                                           "redundant joint toward it, so it equals the start pose", "notes": ""}]})
     return sections

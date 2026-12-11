@@ -1,0 +1,6 @@
+# Lint settings for CI and tools/check.sh: pyflakes only (unused names, undefined names, redefinitions).
+# archive/ is retired code kept for reference, not run.
+extend-exclude = ["archive"]
+
+[lint]
+select = ["F"]

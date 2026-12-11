@@ -14,9 +14,9 @@ stiffness does not change it, but the resting sag (how far the arm rests from th
 error, rest_offset_mm) is the error divided by the stiffness, so a calibration also belongs to one STIFFNESS
 PROFILE. The key is therefore (start pose, stiffness profile), and the tool the cabinet reports when both
 the calibration and the run know it. Today's free-move tasks share two start poses and two profiles, so
-three calibrations cover them all: the maze start (Cued Reaches Horizontal, Restricted Move Horizontal,
+three calibrations cover them all: the maze start (Cued Reaches Horizontal,
 Color Rule, Generated Maze; Z lock), 5 cm lower (Cued Reaches Vertical, Rails and Free, N-Choice, Foraging,
-Reach Map, Restricted Move Vertical; Z lock), and Free Move (the maze start under Uniform 1000). Every one
+Reach Map; Z lock), and Free Move (the maze start under Uniform 1000). Every one
 of them parks at the elbow-positive park; the park does not enter the tare, which is measured at the start
 pose.
 

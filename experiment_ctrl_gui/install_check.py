@@ -4,9 +4,8 @@ The dashboard reads its settings (the task YAMLs) from the checkout it runs from
 sinthlab_bringup ...` runs whatever sinthlab_bringup the shell sourced (run_gui.sh sources
 <workspace>/install/setup.bash). If that install was built from older code -- not rebuilt after a pull, or
 another workspace first on AMENT_PREFIX_PATH -- the arm runs old behaviour, silently. The same goes for the
-config YAMLs: with no edits the launch loads the installed task YAML, and the launch files take the CLIK
-posture (unless the start pose is edited: params.py then writes one to runs/) and the controller YAMLs from
-there, while the dashboard shows and sends the checkout's values. So before a run the dashboard compares the
+config YAMLs: with no edits the launch loads the installed task YAML (and builds the CLIK posture from its
+start pose) and the controller YAMLs from there, while the dashboard shows and sends the checkout's values. So before a run the dashboard compares the
 installed orchestrators, package modules, launch files and git-tracked config files with the checkout's, and
 refuses to start if they differ. A --symlink-install build links straight to the checkout, so it always
 matches.

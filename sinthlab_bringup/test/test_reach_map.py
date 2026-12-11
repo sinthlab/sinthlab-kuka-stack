@@ -5,15 +5,11 @@
 import csv
 import math
 import random
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
 
-from sinthlab_bringup.helpers import reach_map as rm  # noqa: E402
+from sinthlab_bringup.helpers import reach_map as rm
 
 BOX = (-0.18, 0.18, -0.10, 0.06)          # a_min, a_max (Y), b_min, b_max (Z) from the start
 
@@ -45,7 +41,7 @@ def test_new_best_pays_only_past_the_last_best_by_the_margin():
 def _reach_trace(targets, dt=0.01, seed=0):
     """A hand that goes out to each target and back toward the middle, resting between: (t, (x, y, z))."""
     rng = random.Random(seed)
-    t, pts, cur = 0.0, [], (0.0, 0.0)
+    t, cur = 0.0, (0.0, 0.0)
     out_t, out_p = [], []
 
     def hold(p, secs):

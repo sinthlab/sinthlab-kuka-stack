@@ -3,17 +3,12 @@ sections, the status line, and the generated settings reference.
 
     python3 -m pytest sinthlab_bringup/test
 """
-import sys
-from pathlib import Path
 
 import pytest
 
-ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
 
 # Imported directly, not with importorskip: CI runs task_docs.py --check, so an import error must fail here too.
-import task_docs  # noqa: E402
+import task_docs
 
 
 def _page(status="Built. Tests only (2026-12-03).", sections=None):

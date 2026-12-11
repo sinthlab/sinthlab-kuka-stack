@@ -1,7 +1,7 @@
-"""The random_start paradigm's start positions: offsets in a plane through the start, solved to joints.
+"""Reachability around a start pose: is a rail, a box or a set of rays safe for the arm's posture, and which
+joints put the end effector at an offset from the start.
 
-Each position is `[a, b]` metres from the start pose's end effector, in one plane of the base frame
-(the same planes as the perturbation, perturb_start.polar_plane):
+An offset is `[a, b]` metres from the start pose's end effector, in one plane of the base frame:
 
     frontal     base Y-Z, the plane FACING the monkey   a = +Y (the monkey's right), b = +Z (up)
     horizontal  base X-Y                                a = +X (toward the monkey),  b = +Y
@@ -13,8 +13,9 @@ the start posture. A position is refused if the IK does not reach it, it lands w
 of a joint limit, the arm is nearly singular there, or the elbow (A4) bends the other way from the
 start (every move between them would pass a straight elbow).
 
-Used by the apple-pluck orchestrator (at start-up, and again if the start pose changes), and by
-diagnostics/solve_start_grid.py and check_park.py.
+Used by the admittance (each rail shape's posture check at start-up), the dashboard's start checks
+(helpers/floor.setup_problem) and its start-height tool (experiment_ctrl_gui/kinematics.py, solve()).
+(The archived Apple Pluck's random_start paradigm solved its start positions with solve() too.)
 """
 from __future__ import annotations
 
@@ -44,7 +45,7 @@ class StartGrid:
 
     def offset_xyz(self, plane: str, ab) -> np.ndarray:
         if plane not in PLANES:
-            raise ValueError(f"random_start.plane must be one of {list(PLANES)}, got {plane!r}")
+            raise ValueError(f"plane must be one of {list(PLANES)}, got {plane!r}")
         a, b = (float(v) for v in ab)
         off = np.zeros(3)
         ia, ib = PLANES[plane]

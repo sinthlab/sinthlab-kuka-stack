@@ -16,7 +16,7 @@ with every change appended to <ID>.changes.jsonl. Each save bumps its version; t
 names the profile and version it was made from, and the recording folder gets a copy.
 
 Most profile fields map one to one onto a task parameter of the same meaning (FIELDS). REACH sets the ends of
-a horizontal rail (left, right) or a vertical one (down, up): Restricted Move, Cued Reaches, the Color Rule's
+a horizontal rail (left, right) or a vertical one (down, up): Cued Reaches and the Color Rule's
 Rail. A value beyond a task's limits is capped there, with a note; the dashboard's and the node's own checks
 still apply on top. The choice distances that are part of a task's design stay task settings -- the Colour
 Rule's No-rail reach, the N-Choice rail length (kept the same as the number of choices grows) -- and Free
@@ -47,7 +47,7 @@ class Field:
     reward: bool = False   # may be overridden for one task (reward_by_task)
 
 
-SECTIONS = [("feel", "Feel", "Adjust how the arm responds to force. You can tune these settings in Free Move or Restricted Move."),
+SECTIONS = [("feel", "Feel", "Adjust how the arm responds to force. You can tune these settings in Free Move."),
             ("reach", "Reach", "Reach from the start in each direction. These distances set the endpoints of "
                                "horizontal and vertical rails."),
             ("pacing", "Pacing", "Timing and early-touch thresholds before the go cue, and the time allowed to respond."),

@@ -20,14 +20,14 @@
       type: lbr_ros2_control/LBRStateBroadcaster  # publishes <ns>/lbr_state (FRI state, cabinet clock)
 
     # LBR ROS 2 control controllers.
-    # lbr_joint_position_command_controller -> apple-pluck / perturb (joint positions -> FRI)
-    lbr_joint_position_command_controller:  # apple pluck / perturb, and every start / park move
+    # lbr_joint_position_command_controller -> the start and park moves (joint positions -> FRI)
+    lbr_joint_position_command_controller:  # every start / park move
       type: lbr_ros2_control/LBRJointPositionCommandController  # joint positions straight to FRI
 
     # ROS 2 control controllers
-    # kuka_clik_controller -> restricted-plane + maze (Cartesian equilibrium -> IK -> joint positions).
-    # Spawned INACTIVE by the launch; the orchestrator switches to it for the fixture phase.
-    kuka_clik_controller:  # restricted plane / maze fixture phase
+    # kuka_clik_controller -> the admittance (Cartesian equilibrium -> IK -> joint positions).
+    # Spawned INACTIVE by the launch; the orchestrator switches to it at the start pose.
+    kuka_clik_controller:  # every task's admittance phase
       type: kuka_clik_controller/KukaClikController  # Cartesian equilibrium -> IK -> joint positions
 
 # ROS 2 control broadcasters
@@ -64,7 +64,7 @@
     robot_name: lbr  # prefix of the robot's joint names
 
 # ROS 2 control controllers
-# kuka_clik_controller -> restricted-plane + maze (Cartesian equilibrium -> IK -> joint positions)
+# kuka_clik_controller -> the admittance (Cartesian equilibrium -> IK -> joint positions)
 /**/kuka_clik_controller:
   ros__parameters:
     update_rate: 1000  # CLIK controller loop rate [Hz]
@@ -75,17 +75,17 @@
     command_interfaces: [position]  # writes joint positions (FRI position mode)
     state_interfaces: [position, velocity]  # reads joint position and velocity
     # >>> THE "STIFF WHILE MOVING" KNOB. These cap how fast the commanded EQUILIBRIUM may chase the
-    # hand. Inside a fixture the equilibrium tracks the measured pose, so the spring error -- and the
-    # force -- is ~zero. But if the operator moves FASTER than these clamps, the equilibrium falls
+    # hand. The admittance moves the equilibrium after the hand, so the spring error -- and the
+    # force -- stays small. But if the operator moves FASTER than these clamps, the equilibrium falls
     # behind CUMULATIVELY, the error grows without bound, and K * error is felt as a wall in every
-    # direction. That, not stiffness, is what makes a fixture feel stiff at every cabinet profile.
+    # direction. That, not stiffness, is what makes the arm feel stiff at every cabinet profile.
     # 1.0 m/s is comfortably above hand-guiding speed (~0.2-0.3 m/s), leaving only loop-latency lag
     # (force = K * v * latency, a few N) instead of an unbounded one.
     max_linear_velocity: 1.0  # cap on how fast the equilibrium may move [m/s]
     max_angular_velocity: 0.5  # cap on how fast the equilibrium may rotate [rad/s]
     # >>> TRACKING LAG. Each 10 ms cycle the IK takes up to clik_it_max steps of clik_dt toward the
     # target, leaving (1 - clik_dt)^it_max of the gap. At 0.001 x 100 it closed only ~10 % per cycle, so the equilibrium trailed the hand by ~0.2 s and the cabinet spring
-    # pulled back with K * speed * 0.2 s -- the maze drag (measured by analysis/maze_drag.py).
+    # pulled back with K * speed * 0.2 s -- the maze drag (measured by archive/legacy_tasks/analysis/maze_drag.py).
     # 0.05 x 100 closes >99 % per cycle: the lag is down to the message/FRI latency.
     # (IDRA Lab's own config: clik_dt 0.1, it_max 50.)
     clik_dt: 0.05  # IK integration step per iteration

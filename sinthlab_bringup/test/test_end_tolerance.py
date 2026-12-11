@@ -12,35 +12,20 @@ from unittest.mock import MagicMock, Mock
 
 import numpy as np
 import pytest
-import yaml
+
+import testkit as kit
+from sinthlab_bringup.helpers import live_params, maze_gen as mg, reach_targets as rt
+from sinthlab_bringup.actions.centre_out import CentreOutMonitor
+from sinthlab_bringup.actions.maze_monitor import MazeMonitor
+from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction
 
 ROOT = Path(__file__).resolve().parents[2]
-sys.path.insert(0, str(ROOT / "sinthlab_bringup"))
-sys.path.insert(0, str(ROOT / "experiment_ctrl_gui"))
-sys.path.insert(0, str(Path(__file__).resolve().parent))
-
-import test_centre_out_monitor as stubs  # noqa: E402  (ROS stand-ins)
-from test_live_edits import dashboard  # noqa: E402,F401  (fixture)
-from sinthlab_bringup.helpers import live_params, maze_gen as mg, reach_targets as rt  # noqa: E402
-from sinthlab_bringup.actions.centre_out import CentreOutMonitor  # noqa: E402
-from sinthlab_bringup.actions.maze_monitor import MazeMonitor  # noqa: E402
 
 CONFIG = ROOT / "sinthlab_bringup" / "config"
 TOL = "centre_out.end_tol_m"
 
 
-def task(name):
-    return stubs_flat(next(iter(yaml.safe_load((CONFIG / name).read_text()).values()))["ros__parameters"])
-
-
-def stubs_flat(d, prefix=""):
-    out = {}
-    for k, v in d.items():
-        if isinstance(v, dict):
-            out.update(stubs_flat(v, f"{prefix}{k}."))
-        else:
-            out[f"{prefix}{k}"] = v
-    return out
+task = kit.task_params
 
 
 # ---------------------------------------------------------------- the rule
@@ -56,23 +41,23 @@ def test_each_end_must_lie_beyond_its_tolerance_on_its_own():
     assert rt.end_thresholds(-0.15, 0.15, 0.0) == (-0.15, 0.15)
 
 
-@pytest.mark.parametrize("yaml_name", ["pretrain_move_horizontal.yaml", "pretrain_move_vertical.yaml",
-                                       "pretrain_move_rails.yaml", "colour_rule.yaml"])
+@pytest.mark.parametrize("yaml_name", ["move_horizontal.yaml", "move_vertical.yaml",
+                                       "move_rails.yaml", "colour_rule.yaml"])
 def test_the_shipped_tasks_pass(yaml_name):
     assert live_params.choice_geometry_problem(task(yaml_name)) is None
 
 
 @pytest.mark.parametrize("yaml_name,over,end", [
-    ("pretrain_move_horizontal.yaml", {"free_move.rail_min_m": -0.01}, "left"),
-    ("pretrain_move_horizontal.yaml", {"free_move.rail_max_m": 0.02}, "right"),
-    ("pretrain_move_vertical.yaml", {"free_move.rail_min_m": -0.02}, "down"),
-    ("pretrain_move_vertical.yaml", {"free_move.rail_max_m": 0.01}, "up"),
+    ("move_horizontal.yaml", {"free_move.rail_min_m": -0.01}, "left"),
+    ("move_horizontal.yaml", {"free_move.rail_max_m": 0.02}, "right"),
+    ("move_vertical.yaml", {"free_move.rail_min_m": -0.02}, "down"),
+    ("move_vertical.yaml", {"free_move.rail_max_m": 0.01}, "up"),
     ("colour_rule.yaml", {"free_move.rail_min_m": -0.02}, "left"),
     # Rails (switchable): all four ends, whichever rail is in force (rails.axis is live).
-    ("pretrain_move_rails.yaml", {"rails.left_m": 0.02}, "horizontal rail's left"),
-    ("pretrain_move_rails.yaml", {"rails.right_m": 0.02}, "horizontal rail's right"),
-    ("pretrain_move_rails.yaml", {"rails.down_m": 0.02, "rails.axis": "horizontal"}, "vertical rail's down"),
-    ("pretrain_move_rails.yaml", {"rails.up_m": 0.02}, "vertical rail's up"),
+    ("move_rails.yaml", {"rails.left_m": 0.02}, "horizontal rail's left"),
+    ("move_rails.yaml", {"rails.right_m": 0.02}, "horizontal rail's right"),
+    ("move_rails.yaml", {"rails.down_m": 0.02, "rails.axis": "horizontal"}, "vertical rail's down"),
+    ("move_rails.yaml", {"rails.up_m": 0.02}, "vertical rail's up"),
 ])
 def test_an_asymmetric_short_end_is_refused(yaml_name, over, end):
     p = {**task(yaml_name), **over}
@@ -85,7 +70,7 @@ def test_an_asymmetric_short_end_is_refused(yaml_name, over, end):
 
 
 def test_off_or_without_a_rail_nothing_is_checked():
-    p = {**task("pretrain_move_horizontal.yaml"), "free_move.rail_min_m": -0.01}
+    p = {**task("move_horizontal.yaml"), "free_move.rail_min_m": -0.01}
     assert live_params.choice_geometry_problem({**p, "centre_out.enabled": False}) is None
     rule = task("colour_rule.yaml")
     assert live_params.choice_geometry_problem({**rule, "free_move.rail_axis": "frontal",
@@ -94,7 +79,7 @@ def test_off_or_without_a_rail_nothing_is_checked():
 
 # ---------------------------------------------------------------- edits and live edits
 def test_an_edit_is_checked_against_the_other_values():
-    p = task("pretrain_move_horizontal.yaml")
+    p = task("move_horizontal.yaml")
     assert live_params.check_value(TOL, 0.02, p) is None
     short = {**p, "free_move.rail_min_m": -0.012}
     assert "left end" in live_params.check_value(TOL, 0.02, short)                    # the tolerance, live
@@ -102,7 +87,7 @@ def test_an_edit_is_checked_against_the_other_values():
     assert "left end" in live_params.check_value("free_move.rail_min_m", -0.012, p)  # the rail, per run
     off = {**short, "centre_out.enabled": False}
     assert "left end" in live_params.check_value("centre_out.enabled", True, off)    # turning the reach on
-    rails = task("pretrain_move_rails.yaml")
+    rails = task("move_rails.yaml")
     assert "vertical rail's up" in live_params.check_value("rails.up_m", 0.02, rails)
 
 
@@ -111,11 +96,10 @@ def test_the_node_refuses_a_live_tolerance_its_rail_cannot_take(monkeypatch):
     import test_reward_burst as burst
     from sinthlab_bringup.helpers import experiment_control as ec
     monkeypatch.setattr(ec, "SetParametersResult", SimpleNamespace)
-    node = stubs.FakeNode({**task("pretrain_move_horizontal.yaml"), "free_move.rail_min_m": -0.012,
+    node = kit.FakeNode({**task("move_horizontal.yaml"), "free_move.rail_min_m": -0.012,
                            TOL: 0.005})
     ctl = burst.control(None)
     ctl._experiment, ctl._node, ctl._smartpad = "move_horizontal", node, Mock()
-    ctl._smartpad.translational_stiffness.return_value = None
     ctl._validators, ctl._pending, ctl._immediate, ctl._change_log = [], {}, {}, None
     ctl._publish = lambda: None
     refused = ctl._gate([SimpleNamespace(name=TOL, value=0.02)])
@@ -177,7 +161,7 @@ def test_the_node_refuses_to_start_with_a_tolerance_its_rail_cannot_take(monkeyp
         monkeypatch.setitem(sys.modules, "sinthlab_bringup." + module, MagicMock())
     values = {}
 
-    class Node(stubs.FakeNode):
+    class Node(kit.FakeNode):
         def __init__(self, name, **kw):
             super().__init__(values)
 
@@ -191,8 +175,8 @@ def test_the_node_refuses_to_start_with_a_tolerance_its_rail_cannot_take(monkeyp
         pass
 
     monkeypatch.setattr(module, "AdmittanceMoveAction", Mock(side_effect=Built))
-    for yaml_name, short in [("pretrain_move_horizontal.yaml", {"free_move.rail_max_m": 0.012}),
-                             ("pretrain_move_rails.yaml", {"rails.down_m": 0.012})]:
+    for yaml_name, short in [("move_horizontal.yaml", {"free_move.rail_max_m": 0.012}),
+                             ("move_rails.yaml", {"rails.down_m": 0.012})]:
         values.clear()
         values.update({**task(yaml_name), **short})
         with pytest.raises(ValueError, match="end_tol_m"):
@@ -204,21 +188,21 @@ def test_the_node_refuses_to_start_with_a_tolerance_its_rail_cannot_take(monkeyp
 
 # ---------------------------------------------------------------- the centre-out monitor
 def monitor(ends, tol, target="either"):
-    node = stubs.FakeNode({"centre_out.enabled": True, "centre_out.target": target, "centre_out.max_repeats": 0,
+    node = kit.FakeNode({"centre_out.enabled": True, "centre_out.target": target, "centre_out.max_repeats": 0,
                            TOL: tol, "centre_out.quarter_left": 3, "centre_out.quarter_right": 1})
-    arm = stubs.FakeArm("y", ends)
+    arm = kit.FakeArm("y", ends)
     return node, arm, CentreOutMonitor(node, arm)
 
 
 def test_a_short_reach_scores_only_after_the_hand_moves():
     node, arm, mon = monitor((-0.01, 0.01), 0.005)
-    assert stubs.run_to(node, arm, mon, 0.0) is None
-    assert stubs.run_to(node, arm, mon, -0.004) is None
+    assert kit.run_to(node, arm, mon, 0.0) is None
+    assert kit.run_to(node, arm, mon, -0.004) is None
     mon.stop()
-    assert stubs.run_to(node, arm, mon, -0.0051) == ("left", True)
+    assert kit.run_to(node, arm, mon, -0.0051) == ("left", True)
     # A tolerance that slipped past the checks (a race) still cannot pay a hand at the start.
     node, arm, mon = monitor((-0.01, 0.15), 0.02)
-    assert stubs.run_to(node, arm, mon, 0.0) is None
+    assert kit.run_to(node, arm, mon, 0.0) is None
 
 
 def test_can_correct_on_a_short_rail_counts_a_second_visit_to_the_wrong_end():
@@ -245,7 +229,7 @@ def test_can_correct_on_a_short_rail_counts_a_second_visit_to_the_wrong_end():
 
 # ---------------------------------------------------------------- the generated maze
 def maze_values(**over):
-    p = stubs_flat(yaml.safe_load((CONFIG / "maze_gen.yaml").read_text())["/**"]["ros__parameters"])
+    p = kit.task_params("maze_gen")
     p.update({"maze.turns": 1, "maze.forks": 1, "maze.corner_radius_m": 0.0, "maze.cell_m": 0.02,
               "maze.branch_cells": 1, "maze.seed": 1})
     p.update(over)
@@ -253,7 +237,7 @@ def maze_values(**over):
 
 
 def test_the_shipped_maze_passes():
-    p = stubs_flat(yaml.safe_load((CONFIG / "maze_gen.yaml").read_text())["/**"]["ros__parameters"])
+    p = kit.task_params("maze_gen")
     assert mg.params_problem(p, "M1") is None
 
 
@@ -314,8 +298,8 @@ def test_a_dead_end_entered_by_the_bar_is_measured_from_there():
     assert first >= arc - 0.002                                 # entered at A, not at the junction
 
     def run(tol):
-        node = stubs.FakeNode({**maze_values(), "maze.end_tol_m": tol})
-        arm = Mock()
+        node = kit.FakeNode({**maze_values(), "maze.end_tol_m": tol})
+        arm = kit.node_of(AdmittanceMoveAction)
         arm.maze.return_value = m
         arm.rest_offset_from_anchor.return_value = np.zeros(3)
         mon = MazeMonitor(node, arm, lambda *a: None)
@@ -341,7 +325,7 @@ def test_a_tolerance_too_long_for_the_shortest_dead_end_is_refused_everywhere(da
     assert mg.params_problem({**p, "maze.end_tol_m": 0.015}, "M1") is None
     # The node's live check (MazeMonitor.check_live, through the admittance's maze_problem).
     m = mg.maze_for({**p, "maze.end_tol_m": 0.01}, "M1")
-    node = stubs.FakeNode({**p, "maze.end_tol_m": 0.01})
+    node = kit.FakeNode({**p, "maze.end_tol_m": 0.01})
     adm = SimpleNamespace(maze=lambda: m, maze_summary=lambda: "test",
                           maze_problem=lambda over: mg.params_problem({**node.params, **over}, "M1"))
     mon = MazeMonitor(node, adm, lambda *a: None)
@@ -378,8 +362,8 @@ def test_entering_a_dead_end_and_reaching_it_stay_distinct():
     m = mg.maze_for(p, "M1")
     assert m.branch_len_m == [pytest.approx(0.02)]
     marks = []
-    node = stubs.FakeNode(p)
-    arm = Mock()
+    node = kit.FakeNode(p)
+    arm = kit.node_of(AdmittanceMoveAction)
     arm.maze.return_value = m
     arm.rest_offset_from_anchor.return_value = np.zeros(3)
     mon = MazeMonitor(node, arm, lambda t, a: marks.append((t, a)))
