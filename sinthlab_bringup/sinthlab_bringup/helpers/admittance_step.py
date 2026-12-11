@@ -93,11 +93,18 @@ def _true(v) -> bool:
     return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1", "yes", "on")
 
 
+# The elastic's ranges, the dashboard's (live_params.LIMITS uses these) and the node's: a hand-edited YAML or a
+# `ros2 param set` is clamped to them too.
+SPRING_MAX_N_PER_M = 400.0       # Apple Pluck's base: 40 N to hold the apple 10 cm out
+SPRING_MAX_RETURN_MPS = 0.1
+
+
 def spring_from(get: Callable[[str], object], prefix: str = "free_move.") -> Spring:
-    """The elastic from parameter values (get(full name) -> value), read with the feel."""
+    """The elastic from parameter values (get(full name) -> value), read with the feel, clamped to its ranges."""
     p = prefix + "spring."
-    return Spring(enabled=_true(get(p + "enabled")), stiffness=max(0.0, float(get(p + "stiffness_n_per_m"))),
-                  return_speed=max(0.0, float(get(p + "return_speed_mps"))))
+    return Spring(enabled=_true(get(p + "enabled")),
+                  stiffness=min(SPRING_MAX_N_PER_M, max(0.0, float(get(p + "stiffness_n_per_m")))),
+                  return_speed=min(SPRING_MAX_RETURN_MPS, max(0.0, float(get(p + "return_speed_mps")))))
 
 
 # ---------------------------------------------------------------- the shapes
@@ -303,9 +310,15 @@ class Step:
                      dt: float) -> np.ndarray:
         """The hand's velocity with the spring's added: v = (F - k x) / damping. Back toward the start it is capped at
         return_speed, or at the hand's own speed that way if faster (a hand bringing the apple back is not slowed,
-        and not sped up either): the spring resists in full but moves the apple back only that slowly."""
+        and not sped up either): the spring resists in full but moves the apple back only that slowly. Only while the
+        hand's force counts (f_used): with none, the spring waits for the let-go's glide to end (_relax)."""
         pull, u = self._spring_pull(eq, centre, shape, damping, dt)
         if pull <= 0.0:
+            return v_hand
+        if not np.any(self.f_used):
+            # The hand's force counts for nothing: a let-go not yet confirmed (RELEASE_SEC) or a moving hand's dip.
+            # The spring does not move the apple back then: a let-go coasts and glides to a stop first, as without it,
+            # and the return (_relax) starts only after that.
             return v_hand
         v = v_hand + pull * u
         over = float(v @ u) - max(self.spring.return_speed, float(v_hand @ u))

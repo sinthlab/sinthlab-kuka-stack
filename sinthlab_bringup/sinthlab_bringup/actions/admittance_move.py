@@ -758,8 +758,9 @@ class AdmittanceMoveAction:
             return
         self._disp = None
         self._step.after_displacement()
-        if self._centre is not None:            # the elastic: centred where the jump put the apple
-            self._centre = self._eq.copy()
+        if self._centre is not None:            # the elastic: centred where the jump put the apple, which is on the
+            self._centre = self._eq.copy()      # shape, in the box or the open span and above the floor (every jump
+                                                # tick is _bound), so a return can always reach it
         if on_done is not None:
             on_done()
 

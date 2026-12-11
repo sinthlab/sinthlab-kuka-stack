@@ -149,6 +149,27 @@ def test_spring_from_the_parameters():
     assert m.spring_from(p.__getitem__).on
     p["free_move.spring.enabled"] = False
     assert not m.spring_from(p.__getitem__).on
+    # A hand-edited YAML or a ros2 param set past the dashboard's range is clamped to it.
+    p.update({"free_move.spring.stiffness_n_per_m": 5000, "free_move.spring.return_speed_mps": 2.0})
+    s = m.spring_from(p.__getitem__)
+    assert s.stiffness == m.SPRING_MAX_N_PER_M and s.return_speed == m.SPRING_MAX_RETURN_MPS
+
+
+def test_the_dashboard_s_range_is_the_node_s():
+    from sinthlab_bringup.helpers import live_params
+    assert live_params.LIMITS["free_move.spring.stiffness_n_per_m"] == (0.0, m.SPRING_MAX_N_PER_M)
+    assert live_params.LIMITS["free_move.spring.return_speed_mps"] == (0.0, m.SPRING_MAX_RETURN_MPS)
+
+
+def test_a_let_go_coasts_and_glides_before_the_spring_brings_it_back():
+    """Until the let-go is confirmed (RELEASE_SEC) and the glide is over, the spring does not move the apple back:
+    the first ticks after the let-go are those of the same push without a spring."""
+    forces = [[0, 12.0, 0]] * 60 + [[0, 0, 0]] * 400
+    plain = run(m.Step(m.Feel(damping=50.0, deadband=2.0)), forces)
+    step = elastic(1.0, 0.05)                                  # too soft to tell during the push
+    eq = spring_run(step, forces)
+    n = round(m.RELEASE_SEC / 0.005)
+    assert np.allclose(eq[60:60 + n, 1] - eq[59, 1], plain[60:60 + n, 1] - plain[59, 1], atol=2e-5)
 
 
 def test_off_it_changes_nothing():
