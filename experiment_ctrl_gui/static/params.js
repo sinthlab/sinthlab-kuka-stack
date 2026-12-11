@@ -105,7 +105,9 @@ async function loadParams(key, force = false) {
   S.renderSig = ""; renderParams();
   if (key === S.selected) renderChecklist();
 }
-function paramMode() { return isRunningSelected() ? "running" : "idle"; }
+// "waiting": this task's Start waits for Use on the SmartPad (server.py check_not_waiting): every setting is locked.
+function paramMode() { return isRunningSelected() ? "running" : S.app?.pending_start?.key === S.selected ? "waiting" : "idle"; }
+const WAITING_HELP = "This task's Start is waiting for Use on the SmartPad: its settings are locked until it starts. Cancel start to change them.";
 
 function renderParams(force = false) {
   const data = S.params[S.selected]; if (!data) return;
@@ -140,9 +142,9 @@ function renderParams(force = false) {
   });
   $("#all-tabs").classList.toggle("hidden", view !== "all");
   document.querySelectorAll(".tab[data-tab]").forEach((t) => t.classList.toggle("active", t.dataset.tab === S.tab));
-  $("#tab-help").textContent = TAB_HELP[view === "all" ? S.tab : view][mode];
-  $("#tab-help").classList.toggle("hidden", view === "task");
-  $("#btn-reset-edits").disabled = mode === "running" || !data.params.some((p) => p.edited);
+  $("#tab-help").textContent = mode === "waiting" ? WAITING_HELP : TAB_HELP[view === "all" ? S.tab : view][mode];
+  $("#tab-help").classList.toggle("hidden", view === "task" && mode !== "waiting");
+  $("#btn-reset-edits").disabled = mode !== "idle" || !data.params.some((p) => p.edited);
   renderProfileBar(view, layered);
 
   const f = S.paramFilter.toLowerCase();
@@ -209,7 +211,7 @@ function renderParams(force = false) {
 function paramRow(p, mode, liveVals, pending, groups = {}) {
   const row = document.createElement("div"); row.className = "param";
   const isLiveRunning = p.tier === "live" && mode === "running";
-  const locked = (p.tier === "run" && mode === "running") || !!p.read_only;   // read_only: never edited here
+  const locked = (p.tier === "run" && mode === "running") || mode === "waiting" || !!p.read_only;   // read_only: never edited here
   if (locked) row.classList.add("locked");
   const value = isLiveRunning && liveVals && p.name in liveVals ? liveVals[p.name] : p.value;
   const pend = isLiveRunning && pending && p.name in pending;
