@@ -352,7 +352,9 @@ class App:
             return {"alive": False}
         return {"alive": age <= smartpad_sender.REPORT_FRESH_SEC, "keep_alive": bool(report.get("keep_alive")),
                 "state": report.get("state"), "profile": report.get("stiffness_profile"), "park": report.get("park"),
-                "task": report.get("task"), "runs": report.get("runs"), "age": round(age, 1)}
+                "task": report.get("task"), "runs": report.get("runs"), "age": round(age, 1),
+                "mode": report.get("mode"), "paused": bool(report.get("paused")),
+                "press": smartpad_sender.press_start(report)}
 
     def _smartpad_sending(self) -> Optional[dict]:
         """For the checklist: which task's settings go to the SmartPad app now, and where."""

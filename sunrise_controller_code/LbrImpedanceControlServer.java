@@ -61,12 +61,11 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  *      straight elbow (A4 = 0).
  *   3. Hold the pose in Cartesian impedance with the FRI overlay; ROS moves the equilibrium.
  *   4. When the run ends (ROS goes away: the dashboard's Stop parks the arm first, then ends the launch)
- *      with the arm at a park, settle onto that park (one short PTP, no prompt) and wait for the next run.
- *      Started ONCE PER SESSION on the SmartPad; each dashboard Start just reconnects. In T1/T2 the
- *      between-run PTP needs the enabling switch, like any move.
+ *      with the arm at a park, hold that park and wait for the next run (SETTLE below: usually no move).
+ *      Started ONCE PER SESSION on the SmartPad; each dashboard Start just reconnects.
  *
- * KEPT ALIVE ACROSS RUNS (see KEEP_ALIVE below). Between runs the arm holds the park the run ended at, in
- * position control, out of reach; one short PTP right after the run settles it onto that park pose. It never
+ * KEPT ALIVE ACROSS RUNS (see KEEP_ALIVE below). Between runs the arm holds the park the run ended at, out of
+ * reach (SETTLE). It never
  * crosses to the other park without a person: if the run ended at the park other than the app's, that park
  * becomes the app's, and a Start for the other park asks first. If a run ends with the arm away from both parks (a fault, a safety stop, Stop pressed twice, a
  * ROS crash), nothing moves until someone answers a SmartPad dialog: Move to park (via mechanical zero, to
@@ -100,6 +99,20 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * in either order. The dashboard's values live in each task's YAML (smartpad.*; the park follows the sign
  * of A4 in move_to_park.target_joint_position).
  *
+ * SETTLE. During a run the arm sits where the impedance spring balances it, a little off the pose ROS commands
+ * (the sag: gravity-compensation residual, the elbow's null-space spring). The cabinet plans the next motion
+ * from the COMMANDED pose, and a position-controlled motion that starts with the arm off it stops with "Motion
+ * Paused, One or more robots are not on the planned path" until Start is pressed (and the enabling switch held,
+ * in T1/T2), then puts the arm back on the commanded pose first (KUKA: "always repositioned to the command
+ * position"). Seen on the rig 2026-12-07 and 12-11 in AUT after every kind of run, so a PTP onto the park after
+ * each run stopped every time. So when ROS's last command was the park (every joint within SETTLE_SKIP_DEG), the
+ * app moves nothing: the next run's hold starts from that same commanded park. Otherwise (ROS stopped elsewhere,
+ * or the commanded pose cannot be read) it settles with one short PTP onto the park, as before. The dashboard's
+ * line can ask for that PTP every time ("settle=ptp", KUKA_SMARTPAD_SETTLE on the dashboard), in case the
+ * cabinet also stops the next run's hold. Each run end logs the largest gap between the commanded and measured
+ * joints. Any move of the app's own that stands still for PAUSE_AFTER_MS is reported as paused ("paused"), with
+ * the operating mode ("mode"), so the dashboard can say to press Start.
+ *
  * CANCEL: every set-up question has a "Cancel" choice, which ends the app before anything moves. Once
  * running, between runs too, the app is ended with the SmartPAD's own stop (or End app in a dialog).
  * Neither is a safety function: the E-stop is the E-stop.
@@ -109,7 +122,8 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * dashboard's "task" if it sent them, and "park": the park it moved to and holds, where ROS takes over) over
  * UDP to SETTINGS_PORT for ROS and to STATUS_PORT for the dashboard, until it ends. It also says what the app
  * is doing ("state": parking / waiting / asking / running / ending; "waiting" only while an FRI session is open
- * and no dialog or move is under way), whether it hears the dashboard's line ("listening"), how many runs it
+ * and no dialog or move is under way), the operating mode ("mode": T1, T2, AUT, ...; "unknown" if it cannot be
+ * read), whether one of its moves stands still waiting for Start ("paused"; SETTLE), whether it hears the dashboard's line ("listening"), how many runs it
  * has served ("runs"; the run in progress is that number) and its answer to the dashboard's last start request ("answered",
  * "answer"). ROS records them once per run (smartpad_params.json in the run's folder; "startup": "park"
  * marks an app with the park start-up, an older app sends no "startup"; an app before the per-task park
@@ -276,6 +290,17 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     // position control). README, "Start-up posture".
     private static final double[] ZERO_POSE_DEG = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
     private static final double STARTUP_VEL_REL = 0.2;   // PTP speed, fraction of the joint limits
+
+    // SETTLE (class doc). ROS's last command this close to the park on every joint [deg]: no settling move.
+    private static final double SETTLE_SKIP_DEG = 1.0;
+    private static final String SETTLE_PTP = "ptp";        // the dashboard's "settle=ptp": settle with a PTP every time
+    // A move of the app's own that has run this long and moved less than STILL_DEG on every joint over the last
+    // report period is reported as paused. A PTP at STARTUP_VEL_REL moves tens of degrees a second.
+    private static final long PAUSE_AFTER_MS = 2000;
+    private static final double STILL_DEG = 0.05;
+    private volatile long move_since_ = 0;                // a PTP of the app's own under way since (ms), else 0
+    private volatile boolean paused_ = false;             // for the report: that PTP stands still
+    private double[] last_q_deg_ = null;                  // the measured joints one report period ago (watchMove)
 
     // Damping ratio. The cabinet damps the flange's actual velocity, so along a rail it is felt as drag
     // that grows with speed; lower = lighter to move, but walls and returns may ring. 0.1 is Sunrise's
@@ -601,7 +626,121 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         for (int i = 0; i < rad.length; i++) {
             rad[i] = Math.toRadians(deg[i]);
         }
-        lbr_.move(ptp(new JointPosition(rad)).setJointVelocityRel(STARTUP_VEL_REL));
+        move_since_ = System.currentTimeMillis();
+        try {
+            lbr_.move(ptp(new JointPosition(rad)).setJointVelocityRel(STARTUP_VEL_REL));
+        } finally {
+            move_since_ = 0;
+            paused_ = false;
+        }
+    }
+
+    /**
+     * Once per report period (SETTLE): "paused" while a PTP of the app's own has run PAUSE_AFTER_MS and the arm
+     * stood still since the last call. Said once in the log per pause.
+     */
+    private void watchMove() {
+        double[] q = degrees(lbr_.getCurrentJointPosition());
+        boolean still = last_q_deg_ != null && maxGapDeg(q, last_q_deg_) < STILL_DEG;
+        last_q_deg_ = q;
+        long since = move_since_;
+        boolean p = since > 0 && System.currentTimeMillis() - since >= PAUSE_AFTER_MS && still;
+        if (p && !paused_) {
+            String mode = operationMode();
+            getLogger().warn("The move is paused (" + mode + "): "
+                             + ("AUT".equals(mode) ? "press Start" : "hold the enabling switch and press Start")
+                             + " on the SmartPad.");
+        }
+        paused_ = p && move_since_ > 0;
+    }
+
+    /** The operating mode (T1, T2, AUT, CRR) as the cabinet names it, or "unknown". */
+    private String operationMode() {
+        try {
+            return String.valueOf(lbr_.getSafetyState().getOperationMode());
+        } catch (Exception e) {
+            return "unknown";
+        }
+    }
+
+    /** The commanded joint position (degrees): where the cabinet plans the next motion from; null if unreadable. */
+    private double[] commandedDeg() {
+        try {
+            return degrees(lbr_.getCommandedJointPosition());
+        } catch (Exception e) {
+            getLogger().warn("Cannot read the commanded joint position (" + e + ").");
+            return null;
+        }
+    }
+
+    private static double[] degrees(JointPosition q) {
+        double[] d = new double[7];
+        for (int i = 0; i < d.length; i++) {
+            d[i] = Math.toDegrees(q.get(i));
+        }
+        return d;
+    }
+
+    /** The largest |a[i] - b[i]| over the joints. */
+    private static double maxGapDeg(double[] a, double[] b) {
+        double m = 0.0;
+        for (int i = 0; i < a.length; i++) {
+            m = Math.max(m, Math.abs(a[i] - b[i]));
+        }
+        return m;
+    }
+
+    /** The joint (1-7) with the largest |a[i] - b[i]|. */
+    private static int maxGapJoint(double[] a, double[] b) {
+        int j = 0;
+        for (int i = 1; i < a.length; i++) {
+            if (Math.abs(a[i] - b[i]) > Math.abs(a[j] - b[j])) {
+                j = i;
+            }
+        }
+        return j + 1;
+    }
+
+    /** "ptp" if the dashboard's fresh line says settle=ptp, else "skip" (SETTLE). */
+    private String settleMode() {
+        String line = latest_line_;
+        if (line == null || System.currentTimeMillis() - latest_line_ms_ > LINE_FRESH_MS) {
+            return "skip";
+        }
+        try {
+            return SETTLE_PTP.equals(settingsFields(line).get("settle")) ? SETTLE_PTP : "skip";
+        } catch (IllegalArgumentException e) {
+            return "skip";
+        }
+    }
+
+    /**
+     * After a run that ended at the `park` park (SETTLE): true if no settling move is needed, because ROS's last
+     * command was that park. Logs the gap between the commanded and measured joints either way.
+     */
+    private boolean settledByRos(String park) {
+        double[] cmd = commandedDeg();
+        double[] now = degrees(lbr_.getCurrentJointPosition());
+        double[] pose = targetPark(park);
+        if (cmd == null) {
+            getLogger().info("Run " + runs_ + " ended at the " + park + " park; the commanded pose is unknown, so one "
+                             + "settling PTP.");
+            return false;
+        }
+        double off = maxGapDeg(cmd, pose);
+        getLogger().info(String.format(Locale.ROOT, "Run %d ended at the %s park: measured %.2f deg from the commanded "
+                         + "pose (A%d), commanded %.2f deg from the park (A%d).", runs_, park, maxGapDeg(now, cmd),
+                         maxGapJoint(now, cmd), off, maxGapJoint(cmd, pose)));
+        if (SETTLE_PTP.equals(settleMode())) {
+            getLogger().info("The dashboard asks for a settling PTP after every run (settle=ptp).");
+            return false;
+        }
+        if (off > SETTLE_SKIP_DEG) {
+            getLogger().info("ROS did not leave the arm commanded at the park: one settling PTP.");
+            return false;
+        }
+        getLogger().info("ROS left the arm commanded at the park: no settling move.");
+        return true;
     }
 
     /** The report (class doc), as one JSON line, built anew every second: it changes between runs. */
@@ -613,10 +752,11 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             + "\"nullspace_stiffness\": %.1f, \"nullspace_damping\": %.2f, \"send_period_ms\": %d, "
             + "\"remote_ip\": \"%s\", \"tool\": \"%s\", \"startup\": \"park\", \"park\": \"%s\", "
             + "\"source\": \"%s\", \"task\": \"%s\", \"keep_alive\": true, \"listening\": %s, "
-            + "\"state\": \"%s\", \"runs\": %d, \"answered\": \"%s\", \"answer\": \"%s\"}",
+            + "\"state\": \"%s\", \"mode\": \"%s\", \"paused\": %s, \"runs\": %d, \"answered\": \"%s\", "
+            + "\"answer\": \"%s\"}",
             profile_name_, K[0], K[1], K[2], K[3], K[4], K[5], D[0], ns_stiffness, ns_damping_used_,
             send_period_, client_name_, EE_TOOL_TEMPLATE, park_token_, settings_source_, jsonText(settings_task_),
-            hearsDashboard(), state_, runs_, jsonText(answer[0]), answer[1]);
+            hearsDashboard(), state_, jsonText(operationMode()), paused_, runs_, jsonText(answer[0]), answer[1]);
     }
 
     /**
@@ -647,6 +787,11 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                 try {
                     socket = new DatagramSocket();
                     while (reporting_) {
+                        try {
+                            watchMove();
+                        } catch (Exception e) {
+                            paused_ = false;        // never stop the report for it
+                        }
                         try {
                             byte[] data = reportJson().getBytes("UTF-8");
                             InetAddress to = InetAddress.getByName(client_name_);
@@ -1077,15 +1222,17 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             if (at != null) {
                 // Hold the park the run ended at (KEEP_ALIVE), never cross to the other one without a person: if
                 // that is not the app's park (a run from a terminal, a YAML with the other park), the app takes
-                // it as its park, and a Start for the other park asks first (Use). Only one short PTP onto the
-                // same park runs here, with no prompt, so the next run again takes over right after a PTP.
+                // it as its park, and a Start for the other park asks first (Use). At most one short PTP onto the
+                // same park runs here, with no prompt, and none if ROS left it commanded there (SETTLE).
                 if (!at.equals(park_token_)) {
                     getLogger().info("Run " + runs_ + " ended at the " + at + " park, not the app's " + park_token_
                                      + ": holding it. A Start for the other park asks on the SmartPad first.");
                     setPark(at);
                 }
-                state_ = "parking";
-                ptpDeg(targetPark(at));
+                if (!settledByRos(at)) {
+                    state_ = "parking";
+                    ptpDeg(targetPark(at));
+                }
                 idle_since_ = System.currentTimeMillis();
                 continue;
             }

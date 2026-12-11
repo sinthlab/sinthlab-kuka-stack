@@ -13,7 +13,8 @@ import java.util.concurrent.TimeoutException;
  * The keep-alive logic of LbrImpedanceControlServer, run off the rig: the app's own code against stand-ins for
  * the arm, FRI and the SmartPad dialogs (stubs/, com.kuka.sim.Sim). Checks the order of what the app reports while
  * it answers a Start for the other park, the idle limit after a late answer, what it does when a run ends at the
- * other park or away from park, and the settings listener's recovery. Not a substitute for the rig: the stubs
+ * other park or away from park, whether it settles onto the park after a run (SETTLE), the paused-move report,
+ * and the settings listener's recovery. Not a substitute for the rig: the stubs
  * only have the methods the app calls, and they behave as the README assumes the cabinet does.
  * Run by sinthlab_bringup/test/test_smartpad_app_sim.py; exit code 1 on any failed check.
  */
@@ -56,8 +57,21 @@ public class KeepAliveHarness {
         });
         call("applySelections", (Object) new int[] { 3, 0, 3, 3, 0, park });
         Sim.events.clear(); snaps.clear(); dialogs.clear(); answers.clear();
+        Sim.commandedRad = null; Sim.commandedFails = false; Sim.mode = "AUT"; Sim.moving = null;
         Sim.onEvent = () -> { try { String r = report(); snaps.add(Sim.events.get(Sim.events.size() - 1) + " | " + field(r, "state") + " " + field(r, "park")); } catch (Exception e) { throw new RuntimeException(e); } };
         set("idle_since_", System.currentTimeMillis());
+    }
+
+    static double[] plus(double[] a, double[] b) { double[] r = a.clone(); for (int i = 0; i < r.length; i++) r[i] += b[i]; return r; }
+    static List<String> ptps() { List<String> r = new ArrayList<String>(); for (String s : snaps) if (s.startsWith("ptp")) r.add(s); return r; }
+
+    /** The app from its start-up at `start` through one run whose end `atEnd` sets up (ROS leaves); then it ends. */
+    static void oneRun(double[] start, Runnable atEnd) throws Exception {
+        Sim.jointsRad = rad(start);
+        final int[] m = { 0 };
+        Sim.await = () -> { if (m[0]++ > 0) throw new IllegalStateException("harness: end the app"); };
+        Sim.hold = () -> { atEnd.run(); throw new CommandInvalidException("client gone"); };
+        try { app.run(); } catch (IllegalStateException e) { /* the harness's end */ }
     }
 
     static int first(String prefix) { for (int i = 0; i < snaps.size(); i++) if (snaps.get(i).startsWith(prefix)) return i; return -1; }
@@ -113,9 +127,9 @@ public class KeepAliveHarness {
         Sim.hold = () -> { Sim.jointsRad = rad(NEG); throw new CommandInvalidException("client gone"); };   // ROS parked at elbow-
         try { app.run(); } catch (IllegalStateException e) { /* the harness's end */ }
         System.out.println("     " + snaps);
-        List<String> ptps = new ArrayList<String>(); for (String s : snaps) if (s.startsWith("ptp")) ptps.add(s);
-        check(ptps.size() == 2, "two PTPs: the start-up one and one settle");
-        check(ptps.size() == 2 && ptps.get(1).startsWith("ptp [0.0, -55.0, 0.0, -95.0, 0.0, 10.0, 0.0]"), "the settle is onto the elbow-negative park it ended at");
+        List<String> ptps = ptps();
+        check(ptps.size() == 1, "only the start-up PTP: ROS left the arm commanded at the park it ended at (SETTLE)");
+        check(last("ptp") < first("hold"), "nothing moves after the run");
         check(first("dialog") < 0, "no dialog");
         check("elbow_neg".equals(field(report(), "park")), "the report says elbow_neg");
         check("".equals(field(report(), "task")), "and names no task");
@@ -163,6 +177,72 @@ public class KeepAliveHarness {
         check(heard, "the listener reopened the port by itself");
         set("listening_", false);
         call("closeListenSocket");
+
+        // 6. SETTLE: ROS's last command was the park, the arm sagged off it. No move after the run.
+        final double[] SAG = { 0.0, 3.0, 0.0, -2.0, 0.0, 1.0, 0.0 };
+        System.out.println("6. Run ends with ROS's command at the park and the arm sagged 3 deg off it");
+        fresh(1);
+        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, SAG)); Sim.commandedRad = rad(plus(POS, new double[] { 0.3, 0, 0, -0.4, 0, 0, 0 })); });
+        System.out.println("     " + snaps);
+        check(ptps().size() == 1 && last("ptp") < first("hold"), "no settling PTP (it would stop: the arm is off its commanded pose)");
+        boolean parked = false; for (int i = first("hold"); i < snaps.size(); i++) parked |= snaps.get(i).contains("| parking");
+        check(!parked, "the report never says parking after the run");
+        check(first("dialog") < 0, "no dialog");
+        check("waiting".equals(field(report(), "state")) || "running".equals(field(report(), "state")), "back to waiting for ROS");
+
+        // 7. ROS stopped short of the park (its command 2 deg off on A1): one settling PTP onto the park, as before.
+        System.out.println("7. Run ends with ROS's command 2 deg off the park");
+        fresh(1);
+        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, SAG)); Sim.commandedRad = rad(plus(POS, new double[] { 2.0, 0, 0, 0, 0, 0, 0 })); });
+        check(ptps().size() == 2 && last("ptp") > first("hold") && ptps().get(1).startsWith("ptp [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]"),
+              "one settling PTP onto the elbow-positive park");
+        check(snaps.get(last("ptp")).endsWith("parking elbow_pos"), "parking during it");
+
+        // 8. The dashboard asks for the settling PTP every time (settle=ptp, KUKA_SMARTPAD_SETTLE).
+        System.out.println("8. settle=ptp on the dashboard's line");
+        fresh(1);
+        line(";park=elbow_pos;settle=ptp");
+        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, SAG)); Sim.commandedRad = rad(POS); });
+        check(ptps().size() == 2 && last("ptp") > first("hold"), "a settling PTP although ROS left the arm commanded at the park");
+        fresh(1);
+        line(";park=elbow_pos;settle=skip");
+        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, SAG)); Sim.commandedRad = rad(POS); });
+        check(ptps().size() == 1, "settle=skip: none");
+
+        // 9. The commanded pose cannot be read: settle with a PTP, as before.
+        System.out.println("9. Commanded pose unreadable");
+        fresh(1);
+        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, SAG)); Sim.commandedFails = true; });
+        check(ptps().size() == 2 && last("ptp") > first("hold"), "one settling PTP");
+
+        // 10. A PTP that stands still (the cabinet waits for Start) is reported as paused, with the mode.
+        System.out.println("10. Paused move in the report");
+        fresh(1);
+        Sim.mode = "T1";
+        Sim.jointsRad = rad(plus(POS, SAG));
+        final String[] seen = new String[3];
+        Sim.moving = () -> {
+            try {
+                call("watchMove");
+                seen[0] = report();                                    // just started: not paused
+                set("move_since_", System.currentTimeMillis() - 3000);
+                call("watchMove");                                     // 3 s in, no motion since the last look
+                seen[1] = report();
+                Sim.jointsRad = rad(plus(POS, new double[] { 0, 1, 0, -1, 0, 0, 0 }));   // Start pressed: it moves
+                call("watchMove");
+                seen[2] = report();
+            } catch (Exception e) { throw new RuntimeException(e); }
+        };
+        call("ptpDeg", (Object) POS);
+        check("false".equals(field(seen[0], "paused")), "not paused as the move starts");
+        check("true".equals(field(seen[1], "paused")) && "T1".equals(field(seen[1], "mode")), "paused, mode T1, while it stands still");
+        check("false".equals(field(seen[2], "paused")), "not paused once it moves");
+        set("paused_", true);
+        Sim.moving = null;
+        call("ptpDeg", (Object) POS);
+        check("false".equals(field(report(), "paused")) && "T1".equals(field(report(), "mode")), "not paused after the move");
+        call("watchMove");
+        check("false".equals(field(report(), "paused")), "nor between moves, however still the arm");
 
         System.out.println(failures == 0 ? "ALL OK" : failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);

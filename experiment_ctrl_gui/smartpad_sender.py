@@ -6,7 +6,7 @@ started outside the dashboard (a terminal launch) reports, it sends nothing: tha
 known here, and the selected task's would name the wrong task.
 
     SINTHLAB_SETTINGS v1;key=maze;task=Maze - Fixed rails;period=10;ip=172.31.1.148;
-        profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0;park=elbow_pos
+        profile=Z lock 2500, X/Y 1000, rot 120;damping=0.7;elbow=30.0;park=elbow_pos;settle=skip
 
 (one line). They come from the task's YAML, `smartpad.*` (helpers/stiffness_profiles.py lists the choices),
 with today's per-run edits, and are sent only if stiffness_profiles.task_settings_problem accepts them: a
@@ -26,6 +26,12 @@ of the other park family: it first moves the arm to that park), reports them, an
 after Keep current it does not. Between runs the app holds the last run's park. Browsing tasks never asks anything. With no report
 (an older app, or none heard) the dashboard launches at once, and the app itself refuses a connection
 whose start=<id> names other settings than its own, then asks.
+
+After a run the app moves the arm onto its park only if ROS did not leave it commanded there: a move from a
+sagged arm stops with "Motion Paused, One or more robots are not on the planned path" until Start is pressed
+(SETTLE in the Java). `settle` is SETTLE below; "ptp" asks for that move after every run, as the app did before.
+The app's report says when one of its moves stands still waiting for Start ("paused"), with the operating mode
+("mode"); the page then shows a banner.
 
 Best effort, like the app's settings report (helpers/smartpad_link.py) and the TTL commands (ttl.py): a
 lost packet is followed by the next one a second later, and nothing else depends on it. Not sent in demo
@@ -54,6 +60,11 @@ MAGIC = "SINTHLAB_SETTINGS v1"
 # sends ROS on smartpad_link.SETTINGS_PORT). Sent once a second, so an older report means the app is gone.
 STATUS_PORT = 30004
 REPORT_FRESH_SEC = 3.0
+# The app's settling move after a run (SETTLE in LbrImpedanceControlServer.java): "skip" (none when ROS left the
+# arm commanded at the park) or "ptp" (one after every run, as before 2026-12). A property of the cabinet, not of
+# a task, so set for the whole dashboard: KUKA_SMARTPAD_SETTLE=ptp if the cabinet also stops the next run's hold.
+SETTLE_MODES = ("skip", "ptp")
+SETTLE = os.environ.get("KUKA_SMARTPAD_SETTLE", "skip")
 
 
 def _field(text: str) -> str:
@@ -75,6 +86,7 @@ def line(key: str, label: str, values: Dict[str, object], start: Optional[str] =
         f"damping={float(values['smartpad.damping']):g}",
         f"elbow={float(values['smartpad.nullspace_stiffness']):.1f}",
         f"park={park_of(values[PARK_KEY])}",
+        f"settle={SETTLE if SETTLE in SETTLE_MODES else 'skip'}",
     ]
     if start:
         fields.append(f"start={_field(start)}")
@@ -141,11 +153,20 @@ def start_gate(report: Optional[dict], age: float, values: Dict[str, object], to
     if diff:
         return "wait", "Tap Use on the SmartPad: the app holds other settings (" + "; ".join(diff) + ")."
     state = report.get("state")
+    if report.get("paused"):
+        return "wait", f"Waiting for the SmartPad app: its move is paused. {press_start(report)}"
     if state != "waiting":
         doing = {"parking": "is moving to park", "asking": "shows a dialog",
                  "running": "is still serving the last run"}.get(str(state), f"is {state}")
         return "wait", f"Waiting for the SmartPad app: it {doing}."
     return "launch", "The SmartPad app holds these settings."
+
+
+def press_start(report: dict) -> str:
+    """What to do on the SmartPad for a paused move: in AUT, Start; in T1/T2 (or unknown) the enabling switch too."""
+    if report.get("mode") == "AUT":
+        return "Press Start on the SmartPad."
+    return "Hold the enabling switch and press Start on the SmartPad."
 
 
 class AppStatus:
@@ -230,6 +251,8 @@ class SmartPadSender:
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self._last_error: Optional[str] = None
         self.last_line: Optional[str] = None
+        if SETTLE not in SETTLE_MODES:
+            log(f"KUKA_SMARTPAD_SETTLE={SETTLE!r} is not one of {list(SETTLE_MODES)}: sending settle=skip.", "warn")
         threading.Thread(target=self._loop, name="smartpad-sender", daemon=True).start()
 
     def send_once(self) -> Optional[str]:
