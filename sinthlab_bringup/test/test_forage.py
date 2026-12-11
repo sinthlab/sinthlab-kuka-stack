@@ -331,6 +331,10 @@ def test_card_and_live_settings():
         assert not live_params.is_live("forage", name), name               # the environment is the session's
     assert live_params.check_value("free_move.box.shape", "ellipse") is None
     assert live_params.check_value("warm.mode", "sometimes") is not None
+    # Rig results 2026-12-07, follow-up 6: the probe's start trial and length sit beside its chance on the Task pane
+    assert {"probe.probability", "probe.after_trial", "forage.probe_sec"} <= set(e.task_settings)
+    for name in ("probe.after_trial", "forage.probe_sec"):
+        assert live_params.is_live("forage", name) and experiments.LABELS.get(name), name
 
 
 # ---------------------------------------------------------------- the probe's clock in the orchestrator
