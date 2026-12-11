@@ -613,3 +613,16 @@ def test_a_failing_output_relay_still_ends_in_idle(tmp_path, monkeypatch):
     script = "import sys\nfor i in range(20000): print('line', i)\n"    # more than a pipe holds
     r.start("free_move", [sys.executable, "-c", script], None)
     assert ended.wait(10) and r.state == "idle" and r.exit_code == 0
+
+
+def test_a_launch_that_exits_at_once_with_an_error_is_marked_failed(tmp_path, monkeypatch, dash):
+    """Review 2026-12-06, B11: a launch that exited at once left the run lamp grey; the page turns it red from
+    the state's exit_failed, which follows the runner's own rule for the log."""
+    r, ended = _real_runner(tmp_path, monkeypatch)
+    r.start("free_move", [sys.executable, "-c", "raise SystemExit(1)"], None)
+    assert ended.wait(10) and r.state == "idle" and r.exit_code == 1
+    assert any(e["text"] == "Launch exited with code 1." and e["level"] == "error" for e in r.lines)
+    app = dash
+    for code, failed in ((None, False), (0, False), (-2, False), (130, False), (1, True), (-15, True)):
+        app.runner.exit_code = code
+        assert app.state()["runner"]["exit_failed"] is failed, code

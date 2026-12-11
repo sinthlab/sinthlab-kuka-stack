@@ -21,6 +21,9 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _LEVEL = re.compile(r"\[(DEBUG|INFO|WARN|WARNING|ERROR|FATAL)\]")
 
 SIGINT_GRACE_SEC = 20.0
+# A launch that ends with one of these ended cleanly: finished, or Ctrl-C from Stop (-2 as a signal, 130 as the shell
+# reports it). Any other code is a failure, in the log and on the dashboard's run lamp.
+CLEAN_EXIT_CODES = (0, -2, 130)
 # Command-line fragments of the processes a launch starts; any still running blocks the next launch.
 LEFTOVER_MARKERS = ("ros2_control_node", "robot_state_publisher", "controller_manager/spawner",
                     "lib/controller_manager/spawner", "_orchestrator.py", "launch sinthlab_bringup")
@@ -214,7 +217,7 @@ class LaunchRunner:
                 self.state = "idle"
                 self.ended_at = time.time()
             try:
-                self.emit(f"Launch exited with code {code}.", "gui" if code in (0, -2, 130) else "error")
+                self.emit(f"Launch exited with code {code}.", "gui" if code in CLEAN_EXIT_CODES else "error")
             finally:
                 if self._log_fh:
                     self._log_fh.close()
