@@ -10,7 +10,8 @@
 2) Robot: when SYNC 1 / SYNC 2 / SYNC 3 / SYNC 4 were sent, by the robot computer's clock: the
           trial_start / trial_end events in the trial sidecars, the run's experiment_start.json (runs
           recorded before the robot sent SYNC 3 have none; the script says so), and the sidecars'
-          rewards (SYNC 4, the reward pulse; it goes to the reward box, not the NSP).
+          rewards (SYNC 4, the reward pulse; it goes to the reward box, not the NSP), each at its first
+          pulse: the moment it was earned plus the wait a sequenced queue put before it (delay_ms).
 
 All times are shown in this computer's time zone. The NSP and the robot are separate computers' clocks,
 so their times differ by however far those clocks are apart; the pulses themselves line them up.
@@ -73,6 +74,12 @@ def nsp_pulses(path):
     return out
 
 
+def reward_pulse_time(reward):
+    """When a reward's first pulse was sent [Unix s]: its sidecar entry's t_wall is when it was EARNED (the mark);
+    a reward a sequenced queue held back (a second Foraging zone, a maze fork then the goal) went delay_ms later."""
+    return reward["t_wall"] + float(reward.get("delay_ms") or 0.0) / 1000.0
+
+
 def robot_pulses(folder):
     """{'trial_start': [t_wall, ...], 'trial_end': [...], 'experiment_start': [...]}: when the robot
     sent each pulse [Unix s]."""
@@ -94,7 +101,7 @@ def robot_pulses(folder):
             if ev.get("event") in out:
                 out[ev["event"]].append(ev["t_wall"])
         # a reward Stop cancelled before its first pulse (issued 0; a sequenced one still queued) sent nothing
-        out["reward"] += [r["t_wall"] for r in side.get("rewards") or [] if r.get("issued", 1) > 0]
+        out["reward"] += [reward_pulse_time(r) for r in side.get("rewards") or [] if r.get("issued", 1) > 0]
     start = os.path.join(folder, "experiment_start.json")
     if os.path.isfile(start):
         rec, problem = read_sidecar(start)

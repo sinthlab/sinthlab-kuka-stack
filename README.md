@@ -1842,7 +1842,7 @@ written (rows follow `lbr_state`, ~100 Hz); a repeated `fsr_t_ms` is the same sa
 |---|---|---|
 | `fsr_raw` | 0–65535 | The FSR divider on the board's A2 (`AnalogIn.value`). Higher = more force; uncalibrated. |
 | `fsr_t_ms` | ms | The board's own clock when that sample was taken. |
-| `fsr_age_ms` | ms | How long before this row the sample arrived on the ROS computer. Growing values mean the stream stopped. |
+| `fsr_age_ms` | ms | How long before this row the sample arrived on the ROS computer. Growing values mean the stream stopped: once the sample is older than 5 sample periods (at least 0.1 s), `fsr_raw`, `fsr_t_ms` and `haptic_pct` are blank and only this column is written. |
 | `haptic_pct` | % | The haptic strength the board was driving **at that sample**: mask or model motor leakage with it. |
 
 All four are blank (`nan`) until the first sample arrives.
