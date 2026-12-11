@@ -33,23 +33,25 @@ folder's experiment_start.json and every sidecar),
 The send never blocks or raises; the cabinet's replies are read on a background thread, and a
 refusal or silence is logged (see reward_and_sync_box/README.md, "Sync: TTL pulses to the NSP").
 
-REWARD. Every successful trial's outcome (REWARD_EVENTS: the maze goal, a pre-training session that ran its full session_sec, or -- in the centre-out version of Move
-Vertical / Horizontal, which calls set_reward_events(("reach",)) -- each rewarded reach) sends "PULSE <reward_pulse.output> <reward_pulse.pulse_ms>" the same way; that output's jack (SYNC 4)
-is cabled to the reward box's NSP jack, so the pulse holds the juice valve open for pulse_ms. With
-reward_pulse.count > 1 the reward is a burst: that many pulses, each pulse_ms long, reward_pulse.gap_ms of
-closed valve between them (the cabinet stretches a pulse that is still high, so they must not overlap).
-Failures (timeout, early touch, safety trip, Stop) send none. Independent of nsp_sync.enabled; same
-cabinet_ip.
+REWARD. Every successful trial's outcome (REWARD_EVENTS: the maze goal, a pre-training session that ran its
+full session_sec, or -- in the centre-out version of Move Vertical / Horizontal, which calls
+set_reward_events(("reach",)) -- each rewarded reach) sends "PULSE <reward_pulse.output>
+<reward_pulse.pulse_ms>" the same way; that output's jack (SYNC 4) is cabled to the reward box's NSP jack, so
+the pulse holds the juice valve open for pulse_ms. With reward_pulse.count > 1 the reward is a burst: that
+many pulses, each pulse_ms long, reward_pulse.gap_ms of closed valve between them (the cabinet stretches a
+pulse that is still high, so they must not overlap). Failures (timeout, early touch, safety trip, Stop) send
+none. Independent of nsp_sync.enabled; same cabinet_ip.
 
-THE REWARD TONE GOES WITH THE PULSE. The orchestrator hands its reward tone to set_reward_tone(), and the reward
-itself starts it: in the same step, under the same lock, that commands each reward's FIRST pulse, the tone is
-queued and then the pulse is sent, a fraction of a millisecond apart. So the tone and the valve start together in
-every task, whatever else the trial's end does (the sidecar writes, the monitors stopping, the snatch), and a
-reward a sequenced queue delays (a second Foraging zone, a maze fork then the goal) gets its tone when its pulse
-goes, not when it was earned. A burst plays one tone, with its first pulse. A reward not given (after Stop) plays
-no tone, because no pulse is commanded. The tone is queued first because its path (the Windows audio player, actions/audio_cue.py) is the slower of the two; the log line "Reward tone on <event>: started
-N ms after its pulse was commanded" (the player's START, the software estimate of the sound's onset) shows the gap
-that remains.
+THE REWARD TONE GOES WITH THE PULSE. The orchestrator hands its reward tone to set_reward_tone(), and the
+reward itself starts it: in the same step, under the same lock, that commands each reward's FIRST pulse, the
+tone is queued and then the pulse is sent, a fraction of a millisecond apart. So the tone and the valve start
+together in every task, whatever else the trial's end does (the sidecar writes, the monitors stopping, the
+snatch), and a reward a sequenced queue delays (a second Foraging zone, a maze fork then the goal) gets its
+tone when its pulse goes, not when it was earned. A burst plays one tone, with its first pulse. A reward not
+given (after Stop) plays no tone, because no pulse is commanded. The tone is queued first because its path
+(the Windows audio player, actions/audio_cue.py) is the slower of the two; the log line "Reward tone on
+<event>: started N ms after its pulse was commanded" (the player's START, the software estimate of the sound's
+onset) shows the gap that remains.
 
 A burst's later pulses are timers, and every reward's timers, sequenced or not, are tracked the same way.
 STOP cancels every pulse not yet commanded, at the moment Stop is accepted, and no reward is scheduled after

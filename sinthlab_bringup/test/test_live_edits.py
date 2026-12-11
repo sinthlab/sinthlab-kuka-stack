@@ -220,9 +220,10 @@ def test_a_saved_snatch_switch_is_dropped_with_a_warning_not_left_to_block_start
     assert app.runner.running()
 
 
-def test_a_saved_reward_switch_is_ignored_without_a_warning(dashboard):
-    """reward_pulse.enabled, saved for a monkey before every success always paid: the setting no longer exists,
-    so the saved value is ignored with no warning or refusal, the reward stays on, and Start goes ahead."""
+def test_a_saved_reward_switch_is_dropped_with_a_warning(dashboard):
+    """reward_pulse.enabled, saved for a monkey before every success always paid (false for a no-juice day, say):
+    dropped on load with a warning, so nobody is surprised that he is paid, and Start goes ahead with the reward
+    on and the other saved edits kept."""
     app, _ = dashboard()
     path = app.params[TASK].live_edits_path("M1")
     path.parent.mkdir(parents=True)
@@ -234,7 +235,9 @@ def test_a_saved_reward_switch_is_ignored_without_a_warning(dashboard):
     post("/api/subject", subject="M1")
     assert "reward_pulse.enabled" not in app.params[TASK].defaults
     assert app.params[TASK].live_edits == {REWARD: 350}
-    assert not [text for text, kind in emitted if kind in ("warn", "err")]
+    warnings = [text for text, kind in emitted if kind == "warn"]
+    assert len(warnings) == 1 and "reward_pulse.enabled" in warnings[0] and "only Stop prevents a reward" in warnings[0]
+    assert "reward_pulse.enabled" not in path.read_text()             # saved away: the warning comes once
     start(post)
     assert app.runner.running()
 

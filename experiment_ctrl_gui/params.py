@@ -28,6 +28,7 @@ RUNS_DIR = Path(__file__).resolve().parent / "runs"
 # not left to block Start. Name -> why it went.
 RETIRED_SETTINGS = {
     "force_release.snatch": "the snatch is the standard in every task (no release option)",
+    "reward_pulse.enabled": "every successful outcome pays; only Stop prevents a reward (2026-12-11)",
 }
 
 
