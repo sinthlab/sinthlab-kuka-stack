@@ -85,7 +85,7 @@ def test_the_centre_out_follows_a_switch_from_the_next_trial():
 
 def test_either_end_lights_the_current_rails_two_ends():
     """Either end shows both allowed directions, and follows a switch: left and right, then down and up."""
-    p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails."))}
+    p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails.", "ring_cue.quarter_of."))}
     node = kit.FakeNode(p)
     arm = SwitchArm(node)
     mon = CentreOutMonitor(node, arm)
