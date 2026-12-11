@@ -187,7 +187,7 @@ function renderParams(force = false) {
       const gt = groupTip(g, groups[g]);
       const gdesc = groups[g] && groups[g].help;
       box.innerHTML = view === "task" ? `<h3 class="section">${esc(g)}</h3>`
-        : `<h3${gt ? ` data-tip="${tipId(gt)}" tabindex="0"` : ""}>${esc(g)}${gdesc ? `<span class="gdesc"> — ${esc(gdesc)}</span>` : ""}</h3>`;
+        : `<h3${gt ? ` data-tip="${tipId(gt)}" tabindex="0"` : ""}>${esc(g)}${gdesc ? `<span class="gdesc"> · ${esc(gdesc)}</span>` : ""}</h3>`;
       for (const p of ps) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
       root.appendChild(box);
     }
