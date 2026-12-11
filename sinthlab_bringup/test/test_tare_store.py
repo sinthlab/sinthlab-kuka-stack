@@ -136,6 +136,7 @@ def test_the_dashboard_shows_age_and_the_tasks_that_share_it(tmp_path):
     saved(tmp_path, age_h=0.25)
     st = tare.status("move_horizontal", vals["move_horizontal"], ts.load_all(tmp_path), vals, now=NOW)
     assert st["valid"] and st["record"]["age"] == "15 min" and st["record"]["by"] == "Cued Reaches · Horizontal"
+    assert st["record"]["ago"] == "15 min ago"
     assert set(st["shared_with"]) == {"Color Rule", "Maze"}
     stale = tare.status("move_horizontal", vals["move_horizontal"], ts.load_all(tmp_path), vals, now=NOW + 13 * 3600)
     assert not stale["valid"] and stale["record"]["age"] == "13.2 h" and "max_age_h 12 h" in stale["why"]
@@ -448,3 +449,13 @@ def test_calibrate_all_ends_when_a_launch_waiting_for_the_app_is_dropped(dash, m
         why = "its launch was cancelled"
     assert app.tare_all is None and app._pending is None and app._run_launch is None and app.launched == []
     assert any(f"Calibrate all stopped ({why}): 3 of 3" in e["text"] for e in app.runner.lines)
+
+
+def test_the_top_bar_age_changes_once_a_minute():
+    """Follow-up 2 (rig results 2026-12-07): the bar refreshes every 3 s; the age it shows moves by the minute."""
+    import tare
+    assert tare.ago(0) == tare.ago(59) == "just now"
+    assert tare.ago(60) == tare.ago(119) == "1 min ago"
+    assert len({tare.ago(s) for s in range(120, 180, 3)}) == 1
+    assert tare.ago(14 * 60 + 50) == "14 min ago"
+    assert tare.ago(3.2 * 3600) == "3.2 h ago" and tare.ago(3 * 86400) == "3 days ago"
