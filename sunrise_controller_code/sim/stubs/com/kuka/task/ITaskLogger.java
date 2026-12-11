@@ -1,0 +1,1 @@
+package com.kuka.task; public class ITaskLogger { public void info(String s){System.out.println("INFO "+s);} public void warn(String s){System.out.println("WARN "+s);} public void error(String s){System.out.println("ERR "+s);} }

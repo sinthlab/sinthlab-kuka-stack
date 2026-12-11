@@ -320,6 +320,20 @@ function postSelected() {
   S.selectPosted = Date.now();
   api("/api/select", { experiment: S.selected }).catch(() => { /* the next state update retries */ });
 }
+// What the SmartPad app last reported (server.py _smartpad_app); it stays alive across runs.
+function appLine(p) {
+  if (!p) return "";
+  if (!p.alive) return "SmartPad app: not reporting. Start it on the SmartPad.";
+  if (!p.keep_alive) return "SmartPad app: an older version, which ends after each run.";
+  const doing = { waiting: "waiting for Start", parking: "moving to park", asking: "showing a dialog", running: "serving a run" }[p.state] ?? p.state;
+  const park = { elbow_neg: "elbow-negative park", elbow_pos: "elbow-positive park" }[p.park];
+  return `SmartPad app: ${esc(doing)}, holds <strong>${esc(p.profile)}</strong>${park ? ` at the ${park}` : ""}${p.task ? ` (${esc(p.task)})` : ""}, ${Number(p.runs) || 0} run${Number(p.runs) === 1 ? "" : "s"} so far.`;
+}
+function checklistSig() {
+  const p = S.app?.smartpad_app;
+  return JSON.stringify([S.selected, smartpadOf(S.selected), S.app?.smartpad_sending, !!S.app?.external,
+    p && [p.alive, p.keep_alive, p.state, p.profile, p.park, p.task, p.runs]]);
+}
 function renderChecklist() {
   const e = exp(S.selected); if (!e) return;
   const want = smartpadOf(e.key);
@@ -331,10 +345,10 @@ function renderChecklist() {
     : !send ? `<strong>Not sending them now</strong> (see the log): on the SmartPad, tap <strong>Choose manually</strong> and select the settings below.`
     : send.demo ? `Demo: nothing is sent; on the rig the dashboard sends <strong>${esc(send.task)}</strong>'s settings.`
     : `Sending <strong>${esc(send.task)}</strong>'s settings to the cabinet (<code>${esc(send.to)}</code>) every second.`;
-  S.checklistSig = JSON.stringify([e.key, want, send, !!S.app?.external]);
+  S.checklistSig = checklistSig();
   $("#checklist").innerHTML = `
-    <li>Start <code>LbrImpedanceControlServer</code> on the SmartPad. The dashboard sends it this task's settings: check them in its one dialog and tap <strong>Use</strong>. If it says nothing arrived, tap <strong>Try again</strong>; to choose by hand, tap <strong>Choose manually</strong> and select these.<ul>${sp}</ul><span class="muted small">${sending}</span></li>
-    <li>Press <strong>Start</strong> within about 60 seconds, while the app is waiting for ROS.</li>
+    <li>Once per session, if it is not running: start <code>LbrImpedanceControlServer</code> on the SmartPad. The dashboard sends it this task's settings: check them in its one dialog and tap <strong>Use</strong>. If it says nothing arrived, tap <strong>Try again</strong>; to choose by hand, tap <strong>Choose manually</strong> and select these.<ul>${sp}</ul><span class="muted small">${sending}</span><br><span class="small">${appLine(S.app?.smartpad_app)}</span></li>
+    <li>Press <strong>Start</strong>. If the app holds other settings, tap <strong>Use</strong> on the SmartPad and the run starts by itself.</li>
     <li>For visual cues over Wi-Fi, first connect this computer to <code>KUKA_NEOPIXEL</code>.</li>
     <li>Runs <code>ros2 launch sinthlab_bringup ${esc(e.launch_file)}</code>. Recordings are saved to <code>YYYYMMDD_&lt;subject&gt;_${esc(e.task_slug)}_HHMMSS/</code>.</li>`;
 }
@@ -351,13 +365,13 @@ function renderControls() {
   const r = a.runner, s = statusLive();
   const mine = r.state === "running", stopping = r.state === "stopping";
   const external = a.external;
-  const rk = runningKey();
+  const rk = runningKey(), pending = a.pending_start;
 
   $("#btn-start").disabled = mine || stopping || external;
   $("#btn-start").textContent = "▶ Start";
   $("#btn-start").title = rk && rk !== S.selected ? `Stop ${expLabel(rk)} first` : `Start ${expLabel(S.selected)}`;
-  $("#btn-start").classList.toggle("hidden", mine || stopping);
-  $("#btn-stop").classList.toggle("hidden", !(mine || stopping));
+  $("#btn-start").classList.toggle("hidden", mine || stopping || !!pending);
+  $("#btn-stop").classList.toggle("hidden", !(mine || stopping || pending));
   const paused = !!(s && s.paused);
   $("#btn-pause").classList.toggle("hidden", !mine);
   $("#btn-pause").disabled = !s || stopping;
@@ -370,8 +384,8 @@ function renderControls() {
     liveToggled(false);
   }
   $("#checklist-card").classList.toggle("hidden", !!(s || r.state !== "idle"));
-  $("#btn-stop").disabled = !mine;
-  $("#btn-stop").textContent = a.stopping_now ? "■ Parking… (press to skip)" : "■ Stop";
+  $("#btn-stop").disabled = !mine && !pending;
+  $("#btn-stop").textContent = pending ? "■ Cancel start" : a.stopping_now ? "■ Parking… (press to skip)" : "■ Stop";
   $("#btn-validate").disabled = !a.data_folder;
 
   // pills
@@ -384,6 +398,7 @@ function renderControls() {
     pp.textContent = `${rb.session_state ?? "FRI ?"} · ${rb.lbr_state_hz} Hz`; }
   else { pp.className = "pill"; pp.textContent = "Robot: no state"; }
   const pl = $("#pill-run");
+  pl.title = pending ? pending.message : "Experiment state";
   if (stopping) { pl.className = "pill warn"; pl.textContent = "Stopping…"; }
   else if (s && s.phase === "park_mismatch") { pl.className = "pill warn"; pl.textContent = `Refused · ${expLabel(s.experiment)}`; }
   else if (s && s.held && s.paused && s.pause_note === "calibrated") { pl.className = "pill pause"; pl.textContent = `Calibrated, waiting · ${expLabel(s.experiment)}`; }
@@ -391,6 +406,7 @@ function renderControls() {
   else if (s && s.held) { pl.className = "pill pause"; pl.textContent = `Parked · ${expLabel(s.experiment)}`; }
   else if (s) { pl.className = "pill run"; pl.textContent = `${external ? "External · " : ""}${expLabel(s.experiment)} · trial ${s.trial}`; }
   else if (mine) { pl.className = "pill warn"; pl.textContent = `Starting ${exp(r.experiment)?.label ?? ""}…`; }
+  else if (pending) { pl.className = "pill warn"; pl.textContent = `Waiting for the SmartPad · ${pending.task}`; }
   else { pl.className = "pill"; pl.textContent = r.exit_code != null ? `Idle (last exit ${r.exit_code})` : "Idle"; }
   const fault = (!a.ros.available && !a.ros.demo) || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));
   setLamp(fault ? "err" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
@@ -1239,7 +1255,7 @@ function onState(a) {
   renderControls();
   sessionOnState();
   if (!key && a.smartpad_sending?.key !== S.selected && Date.now() - (S.selectPosted || 0) > 5000) postSelected();
-  if (JSON.stringify([S.selected, smartpadOf(S.selected), a.smartpad_sending, !!a.external]) !== S.checklistSig) renderChecklist();
+  if (checklistSig() !== S.checklistSig) renderChecklist();
   // The paradigm tabs follow a live switch (the rails): re-render when the running or waiting one changes.
   const para = key ? JSON.stringify(runningParadigm(key)) : null;
   if (key !== prevKey || para !== S.paradigmSig || editsChanged) renderExperiments();
@@ -1732,6 +1748,7 @@ async function init() {
 
   $("#btn-start").onclick = openStartDialog;
   $("#btn-stop").onclick = () => {
+    if (S.app?.pending_start) return act(() => api("/api/cancel_start", {}), "Start cancelled");
     const q = S.app && S.app.stopping_now
       ? "Skip parking and stop the launch now? The FRI session will close at the arm’s current position."
       : "End the current trial and stop the run? The trial is saved as stop_requested. The arm moves to park before the launch stops.";

@@ -3,6 +3,8 @@ by the app against its own choices (sunrise_controller_code/LbrImpedanceControlS
 import re
 import socket
 import sys
+import threading
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import Mock
@@ -59,6 +61,21 @@ def test_python_lists_equal_the_apps_choices():
 def test_port_and_magic_match_the_app():
     assert f"SETTINGS_IN_PORT = {smartpad_sender.PORT};" in JAVA
     assert f'SETTINGS_MAGIC = "{smartpad_sender.MAGIC}";' in JAVA
+    assert f"STATUS_PORT = {smartpad_sender.STATUS_PORT};" in JAVA
+
+
+def test_the_apps_report_and_answers_are_what_the_dashboard_reads():
+    for field in ("keep_alive", "state", "runs", "answered", "answer", "remote_ip", "send_period_ms",
+                  "stiffness_profile", "damping", "nullspace_stiffness"):
+        assert f'\\"{field}\\"' in JAVA, field
+    for state in ("parking", "waiting", "asking", "running"):
+        assert f'state_ = "{state}"' in JAVA, state
+    for answer in ("use", "keep", "invalid"):
+        assert f'answer_ = new String[] {{ start, "{answer}" }}' in JAVA, answer
+    assert 'indexOf(";start=")' in JAVA
+    assert "String why = startLineRefusal();" in JAVA          # refuses ROS for a Start with other settings
+    assert "dash != null ? dash : to, STATUS_PORT" in JAVA     # the report goes to the dashboard that sent the line
+    assert "IDLE_LIMIT_MS = 30L * 60L * 1000L" in JAVA
 
 
 @pytest.mark.parametrize("exp", ex.EXPERIMENTS, ids=lambda e: e.key)
@@ -98,6 +115,97 @@ def test_line_is_one_ascii_line_the_app_can_split():
                  "park": "elbow_pos"}
     neg = smartpad_sender.line("free_move", "Free Move", {**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
     assert neg.endswith(";park=elbow_neg")
+    assert "start" not in text
+
+
+def test_line_with_a_start_request_ends_with_its_id():
+    text = smartpad_sender.line("maze_gen", "Maze", VALUES, start="ab12;x")
+    assert text.endswith(";park=elbow_pos;start=ab12-x")    # last, as the app's startOf() reads it either way
+    assert smartpad_sender.line("maze_gen", "Maze", VALUES, start=None) == smartpad_sender.line("maze_gen", "Maze", VALUES)
+
+
+def _report(**kw):
+    """The app's report (LbrImpedanceControlServer.reportJson) holding VALUES (maze_gen's YAML), waiting for ROS."""
+    r = {"app": "LbrImpedanceControlServer", "stiffness_profile": "Z lock 2500, X/Y 1000, rot 120",
+         "stiffness": [1000.0, 1000.0, 2500.0, 120.0, 120.0, 120.0], "damping": 0.70, "nullspace_stiffness": 30.0,
+         "nullspace_damping": 0.70, "send_period_ms": 10, "remote_ip": "172.31.1.148", "park": "elbow_pos", "keep_alive": True,
+         "state": "waiting", "runs": 1, "answered": "", "answer": ""}
+    r.update(kw)
+    return r
+
+
+def test_settings_difference():
+    assert smartpad_sender.settings_difference(_report(), VALUES) == []
+    diff = smartpad_sender.settings_difference(_report(stiffness_profile="Uniform 100", damping=0.2), VALUES)
+    assert len(diff) == 2 and "Uniform 100" in diff[0] and "damping" in diff[1]
+    assert smartpad_sender.settings_difference(_report(remote_ip="192.170.10.100"), VALUES)
+    assert smartpad_sender.settings_difference(_report(send_period_ms=5), VALUES)
+    assert smartpad_sender.settings_difference(_report(nullspace_stiffness=15.0), VALUES)
+    assert smartpad_sender.settings_difference({}, VALUES)       # nothing reported: differs
+    diff = smartpad_sender.settings_difference(_report(park="elbow_neg"), VALUES)   # the other park family
+    assert diff == ["park elbow_neg (needs elbow_pos)"]
+    no_park = {k: v for k, v in _report().items() if k != "park"}   # an app before the per-task park: elbow_neg
+    assert smartpad_sender.settings_difference(no_park, VALUES) == ["park elbow_neg (needs elbow_pos)"]
+
+
+@pytest.mark.parametrize("report, age, waiting, verdict, words", [
+    (None, float("inf"), False, "launch", "as before"),            # no app running, or bind failed
+    (_report(), 10.0, False, "launch", "as before"),               # an old report: the app has ended
+    (_report(), 10.0, True, "declined", "stopped reporting"),      # ended while the Start waited (End app)
+    ({**_report(), "keep_alive": None}, 0.5, False, "launch", "as before"),   # an older app
+    (_report(), 0.5, False, "launch", "holds these"),
+    (_report(stiffness_profile="Uniform 100"), 0.5, False, "wait", "Tap Use"),
+    (_report(park="elbow_neg"), 0.5, False, "wait", "park elbow_neg"),     # a task of the other park family
+    (_report(park="elbow_neg", listening=False), 0.5, False, "declined", "does not hear"),   # no dialog would come
+    (_report(stiffness_profile="Uniform 100", listening=False), 0.5, True, "declined", "does not hear"),
+    (_report(listening=False), 0.5, False, "launch", "holds these"),        # it holds them: no dialog needed
+    (_report(state="parking"), 0.5, False, "wait", "park"),
+    (_report(state="running"), 0.5, False, "wait", "last run"),
+    (_report(state="asking"), 0.5, True, "wait", "dialog"),
+    (_report(stiffness_profile="Uniform 100", answered="tok", answer="keep"), 0.5, True, "declined", "Keep current"),
+    (_report(stiffness_profile="Uniform 100", answered="tok", answer="invalid"), 0.5, True, "declined", "refused"),
+    (_report(stiffness_profile="Uniform 100", answered="old", answer="keep"), 0.5, True, "wait", "Tap Use"),
+    (_report(answered="tok", answer="use"), 0.5, True, "launch", "holds these"),
+])
+def test_start_gate(report, age, waiting, verdict, words):
+    got, msg = smartpad_sender.start_gate(report, age, VALUES, "tok", waiting=waiting)
+    assert got == verdict and words in msg
+
+
+def test_app_status_keeps_the_latest_report():
+    st = smartpad_sender.AppStatus(Mock(), port=0)
+    assert st.latest() == (None, float("inf"))
+    st.receive(_report(runs=3))
+    report, age = st.latest()
+    assert report["runs"] == 3 and 0 <= age < 1
+
+
+def test_app_status_pauses_after_a_receive_error(monkeypatch):
+    """Review: an OSError looped straight back into recvfrom, so a lasting error spun a core."""
+    log, sleeps = Mock(), []
+    st = smartpad_sender.AppStatus.__new__(smartpad_sender.AppStatus)
+    st._log, st.port = log, 30004
+
+    class Done(Exception):
+        pass
+    st._sock = Mock(recvfrom=Mock(side_effect=[OSError("down"), OSError("down"), Done()]))
+    monkeypatch.setattr(smartpad_sender.time, "sleep", sleeps.append)
+    with pytest.raises(Done):
+        st._listen()
+    assert sleeps == [1.0, 1.0] and log.call_count == 1 and "receiving on UDP 30004 failed" in log.call_args[0][0]
+
+
+def test_app_status_listens_to_the_cabinet_only():
+    log = Mock()
+    st = smartpad_sender.AppStatus(log, port=0, source="127.0.0.1")
+    tx = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+    tx.sendto(b'{"runs": 4}', ("127.0.0.1", st.port))          # from the "cabinet"
+    assert _wait_for(lambda: (st.latest()[0] or {}).get("runs") == 4)
+    other = smartpad_sender.AppStatus(log, port=0, source="10.9.9.9")
+    assert not other.accept("127.0.0.1", b'{"keep_alive": true, "state": "waiting"}')
+    assert not other.accept("127.0.0.1", b'{"runs": 5}') and other.latest() == (None, float("inf"))
+    assert log.call_count == 1 and "ignored a report from 127.0.0.1" in log.call_args[0][0]   # said once
+    assert not st.accept("127.0.0.1", b"not json") and not st.accept("127.0.0.1", b"[1, 2]")
 
 
 def test_sender_sends_the_target_and_skips_none():
@@ -106,7 +214,7 @@ def test_sender_sends_the_target_and_skips_none():
     rx.settimeout(2.0)
     target = [None]
     s = smartpad_sender.SmartPadSender.__new__(smartpad_sender.SmartPadSender)   # no background thread
-    s._target, s._log, s._address = (lambda: target[0]), Mock(), rx.getsockname()
+    s._target, s._log, s._address, s._token = (lambda: target[0]), Mock(), rx.getsockname(), (lambda: None)
     s._sock, s._last_error, s.last_line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), None, None
     assert s.send_once() is None
     target[0] = ("free_move", "Free Move", {**VALUES, "smartpad.stiffness_profile": "Uniform 400"})
@@ -131,6 +239,10 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(server.App, "_ticker", lambda *_: None)
     monkeypatch.setattr(server.App, "_live_ticker", lambda *_: None)
     monkeypatch.setattr(server.smartpad_sender, "SmartPadSender", Mock())
+    status = smartpad_sender.AppStatus.__new__(smartpad_sender.AppStatus)     # no socket
+    status._lock, status._report, status._rx = threading.Lock(), None, 0.0
+    monkeypatch.setattr(server.smartpad_sender, "AppStatus", lambda *_: status)
+    monkeypatch.setattr(server, "PENDING_POLL_SEC", 0.01)
     bridge = SimpleNamespace(available=True, reason="", status=lambda: None, robot=lambda: {})
     monkeypatch.setattr(server, "make_bridge", lambda *_: bridge)
     a = server.App(demo=False, robot_name="lbr")
@@ -142,6 +254,9 @@ def app(tmp_path, monkeypatch):
         a.runner.proc = SimpleNamespace(poll=lambda: None)
     monkeypatch.setattr(a.runner, "start", start)
     post = server.make_handler(a)._post
+    a.launched = []
+    monkeypatch.setattr(a.runner, "emit", Mock())
+    monkeypatch.setattr(a.runner, "start", lambda key, *args: (a.launched.append(key), start(key, *args)))
     return a, (lambda path, **body: post(None, path, body))
 
 
@@ -171,6 +286,115 @@ def test_server_refuses_to_send_or_start_with_a_value_the_app_lacks(app):
     assert a.smartpad_target() is None
     with pytest.raises(ValueError, match="smartpad.damping"):
         post("/api/start", experiment="maze_gen", subject="M1")
+
+
+def _wait_for(cond, timeout=2.0):
+    end = time.monotonic() + timeout
+    while time.monotonic() < end:
+        if cond():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def test_start_launches_at_once_when_the_app_holds_the_tasks_settings_or_is_silent(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    assert post("/api/start", experiment="maze_gen", subject="M1") == {"ok": True}    # no report: as before
+    assert a.launched == ["maze_gen"]
+    token = a._start_token()                # but the line still names this Start, for the whole run,
+    assert token and smartpad_sender.line(*a.smartpad_target(), start=token).endswith(f"start={token}")
+    a.runner.proc, a.runner.state = None, "idle"
+    a._on_runner_state()                    # the launch ended: its valve claim back
+    assert a._start_token() is None         # so an app nobody hears refuses a connection for other settings
+    a.app_status.receive(_report())
+    assert post("/api/start", experiment="maze_gen", subject="M1") == {"ok": True}
+    assert a.launched == ["maze_gen", "maze_gen"] and a.state()["smartpad_app"]["state"] == "waiting"
+
+
+def test_start_with_other_settings_waits_for_use_then_launches(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    post("/api/select", experiment="maze_gen")
+    a.app_status.receive(_report(stiffness_profile="Uniform 100", task="Apple Pluck"))
+    r = post("/api/start", experiment="maze_gen", subject="M1")
+    assert r["pending"] and "Tap Use" in r["message"] and a.launched == []
+    st = a.state()
+    assert st["pending_start"]["key"] == "maze_gen" and "Tap Use" in st["pending_start"]["message"]
+    post("/api/select", experiment="free_move")             # browsing while it waits: the request stays
+    key, _, _ = a.smartpad_target()
+    token = a._start_token()
+    assert key == "maze_gen" and token
+    assert smartpad_sender.line(*a.smartpad_target(), start=token).endswith(f"start={token}")
+    with pytest.raises(RuntimeError, match="Cancel start"):
+        post("/api/start", experiment="maze_gen", subject="M1")
+    a.app_status.receive(_report(answered=token, answer="use", state="waiting"))     # Use tapped
+    assert _wait_for(lambda: a.launched == ["maze_gen"])
+    assert a.state()["pending_start"] is None and a._start_token() == token     # kept for the run
+
+
+def test_keep_current_declines_the_start(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(stiffness_profile="Uniform 100"))
+    post("/api/start", experiment="maze_gen", subject="M1")
+    token = a._start_token()
+    a.app_status.receive(_report(stiffness_profile="Uniform 100", answered=token, answer="keep"))
+    assert _wait_for(lambda: any("Keep current" in str(c) for c in a.runner.emit.call_args_list))
+    assert a.launched == [] and not a.runner.running() and a._pending is None
+
+
+def test_cancel_start_drops_a_pending_start_and_only_that(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    with pytest.raises(RuntimeError, match="No Start is waiting"):
+        post("/api/cancel_start")
+    a.app_status.receive(_report(state="parking"))          # the app is still moving to park
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    with pytest.raises(RuntimeError, match="Cancel start before changing the monkey"):
+        post("/api/subject", subject="M2")
+    assert post("/api/cancel_start")["message"] == "nothing was launched"
+    a.app_status.receive(_report())                          # it would launch now, but the start is gone
+    assert not _wait_for(lambda: a.launched, timeout=0.2)
+    post("/api/start", experiment="maze_gen", subject="M1")   # launches at once now
+    with pytest.raises(RuntimeError, match="No Start is waiting"):
+        post("/api/cancel_start")           # a page a second behind: the run is not stopped
+    assert a.launched == ["maze_gen"] and a.runner.running()
+
+
+def test_stop_cancels_a_pending_start(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(state="parking"))          # the app is still moving to park
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    assert post("/api/stop")["message"] == "nothing was launched"
+    a.app_status.receive(_report())                          # it would launch now, but the start is gone
+    assert not _wait_for(lambda: a.launched, timeout=0.2)
+    assert a.state()["pending_start"] is None
+    with pytest.raises(RuntimeError, match="nothing is running"):
+        post("/api/stop")
+
+
+def test_a_pending_start_runs_starts_checks_again_before_it_launches(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(state="parking"))
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    a.bridge.status = lambda: {"experiment": "free_move", "node": "terminal", "_rx": time.time()}
+    a.app_status.receive(_report())                          # ready, but a run from a terminal started meanwhile
+    assert _wait_for(lambda: any("outside the dashboard" in str(c) for c in a.runner.emit.call_args_list))
+    assert a.launched == [] and a._pending is None
+
+
+def test_a_pending_start_is_dropped_if_its_smartpad_settings_change(app):
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(state="parking"))
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    post("/api/params/maze_gen", name="smartpad.damping", value=0.3)
+    a.app_status.receive(_report())
+    assert _wait_for(lambda: any("changed while it waited" in str(c) for c in a.runner.emit.call_args_list))
+    assert a.launched == [] and a._pending is None
 
 
 # ---------------------------------------------------------------- the task's own stiffness requirement
@@ -405,6 +629,7 @@ def test_the_app_takes_its_park_from_its_own_constants_and_reports_it():
     assert "static double[] targetPark(String token)" in JAVA
     assert 'choiceIndex("park", park_tokens_, f.get("park"))' in JAVA      # any other token: the line is refused
     assert "moveToStartupPose(park_token_);" in JAVA
+    assert "targetPark(" in JAVA and "moveToStartupPose();" not in JAVA      # never the Apple Pluck park by default
     assert '\\"park\\": \\"%s\\"' in JAVA and "park_token_, settings_source_" in JAVA
     assert JAVA.count("ptpDeg(park);") == 2 and "ptpDeg(STARTUP_POSE_DEG)" not in JAVA
 
@@ -415,3 +640,75 @@ def test_checklist_names_the_tasks_park_as_the_app_does():
     rows = ex.BY_KEY["free_move"].smartpad({**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
     assert rows["Park pose"] == sp.PARK_OPTIONS[0]
     assert "move_to_park" in ex.BY_KEY["free_move"].smartpad()["Park pose"]      # no values: says where it comes from
+
+
+def test_a_pending_start_holds_the_valve_and_its_start_id_until_dropped(app):
+    """#33: a Start claims the valve before its checks; one waiting for the app keeps it (no calibration can
+    start meanwhile), and its start_id is the start=<id> the app answers. Every drop gives the valve back."""
+    from valve import ValveBusy
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(state="parking"))
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    assert a._start_token() == a._run_launch.start_id
+    with pytest.raises(ValveBusy):
+        a.valve.claim("calibration", "sweep")
+    post("/api/cancel_start")
+    assert a._run_launch is None
+    a.valve.claim("calibration", "sweep").release()
+    a.app_status.receive(_report(stiffness_profile="Uniform 100"))       # Keep current gives it back too
+    post("/api/start", experiment="maze_gen", subject="M1")
+    token = a._start_token()
+    a.app_status.receive(_report(stiffness_profile="Uniform 100", answered=token, answer="keep"))
+    assert _wait_for(lambda: a._pending is None and a._run_launch is None)
+    a.valve.claim("calibration", "sweep").release()
+    a.app_status.receive(_report(state="parking"))                      # and a re-check that refuses
+    post("/api/start", experiment="maze_gen", subject="M1")
+    post("/api/params/maze_gen", name="smartpad.damping", value=0.3)
+    a.app_status.receive(_report())
+    assert _wait_for(lambda: a._pending is None and a._run_launch is None)
+    a.valve.claim("calibration", "sweep").release()
+    assert a.launched == []
+
+
+def test_a_start_the_app_cannot_hear_is_not_left_waiting(app):
+    """Review: an app that cannot hear the dashboard's line never shows the dialog, so a Start for other settings
+    would wait forever with the valve claimed. It is declined at once, and a pending one once the app says so."""
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(park="elbow_neg", listening=False))
+    with pytest.raises(RuntimeError, match="does not hear the dashboard"):
+        post("/api/start", experiment="maze_gen", subject="M1")
+    assert a.launched == [] and a._run_launch is None and a._pending is None
+    a.app_status.receive(_report(park="elbow_neg"))
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    a.app_status.receive(_report(park="elbow_neg", listening=False))      # the listener went down meanwhile
+    assert _wait_for(lambda: a._pending is None and a._run_launch is None)
+    assert a.launched == []
+
+
+def test_a_start_on_the_other_park_family_waits_for_use(app):
+    """#39 x #26: the park is one of the settings the app holds. A maze task while the app holds the Apple Pluck
+    park waits for Use, which moves the arm across first; then it launches."""
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(park="elbow_neg", task="Apple Pluck"))
+    r = post("/api/start", experiment="maze_gen", subject="M1")
+    assert r["pending"] and "park elbow_neg (needs elbow_pos)" in r["message"]
+    token = a._start_token()
+    assert ";park=elbow_pos;start=" in smartpad_sender.line(*a.smartpad_target(), start=token)
+    a.app_status.receive(_report(answered=token, answer="use"))          # moved across, now holds elbow_pos
+    assert _wait_for(lambda: a.launched == ["maze_gen"])
+    assert a.state()["smartpad_app"]["park"] == "elbow_pos"
+
+
+def test_the_app_holds_the_runs_park_and_asks_before_moving_to_another():
+    """Between runs: the run's park (no re-arm to the Apple Pluck park); Use with the other park moves there
+    with no FRI session open; Move to park goes to the next task's park."""
+    assert "boolean parkChanged = norm(c)[5] != choices_[5];" in JAVA
+    use = JAVA[JAVA.index("boolean parkChanged"):JAVA.index('answer_ = new String[] { start, "use" };')]
+    assert use.index("closeFri();") < use.index("moveToStartupPose(park_token_);")
+    assert "String park = nextTaskPark();" in JAVA and "setPark(park);" in JAVA
+    assert "moveToStartupPose(park_token_)" not in JAVA[JAVA.index("String at = parkAt();"):JAVA.index("String park = nextTaskPark();")]
+    assert '\\"listening\\": %s' in JAVA and "hearsDashboard()" in JAVA
+    assert JAVA.count("Arrays.equals(norm(c), choices_)") == 2        # the park counts in both comparisons

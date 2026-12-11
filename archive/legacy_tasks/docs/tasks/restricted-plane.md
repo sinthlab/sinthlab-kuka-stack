@@ -89,7 +89,7 @@ No criterion is set. Follow % success in `sessions.csv` and `outcome_latency_s` 
 Do these without a monkey, from `kuka test`:
 
 - [ ] The SmartPad app, started with Restricted Plane selected on the dashboard, shows the dashboard's six settings in one dialog, "Uniform 1000" and **Park pose** elbow negative among them.
-- [ ] At **Start**, the log says "First move: the arm is on this task's side of the elbow" and the first move to park is short; with the app started for an elbow-positive task instead, the dashboard says **First move refused** and nothing moves.
+- [ ] At **Start**, the log says "First move: the arm is on this task's side of the elbow" and the first move to park is short; with the app holding the elbow-positive park instead (after a maze run), **Start** waits for **Use** on the SmartPad, which moves the arm to this park first.
 - [ ] After **Start** the arm parks, then goes to the start: the apple level and pointing at the chair, about 1.02 m above the ground at its bottom.
 - [ ] After the go, pulling the apple down follows the sine rail (left, back to the centre, then right), and a push off the rail sideways or in and out meets a spring that grows with distance.
 - [ ] At 12 cm: the 800 Hz reward tone (800 ms), the whole ring solid white for 1 s with no spinning, and the reward pulse. The arm holds about 0.8 s, then parks. Check that the park move is acceptable with a hand still on the apple.
@@ -99,9 +99,9 @@ Do these without a monkey, from `kuka test`:
 
 ## Running a session
 
-- **Start the SmartPad app with Restricted Plane selected** on the dashboard, so it hands over at this task's park (elbow negative, the same as Apple Pluck's).
+- **Start the SmartPad app with Restricted Plane selected** on the dashboard, once per session, so it hands over at this task's park (elbow negative, the same as Apple Pluck's). It stays alive across runs; if it holds the other park, **Start** waits for **Use** on the SmartPad, which moves the arm here first (root README, [The app stays alive across runs](../../README.md#smartpad-app-stays-alive)).
 - **At Start**, ROS checks the measured elbow against that park, the arm makes one short, slow move to park, then trial 1 begins at once. There is no pre-task calibration and no wait for **Resume**: have the monkey in place first, or press **Pause** and then **Resume** when he is.
-- **First move refused** (dashboard): the arm's elbow bends the other way from this task's park, or is within 10 deg of straight, usually because the app was started for an elbow-positive task. Nothing moves. Press **Stop**, restart the SmartPad app with Restricted Plane selected, then **Start** again.
+- **First move refused** (dashboard): the arm's elbow bends the other way from this task's park, or is within 10 deg of straight, usually an older app, or one the dashboard cannot hear, started for an elbow-positive task. Nothing moves. Press **Stop**, restart the SmartPad app with Restricted Plane selected, then **Start** again.
 - **The status card** follows `trial_start`, `at_start`, `cue_go`, `armed`, `snap`, `trial_end`, `recover_start`.
 - **Go cue not confirmed** (`go_cue_failed`): the log says so and the arm stays at the start. Press **Stop**.
 - **"No valid robot state"** during the quiet window: the window needs fresh, valid joint readings and waits until they return (`quiet_state_wait`, then `quiet_state_ok`). Check FRI; **Stop** or **Pause** ends the trial.
@@ -135,6 +135,7 @@ No problems recorded yet with a monkey.
 - Open: the `sine_wave` notes in the YAML size the wave for a 20 cm pull, but the threshold is 12 cm and the floor 14 cm below the start, so he feels just over half a wave.
 - Open: the other tasks now snatch after a 0.5 s hold, at the quick-retreat speed; this task holds 0.8 s and parks at the normal speed. Should it snatch too?
 - Open: where this task sits in training.
+- 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#25): no task waits for release any more except the fixed-rail Maze; Apple Pluck and the free-move tasks snatch. This task keeps its 0.8 s hold (`force_release_shutdown_delay_sec`), which already did not wait for release.
 - 2026-12-04 (#37): the same cues in every task (Zach, 2026-12-03; every tone 800 ms after the rig test on 2026-12-04). The snap plays the 800 Hz reward tone (it was 2000 Hz, 0.5 s) and the whole ring solid white for 1 s, sent whole instead of the board's saved pattern; only when the reward is given. The go tone is 800 ms (it was 1.5 s).
 - 2026-12-04 (#39): the SmartPad app hands over at the selected task's own park (elbow negative here) and asks a sixth question, **Park pose**; the dashboard's settings line carries `park=`. Before the first move, ROS refuses to move if the measured elbow is on the other side or within 10 deg of straight (Zach approved the design on 2026-12-04).

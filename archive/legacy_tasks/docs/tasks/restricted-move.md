@@ -89,7 +89,7 @@ Do these without a monkey, from `kuka test`, with a hand on the E-stop, on each 
 
 ## Running a session
 
-- **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**. **First move refused**: the SmartPad app was started for another task; **Stop**, restart it with this variant selected, **Start**.
+- **At Start**, the calibration runs; keep hands off. Then bring the monkey in and press **Resume**. If the SmartPad app holds the other park, **Start** first waits for **Use** on the SmartPad, which moves the arm here. **First move refused** (an older app, or one the dashboard cannot hear): **Stop**, restart it with this variant selected, **Start**.
 - **The Run pane** shows **Experiment time**, **Sessions**, **Rewards**, **Juice**, **Session length**, **Misses** and the **Rail**.
 - **Watch the arm** as in [Free Move](../../../../docs/tasks/free-move.md#running-a-session). The creep that led to the tare check was seen with a monkey on the horizontal rail (in Cued Reaches, 2026-11-25).
 - **Pause**, not **Stop**, for a break or to apply a change during an untimed session.
@@ -117,6 +117,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#40, Zach): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. The paid session end plays its tone at the outcome, with the pulse, instead of once the arm leaves.
 - 2026-12-04 (#25, Zach): no session waits for release; a timed session's end holds 0.5 s, then the snatch (`snatch_wait`, `snatch`).
 - 2026-12-04 (#37, Zach): the standard cues. The paid session end plays the 800 Hz, 0.8 s reward tone as the arm leaves (it was the 800 Hz, 0.6 s end tone); the go tone is 1500 Hz, 0.8 s; the early-touch tone 220 Hz, 0.8 s.
