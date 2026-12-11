@@ -101,6 +101,15 @@ def test_the_warm_cue_shrinks_then_fades_then_is_off():
     assert fg.warm_state(s, 1)[1] == 0.0
 
 
+def test_a_one_trial_shrink_is_already_at_the_fade_radius():
+    # The shrink ends at fade_factor on its last trial, so one shrink trial is that trial: start_factor is unused
+    # (as before, when the shrink ended at the zone radius). Two shrink trials go start_factor, then fade_factor.
+    s = settings(**{"warm.shrink_trials": 1})
+    assert [fg.warm_state(s, t) for t in (1, 2)] == [(1.5, 1.0), (1.5, 0.833)]
+    s = settings(**{"warm.shrink_trials": 2})
+    assert [fg.warm_state(s, t) for t in (1, 2, 3)] == [(2.5, 1.0), (1.5, 1.0), (1.5, 0.833)]
+
+
 def test_the_fading_cue_lights_before_the_zone_pays():
     """The 2026-12-07 rig check: with Trials to shrink 0 and Trials to fade 5 (dwell 0) there was no warm cue at all,
     because every fade trial held the warm radius at the zone radius, where the zone pays on entry. Now each fade

@@ -20,6 +20,8 @@ zone he has not emptied this trial -- a threshold cue, not warmer / colder. warm
               fade_factor x the zone radius; then trials ..+fade_trials: the cue holds that radius while its
               brightness falls to 0; then off. fade_factor > 1 keeps the fading cue visible: at the zone radius
               itself it would light only once the hand is in the zone, which (dwell 0) pays at once.
+              The shrink runs from start_factor on trial 1 to fade_factor on its last trial, so with
+              shrink_trials 1 that one trial is already at fade_factor (start_factor is used only from 2).
     always    full radius x start_factor, full brightness, every trial (the training version)
     off       never
 PROBE TRIALS (probe.*): from trial probe.after_trial on, a probe with probability probe.probability:
