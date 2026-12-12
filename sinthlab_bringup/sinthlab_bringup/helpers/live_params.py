@@ -204,7 +204,8 @@ IMMEDIATE: List[str] = ["*.speed_scale"]
 def is_immediate(name: str) -> bool:
     return any(fnmatch(name, p) for p in IMMEDIATE)
 
-# Parameters with a fixed set of values. The dashboard renders these as a drop-down.
+# Parameters with a fixed set of values. The dashboard renders these as a drop-down; a list parameter's items each
+# come from the set, and the dashboard renders a check box per value.
 CHOICES: Dict[str, List[str]] = {
     # The SmartPad app's settings (helpers/stiffness_profiles.py): only values the app itself offers.
     "smartpad.send_period_ms": [str(v) for v in _sp.SEND_PERIODS_MS],
@@ -323,7 +324,11 @@ def check_value(name: str, value, context: Optional[dict] = None) -> Optional[st
         if problem:
             return problem
     choices = choices_for(name)
-    if choices is not None and str(value) not in choices:
+    if choices is not None and isinstance(value, (list, tuple)):     # a list setting: each item one of them
+        bad = [v for v in value if str(v) not in choices]
+        if bad:
+            return f"{name}: each must be one of {choices}, got {bad}"
+    elif choices is not None and str(value) not in choices:
         return f"{name} must be one of {choices}, got {value!r}"
     lim = limits_for(name)
     if lim is None or isinstance(value, (bool, str)):

@@ -134,7 +134,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 
 | Setting | Name | Default | Range | When | Description |
 |---|---|---|---|---|---|
-| First-leg directions | `chain.first` | `["right", "left", "down", "up"]` |  | Live | first-leg directions, from the monkey's side; each is followed by either quarter turn, balanced in each block |
+| First-leg directions | `chain.first` | `["right", "left", "down", "up"]` | `right` · `left` · `down` · `up` | Live | first-leg directions, from the monkey's side; each is followed by either quarter turn, balanced in each block |
 | Leg length [m] | `chain.leg_m` | `0.05` | 0.03 – 0.1 | Live | each leg's length, in the plane facing him [m]; the box must hold the apple this far sideways and up or down at once |
 | Corner radius [m] | `chain.corner_radius_m` | `0.015` | 0 – 0.03 | Live | felt: the corner's arc, as the maze's corners [m]; the second cue lights 5 mm before the arc starts *Only in: Felt L, Felt T, can correct, Felt T, one choice.* |
 | Goal tolerance [m] | `chain.end_tol_m` | `0.01` | 0.003 – 0.03 | Live | felt: the goal, and a T's other end, count this close to the end of the rail [m] *Only in: Felt L, Felt T, can correct, Felt T, one choice.* |
@@ -183,7 +183,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `quiet_ramp.min_sec` | `0.3` | 0 – 60 | never shorter than this [s] |
 | `quiet_ramp.max_sec` | `2.0` | 0.1 – 60 | never longer than this [s] |
 | `session_sec` | `0.0` | 0 – 3600 | Session length [s]. Unused: every trial is one chained reach |
-| `chain.first` | `["right", "left", "down", "up"]` |  | first-leg directions, from the monkey's side; each is followed by either quarter turn, balanced in each block |
+| `chain.first` | `["right", "left", "down", "up"]` | `right` · `left` · `down` · `up` | first-leg directions, from the monkey's side; each is followed by either quarter turn, balanced in each block |
 | `chain.leg_m` | `0.05` | 0.03 – 0.1 | each leg's length, in the plane facing him [m]; the box must hold the apple this far sideways and up or down at once |
 | `chain.corner_radius_m` | `0.015` | 0 – 0.03 | felt: the corner's arc, as the maze's corners [m]; the second cue lights 5 mm before the arc starts *Only in: Felt L, Felt T, can correct, Felt T, one choice.* |
 | `chain.end_tol_m` | `0.01` | 0.003 – 0.03 | felt: the goal, and a T's other end, count this close to the end of the rail [m] *Only in: Felt L, Felt T, can correct, Felt T, one choice.* |

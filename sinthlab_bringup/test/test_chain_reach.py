@@ -428,6 +428,23 @@ def test_card_and_live_settings():
     assert all(p[f"free_move.box.{k}"] == free["free_move"]["box"][k] for k in ("y_min_m", "y_max_m", "z_min_m", "z_max_m"))
 
 
+def test_first_leg_directions_are_a_check_box_each():
+    """Rig results 2026-12-07, follow-up 14: chain.first is a list of some of the four directions, drawn as a
+    check box per direction; the dashboard and the live check accept a list of them and refuse another word."""
+    from sinthlab_bringup.helpers import free_reach
+    assert set(live_params.choices_for("chain.first")) == set(free_reach.DIRECTIONS)
+    assert live_params.check_value("chain.first", ["right", "up"]) is None
+    assert "each must be one of" in live_params.check_value("chain.first", ["right", "sideways"])
+    experiments = pytest.importorskip("experiments")
+    params = pytest.importorskip("params")
+    p = params.ExperimentParams(experiments.BY_KEY["chained_reach"])
+    row = next(r for r in p.describe() if r["name"] == "chain.first")
+    assert row["choices"] == ["right", "left", "down", "up"] and row["layer"] == "task"
+    assert p.set_edit("chain.first", ["left", "down"]) == ["left", "down"]
+    with pytest.raises(ValueError, match="each must be one of"):
+        p.set_edit("chain.first", ["left", "north"])
+
+
 def test_the_live_view_marks_each_route():
     """Rig results 2026-12-07, follow-up 9: every leg and goal carries its route, named as the trial's target is
     (first-second), so the page draws this trial's route in full and the others faint; goals have no "goal" suffix."""
