@@ -25,9 +25,9 @@ function renderExperiments() {
   const cards = S.groups.map((g) => ({ g, cs: cardsOf(g.key) }));
   const menu = cards.filter(({ g }) => g.menu), profileSel = cards.some(({ g, cs }) => !g.menu && cs.some((c) => c.key === selCard));
   box.innerHTML = `<select id="task-select" aria-label="Task"${rk ? ` disabled title="Stop ${esc(expLabel(rk))} to change the task"` : ""}>` +
-    (profileSel ? `<option value="${esc(selCard)}" hidden selected>${esc(sel.label)}${sel.key === rk ? " ● running" : ""}</option>` : "") + menu.map(({ g, cs }) =>
+    (profileSel ? `<option value="${esc(selCard)}" hidden selected>${esc(sel.label)}${sel.key === rk ? " ●" : ""}</option>` : "") + menu.map(({ g, cs }) =>
     `<optgroup label="${esc(g.label)}">` + cs.map((c) => `<option value="${esc(c.key)}"${c.key === selCard ? " selected" : ""}>` +
-      `${esc(c.label)}${c.members.some((m) => m.key === rk) ? " ● running" : ""}</option>`).join("") + `</optgroup>`).join("") + `</select>`;
+      `${esc(c.label)}${c.members.some((m) => m.key === rk) ? " ●" : ""}</option>`).join("") + `</optgroup>`).join("") + `</select>`;
   $("#task-select").onchange = (ev) => {
     const c = cards.flatMap((x) => x.cs).find((x) => x.key === ev.target.value); if (!c) return;
     const target = c.members.find((m) => m.key === rk) || c.members.find((m) => m.key === store.get(`variant.${c.key}`)) || c.members[0];
@@ -36,11 +36,11 @@ function renderExperiments() {
   const card = cards.flatMap((x) => x.cs).find((x) => x.key === selCard);
   if (card && card.members.length > 1) {          // each variant is its own experiment: fixed while one of them runs
     const locked = card.members.some((m) => m.key === rk);
-    const row = document.createElement("span"); row.className = "chips"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${card.label} rail`);
+    const row = document.createElement("span"); row.className = "chips variants"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${card.label} rail`);
     for (const m of card.members) {
       const t = document.createElement("button"); const on = m.key === sel.key;
       t.className = `chip${on ? " on" : ""}`; t.textContent = m.variant || m.label; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(on));
-      t.disabled = locked && !on; t.title = locked ? "Fixed for this run — stop to change it" : `${card.label}: ${m.variant || m.label}`;
+      t.disabled = locked && !on; t.title = locked ? "Fixed for this run. Stop to change it." : `${card.label}: ${m.variant || m.label}`;
       t.onclick = () => { if (!t.disabled && !on) select(m.key); };
       row.appendChild(t);
     }
@@ -59,8 +59,8 @@ function renderParadigmTabs(e, box, rk) {
   const running = rk === e.key, live = running && paradigmIsLive(e.key);
   const run = running ? runningParadigm(e.key) : { now: null, next: null };
   const cur = paradigmOf(e.key), locked = running && !live;
-  if (box.querySelector(".chips")) { const sep = document.createElement("span"); sep.className = "chip-sep"; box.appendChild(sep); }
-  const row = document.createElement("span"); row.className = "chips"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${e.label} paradigm`);
+  // On a line of their own, under the task and its variants (style.css .chips.paradigms).
+  const row = document.createElement("span"); row.className = "chips paradigms"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${e.label} paradigm`);
   for (const pr of e.paradigms) {
     const t = document.createElement("button");
     const isNext = pr.key === run.next;
@@ -68,7 +68,7 @@ function renderParadigmTabs(e, box, rk) {
     t.setAttribute("aria-selected", String(pr.key === cur));
     t.textContent = pr.label + (isNext ? " · next trial" : "");
     t.disabled = locked && pr.key !== cur;
-    t.title = locked ? "Fixed for this run — stop to change it"
+    t.title = locked ? "Fixed for this run. Stop to change it."
       : live ? (pr.key === cur && !run.next ? "Running now" : `Switch to ${pr.label.toLowerCase()} from the next trial`)
       : `Run ${e.label} in the ${pr.label.toLowerCase()} paradigm`;
     t.onclick = async () => {

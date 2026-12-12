@@ -37,8 +37,8 @@ from sinthlab_bringup.helpers import outcome_tables, run_stats  # noqa: E402,F40
 from sinthlab_bringup.helpers import standard_cues  # noqa: E402,F401  (for params.py: ex.standard_cues)
 from sinthlab_bringup.helpers import tasks  # noqa: E402
 
-# Where the recordings are: the recorder's save folder (outcome_tables.data_dir: $SINTHLAB_DATA_DIR, else
-# ~/lbr-stack/src/sinthlab-kuka-stack/analysis), whichever checkout this dashboard runs from. ANALYSIS
+# Where the recordings are: the recorder's save folder (outcome_tables.data_dir: $SINTHLAB_DATA_DIR, else the
+# folder for the workspace this dashboard runs from, by the recorder's own rule). ANALYSIS
 # above is this checkout's analysis CODE (validate_recording.py, nwb_export.py).
 DATA = outcome_tables.data_dir()
 

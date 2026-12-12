@@ -29,7 +29,7 @@ function renderControls() {
   const showStatus = !!(s || r.state !== "idle");
   if (showStatus === $("#status-card").classList.contains("hidden")) {
     $("#status-card").classList.toggle("hidden", !showStatus);
-    $("#arm-card").classList.toggle("hidden", !showStatus);
+    viewCard(showStatus);
     liveToggled(false);
   }
   $("#checklist-card").classList.toggle("hidden", !!(s || r.state !== "idle"));

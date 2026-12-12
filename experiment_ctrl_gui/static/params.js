@@ -8,6 +8,9 @@ const GROUP_LABEL = { general: "Session", centre_out: "Choice", rule: "Color Rul
                       free_reach: "Reach", perturb: "Perturbations", grip: "Grip",
                       forage: "Environment", warm: "Warm-zone cue", probe: "Probe trials", chain: "Chain",
                       ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
+// Settings the Task view shows under another block's heading, beside the settings they go with: a probe's length
+// is in the forage block but belongs with the probe trials (rig results follow-up 6). They come last in that group.
+const TASK_GROUP = { "forage.probe_sec": "probe" };
 
 // Set a parameter of the selected experiment: live while it runs (if live), else for the next run.
 async function setParam(name, value) {
@@ -109,6 +112,7 @@ function paramMode() { return isRunningSelected() ? "running" : "idle"; }
 
 function renderParams(force = false) {
   const data = S.params[S.selected]; if (!data) return;
+  renderMazeCard();                 // the Maze's design, in the view card (maze.js)
   const mode = paramMode(), s = statusLive();
   const liveVals = mode === "running" && s ? s.live : null, pending = mode === "running" && s ? s.pending : null;
   const layered = data.params.some((p) => p.layer !== "other");      // has a Task view
@@ -179,15 +183,16 @@ function renderParams(force = false) {
     }
     const byGroup = new Map();
     // The Task view groups by plain heading, so blocks that share one (two "Pull" blocks) show as one.
-    const gkey = (p) => (view === "task" ? GROUP_LABEL[p.group] || p.group : p.group);
-    for (const p of rows.filter((x) => !(view === "task" && isReward(x)))) { const k = gkey(p); if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(p); }
+    const moved = (p) => view === "task" && p.name in TASK_GROUP;
+    const gkey = (p) => { const g = moved(p) ? TASK_GROUP[p.name] : p.group; return view === "task" ? GROUP_LABEL[g] || g : g; };
+    const listed = rows.filter((x) => !(view === "task" && isReward(x)));
+    for (const p of [...listed.filter((x) => !moved(x)), ...listed.filter(moved)]) { const k = gkey(p); if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(p); }
     for (const [g, ps] of byGroup) {
       const box = document.createElement("div"); box.className = "group";
       const gt = groupTip(g, groups[g]);
       const gdesc = groups[g] && groups[g].help;
       box.innerHTML = view === "task" ? `<h3 class="section">${esc(g)}</h3>`
-        : `<h3${gt ? ` data-tip="${tipId(gt)}" tabindex="0"` : ""}>${esc(g)}${gdesc ? `<span class="gdesc"> — ${esc(gdesc)}</span>` : ""}</h3>`;
-      if (view === "task" && ps.some((p) => p.name === "maze.turns")) box.appendChild(mazePreview(mode));
+        : `<h3${gt ? ` data-tip="${tipId(gt)}" tabindex="0"` : ""}>${esc(g)}${gdesc ? `<span class="gdesc"> · ${esc(gdesc)}</span>` : ""}</h3>`;
       for (const p of ps) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
       root.appendChild(box);
     }

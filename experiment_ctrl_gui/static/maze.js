@@ -1,7 +1,24 @@
 "use strict";
-// The generated maze's drawing on its Task view.
+// The generated maze's design, in the view card above the settings (index.html #maze-card): the whole card before
+// Start, drawn again as its settings change; folded to one line above the live view during the run (app.js viewCard).
+const MZ = { sig: null, running: null };
+function mazeApplies() { return !!(S.params[S.selected]?.params || []).some((p) => p.name === "maze.turns"); }
+function renderMazeCard() {
+  const mode = paramMode();
+  viewCard(!!(statusLive() || (S.app && S.app.runner.state !== "idle")));
+  if (!mazeApplies()) { MZ.sig = null; return; }
+  // Drawn again when a setting it is made from changes (the maze's, the box's), or the run starts or ends.
+  const s = statusLive(), data = S.params[S.selected];
+  const mine = (n) => n.startsWith("maze.") || n.startsWith("free_move.box.");
+  const vals = data.params.filter((p) => mine(p.name)).map((p) => [p.name, p.value]);
+  const live = s ? Object.entries({ ...(s.live || {}), ...(s.pending || {}) }).filter(([n]) => mine(n)) : [];
+  const sig = JSON.stringify([S.selected, mode, S.app?.subject, vals, live]);
+  if (sig === MZ.sig) return;
+  MZ.sig = sig;
+  const box = $("#maze-box"); box.innerHTML = ""; box.appendChild(mazePreview(mode));
+}
 
-// The generated maze (maze_gen): drawn on its Task view from the server (helpers/maze_gen.py builds it, so the drawing
+// The generated maze (maze_gen): drawn from the server (helpers/maze_gen.py builds it, so the drawing
 // is the maze the node holds the arm to), as the monkey sees it, with New maze (a random seed) and Today's maze.
 function mazePreview(mode) {
   const box = document.createElement("div"); box.className = "maze-preview";
@@ -15,7 +32,7 @@ function mazePreview(mode) {
   box.querySelector('[data-maze="today"]').onclick = () => setParam("maze.seed", 0);
   api(`/api/maze/${S.selected}`).then((m) => {
     const svg = box.querySelector(".maze-svg"), cap = box.querySelector(".maze-cap");
-    if (!m.maze) { svg.className = "maze-svg small warn"; svg.textContent = m.error || "No maze"; return; }
+    if (!m.maze) { svg.className = "maze-svg small warn"; svg.textContent = m.error || "No maze"; $("#maze-sub").textContent = ""; return; }
     const d = m.maze;
     svg.className = "maze-svg"; svg.innerHTML = mazeSvg(d);
     box.querySelector('[data-maze="today"]').disabled = d.todays;
@@ -23,6 +40,7 @@ function mazePreview(mode) {
       `${d.forks} fork${d.forks === 1 ? "" : "s"}`, d.radius > 0 ? `corners ${(d.radius * 100).toFixed(1)} cm` : "sharp corners",
       ...((d.rooms || []).length ? ["room at the forks"] : []),
       `maze ${d.seed}${d.todays ? " (today's)" : ""}`].join(" · ") + (m.pending ? " · from the next trial" : "");
+    $("#maze-sub").textContent = `maze ${d.seed}${d.todays ? " (today's)" : ""}`;     // on the folded line
   }).catch((e) => { box.querySelector(".maze-svg").textContent = `Could not draw the maze: ${e.message}`; });
   return box;
 }
