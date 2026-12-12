@@ -9,7 +9,7 @@ form you can open and read. These tables are views of it:
     <data folder>/sessions.csv    one row per run (a Start-to-Stop session), across every run: the
                                   history "today vs recent sessions" reads
 
-where the data folder is analysis/ (data_dir() below) and a run folder is named YYYYMMDD_subject_task_HHMMSS.
+where the data folder is production's analysis/, or the test workspace's test-recordings/ (data_dir() below) and a run folder is named YYYYMMDD_subject_task_HHMMSS.
 
 THE SIDECAR IS THE RECORD; THESE ARE VIEWS. Every row is computed from the sidecars by the functions
 here, so a table can be rebuilt at any time, for any run, including runs recorded before it existed:
@@ -73,15 +73,52 @@ from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 from sinthlab_bringup.helpers import run_stats
 from sinthlab_bringup.helpers.rail_shapes import is_rotated
 
-# Where every run folder goes: the recorder's save folder. One place for the recorder and the dashboard,
-# so a dashboard started from a test checkout (~/lbr-test) still finds the runs.
-DEFAULT_DATA_DIR = "~/lbr-stack/src/sinthlab-kuka-stack/analysis"
+# Where every run folder goes: the recorder's save folder, and where the dashboard looks. Both ask data_dir(), so
+# a launch and the dashboard of the same workspace always agree.
 DATA_DIR_ENV = "SINTHLAB_DATA_DIR"
+PRODUCTION_WS = "~/lbr-stack"                     # kuka main's workspace: its recordings are the real data
+PRODUCTION_WS_ENV = "KUKA_MAIN_WS"                 # kuka.sh's override for it, read here by the same rule
+REPO_DIR = "sinthlab-kuka-stack"                  # this repo's folder under a workspace's src/
+TEST_DATA_DIR = "test-recordings"                 # beside src/ in any other workspace (kuka.sh, target test)
 
 
-def data_dir() -> Path:
-    """The data folder: $SINTHLAB_DATA_DIR if set, else ~/lbr-stack/src/sinthlab-kuka-stack/analysis."""
-    return Path(os.environ.get(DATA_DIR_ENV) or DEFAULT_DATA_DIR).expanduser()
+def _workspace(path: Path) -> Optional[Path]:
+    """The colcon workspace this file belongs to: the nearest folder above it holding src/sinthlab-kuka-stack.
+    Found from the installed copy (<ws>/install/...) or the source (<ws>/src/sinthlab-kuka-stack/...)."""
+    for parent in path.parents:
+        if (parent / "src" / REPO_DIR).is_dir():
+            return parent
+    return None
+
+
+def production_ws() -> Path:
+    """kuka main's workspace, as kuka.sh picks it: $KUKA_MAIN_WS, else ~/lbr-stack."""
+    return Path(os.environ.get(PRODUCTION_WS_ENV) or PRODUCTION_WS).expanduser()
+
+
+def data_dir(code: Optional[Path] = None) -> Path:
+    """The data folder (README §7, "The data folder"):
+
+      1. $SINTHLAB_DATA_DIR if set (the kuka command sets it for every dashboard it starts);
+      2. else, from the workspace this code runs from, by kuka.sh's own rule: production's workspace
+         ($KUKA_MAIN_WS, else ~/lbr-stack) records into its checkout's analysis/, any other workspace into
+         <workspace>/test-recordings;
+      3. else (a plain checkout, outside any workspace: a laptop) that checkout's own analysis/. An install
+         space copied somewhere without its src/ would land inside install/ here; nothing does that today.
+
+    Never production's folder from another workspace: before, a launch without the variable (a terminal
+    `ros2 launch` in the test workspace) recorded into production whatever checkout it ran from (review B9).
+    `code` is this module's path, for tests."""
+    if os.environ.get(DATA_DIR_ENV):
+        return Path(os.environ[DATA_DIR_ENV]).expanduser()
+    code = Path(code or __file__).absolute()
+    for path in (code, code.resolve()):            # the installed copy may be a symlink into the source
+        ws = _workspace(path)
+        if ws is not None:
+            if ws.resolve() == production_ws().resolve():
+                return ws / "src" / REPO_DIR / "analysis"
+            return ws / TEST_DATA_DIR
+    return code.resolve().parents[3] / "analysis"    # <checkout>/sinthlab_bringup/sinthlab_bringup/helpers/
 
 
 _RUN_FOLDER = re.compile(r"[0-9]{8}_([A-Za-z0-9_-]+)_([a-z0-9-]+)_[0-9]{6}(?:-[0-9]+)?")

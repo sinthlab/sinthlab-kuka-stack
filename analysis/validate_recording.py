@@ -35,14 +35,11 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "sinthlab_bringup"))
 # What each task marks and records: its file in sinthlab_bringup/helpers/tasks/ (TaskSpec).
 from sinthlab_bringup.helpers import tasks  # noqa: E402
+from sinthlab_bringup.helpers import recording_schema  # noqa: E402  (the trial file's columns, as written)
 from sinthlab_bringup.helpers.rail_shapes import TRACKED_SHAPES  # noqa: E402
 from sinthlab_bringup.helpers.tasks.base import COMMON_OUTCOMES, PRE_CUE_OUTCOMES, STEPS_BEFORE  # noqa: E402
 
-CORE = (["t", "t_wall", "t_ros", "fri_s", "fri_ns"]
-        + ["x", "y", "z", "qx", "qy", "qz", "qw"]
-        + [f"meas_A{i}" for i in range(1, 8)] + [f"cmd_A{i}" for i in range(1, 8)]
-        + [f"ext_A{i}" for i in range(1, 8)]
-        + ["tracking", "session", "quality", "safety", "drive", "control", "event", "event_arg"])
+CORE = recording_schema.CORE
 
 # The archived tasks (archive/legacy_tasks/), for older recordings. "perturb" = apple pluck in the perturb paradigm
 # (see validate()).
@@ -51,15 +48,15 @@ EXTRA = {"apple_pluck": ["disp_m"], "perturb": ["disp_m"], "perturb_bump": ["dis
 LEGACY_ADMITTANCE = ("restricted_move_horizontal", "restricted_move_vertical")
 # The free-move node's tasks (every dashboard task, and two archived ones): the admittance's equilibrium offset and
 # hand force (AdmittanceMoveAction.record_extra_header).
-_ADMITTANCE = ["eq_dx", "eq_dy", "eq_dz", "f_adm_x", "f_adm_y", "f_adm_z"]
+_ADMITTANCE = recording_schema.ADMITTANCE
 ADMITTANCE_TASKS = tuple(t.key for t in tasks.TASKS) + LEGACY_ADMITTANCE
 EXTRA.update({k: _ADMITTANCE for k in ADMITTANCE_TASKS})
 # On a tracked shape (the generated maze, Chained Reaches' felt tracks: rail_shapes.TRACKED_SHAPES), also the path
 # the equilibrium is on (0 = the route, k = dead end k) and how far along it [m]; blank when free.
-TRACK = ["maze_path", "maze_s"]
+TRACK = recording_schema.TRACK
 # The apple's force sensor and the haptic strength (helpers/end_effector.RECORD_HEADER): four more columns, last,
 # in a run that streamed the sensor (end_effector.fsr_rate_hz > 0: every task's YAML).
-FSR = ["fsr_raw", "fsr_t_ms", "fsr_age_ms", "haptic_pct"]
+FSR = recording_schema.FSR
 
 
 def sensor_columns(meta, head=()):

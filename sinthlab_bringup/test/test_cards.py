@@ -91,3 +91,20 @@ def test_live_view_draws_the_new_shapes():
     shapes = []                 # the Reach Map is free in the same plane, with no choice to make (it drew one once)
     live_view.draw("free", {"free_move.rail_axis": "frontal", "centre_out.free_reach_m": 0.12}, a, shapes.append)
     assert not [s for s in shapes if s["kind"] == "marker"]
+
+
+def test_n_choice_picks_its_number_of_choices_in_the_task_settings():
+    """Rig results 2026-12-07, follow-up 4: N-Choice's number of choices is a drop-down among its Task settings, not
+    seven tabs. It stays its paradigm (run names, history); every other task keeps its tabs."""
+    params = pytest.importorskip("params")
+    e = experiments.BY_KEY["n_choice"]
+    assert not e.paradigm_tabs and e.paradigm_param == "free_move.ray_layout"
+    assert e.task_settings[0] == "free_move.ray_layout" and len(e.paradigms) == 7
+    row = next(r for r in params.ExperimentParams(e).describe() if r["name"] == e.paradigm_param)
+    assert not row["hidden"] and row["layer"] == "task" and row["choices"] == [k for k, _ in e.paradigms]
+    assert row["label"] == "Number of choices"
+    for other in experiments.EXPERIMENTS:
+        if other.paradigms and other.key != "n_choice":
+            assert other.paradigm_tabs, other.key
+            hidden = next(r for r in params.ExperimentParams(other).describe() if r["name"] == other.paradigm_param)
+            assert hidden["hidden"], other.key          # the tabs choose it

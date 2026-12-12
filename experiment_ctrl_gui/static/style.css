@@ -72,6 +72,8 @@ h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: v
   background: color-mix(in srgb, var(--warn) 14%, var(--panel)); border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); }
 .banner.ok { background: color-mix(in srgb, var(--ok) 12%, var(--panel)); border-color: color-mix(in srgb, var(--ok) 45%, transparent); }
 .banner.demo { background: color-mix(in srgb, var(--live) 12%, var(--panel)); border-color: color-mix(in srgb, var(--live) 45%, transparent); }
+/* The SmartPad app's move waits for Start (status.js): nothing proceeds until someone presses it, so it is loud. */
+.banner.paused { color: #111; background: var(--warn); border-color: var(--warn); font-weight: 700; font-size: 16px; }
 
 /* ---------- layout ---------- */
 @media (min-width: 1500px) {
@@ -449,23 +451,26 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .rb-lab { font-size: 10.5px; text-transform: uppercase; letter-spacing: .07em; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
 .rb-sub { font-size: 11.5px; color: var(--muted); margin-top: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .rb-sub .btn { padding: 1px 7px; font-size: 11px; }
-/* Fixed widths, so the dividers stay put whether idle, running or paused: only Task stretches, taking the room
-   left, its chips wrapping inside it. */
+/* Widths that do not change between idle, running and paused, so the dividers stay put: only Task stretches, taking the
+   room left, its chips wrapping inside it. */
 .rb-monkey { flex: none; }
-.rb-monkey .monkey-row select { padding: 4px 8px; flex: none; width: 190px; }
-.rb-setup { flex: none; width: 214px; }
+.rb-monkey .monkey-row select { padding: 4px 8px; flex: none; width: 160px; }
+.rb-setup { flex: none; }
 .rb-task { min-width: 0; flex: 1 1 340px; }
-.rb-reward { flex: none; width: 350px; }
-.task-picker { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.task-picker select { font-weight: 650; padding: 4px 8px; width: 200px; }
+.rb-reward { flex: none; min-width: 290px; }
+/* The task picker: the task and its variant chips (Rail), which take the rest of the line and wrap within it; then the
+   paradigm chips on a line of their own. */
+.task-picker { display: flex; align-items: center; gap: 6px 8px; flex-wrap: wrap; }
+.task-picker select { font-weight: 650; padding: 4px 8px; width: 180px; }
 .chips { display: inline-flex; gap: 3px; flex-wrap: wrap; align-items: center; }
-.chip { font: inherit; font-size: 12.5px; font-weight: 650; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line);
+.chips.variants { flex: 1 1 0; min-width: 0; }
+.chips.paradigms { flex: 1 1 100%; }
+.chip { font: inherit; font-size: 12px; font-weight: 650; padding: 3px 9px; border-radius: 999px; border: 1px solid var(--line);
   background: var(--panel-2); color: var(--ink); cursor: pointer; white-space: nowrap; }
 .chip:hover:not(:disabled):not(.on) { border-color: var(--muted); }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
 .chip.next { border-color: var(--live); color: var(--live); }
 .chip:disabled { opacity: .4; cursor: not-allowed; }
-.chip-sep { width: 1px; height: 18px; background: var(--line); margin: 0 2px; }
 .rb-reward { position: relative; }
 .rb-reward.none { display: none; }
 .rb-reward .rw { display: flex; align-items: center; gap: 6px; }
@@ -479,14 +484,14 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .rb-reward .pop input { width: 80px; font-family: var(--mono); }
 .rb-reward .pop .row { display: flex; gap: 6px; align-items: center; margin: 4px 0; flex-wrap: wrap; }
 /* The run buttons, in one fixed block: Start fills it; while running, Pause (or Resume) and Stop share it in the
-   same two places; the clock sits under them. */
-.rb-run { display: flex; flex-direction: column; gap: 6px; width: 270px; }
-.rb-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; height: var(--step-h); }
+   same two places; the clock sits under them, the block as high as a step. */
+.rb-run { display: flex; flex-direction: column; gap: 6px; width: 210px; height: var(--step-h); }
+.rb-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; height: 40px; }
 .rb-btns #btn-start { grid-column: 1 / -1; }
 .rb-btns #btn-pause { grid-column: 1; }
 .rb-btns #btn-stop { grid-column: 2; }      /* Stop's place even when it shows alone (Cancel start) */
-.rb-btns .btn { height: 100%; font-size: 15px; padding: 0 10px; border-radius: 10px; white-space: normal; line-height: 1.2; }
-.rb-btns .btn.primary { font-size: 17px; }
+.rb-btns .btn { height: 100%; font-size: 14px; padding: 0 8px; border-radius: 9px; white-space: normal; line-height: 1.15; }
+.rb-btns .btn.primary { font-size: 16px; }
 .run-stats { font-variant-numeric: tabular-nums; font-weight: 650; font-size: 13px; white-space: nowrap; text-align: center;
   overflow: hidden; text-overflow: ellipsis; }
 .run-stats .k { color: var(--muted); font-weight: 500; font-size: 11px; margin-right: 3px; }
@@ -498,6 +503,23 @@ table.hist tr.changed td.today { color: var(--warn); font-weight: 600; }
 .runbar .rb-pills .pill::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%;
   background: currentColor; margin-right: 5px; vertical-align: 1px; opacity: .85; }
 .rb-tools { display: flex; gap: 6px; padding-left: 10px; border-left: 1px solid var(--line); }
+.runbar .rb-pills { min-width: 0; flex-wrap: nowrap; }
+.runbar #pill-run { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* A wide screen (the rig's 1920 x 1080, at 100 % or at 125 %): one grid, so nothing wraps into a row of its own. The
+   steps and the run buttons on the first line; under Monkey and Set-up the other pages, under Reward and the run buttons
+   the status pills, beside the Task step's second line. Narrower, the steps wrap as below. */
+@media (min-width: 1500px) {
+  .runbar { grid-template-columns: auto auto auto minmax(0, 1fr) auto auto; grid-template-rows: var(--step-h) auto; gap: 6px 0; }
+  .rb-steps, .rb-foot { display: contents; }
+  .rb-brand { grid-area: 1 / 1 / 3 / 2; padding-right: 18px; }
+  .rb-monkey { grid-area: 1 / 2; }
+  .rb-setup { grid-area: 1 / 3; }
+  .rb-task { grid-area: 1 / 4 / 3 / 5; }
+  .rb-reward { grid-area: 1 / 5; }
+  .rb-run { grid-area: 1 / 6; margin-left: 18px; }
+  .rb-tools { grid-area: 2 / 2 / 3 / 4; align-self: end; padding-left: 0; border-left: 0; }
+  .runbar .rb-pills { grid-area: 2 / 5 / 3 / 7; justify-self: end; align-self: end; max-width: 100%; }
+}
 .btn.tool { padding: 2px 10px; font-size: 11.5px; border-radius: 5px; color: var(--ink); text-decoration: none;
   background: var(--panel); box-shadow: 0 1px 0 var(--line); }
 .btn.tool:hover { border-color: var(--muted); background: var(--panel-2); }
@@ -598,8 +620,10 @@ table.hist tr.sel td { background: color-mix(in srgb, var(--accent) 8%, transpar
 .sweep-box table.batches { margin-top: 10px; }
 .fit-grid { margin-top: 10px; }
 
-/* ---------- the generated maze's drawing (Task view) ---------- */
-.maze-preview { margin: 4px 0 10px; }
+/* ---------- the generated maze's design (the view card, maze.js) ---------- */
+.maze-in > summary { cursor: pointer; font-weight: 600; font-size: 13px; }   /* as the live view's */
+.maze-in:not(.hidden) + .live-in { margin-top: 10px; }
+.maze-preview { margin: 8px 0 4px; }
 .maze-svg svg { display: block; width: 100%; max-width: 460px; height: auto; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
 .maze-svg.warn { color: var(--warn); }
 .maze-cap { margin: 4px 0 6px; }
