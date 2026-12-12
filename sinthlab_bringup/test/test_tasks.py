@@ -110,8 +110,8 @@ def test_the_step_strip_and_the_validator_read_the_declarations():
         assert t.key in vr.ADMITTANCE_TASKS
         assert set(t.outcomes) <= set(ot.OUTCOMES), t.key            # trials.csv knows how it ended
         assert set(t.outcomes) & set(t.steps), t.key                  # the strip shows the outcome
-    app = (ROOT / "experiment_ctrl_gui" / "static" / "app.js").read_text()
-    assert "STEPS." not in app                                        # no list of its own
+    for js in (ROOT / "experiment_ctrl_gui" / "static").glob("*.js"):
+        assert "STEPS." not in js.read_text(), js.name                # no list of its own
 
 
 def test_the_validator_checks_a_task_by_its_declaration():

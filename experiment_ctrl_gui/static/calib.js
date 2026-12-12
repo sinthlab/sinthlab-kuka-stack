@@ -3,8 +3,7 @@
 // analysis/reward_calibration.py): this page asks it to dispense, polls GET /api/calib/state, and sends the
 // net mass. The pulses keep their timing whatever the browser does; reloading the page loses nothing.
 
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// $, esc and request: common.js.
 const ADDR_KEY = "diag.ttl.addr";                 // shared with the Diagnostics page's TTL tab
 const SERIES = ["--s1", "--s2", "--s3", "--s4"];  // by reward size, in a fixed order (style.css)
 const DEFAULT_WIDTHS = { 1: "100 150 200 300 400", 2: "30 50 75 100", 3: "20 30 50" };
@@ -29,20 +28,10 @@ function beep() {
   } catch (e) { /* no sound: the pill and the card still say it */ }
 }
 
-async function api(path, body) {
-  const opt = body === undefined ? {} : {
-    method: "POST", headers: { "Content-Type": "application/json", "X-Experiment-Ctrl": "1" }, body: JSON.stringify(body),
-  };
-  const r = await fetch(path, opt);
-  const j = await r.json();
-  if (j.error) throw new Error(j.error);
-  return j;
-}
-
 const cabinet = () => ({ addr: $("#addr").value.trim(), output: +$("#output").value });
 
 async function act(path, body) {
-  try { await api(path, body); } catch (e) { showLast({ ok: false, text: e.message }); }
+  try { await request(path, body); } catch (e) { showLast({ ok: false, text: e.message }); }
   refresh();
 }
 
@@ -268,7 +257,7 @@ function renderSweep(st, w) {
   if ($("#fit-early")) $("#fit-early").onclick = () => { C.fitOpen = true; render(); };
   if ($("#btn-fit")) $("#btn-fit").onclick = async () => {
     try {
-      const r = await api("/api/calib/fit", { set: C.set, name: w.name, model: $("#fit-model").value,
+      const r = await request("/api/calib/fit", { set: C.set, name: w.name, model: $("#fit-model").value,
         density: +$("#fit-density").value, max_cv: +$("#fit-cv").value });
       const p = r.profile;
       showLast({ ok: true, text: `Fitted ${C.set}/${w.name}: ${p.valid_width_ms[0]}–${p.valid_width_ms[1]} ms = `
@@ -323,7 +312,7 @@ async function refresh(again = true) {
   // (weigh -> draining -> weigh) and beep twice.
   const seq = (C.seq = (C.seq || 0) + 1);
   try {
-    const st = await api("/api/calib/state");
+    const st = await request("/api/calib/state");
     if (seq === C.seq) { C.st = st; render(); }
   } catch (e) { showLast({ ok: false, text: `Dashboard not reachable: ${e.message}` }); }
   if (again) C.timer = setTimeout(refresh, C.st && C.st.job ? 400 : 3000);
@@ -345,7 +334,7 @@ $("#addr").addEventListener("change", () => { try { localStorage.setItem(ADDR_KE
 $("#btn-cabinet").onclick = async () => {
   const pill = $("#cab-pill");
   try {
-    const j = await api("/api/calib/cabinet", cabinet());
+    const j = await request("/api/calib/cabinet", cabinet());
     pill.className = "pill " + (j.ok ? "ok" : "err");
     pill.textContent = j.ok ? `outputs available · ${j.ms} ms` : "no answer";
     pill.title = j.text;
@@ -376,7 +365,7 @@ for (const id of ["#setup", "#nw-gap", "#nw-widths", "#nw-reps", "#nw-blanks", "
 $("#btn-new").onclick = async () => {
   try {
     const b = +$("#nw-burst").value;
-    const r = await api("/api/calib/sweep", { set: C.set, setup: $("#setup").value, burst: b, gap_ms: +$("#nw-gap").value,
+    const r = await request("/api/calib/sweep", { set: C.set, setup: $("#setup").value, burst: b, gap_ms: +$("#nw-gap").value,
       widths: $("#nw-widths").value.split(/[\s,]+/).filter(Boolean).map(Number), reps: +$("#nw-reps").value,
       blanks: +$("#nw-blanks").value, rewards: +$("#nw-n").value });
     C.set = r.set; C.sweep = r.name; C.setsKey = "";

@@ -1,0 +1,354 @@
+"use strict";
+// The settings card: the Task, Monkey and All settings views, each setting's row and control, and the hover help
+// built from the YAML's own documentation.
+
+// Task view group headings.
+const GROUP_LABEL = { general: "Session", centre_out: "Choice", rule: "Color Rule", n_choice: "Choices", long_move: "Movements",
+                      reach_map: "Reach map", free_move: "Geometry", reward_pulse: "Reward",
+                      free_reach: "Reach", perturb: "Perturbations", grip: "Grip",
+                      forage: "Environment", warm: "Warm-zone cue", probe: "Probe trials", chain: "Chain",
+                      ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
+
+// Set a parameter of the selected experiment: live while it runs (if live), else for the next run.
+async function setParam(name, value) {
+  const p = (S.params[S.selected]?.params || []).find((x) => x.name === name);
+  const live = isRunningSelected() && p && p.tier === "live";
+  const r = await act(() => live ? api("/api/live", { name, value }) : api(`/api/params/${S.selected}`, { name, value }),
+                      `${name} = ${value}${live ? " from the next trial" : " for the next run"}`);
+  if (!live) await loadParams(S.selected, true);
+  return r;
+}
+const TAB_HELP = {
+  task: {
+    running: "Live settings apply from the next trial. Per-run settings are locked until the run ends.",
+    idle: "Changes apply when you start the next run.",
+  },
+  monkey: {
+    running: "Live edits apply from the next move or trial. Save them to the profile to use them in future runs.",
+    idle: "Changes here apply to the next run. Save them to the profile to use them in future runs.",
+  },
+  live: {
+    running: "Purple marks changes queued for the next trial. Move speed applies from the next move and each speed change is logged in the trial sidecar.",
+    idle: "Set initial values here. You can also edit these settings during a run.",
+  },
+  run: {
+    running: "These settings are locked during a run. Stop the run before editing them.",
+    idle: "These settings apply when the next run starts. The dashboard uses a copy of the task YAML and saves the values used in each trial’s sidecar.",
+  },
+  fixed: {
+    running: "To change these settings, use the SmartPad or edit the listed configuration files.",
+    idle: "To change these settings, use the SmartPad or edit the listed configuration files.",
+  },
+};
+
+// ---------------------------------------------------------------- hover help
+// Every parameter name, group heading and Fixed row carries data-tip="<id>"; the popup content is
+// built from the YAML's own documentation (description on the key's line, notes above it).
+const TIPS = new Map();
+let tipSeq = 0;
+function tipId(html) { const id = `t${++tipSeq}`; TIPS.set(id, html); return id; }
+function tipBlock(label, text, cls = "") { return text ? `<div class="tip-sec ${cls}"><div class="tip-label">${esc(label)}</div><div class="tip-text">${esc(text)}</div></div>` : ""; }
+// YAML notes: prose paragraphs wrap; indented lines (tables, diagrams) keep their columns.
+function notesBlock(text) {
+  if (!text) return "";
+  const lines = text.split("\n").map((l) => l === "" ? `<div class="gap"></div>`
+    : `<div class="${/^\s/.test(l) ? "pre" : "prose"}">${esc(l)}</div>`).join("");
+  return `<div class="tip-sec"><div class="tip-label">Notes (from the YAML)</div><div class="tip-notes">${lines}</div></div>`;
+}
+function paramTip(p, groups) {
+  const parent = p.name.includes(".") ? p.name.slice(0, p.name.lastIndexOf(".")) : null;
+  const pg = parent && groups[parent] && parent !== p.group ? groups[parent] : null;
+  const meta = [p.type, `YAML default ${fmtVal(p.default)}`, p.limits ? `range ${p.limits[0]}–${p.limits[1]}` : null,
+    p.choices ? `one of ${p.choices.join(" | ")}` : null, p.tier === "live" ? "LIVE: can change while running" : "per-run: locked once started"]
+    .filter(Boolean).join(" · ");
+  return `<div class="tip-name">${esc(p.name)}</div>` +
+    (p.help ? `<div class="tip-desc">${esc(p.help)}</div>` : `<div class="tip-desc muted">No description in the YAML.</div>`) +
+    `<div class="tip-meta">${esc(meta)}</div>` +
+    (pg && pg.help ? tipBlock(`Block ${parent}`, pg.help) : "") +
+    notesBlock(p.notes) +
+    tipBlock("Caution", p.caution, "caution") +
+    (p.linked && p.linked.length ? tipBlock("Linked", `Editing this also sets ${p.linked.join(", ")}`, "linked") : "");
+}
+function groupTip(name, g) {
+  if (!g) return null;
+  return `<div class="tip-name">${esc(name)}</div>` + (g.help ? `<div class="tip-desc">${esc(g.help)}</div>` : "") + notesBlock(g.notes);
+}
+function rowTip(r, source) {
+  return `<div class="tip-name">${esc(r.name)}</div>` + (r.help ? `<div class="tip-desc">${esc(r.help)}</div>` : "") +
+    `<div class="tip-meta">${esc(source)}</div>` + notesBlock(r.notes);
+}
+function showTip(el) {
+  const html = TIPS.get(el.dataset.tip); if (!html) return;
+  const tip = $("#tip"); tip.innerHTML = html; tip.classList.add("on");
+  const r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = Math.min(r.left, innerWidth - w - 12), y = r.bottom + 6;
+  if (y + h > innerHeight - 8) y = Math.max(8, r.top - h - 6);
+  tip.style.left = `${Math.max(8, x)}px`; tip.style.top = `${y}px`;
+}
+function hideTip() { $("#tip").classList.remove("on"); }
+function wireTips() {
+  const find = (e) => e.target.closest && e.target.closest("[data-tip]");
+  document.addEventListener("mouseover", (e) => { const el = find(e); if (el) showTip(el); });
+  document.addEventListener("mouseout", (e) => { const el = find(e); if (el && !el.contains(e.relatedTarget)) hideTip(); });
+  document.addEventListener("focusin", (e) => { const el = find(e); if (el) showTip(el); });
+  document.addEventListener("focusout", hideTip);
+  document.addEventListener("keydown", (e) => { if (e.key === "Escape") hideTip(); });
+  addEventListener("scroll", hideTip, true);
+}
+
+// ---------------------------------------------------------------- parameters
+async function loadParams(key, force = false) {
+  if (!S.params[key] || force) {
+    try { S.params[key] = await api(`/api/params/${key}`); }
+    catch (e) { toast(`Could not load parameters: ${e.message}`, "err"); return; }
+  }
+  S.renderSig = ""; renderParams();
+  if (key === S.selected) renderChecklist();
+}
+function paramMode() { return isRunningSelected() ? "running" : "idle"; }
+
+function renderParams(force = false) {
+  const data = S.params[S.selected]; if (!data) return;
+  const mode = paramMode(), s = statusLive();
+  const liveVals = mode === "running" && s ? s.live : null, pending = mode === "running" && s ? s.pending : null;
+  const layered = data.params.some((p) => p.layer !== "other");      // has a Task view
+  const profiled = data.params.some((p) => p.layer === "profile");   // the monkey's profile applies to this task
+  const view = !layered ? "all" : S.pview === "monkey" && !profiled ? "task" : S.pview;
+  const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, data.params.map((p) => [p.value, p.edited, p.saved_live])]);
+  if (!force && sig === S.renderSig) return;
+  if (!force && $("#params").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") {
+    S.renderDeferred = true; return;           // do not yank an input out from under the cursor
+  }
+  S.renderSig = sig; S.renderDeferred = false;
+
+  // Hide the paradigm itself (the card's tabs choose it) and parameters of another paradigm -- while a
+  // live paradigm switch waits, those of the paradigm coming next, so they can be set before it starts.
+  const para = paradigmOf(S.selected, true);
+  const shown = data.params.filter((p) => !p.hidden && (!p.paradigm_only || p.paradigm_only.includes(para)));
+  const counts = { live: 0, run: 0, task: 0, profile: 0 };
+  const isReward = (p) => layered && REWARD_ROWS.includes(p.name);   // the pulses (and gap) on every Task view
+  shown.forEach((p) => { counts[p.tier]++; if (p.layer !== "other") counts[p.layer]++; if (isReward(p)) counts.task++; });
+  $("#n-live").textContent = counts.live; $("#n-run").textContent = counts.run;
+  $("#n-task").textContent = layered ? counts.task : ""; $("#n-monkey").textContent = profiled ? counts.profile : "";
+  $("#n-fixed").textContent = data.fixed.reduce((n, sec) => n + sec.rows.length, 0);
+  document.querySelectorAll(".tab[data-pview]").forEach((t) => {
+    const on = t.dataset.pview === view;
+    t.classList.toggle("active", on); t.setAttribute("aria-selected", String(on));
+    t.disabled = (!layered && t.dataset.pview !== "all") || (!profiled && t.dataset.pview === "monkey");
+    t.title = t.disabled ? (t.dataset.pview === "monkey" ? "The monkey's profile applies to the free-move tasks only: this one keeps its own settings"
+                                                          : "See All settings") : "";
+  });
+  $("#all-tabs").classList.toggle("hidden", view !== "all");
+  document.querySelectorAll(".tab[data-tab]").forEach((t) => t.classList.toggle("active", t.dataset.tab === S.tab));
+  $("#tab-help").textContent = TAB_HELP[view === "all" ? S.tab : view][mode];
+  $("#tab-help").classList.toggle("hidden", view === "task");
+  $("#btn-reset-edits").disabled = mode === "running" || !data.params.some((p) => p.edited);
+  renderProfileBar(view, layered);
+
+  const f = S.paramFilter.toLowerCase();
+  const inView = (p) => view === "all" ? p.tier === S.tab : view === "task" ? p.layer === "task" || isReward(p) : p.layer === "profile";
+  const rows = shown.filter((p) => inView(p) && (!f || p.name.toLowerCase().includes(f) || (p.help || "").toLowerCase().includes(f)));
+  const root = $("#params"); root.innerHTML = ""; TIPS.clear(); hideTip();
+  S.curView = view; root.classList.toggle("compact", view !== "all");
+  renderRewardBar();
+  const groups = data.groups || {};
+  if (view === "monkey") {
+    // Grouped by the profile's sections (feel, reach, pacing, reward), in the profile's order.
+    const sections = (S.prof && S.prof.layout.sections) || [];
+    const order = new Map(sections.flatMap((sec) => sec.fields.map((fl, i) => [fl.name, i])));
+    for (const sec of sections) {
+      const ps = rows.filter((p) => (p.profile_field || "").startsWith(sec.key + "."))
+        .sort((a, b) => (order.get(a.profile_field) ?? 99) - (order.get(b.profile_field) ?? 99));
+      if (!ps.length) continue;
+      const box = document.createElement("div"); box.className = "group";
+      box.innerHTML = `<h3 class="section" title="${esc(sec.help)}">${esc(sec.label)}</h3>`;
+      for (const p of ps) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
+      root.appendChild(box);
+    }
+  } else {
+    if (view === "task") {          // the valve time is in the run bar; the pulses (and their gap) here
+      const ps = REWARD_ROWS.slice(1).map((n) => rows.find((p) => p.name === n)).filter(Boolean);
+      const cnt = ps.find((p) => p.name === "reward_pulse.count");
+      const count = cnt ? Number(liveVals && cnt.name in liveVals ? liveVals[cnt.name] : cnt.value) : 1;
+      if (ps.length) {
+        const box = document.createElement("div"); box.className = "group";
+        box.innerHTML = `<h3 class="section">Reward</h3>`;
+        for (const p of ps) if (p.name !== "reward_pulse.gap_ms" || count > 1) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
+        root.appendChild(box);
+      }
+    }
+    const byGroup = new Map();
+    // The Task view groups by plain heading, so blocks that share one (two "Pull" blocks) show as one.
+    const gkey = (p) => (view === "task" ? GROUP_LABEL[p.group] || p.group : p.group);
+    for (const p of rows.filter((x) => !(view === "task" && isReward(x)))) { const k = gkey(p); if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(p); }
+    for (const [g, ps] of byGroup) {
+      const box = document.createElement("div"); box.className = "group";
+      const gt = groupTip(g, groups[g]);
+      const gdesc = groups[g] && groups[g].help;
+      box.innerHTML = view === "task" ? `<h3 class="section">${esc(g)}</h3>`
+        : `<h3${gt ? ` data-tip="${tipId(gt)}" tabindex="0"` : ""}>${esc(g)}${gdesc ? `<span class="gdesc"> — ${esc(gdesc)}</span>` : ""}</h3>`;
+      if (view === "task" && ps.some((p) => p.name === "maze.turns")) box.appendChild(mazePreview(mode));
+      for (const p of ps) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
+      root.appendChild(box);
+    }
+  }
+  if (view === "all" && S.tab === "fixed") {
+    for (const sec of data.fixed) {
+      const rowsF = sec.rows.filter((r) => !f || r.name.toLowerCase().includes(f));
+      if (!rowsF.length) continue;
+      const box = document.createElement("div"); box.className = "group fixed-section";
+      box.innerHTML = `<h3>${esc(sec.title)}</h3><div class="src">${esc(sec.source)}</div>` +
+        rowsF.map((r) => `<div class="param"><div class="name" tabindex="0" data-tip="${tipId(rowTip(r, sec.source))}">${esc(r.name)}</div><div class="ro">${esc(fmtVal(r.value))}</div>` +
+          (r.help ? `<div class="help">${esc(r.help)}</div>` : "") + `</div>`).join("");
+      root.appendChild(box);
+    }
+  }
+  if (!root.children.length) root.innerHTML = `<p class="muted">${view === "task" && !f ? "This task has no additional settings in this view." : `No settings${f ? " match the filter" : ""}.`}</p>`;
+}
+
+function paramRow(p, mode, liveVals, pending, groups = {}) {
+  const row = document.createElement("div"); row.className = "param";
+  const isLiveRunning = p.tier === "live" && mode === "running";
+  const locked = (p.tier === "run" && mode === "running") || !!p.read_only;   // read_only: never edited here
+  if (locked) row.classList.add("locked");
+  const value = isLiveRunning && liveVals && p.name in liveVals ? liveVals[p.name] : p.value;
+  const pend = isLiveRunning && pending && p.name in pending;
+  // The group heading already carries the prefix; show the rest (full name on hover).
+  const short = p.group !== "general" && p.name.startsWith(p.group + ".") ? p.name.slice(p.group.length + 1) : p.name;
+  const who = curSubject();
+  const offProfile = p.layer === "profile" && hasProfile() && !p.edited && fmtVal(value) !== fmtVal(p.default);
+  const compact = S.curView !== "all";     // Task and Monkey views: plain names, no descriptions (the tooltip has them)
+  const friendly = compact && p.profile_field;
+  const label = friendly ? profileLabel(p.profile_field) : compact && p.label ? p.label : short;
+  const profileEdit = p.layer === "profile" && hasProfile();
+  const editTitle = p.saved_live ? `Saved for ${who}'s next run of this task. Profile or default value: ${fmtVal(p.default)}.`
+    : profileEdit ? `Unsaved edit. ${who}'s profile value is ${fmtVal(p.default)}.` : "Edited for the next run";
+  const editLabel = profileEdit && !p.saved_live ? "unsaved edit" : "edited";
+  row.innerHTML = `<div class="name" tabindex="0" data-tip="${tipId(paramTip(p, groups))}">${esc(label)}${p.edited ? `<span class="badge edited" title="${esc(editTitle)}">${editLabel}</span>` : ""}${offProfile ? `<span class="badge profile" title="${esc(who)}'s profile value is ${esc(fmtVal(p.default))}. Select Save to profile to keep this edit.">differs from profile</span>` : ""}${p.immediate ? '<span class="badge now" title="Applies from the next move, including within the current trial">next move</span>' : ""}${pend ? `<span class="badge pending">next trial → ${esc(fmtVal(pending[p.name]))}</span>` : ""}</div>`;
+  const ctl = document.createElement("div"); ctl.className = "ctl";
+  {
+    const commit = async (v) => {
+      if (isLiveRunning) {
+        const r = await act(() => api("/api/live", { name: p.name, value: v }), `${p.name}`);
+        if (!r) renderParams(true);        // rejected: put the control back to the real value
+      } else {
+        const r = await act(() => api(`/api/params/${S.selected}`, { name: p.name, value: v }));
+        await loadParams(S.selected, true);
+        if (r) toast(`${p.name} = ${fmtVal(r.value)} for the next run` +
+                     (p.linked && p.linked.length ? ` (and ${p.linked.length} linked)` : ""), "ok");
+      }
+    };
+    // Task and Monkey views: a rail's -Y / down end is shown and typed as a distance (0.15, not -0.15).
+    if (compact && p.name === "free_move.rail_min_m") {
+      const raw = commit;
+      p = { ...p, limits: p.limits ? [-p.limits[1], -p.limits[0]] : null, step: null };
+      buildControl(ctl, p, -Number(value), (v) => raw(-Number(v)), locked);
+      if (!locked && !isLiveRunning && p.edited) {
+        const rv = document.createElement("button"); rv.className = "revert"; rv.textContent = "↺";
+        rv.title = `Back to ${hasProfile() ? `${curSubject()}'s profile` : "the default"} (${fmtVal(-Number(p.default))})`;
+        rv.onclick = () => raw(p.default); ctl.appendChild(rv);
+      }
+      if (p.limits) { const d = document.createElement("span"); d.className = "default"; d.textContent = `${p.limits[0]}–${p.limits[1]}`; ctl.appendChild(d); }
+      row.appendChild(ctl);
+      if (p.profile_note) { const h = document.createElement("div"); h.className = "help pnote"; h.textContent = `ⓘ ${p.profile_note}`; row.appendChild(h); }
+      return row;
+    }
+    buildControl(ctl, p, value, commit, locked);
+    if (!locked && !isLiveRunning && p.edited) {
+      const rv = document.createElement("button"); rv.className = "revert";
+      rv.title = p.layer === "profile" && hasProfile() ? `Back to ${curSubject()}'s profile (${fmtVal(p.default)})` : `Back to the default (${fmtVal(p.default)})`;
+      rv.textContent = "↺"; rv.onclick = () => commit(p.default); ctl.appendChild(rv);
+    }
+    if (p.name === "reward_pulse.pulse_ms" && !locked) {        // roll the reward back (or up) in small steps
+      for (const dv of [-REWARD_STEP_MS, REWARD_STEP_MS]) {
+        const sb = document.createElement("button"); sb.className = "btn small step";
+        sb.textContent = dv < 0 ? `−${REWARD_STEP_MS}` : `+${REWARD_STEP_MS}`;
+        sb.title = `${dv < 0 ? "Less" : "More"} juice: ${dv < 0 ? "−" : "+"}${REWARD_STEP_MS} ms valve time${isLiveRunning ? ", from the next trial" : ", for the next run"}`;
+        sb.onclick = () => commit(Math.max(p.limits ? p.limits[0] : 10, Number(value) + dv));
+        ctl.appendChild(sb);
+      }
+    }
+    if (p.limits) { const d = document.createElement("span"); d.className = "default"; d.textContent = `${p.limits[0]}–${p.limits[1]}`; ctl.appendChild(d); }
+  }
+  row.appendChild(ctl);
+  if (p.help && !compact) { const h = document.createElement("div"); h.className = "help"; h.textContent = p.help; row.appendChild(h); }
+  if (p.profile_note) { const h = document.createElement("div"); h.className = "help pnote"; h.textContent = `ⓘ ${p.profile_note}`; row.appendChild(h); }
+  if (p.caution && !compact) { const h = document.createElement("div"); h.className = "help caution"; h.textContent = `⚠ ${p.caution}`; row.appendChild(h); }
+  if (p.linked && p.linked.length) {
+    const h = document.createElement("div"); h.className = "help linked";
+    h.textContent = `🔗 This edit also updates ${p.linked.join(", ")}`; row.appendChild(h);
+  }
+  if (p.name === "move_to_start.target_joint_position" && !locked && !isLiveRunning) row.appendChild(startHeightRow());
+  return row;
+}
+
+// The start pose from a height above the ground: the floor's reference point (apple bottom or base edge)
+// is put there by moving the end effector straight up or down from the current start (kinematics.py).
+function startHeightRow() {
+  const sh = (S.params[S.selected] || {}).start_height || {};
+  const box = document.createElement("div"); box.className = "help start-height";
+  if (!sh.available) { box.textContent = `Start height: ${sh.reason || "unavailable"}`; return box; }
+  const ref = sh.reference.replace("_", " ");
+  box.innerHTML = `Height of the ${esc(ref)} <input type="number" step="0.005" min="${sh.floor_m}" ` +
+    `value="${sh.height_m}"> m above the ground <button>Solve</button> ` +
+    `<span class="default">now ${sh.height_m.toFixed(3)} m · floor ${Number(sh.floor_m).toFixed(3)} m</span>`;
+  const inp = box.querySelector("input");
+  box.querySelector("button").onclick = async () => {
+    const r = await act(() => api(`/api/start_height/${S.selected}`, { height_m: Number(inp.value) }), "Start pose updated");
+    if (r) await loadParams(S.selected, true);
+  };
+  return box;
+}
+
+function buildControl(ctl, p, value, commit, disabled) {
+  if (p.type === "bool") {
+    const lab = document.createElement("label"); lab.className = "switch";
+    lab.innerHTML = `<input type="checkbox" ${value ? "checked" : ""} ${disabled ? "disabled" : ""} aria-label="${esc(p.name)}"><span></span>`;
+    lab.querySelector("input").onchange = (e) => commit(e.target.checked);
+    ctl.appendChild(lab);
+    const t = document.createElement("span"); t.className = "default"; t.textContent = value ? "on" : "off"; ctl.appendChild(t);
+    return;
+  }
+  if (p.choices) {
+    const sel = document.createElement("select"); sel.disabled = disabled; sel.setAttribute("aria-label", p.name);
+    for (const c of p.choices) { const o = document.createElement("option"); o.value = o.textContent = c; if (c === String(value)) o.selected = true; sel.appendChild(o); }
+    sel.onchange = () => commit(sel.value);
+    ctl.appendChild(sel); return;
+  }
+  if (p.name.startsWith("visual_cue.colours.") && Array.isArray(value)) {
+    const [r, g, b, w = 0] = value.map(Number);
+    const sw = document.createElement("span"); sw.className = "swatch";
+    sw.style.background = `rgb(${Math.min(255, r + w)}, ${Math.min(255, g + w)}, ${Math.min(255, b + w)})`;
+    sw.title = "Approximate: the ring's white LED is shown as added white";
+    const pick = document.createElement("input"); pick.type = "color"; pick.disabled = disabled;
+    pick.value = "#" + [r, g, b].map((x) => x.toString(16).padStart(2, "0")).join("");
+    pick.onchange = () => { const h = pick.value; commit([1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16)).concat(value.length > 3 ? [w] : [])); };
+    ctl.append(sw, pick);
+  }
+  const numeric = p.type === "int" || p.type === "float";
+  // A parameter with a step (live_params.STEPS) gets a slider next to its text box. The slider moves in
+  // steps and commits when released; the text box takes any value within the limits.
+  if (numeric && p.step && p.limits && !Array.isArray(value)) {
+    const sl = document.createElement("input");
+    sl.type = "range"; sl.className = "slider"; sl.disabled = disabled; sl.setAttribute("aria-label", `${p.name} slider`);
+    sl.min = p.limits[0]; sl.max = p.limits[1]; sl.step = p.step; sl.value = value;
+    const box = document.createElement("input");
+    box.type = "number"; box.className = "slider-box"; box.disabled = disabled; box.setAttribute("aria-label", p.name);
+    box.min = p.limits[0]; box.max = p.limits[1]; box.step = "any"; box.value = String(value);
+    sl.oninput = () => { box.value = sl.value; };          // follow while dragging
+    sl.onchange = () => commit(sl.value);                   // commit on release
+    box.onkeydown = (e) => { if (e.key === "Escape") { box.value = String(value); box.blur(); } };
+    box.onchange = () => { sl.value = box.value; commit(box.value); };
+    box.onblur = () => { if (S.renderDeferred) setTimeout(() => renderParams(), 0); };
+    ctl.append(sl, box);
+    return;
+  }
+  const inp = document.createElement("input");
+  inp.type = numeric ? "number" : "text"; inp.disabled = disabled; inp.setAttribute("aria-label", p.name);
+  if (numeric) { inp.step = p.type === "int" ? "1" : "any"; if (p.limits) { inp.min = p.limits[0]; inp.max = p.limits[1]; } }
+  inp.value = Array.isArray(value) ? `[${value.join(", ")}]` : String(value);
+  inp.onkeydown = (e) => { if (e.key === "Escape") { inp.value = Array.isArray(value) ? `[${value.join(", ")}]` : String(value); inp.blur(); } };
+  inp.onchange = () => commit(inp.value);
+  inp.onblur = () => { if (S.renderDeferred) setTimeout(() => renderParams(), 0); };
+  ctl.appendChild(inp);
+}
