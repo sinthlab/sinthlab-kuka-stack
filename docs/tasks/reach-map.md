@@ -41,9 +41,10 @@ The rewards come during the session (events `long_move` or `new_best`); the sess
 | `response_timeout` | Arm not moved more than `quiet_gate.move_m` within `response_timeout_sec` of the go | No | Silent; ring dark; parks at once, no hold | Failure |
 | `early_touch` | Hand on the apple in the quiet window | No | Early-touch tone (220 Hz); yellow flashes; quick park | Failure |
 | `smartpad_mismatch`, `go_cue_failed` | As in [Free Move](free-move.md#outcomes-and-reward), with "Z lock 2500, X/Y 1000, rot 120" | No | | Aborted |
-| `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | | Aborted |
+| `safety_trip` | A safety limit | No | | Aborted |
+| `stop_requested`, `paused` | **Stop** or **Pause** | No | | Completed once the session had its go cue; before it, the operator's |
 
-A run that ends with **Stop** is usually one session marked `stop_requested`: aborted in `trials.csv`, but its movements and rewards are all recorded.
+A run that ends with **Stop** is usually one session marked `stop_requested`. Since that is how a session with `session_sec` 0 ends, it counts as a completed session (Zach, 2026-12-07): its reaches and rewards are in the end-of-run summary, `sessions.csv` and the Run view. In `trials.csv` its outcome stays `stop_requested`.
 
 ## Variants
 
