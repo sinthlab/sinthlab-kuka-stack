@@ -147,6 +147,7 @@ class ExperimentControl:
         self._sequence_rewards = False
         self._init_rewards()
         self._reward_wait = None
+        self._reward_wait_fn: Optional[Callable[[], None]] = None   # the next trial, once the rewards are out
         self._nsp = NspPulser(self._log)
         self._read_nsp()
         self._smartpad = SmartPadLink.get(self._log)    # what the SmartPad app reports it runs with
@@ -284,12 +285,19 @@ class ExperimentControl:
             return
         delay = self._reward_ready_at - time.monotonic() if self._sequence_rewards else 0.0
         if delay > 0:
+            # Wait for the queued rewards (Foraging's zones). rclpy timers repeat, so the callback destroys its
+            # own timer, whatever _reward_wait holds by then; Stop and Pause drop the wait (_drop_reward_wait).
+            timer = None
+
             def after_rewards():
-                self._node.destroy_timer(self._reward_wait)
-                self._reward_wait = None
+                self._node.destroy_timer(timer)
+                if self._reward_wait is not timer:
+                    return                  # dropped by Stop or Pause: they hold the trial loop now
+                self._reward_wait = self._reward_wait_fn = None
                 self.begin_trial(start_fn)
 
-            self._reward_wait = self._node.create_timer(delay, after_rewards)
+            timer = self._node.create_timer(delay, after_rewards)
+            self._reward_wait, self._reward_wait_fn = timer, start_fn
             return
         self._apply_pending()
         start_fn()
@@ -486,13 +494,21 @@ class ExperimentControl:
         self._log.info(f"Live parameters applied from trial {self._trial + 1}: {changes}")
         self._pending = {}
 
+    def _drop_reward_wait(self) -> None:
+        """Stop or Pause while the next trial waits for queued rewards: the arm is parked and the trial saved,
+        so drop the wait and hold at park now (stopped; or paused, with the next trial kept for Resume, which
+        waits again for whatever is still queued)."""
+        if self._reward_wait is None:
+            return
+        self._node.destroy_timer(self._reward_wait)
+        fn = self._reward_wait_fn
+        self._reward_wait = self._reward_wait_fn = None
+        self.begin_trial(fn if fn is not None else (lambda: None))
+
     def _on_stop(self, request, response):
         self._stopped = True
         self._cancel_rewards("STOP")
-        if self._reward_wait is not None:
-            self._node.destroy_timer(self._reward_wait)
-            self._reward_wait = None
-            self.begin_trial(lambda: None)  # already parked, with the trial saved
+        self._drop_reward_wait()            # already parked, with the trial saved
         if not self._held:
             self._log.warn("STOP requested: ending the trial now and parking; then holding.")
             for fn in self._stop_hooks:
@@ -516,6 +532,7 @@ class ExperimentControl:
         else:
             # Not _cancel_rewards: a reward already earned finishes while the arm parks (module doc).
             self._paused, self._pause_note = True, None
+            self._drop_reward_wait()        # parked already, waiting for rewards: hold now, as Stop does
             if not self._held:
                 self._log.warn("PAUSE requested: ending the trial now and parking; then holding until Resume.")
                 for fn in self._stop_hooks:
