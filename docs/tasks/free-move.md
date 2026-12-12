@@ -23,7 +23,7 @@ A trial is one session. A "trial" row in `trials.csv` is one session, from the w
 1. **The first move and the calibration (once per run).** The SmartPad app hands the arm over at this task's park, elbow positive (its sixth dialog, **Park pose**, set by the dashboard). Before moving, the arm checks its measured elbow (A4) bends the same way as the park. If it bends the other way or is within 10° of straight (an app started for an elbow-negative task, or an older app), the first move is refused: no move, phase **First move refused**; press **Stop**, restart the SmartPad app with this task selected on the dashboard, then **Start** again. Otherwise the arm moves slowly to park, runs the [pre-task calibration](#the-pre-task-calibration) and holds at park: bring the monkey in, then press **Resume**.
 2. **Park, then the start.** Event `trial_start`. The arm waits at park for `move_to_park.hold_sec` (2 s), moves to the start pose (`at_start`) and switches to the CLIK (`fixture_active`). It holds still.
 3. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as `early_touch`: the early-touch tone (220 Hz, 0.8 s), yellow flashes, no juice, a quick park and a penalty wait. The guard counts only fresh, new and valid force readings: a gap over 0.15 s restarts the window's clock, and a stall (no valid reading for 1 s, or readings too sparse) holds the window, logged as `quiet_state_wait` and shown as "No valid robot state", until readings are steady again (`quiet_state_ok`).
-4. **The go cue.** The whole ring lights green for 0.3 s (`cue_preview`), then goes dark with the go tone (1500 Hz, 0.8 s; `cue_go`). From `armed` the arm follows his hand. With `ring_cue.off_at: move` the green stays on until he has moved the arm 1 cm (`cue_off`); with `end`, until the session ends.
+4. **The go cue.** The whole ring lights green (`cue_preview`), then the go tone plays (1500 Hz, 0.8 s; `cue_go`). From `armed` the arm follows his hand. The green stays on until he has moved the arm 1 cm (`cue_off`; `ring_cue.off_at: move`, the same in every task but Foraging).
 5. **The session.** He moves the arm anywhere in [the box](#the-box). On **Long moves**, every movement of at least `long_move.min_m` earns the reward cue as it ends (`long_move`): the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s. Each movement is logged (`move_start`, `move_end`).
 6. **No movement.** If he has not moved the arm more than `quiet_gate.move_m` (3 cm) from where it was at the go within `response_timeout_sec` (30 s), the session ends as `response_timeout`, in silence, the ring dark, and the arm parks at once, with no hold ([The response time-out](../../README.md#the-response-time-out--no-response-no-reward)). Once he has moved it, the session runs on.
 7. **The end.** With `session_sec` above 0, the session ends as `session_end` when it runs out. The arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`, 1.25), taking the apple from his hand whether or not he has let go (`snatch`). On **Session** the reward pulse fires at the end, the reward tone (800 Hz, 0.8 s) starts with it and the whole ring turns white; the ring goes dark as the arm leaves, and the tone plays on. On **Long moves** the end pays nothing: the ring goes dark and there is no tone. With `session_sec` 0 the session runs until **Pause** or **Stop**.
@@ -215,6 +215,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-11 (Zach, 2026-12-07): the go cue stays lit until the reach starts, in every task but Foraging (`ring_cue.off_at: move`, now a standard cue: fixed, and checked by CI in every task YAML), so a monkey who looked away still sees it and green comes to mean go. It used to go dark at the go tone here.
 - 2026-12-05 (Zach): the task menu is grouped by training stage (Handling, Cued reaching, Routes, Choices, Search), with Free Move and the Reach Map under Handling; this settles the open question about a heading for the unrewarded tasks. Restricted Move is archived (`archive/legacy_tasks/`): tasks with trials and rewards matter more, and Free Move covers getting him used to the arm.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#40, Zach): the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together. A paid `session_end` now plays its tone at the outcome, with the pulse, instead of once the arm leaves (this settles the open question about it).
@@ -256,7 +257,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Uniform 1000; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 53 live, 68 per-run |
+| Settings | 52 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -290,7 +291,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (53)</summary>
+<summary>All live settings (52)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -345,7 +346,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"go"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | all four quarters (ring quarters 0-3 = pixels 0-14, 15-29, 30-44, 45-59) |
 
 </details>
