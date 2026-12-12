@@ -377,6 +377,17 @@ def test_calibrate_all_ends_at_a_launch_that_saved_nothing_and_at_stop(dash, mon
         app.calibrate_all()
 
 
+
+def test_stop_between_two_calibrate_all_launches_ends_it_without_an_error(dash):
+    """The rig answered "nothing is running" to a Stop pressed after one launch ended and before the next began."""
+    app = dash
+    app.tare_all = {"todo": [{"key": "free_move"}], "done": ["colour_rule"], "total": 2}
+    assert not app.runner.running() and not app._pending
+    out = app.post("/api/stop")
+    assert out["ok"] and "Calibrate all ended" in out["message"] and app.tare_all is None
+    with pytest.raises(RuntimeError, match="nothing is running"):       # a second Stop has nothing to end
+        app.stop()
+
 def _app_report(app, key, **kw):
     """The kept-alive SmartPad app's report, holding `key`'s settings and park, waiting for ROS (#26)."""
     import smartpad_sender
