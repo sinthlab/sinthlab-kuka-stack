@@ -104,7 +104,7 @@ def test_main_no_pull_refuses_a_detached_head(rig):
 def test_main_no_pull_on_main_starts_on_8080_with_the_real_data_folder(rig):
     r = rig.kuka("main", "--no-pull")
     assert r["code"] == 0, r["err"]
-    assert r["branch"] == "main" and r["data"] == "REAL" and _port(r["args"]) == 8080
+    assert r["branch"] == "main" and r["data"] == str(rig.repo("main") / "analysis") and _port(r["args"]) == 8080
 
 
 def test_main_no_pull_refuses_uncommitted_edits(rig):
@@ -142,7 +142,7 @@ def test_main_with_pull_switches_a_feature_branch_back_to_main(rig):
     rig.git("main", "switch", "-q", "feature")
     r = rig.kuka("main")
     assert r["code"] == 0, r["err"]
-    assert r["branch"] == "main" and r["data"] == "REAL"
+    assert r["branch"] == "main" and r["data"] == str(rig.repo("main") / "analysis")
 
 
 def test_main_refuses_another_branch_by_name(rig):

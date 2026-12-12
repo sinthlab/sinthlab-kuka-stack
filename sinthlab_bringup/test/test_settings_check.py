@@ -55,8 +55,18 @@ def test_an_edit_is_refused_only_for_a_problem_it_makes():
     assert sc.problem("forage", unrelated, sc.EDIT, "M1", before=bad) is None
     assert sc.problem("forage", unrelated, sc.LIVE, "M1", before=bad) is None
     assert "do not fit" in sc.problem("forage", unrelated, sc.START, "M1")
-    worse = {**bad, "forage.zone_radius_m": 0.06}                    # a different reason: the edit made it
-    assert sc.problem("forage", worse, sc.EDIT, "M1", before=bad) is not None
+
+
+def test_a_check_already_failing_can_be_fixed_step_by_step():
+    """Review 2026-12-06, B4: the problem's message names the zone count, so it changed with every step and each
+    step toward a fit was refused (5 to 4 refused, 5 to 2 passed). Problems are compared by check name now."""
+    v = values("forage")
+    bad = {**v, **TOO_MANY_ZONES}
+    fewer = {**bad, "forage.n_zones": 5}
+    assert "do not fit" in sc.problem("forage", fewer, sc.START, "M1")              # still does not fit
+    assert sc.problem("forage", fewer, sc.EDIT, "M1", before=bad) is None           # but the step is taken
+    assert sc.problem("forage", {**bad, "forage.zone_radius_m": 0.06}, sc.EDIT, "M1", before=bad) is None
+    assert sc.problem("forage", bad, sc.EDIT, "M1", before=v) is not None           # a new failure is refused
 
 
 def test_start_says_what_to_do():
@@ -113,3 +123,40 @@ def test_a_map_with_two_directions_on_one_quarter_is_refused_on_the_edit_and_at_
 def test_a_task_without_the_map_has_nothing_to_check():
     assert "ring_cue.quarter_of.up" not in values("forage")
     assert not [name for name, _ in sc.problems("forage", values("forage"), sc.START, "M1") if name == "ring map"]
+
+
+def test_an_edit_that_fails_another_check_is_refused(monkeypatch):
+    """Compared by check name: a check that already failed lets the edit through; one that starts failing does not."""
+    monkeypatch.setattr(sc, "CHECKS", (
+        sc.Check("a", lambda key, v, subject: f"a is {v['x']}" if v["x"] > 1 else None, sc.EVERYWHERE),
+        sc.Check("b", lambda key, v, subject: "b fails" if v["y"] else None, sc.EVERYWHERE)))
+    before = {"x": 5, "y": 0}
+    assert sc.problem("t", {"x": 4, "y": 0}, sc.EDIT, before=before) is None          # a still fails: passes
+    assert sc.problem("t", {"x": 4, "y": 1}, sc.LIVE, before=before) == "b fails"     # b is new: refused
+    assert sc.problem("t", {"x": 4, "y": 0}, sc.START) == "a is 4"
+
+
+def test_last_sessions_settings_fit_once_the_refused_one_is_tried_again(dashboard):  # noqa: F811
+    """"Use last session's settings" sends the edits in the history's order (history.js wireHistory): 5 zones at the
+    current 3 cm radius does not fit and is refused, the 2 cm radius is taken, and the zones, tried again after
+    the rest, then fit. The toast counts what stays refused."""
+    app, post = dashboard()
+    post("/api/subject", subject="M1")
+    p = app.params["forage"]
+    last_session = [("forage.n_zones", 5), ("forage.zone_radius_m", 0.02)]
+    refused = []
+    for name, value in last_session:
+        try:
+            app.edit_params(p, name, value)
+        except ValueError:
+            refused.append((name, value))
+    assert refused == [("forage.n_zones", 5)]
+    for name, value in refused:                                       # the second pass
+        app.edit_params(p, name, value)
+    assert (p.current()["forage.n_zones"], p.current()["forage.zone_radius_m"]) == (5, 0.02)
+
+
+def test_the_history_copy_retries_refused_edits_and_counts_them():
+    js = (ROOT / "experiment_ctrl_gui" / "static" / "history.js").read_text()
+    apply = js[js.index("const apply = async (pairs) =>"):js.index("const same = $(\"#hist-same\")")]
+    assert "refused.push" in apply and "progress" in apply and "refused:" in apply

@@ -30,6 +30,7 @@ RETIRED_SETTINGS = {
     "force_release.snatch": "the snatch is the standard in every task (no release option)",
     **{f"centre_out.quarter_{d}": f"the ring's direction map is ring_cue.quarter_of.{d}, one map for every task "
        "that cues a direction" for d in ("left", "right", "down", "up")},
+    "reward_pulse.enabled": "every successful outcome pays; only Stop prevents a reward (2026-12-11)",
 }
 
 
@@ -323,7 +324,8 @@ class ExperimentParams:
                 # Paradigm experiments (the rails' centre-out target, Cued Reaches Free's cue): the paradigm is chosen with the card's nested tabs,
                 # and parameters of one paradigm only are shown only under it.
                 # The go, reward and wrong-choice cues are the same in every task (standard_cues): not settings.
-                "hidden": ((bool(self.exp.paradigms) and name == self.exp.paradigm_param) or name in self.exp.hidden
+                "hidden": ((bool(self.exp.paradigms) and self.exp.paradigm_tabs and name == self.exp.paradigm_param)
+                           or name in self.exp.hidden
                            or ex.standard_cues.is_standard(name)),
                 "paradigm_only": ex.live_params.paradigm_of(name) if self.exp.paradigms else None,
             })
