@@ -65,6 +65,7 @@ from rclpy.node import Node as rclpyNode
 from sinthlab_bringup.helpers import free_reach as fr
 from sinthlab_bringup.helpers.free_reach import DELAYS, PARAMS, settings_from
 from sinthlab_bringup.helpers.node_utils import get_required_param
+from sinthlab_bringup.helpers.ring_map import quarter_map
 from sinthlab_bringup.helpers.task_settings import TaskSettings, ordered
 
 RATE_HZ = 100.0
@@ -84,6 +85,7 @@ class FreeReachMonitor:
         self._schedule = fr.ReachSchedule(self._live.now, self._rng)
         self.plan: Optional[fr.TrialPlan] = None
         self._delay = 0.3
+        self._quarter = quarter_map(lambda name: get_required_param(node, name))   # per-run, shared by every task
         self._on_outcome: Optional[Callable[[bool, float], None]] = None
         self.reload()
         node.create_timer(1.0 / RATE_HZ, self._tick)
@@ -135,7 +137,7 @@ class FreeReachMonitor:
         """The ring quarters lit at the go cue: the cued direction's, or the whole ring with no cue."""
         if self.plan is None or self.plan.direction is None:
             return [0, 1, 2, 3]
-        return [fr.QUARTER[self.plan.direction]]
+        return [self._quarter[self.plan.direction]]
 
     def target(self) -> str:
         return "any" if self.plan is None or self.plan.direction is None else self.plan.direction

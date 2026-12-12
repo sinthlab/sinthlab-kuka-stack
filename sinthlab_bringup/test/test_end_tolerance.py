@@ -189,7 +189,8 @@ def test_the_node_refuses_to_start_with_a_tolerance_its_rail_cannot_take(monkeyp
 # ---------------------------------------------------------------- the centre-out monitor
 def monitor(ends, tol, target="either"):
     node = kit.FakeNode({"centre_out.enabled": True, "centre_out.target": target, "centre_out.max_repeats": 0,
-                           TOL: tol, "centre_out.quarter_left": 3, "centre_out.quarter_right": 1})
+                           TOL: tol, "ring_cue.quarter_of.up": 0, "ring_cue.quarter_of.right": 1,
+                           "ring_cue.quarter_of.down": 2, "ring_cue.quarter_of.left": 3})
     arm = kit.FakeArm("y", ends)
     return node, arm, CentreOutMonitor(node, arm)
 

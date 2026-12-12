@@ -136,6 +136,7 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "free_move.rail_max_m": (0.0, 0.30),
     "ring_cue.colours.*": (0, 255),
     "ring_cue.quarters": (0, 3),
+    "ring_cue.quarter_of.*": (0, 3),       # the direction map, per-run (helpers/ring_map.py)
     # Admittance feel. The speed cap stays under the free-move safety monitor's 0.7 m/s.
     "session_sec": (0.0, 3600.0),          # 0 = until Stop
     "free_move.damping_ns_per_m": (3.0, 200.0),

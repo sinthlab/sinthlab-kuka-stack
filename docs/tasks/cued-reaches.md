@@ -20,7 +20,7 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s), guarded (see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`. The guard stays on through the cue in step 3, so moving during the cue is an early touch too. The window counts only fresh, valid force readings: if the robot state stalls, it waits (`quiet_state_wait`, "No valid robot state" on the dashboard) until readings return.
 3. **The cue.** The goal is drawn now (`target`), and the ring shows it in green (`cue_preview`):
    - **Either end:** both ends' quarters (left and right on Horizontal, down and up on Vertical), showing that either way pays; `target` is `either`.
-   - **Restricted cued**, **Cued, can correct**, **Cued, one choice:** one end at random (never more than `centre_out.max_repeats` of the same end in a row); only that end's quarter lights (`centre_out.quarter_*`). **Restricted cued** also closes the other half of the rail (`closed_end`, marked first), so the arm can only move toward the cue.
+   - **Restricted cued**, **Cued, can correct**, **Cued, one choice:** one end at random (never more than `centre_out.max_repeats` of the same end in a row); only that end's quarter lights (`ring_cue.quarter_of`). **Restricted cued** also closes the other half of the rail (`closed_end`, marked first), so the arm can only move toward the cue.
    - **Free, Any direction:** the whole ring; `target` is `any`. **Free, Cued:** one direction (right, left, down, up) from shuffled blocks; its quarter lights.
 
    On the rails the cue shows for 0.3 s before the go. In Free it shows for a time drawn per trial between `free_reach.cue_delay_min_sec` and `cue_delay_max_sec` (0.3 s each by default; longer gives an instructed delay).
@@ -78,12 +78,12 @@ The ends are named by where they are, seen from the front of the arm: left / rig
 
 | Quarter | Pixels (LEDs) | Faces | Rail end | Setting |
 |---|---|---|---|---|
-| 0 | 0 to 14 (1 to 15) | Up | Vertical's up end (`rail_max_m`, +Z) | `centre_out.quarter_up: 0` |
-| 1 | 15 to 29 (16 to 30) | Right | Horizontal's right end (`rail_max_m`, +Y) | `centre_out.quarter_right: 1` |
-| 2 | 30 to 44 (31 to 45) | Down | Vertical's down end (`rail_min_m`, −Z) | `centre_out.quarter_down: 2` |
-| 3 | 45 to 59 (46 to 60) | Left | Horizontal's left end (`rail_min_m`, −Y) | `centre_out.quarter_left: 3` |
+| 0 | 0 to 14 (1 to 15) | Up | Vertical's up end (`rail_max_m`, +Z) | `ring_cue.quarter_of.up: 0` |
+| 1 | 15 to 29 (16 to 30) | Right | Horizontal's right end (`rail_max_m`, +Y) | `ring_cue.quarter_of.right: 1` |
+| 2 | 30 to 44 (31 to 45) | Down | Vertical's down end (`rail_min_m`, −Z) | `ring_cue.quarter_of.down: 2` |
+| 3 | 45 to 59 (46 to 60) | Left | Horizontal's left end (`rail_min_m`, −Y) | `ring_cue.quarter_of.left: 3` |
 
-The ring turns with A7, so the map holds for the start poses' A7 (2 deg). The quarter cues go out on whichever path `visual_cue.trigger` selects: `/segments` over Wi-Fi, or `SEG` over the serial link.
+The ring turns with A7, so the map holds for the start poses' A7 (2 deg). Every task that lights a direction (the rails, Free, Chained Reaches and the Color Rule) reads this one map, `ring_cue.quarter_of` (per-run, `helpers/ring_map.py`). It is written once in `sinthlab_bringup/config_source/shared.yaml`: if the ring is remounted, change it there and run `build.py`, and every task's cue moves with it. The quarter cues go out on whichever path `visual_cue.trigger` selects: `/segments` over Wi-Fi, or `SEG` over the serial link.
 
 ### Rails (switchable)
 
@@ -151,7 +151,7 @@ Do these without a monkey, from `kuka test`, hand on the E-stop. First do Free M
 - [ ] **Tare calibration.** At **Start** the arm goes to the start pose, holds about 4 s and parks; the dashboard says it is calibrated and waits, and **Resume** starts trial 1. Touching the apple during the hold fails it and pauses; **Resume** redoes it. If an untouched arm fails repeatedly, the log line "Pre-task calibration done: tare ... (steady within X N)" gives the real spread for `tare_calibration.steady_n`.
 - [ ] **Vertical, hold.** Let go at a few heights on the rail: the arm stays where it is let go.
 - [ ] **No creep.** Untouched on either rail, the arm does not drift. If it does, turn on `free_move.debug_log_enabled` (Per-run), push the arm to a few points along the rail, let go and read the force at rest: a reading that changes with position is the cause.
-- [ ] **Ring.** From the chair, the cued quarter is on the side of its end (Diagnostics › Visual cue, **Quarter 0** to **3**, with the arm at the start pose). If `quarter_down` / `quarter_left` lights the wrong end, swap it with `quarter_up` / `quarter_right`.
+- [ ] **Ring.** From the chair, the cued quarter is on the side of its end (Diagnostics › Visual cue, **Quarter 0** to **3**, with the arm at the start pose). If `down` / `left` lights the wrong end, swap it with `up` / `right` in `ring_cue.quarter_of` (in `config_source/shared.yaml`, then `build.py`): Free and Chained Reaches follow.
 - [ ] **Go cue light.** The cue stays lit after the go tone until the arm moves, then goes out (`ring_cue.off_at: move`, fixed in every task but Foraging).
 - [ ] **Restricted cued.** Pushed toward the closed end, the arm stops at the centre (a soft wall).
 - [ ] **Cued, can correct.** The wrong end does nothing (`wrong_end` in the log); going on to the cued end pays.
@@ -236,7 +236,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 56 live, 63 per-run |
+| Settings | 54 live, 67 per-run |
 
 #### On the front page (Task tab)
 
@@ -272,7 +272,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Right (`reach.right_m`) | `free_move.rail_max_m` | `0.15` | Per-run |
 
 <details>
-<summary>All live settings (56)</summary>
+<summary>All live settings (54)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -292,8 +292,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.enabled` | `true` |  | off = plain free movement on the rail, one session per trial (the session's end rewards) |
 | `centre_out.max_repeats` | `3` | 0 – 20 | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
-| `centre_out.quarter_left` | `3` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the left end (rail_min_m, -Y) (docs/tasks/cued-reaches.md, "The rails and the ring") |
-| `centre_out.quarter_right` | `1` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the right end (rail_max_m, +Y) |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -336,7 +334,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (63)</summary>
+<summary>All per-run settings (67)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -403,6 +401,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
+| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
+| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
+| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
+| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
 
 </details>
 
@@ -438,7 +440,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 56 live, 63 per-run |
+| Settings | 54 live, 67 per-run |
 
 #### On the front page (Task tab)
 
@@ -474,7 +476,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Up (`reach.up_m`) | `free_move.rail_max_m` | `0.07` | Per-run |
 
 <details>
-<summary>All live settings (56)</summary>
+<summary>All live settings (54)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -494,8 +496,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.enabled` | `true` |  | off = plain free movement on the rail, one session per trial (the session's end rewards) |
 | `centre_out.max_repeats` | `3` | 0 – 20 | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
-| `centre_out.quarter_down` | `2` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the down end (rail_min_m, -Z) (docs/tasks/cued-reaches.md, "The rails and the ring") |
-| `centre_out.quarter_up` | `0` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the up end (rail_max_m, +Z) |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -538,7 +538,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (63)</summary>
+<summary>All per-run settings (67)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -605,6 +605,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
+| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
+| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
+| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
+| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
 
 </details>
 
@@ -640,7 +644,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 59 live, 65 per-run |
+| Settings | 55 live, 69 per-run |
 
 #### On the front page (Task tab)
 
@@ -679,7 +683,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Up (`reach.up_m`) | `rails.up_m` | `0.07` | Per-run |
 
 <details>
-<summary>All live settings (59)</summary>
+<summary>All live settings (55)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -699,10 +703,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.enabled` | `true` |  | off = plain free movement on the rail, one session per trial (the session's end rewards) |
 | `centre_out.max_repeats` | `3` | 0 – 20 | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
-| `centre_out.quarter_left` | `3` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the left end (horizontal rail, -Y) (docs/tasks/cued-reaches.md, "The rails and the ring") |
-| `centre_out.quarter_right` | `1` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the right end (horizontal rail, +Y) |
-| `centre_out.quarter_down` | `2` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the down end (vertical rail, -Z) |
-| `centre_out.quarter_up` | `0` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the up end (vertical rail, +Z) |
 | `rails.axis` | `"horizontal"` | `horizontal` · `vertical` | horizontal \| vertical: the rail in force (live, from the next trial; no restart) |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
@@ -746,7 +746,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (65)</summary>
+<summary>All per-run settings (69)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -815,6 +815,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
+| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
+| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
+| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
+| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
 
 </details>
 
@@ -851,7 +855,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 70 live, 68 per-run |
+| Settings | 70 live, 72 per-run |
 
 #### On the front page (Task tab)
 
@@ -972,12 +976,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | unused here: the trial's cue sets the quarters (0 up, 1 right, 2 down, 3 left) |
+| `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | unused here: the trial's cue sets the quarters (quarter_of, below) |
 
 </details>
 
 <details>
-<summary>All per-run settings (68)</summary>
+<summary>All per-run settings (72)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -1049,6 +1053,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
+| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
+| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
+| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
+| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
 
 </details>
 

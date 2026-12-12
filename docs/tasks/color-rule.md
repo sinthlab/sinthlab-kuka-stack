@@ -154,7 +154,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 55 live, 69 per-run |
+| Settings | 55 live, 73 per-run |
 
 #### On the front page (Task tab)
 
@@ -256,7 +256,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (69)</summary>
+<summary>All per-run settings (73)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -329,6 +329,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
+| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
+| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
+| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
+| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
 
 </details>
 
