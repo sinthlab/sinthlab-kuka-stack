@@ -45,7 +45,9 @@ function onState(a) {
     const changed = psig !== S.profSig;
     S.profSig = psig;
     if (changed) { S.params = {}; loadProfile(); loadParams(S.selected, true).then(() => { renderExperiments(); }); refreshSession(true); }
-    else { renderMonkey(); if (a.runner.state === "idle") { S.params = {}; loadParams(S.selected, true); } }
+    // A run ended: reload the settings, then redraw the card, whose paradigm tabs need them (they vanished until
+    // the next click, rig results 2026-12-07 follow-up 15).
+    else { renderMonkey(); if (a.runner.state === "idle") { S.params = {}; loadParams(S.selected, true).then(renderExperiments); } }
   } else if (editsChanged) {
     loadParams(S.selected, true);
   }
