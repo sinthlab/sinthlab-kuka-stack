@@ -3,28 +3,9 @@
 // The server runs one job at a time and reports progress on /api/events as {"type": "post"} --
 // see experiment_ctrl_gui/postprocess.py.
 
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// $, esc, api, request and toast: common.js.
 const STORE = "postprocess.meta";
 const P = { nspBase: null, robot: null, job: null };
-
-async function api(path, body) {
-  const r = await fetch(path, {
-    method: "POST", headers: { "Content-Type": "application/json", "X-Experiment-Ctrl": "1" },
-    body: JSON.stringify(body || {}),
-  });
-  const j = await r.json();
-  if (j.ok === false || j.error) throw new Error(j.error || "request failed");
-  return j;
-}
-
-function toast(text, kind = "") {
-  const el = document.createElement("div");
-  el.className = "toast " + kind;
-  el.textContent = text;
-  $("#toasts").appendChild(el);
-  setTimeout(() => el.remove(), 6000);
-}
 
 function kv(el, rows) {
   el.innerHTML = rows.filter(([, v]) => v !== undefined && v !== null && v !== "")
@@ -192,7 +173,7 @@ function showJob(job) {
 
 async function init() {
   loadMeta();
-  const st = await (await fetch("/api/post/state")).json();
+  const st = await request("/api/post/state");
   if (st.deps) {
     $("#banner").textContent = `NWB export unavailable: ${st.deps}`;
     $("#banner").classList.remove("hidden");
@@ -207,7 +188,7 @@ async function init() {
   $("#btn-scan").addEventListener("click", scan);
   $("#btn-convert").addEventListener("click", convert);
   $("#btn-upload").addEventListener("click", upload);
-  $("#btn-cancel").addEventListener("click", () => api("/api/post/cancel").catch((e) => toast(e.message, "err")));
+  $("#btn-cancel").addEventListener("click", () => api("/api/post/cancel", {}).catch((e) => toast(e.message, "err")));
   const es = new EventSource("/api/events");
   es.onmessage = (ev) => {
     const m = JSON.parse(ev.data);

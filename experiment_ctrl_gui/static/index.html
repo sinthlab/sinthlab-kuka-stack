@@ -118,8 +118,13 @@
   <!-- ============ right: settings ============ -->
   <section class="col">
     <!-- While a run goes, above the settings: the arm in the experiment's bounds (live_view.js, as on /live.html),
-         folded with its heading, remembered per browser. -->
+         folded with its heading, remembered per browser. The Maze also has its design here (maze.js): before Start
+         it is the whole card, drawn as its settings change; during the run it folds to one line above the live view. -->
     <div class="card arm-card hidden" id="arm-card">
+        <details class="maze-in hidden" id="maze-card" open>
+          <summary>Maze <span class="muted small" id="maze-sub"></span></summary>
+          <div id="maze-box"></div>
+        </details>
         <details class="live-in" id="live-card" open>
           <summary>Arm <span class="muted small" id="live-sub"></span>
             <a class="small live-pop" href="/live.html" target="_blank" title="Open a larger view in a new tab">Open live view ↗</a></summary>
@@ -133,7 +138,7 @@
             <span><span class="key ring" style="border-color:var(--accent)"></span>pull point</span>
             <span><span class="key line" style="background:var(--info)"></span>rail</span>
             <span><span class="key line" style="background:var(--warn)"></span>wall / box</span>
-            <span><span class="key line dash" style="border-color:var(--err)"></span>floor</span>
+            <span><span class="key line dash" style="border-color:var(--err)"></span><span data-floor-label>floor</span></span>
             <span><span class="key ring" style="border-color:var(--ok)"></span>goal / rail end</span>
             <span>Front view shows Y to the right and Z up. Top view shows Y to the right and X down toward the subject.</span>
           </p>
@@ -254,8 +259,23 @@
 
 <div id="toasts" class="toasts" aria-live="polite"></div>
 <div id="tip" class="tip" role="tooltip"></div>
+<!-- The dashboard's scripts share one scope, in this order: common.js (every page), the drawings and sums it uses,
+     state.js, then one script per part of the page, app.js (the state stream and start-up) and tare.js last. -->
+<script src="common.js"></script>
 <script src="live_view.js"></script>
 <script src="juice.js"></script>
+<script src="state.js"></script>
+<script src="task_picker.js"></script>
+<script src="status.js"></script>
+<script src="params.js"></script>
+<script src="maze.js"></script>
+<script src="reward.js"></script>
+<script src="profile.js"></script>
+<script src="log.js"></script>
+<script src="session.js"></script>
+<script src="run_view.js"></script>
+<script src="reach_map.js"></script>
+<script src="history.js"></script>
 <script src="app.js"></script>
 <script src="tare.js"></script>
 </body>

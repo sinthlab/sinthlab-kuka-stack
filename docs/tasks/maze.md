@@ -23,7 +23,7 @@ Before trial 1, the SmartPad app has left the arm at the maze's park (elbow posi
 3. **The go.** The whole ring lights green, then the go tone plays (`cue_go`; 1500 Hz, 0.8 s, the same in every task: root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). The green stays lit until the arm has moved 1 cm (`cue_off`; `ring_cue.off_at: move`, as in every task but Foraging). The response clock starts (`armed`).
 4. **The search.** The free-move admittance holds the arm to the maze's rails. The arm moves at the push, but along a rail only the force along it counts, so leaning on a wall does nothing. Within 2 cm of a junction or a sharp corner the whole push in the plane counts, and at a junction the arm carries on into the branch he pushes toward. Every vertical leg goes down, never up.
 5. **A fork** is a T: the leg he comes down ends in a wall and he must push left or right. A push straight into the head of the T is held there. With `maze.junction_room` the head of the T is an open area he can move about in. Entering dead end k marks `maze_branch` k, reaching its end `dead_end` k (at least 5 mm further in than where he entered it), and coming back out `maze_route` k. A dead end costs time; nothing else.
-6. **The goal**, within `maze.end_tol_m` (1 cm) of the route's end: `goal`. With the reward pulse on (`reward_pulse.enabled`), the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white. The arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`, 1.25), taking the apple from his hand whether or not he lets go (`snatch`). The ring goes dark as the arm leaves; the reward tone plays on.
+6. **The goal**, within `maze.end_tol_m` (1 cm) of the route's end: `goal`. The reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white. The arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`, 1.25), taking the apple from his hand whether or not he lets go (`snatch`). The ring goes dark as the arm leaves; the reward tone plays on.
 7. **No goal** within `response_timeout_sec` (30 s) of the go: `response_timeout`, no tone, ring dark; then the same 0.5 s hold and snatch.
 
 The runaway stop (speed above 1.5 m/s for 5 samples, the floor, no robot state for 0.5 s) ends the trial as `safety_trip` and parks at once, with no cue and no hold. The [floor](../../README.md#the-floor--a-height-the-end-effector-never-goes-below) (0.88 m) is about 3 cm below the apple at the bottom of the area (`maze.depth_m`, 0.105 m). **Stop** cancels every reward pulse not yet sent (the rest of a burst) and no reward is given after it; **Pause** lets an earned reward finish while the arm parks.
@@ -41,7 +41,7 @@ The runaway stop (speed above 1.5 m/s for 5 samples, the floor, no robot state f
 
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
-| `goal` | Within `maze.end_tol_m` of the end of the route | Yes, with `reward_pulse.enabled` | Reward cue, with the juice only: reward tone (800 Hz, 0.8 s); whole ring white until the arm leaves | Success; then the snatch |
+| `goal` | Within `maze.end_tol_m` of the end of the route | Yes | Reward cue, with the juice only: reward tone (800 Hz, 0.8 s); whole ring white until the arm leaves | Success; then the snatch |
 | `response_timeout` | No goal within `response_timeout_sec` of the go | No | Ring dark; no tone | Failure; then the snatch |
 | `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz, 0.8 s); yellow flashes | Failure; a quick park and a penalty wait |
 | `smartpad_mismatch` | The cabinet does not report the required stiffness profile, checked before the go | No | | Aborted; the arm holds at park until **Stop** |
@@ -179,7 +179,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 54 live, 64 per-run |
+| Settings | 53 live, 64 per-run |
 
 #### On the front page (Task tab)
 
@@ -217,7 +217,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (54)</summary>
+<summary>All live settings (53)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -266,7 +266,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
 | `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
-| `reward_pulse.enabled` | `true` |  | send the reward pulse at the goal (event goal); a time-out, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
 | `reward_pulse.count` | `1` | 1 – 10 | Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses. |

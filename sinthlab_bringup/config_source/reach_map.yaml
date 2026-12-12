@@ -107,12 +107,7 @@
     # @shared tare_calibration..quiet_window_sec
     response_timeout_sec: 30.0  # the arm not moved more than quiet_gate.move_m within this long after the go cue -> the session ends (event response_timeout), park [s]
     # @shared audio_cue..audio_cue_reward
-    # @shared nsp_sync
-
-    reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
-      enabled: true  # send the reward pulse for every rewarded movement (Long moves or New best); no response, early touch, safety trip and Stop get none
-      # @shared reward_pulse.output..gap_ms
-    # @shared end_effector
+    # @shared nsp_sync..end_effector
     # @shared visual_cue
     # The ring lights GREEN for the go cue and, with off_at move (as in every task but Foraging), stays lit until the arm
     # has moved 1 cm, then goes dark. A reward lights the whole ring white (the reward cue, the same in every task).
