@@ -32,10 +32,10 @@ function renderTare() {
   const rec = d.record;
   let text, hint = "";
   if (!d.enabled) text = `<span class="muted">Calibration off</span>`, hint = "Off: each trial's quiet window measures the tare. ";
-  else if (d.valid) text = `Last calibrated <span class="ok">${esc(rec.age)} ago</span>`;
+  else if (d.valid) text = `Last calibrated <span class="ok">${esc(rec.ago)}</span>`;
   else if (d.source === "here") text = `<span class="muted">Calibrates at Start</span>`;
   else {
-    text = `<span class="warn">${rec ? `Last calibrated ${esc(rec.age)} ago: too old` : "Not calibrated at this pose"}</span>`;
+    text = `<span class="warn">${rec ? `Last calibrated ${esc(rec.ago)}: too old` : "Not calibrated at this pose"}</span>`;
     hint = d.source === "saved" ? "Calibrate with the chair empty before Start. " : "Start will calibrate in the run. ";
   }
   $("#tare-text").innerHTML = text;
@@ -45,6 +45,8 @@ function renderTare() {
   $("#btn-calibrate").disabled = TARE.busy || !d.enabled;
   const all = $("#btn-calibrate-all");
   all.disabled = TARE.busy || d.all_running || !d.all.length;
+  // Greyed because there is nothing to do: say so on the button, not only on hover (rig results follow-up 11).
+  all.textContent = d.all.length ? "Calibrate all" : "All calibrated";
   all.title = d.all.length ? `One launch per start pose: ${d.all.join("; ")}`
     : `Every start pose was calibrated in the last ${d.fresh_min} min`;
 }
@@ -61,7 +63,7 @@ async function refreshTare() {
 
 $("#btn-calibrate").onclick = async () => {
   const label = (S.experiments.find((e) => e.key === S.selected) || {}).label || S.selected;
-  if (!confirm(`Calibrate the tare at ${label}'s start pose?\n\nThe chair must be empty. Start the SmartPad app with this task selected first. The arm moves to the start pose, holds still for about 4 s untouched, parks, and the launch ends by itself.`)) return;
+  if (!confirm(`Calibrate the tare at ${label}'s start pose?\n\nThe chair must be empty. The dashboard sends this task's settings to the SmartPad app: tap Use if it asks. The arm moves to the start pose, holds still for about 4 s untouched, parks, and the launch ends by itself.`)) return;
   TARE.busy = true; renderTare();
   await act(() => api("/api/tare/calibrate", { experiment: S.selected }), "Calibrating");
   TARE.busy = false; refreshTare();

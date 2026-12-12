@@ -37,20 +37,10 @@ async function act(path, body) {
 
 // ---------------------------------------------------------------- volumes, as reward_volume.py
 const sizeText = (p) => (p.burst === 1 ? "1 pulse" : `${p.burst} pulses, ${p.gap_ms} ms apart`);
-const fmtMl = (ml) => (ml == null ? "–" : `${ml.toFixed(2)} mL`);
-
+// mL per reward for a width: juice.js's profileVolume (loaded first), the rule the dashboard and the Python use.
 function volume(p, ms) {
-  const [lo, hi] = p.valid_width_ms, pts = p.points;
-  let ul;
-  if (ms >= lo && ms <= hi) {
-    for (let i = 1; i < pts.length; i++) {
-      if (ms <= pts[i][0]) { const [w0, v0] = pts[i - 1], [w1, v1] = pts[i]; ul = v0 + (v1 - v0) * (ms - w0) / (w1 - w0); break; }
-    }
-    if (ul === undefined) ul = pts[0][1];
-    return { ml: Math.max(ul, 0) / 1000, extrapolated: false };
-  }
-  ul = p.slope_ul_per_ms * ms + p.intercept_ul;
-  return { ml: Math.max(ul, 0) / 1000, extrapolated: true };
+  const v = profileVolume(p, ms);
+  return { ml: v.ul / 1000, extrapolated: v.extrapolated };
 }
 
 const activeSet = () => (C.st ? C.st.sets.find((s) => s.name === C.st.active) : null);

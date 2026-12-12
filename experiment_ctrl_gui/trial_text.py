@@ -70,7 +70,7 @@ _RAIL = {"session_end": "Session ended", "target": "Go cue lit", "armed": "Waiti
 PHASE_TEXT_BY_TASK: Dict[str, Dict[str, Optional[str]]] = {
     "free_move": {"armed": "Free movement within the workspace", "session_end": "Session ended",
                   # Long moves (long_move.reward each_move): each movement is reported as it starts and ends.
-                  "move_start": "moving", "move_end": "Free movement within the workspace",
+                  "move_start": "Moving", "move_end": "Free movement within the workspace",
                   "long_move": "Long movement rewarded"},
     "move_vertical": dict(_RAIL), "move_rails": dict(_RAIL), "move_horizontal": dict(_RAIL),
     "n_choice": {"armed": "Waiting for a choice", "choice": "Choice rewarded", "choice_unrewarded": "Choice unrewarded"},
@@ -87,7 +87,7 @@ PHASE_TEXT_BY_TASK: Dict[str, Dict[str, Optional[str]]] = {
                       "corner": "At the corner. Second cue lit", "wrong_end": "Wrong arm. Waiting for the cued arm",
                       "reach": "Goal reached and rewarded", "reach_wrong": "Wrong way. No reward"},
     "reach_map": {"armed": "Mapping reach in the frontal plane", "session_end": "Session ended",
-                  "move_start": "moving", "move_end": "Mapping reach in the frontal plane",
+                  "move_start": "Moving", "move_end": "Mapping reach in the frontal plane",
                   "long_move": "Long movement rewarded", "new_best": "New longest reach in this direction rewarded"},
     "maze_gen": {"armed": "In the maze", "maze_branch": "In a dead end", "dead_end": "At the end of a dead end",
                  "maze_route": "In the maze", "goal": "Goal reached and rewarded", "response_timeout": "Time up"},
