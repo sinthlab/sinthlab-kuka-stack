@@ -106,6 +106,25 @@ def test_state_before_the_choice_and_depletion_after():
     assert mon.state()["p"]["up"] == 0.0 and mon.state()["best"] == ["right", "left", "down"]
 
 
+def test_turning_the_rails_starts_the_probabilities_again():
+    node, ast, mon = monitor()
+    mon.start(lambda d, ok: None)
+    ast.pos = (1, 0.07)
+    tick(node)                                             # up chosen: it depletes
+    assert mon.state()["p"]["up"] == 0.0
+    mon.reload()                                           # a trial boundary, the rails unchanged: kept
+    assert mon.state()["p"]["up"] == 0.0
+    ast.degs = [45, 135, 225, 315]                         # free_move.ray_rotated: the + becomes an X
+    mon.reload()
+    assert mon.names == ["up-right", "up-left", "down-left", "down-right"]
+    assert mon.state() == {"p": dict.fromkeys(mon.names, 1.0), "best": mon.names, "choices": 0}
+    got = []
+    mon.start(lambda d, ok: got.append(d))
+    ast.pos = (3, 0.07)
+    tick(node)
+    assert got == ["down-right"]
+
+
 def test_needs_an_asterisk():
     node = kit.FakeNode({"n_choice.p_max": 0.9})
     with pytest.raises(ValueError):
@@ -200,6 +219,9 @@ def test_n_choice_columns_and_session(tmp_path):
     row = ot.trial_row(metas[1])
     assert (row["choice"], row["rewarded"], row["p_chosen"], row["chose_best"], row["success"]) == ("right", 0, 0.66, 0, 1)
     assert row["p_values"].startswith("right=0.66; up=0.9")
+    assert row["rotated"] == ""                                     # not recorded (an older run)
+    assert ot.trial_row({**metas[1], "params": {"free_move.ray_rotated": True}})["rotated"] == 1
+    assert ot.trial_row({**metas[1], "params": {"free_move.ray_rotated": False}})["rotated"] == 0
     run = tmp_path / "expt_n"
     run.mkdir()
     for m in metas:
@@ -221,6 +243,8 @@ def test_card_config_and_registry():
     assert e.paradigm_param == "free_move.ray_layout"
     assert [k for k, _ in e.paradigms] == ["2", "3", "4", "5", "6", "7", "8"]
     assert not live_params.is_live("n_choice", "free_move.ray_layout")      # per session
+    assert live_params.is_live("n_choice", "free_move.ray_rotated")         # the orientation: live
+    assert d["free_move"]["ray_rotated"] is False
     assert live_params.is_live("n_choice", "n_choice.deplete")
     assert not live_params.is_live("n_choice", "free_move.ray_length_m")     # the asterisk is per-run
     assert live_params.check_value("n_choice.start", "random") is None

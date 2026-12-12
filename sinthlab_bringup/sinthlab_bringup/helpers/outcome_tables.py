@@ -71,6 +71,7 @@ from pathlib import Path
 from typing import Dict, Iterable, List, Optional, Sequence, Tuple
 
 from sinthlab_bringup.helpers import run_stats
+from sinthlab_bringup.helpers.rail_shapes import is_rotated
 
 # Where every run folder goes: the recorder's save folder, and where the dashboard looks. Both ask data_dir(), so
 # a launch and the dashboard of the same workspace always agree.
@@ -951,6 +952,7 @@ class NChoiceTables(TaskTables):
     paradigm_param = "free_move.ray_layout"
     trial_columns = {
         "n_options": "how many directions there were to choose from",
+        "rotated": "1 = the rails were turned by half a step (free_move.ray_rotated, live), 0 = not, blank = not recorded",
         "choice": "the direction chosen (the rail whose end was reached), blank if none",
         "rewarded": "1 = the choice paid, 0 = it did not, blank = no choice",
         "p_chosen": "the chosen direction's reward probability, before the choice",
@@ -958,15 +960,17 @@ class NChoiceTables(TaskTables):
         "chose_best": "1 = chose a best direction, 0 = not, blank = no choice",
         "p_values": "every direction's probability before the choice (direction=p; ...)",
     }
-    settings = ["free_move.ray_layout", "free_move.ray_length_m", "n_choice.p_max", "n_choice.p_min",
-                "n_choice.deplete", "n_choice.recover", "n_choice.start", "reward_pulse.pulse_ms"]
+    settings = ["free_move.ray_layout", "free_move.ray_rotated", "free_move.ray_length_m", "n_choice.p_max",
+                "n_choice.p_min", "n_choice.deplete", "n_choice.recover", "n_choice.start", "reward_pulse.pulse_ms"]
 
     def trial_fields(self, tr):
         state = tr.meta.get("n_choice") or {}
         p = state.get("p") or {}
         best = state.get("best") or []
         chosen = tr.arg("choice") if tr.has("choice") else tr.arg("choice_unrewarded")
-        return {"n_options": len(p) or "", "choice": chosen or "",
+        rotated = tr.param("free_move.ray_rotated")
+        return {"n_options": len(p) or "", "rotated": "" if rotated is None else int(is_rotated(rotated)),
+                "choice": chosen or "",
                 "rewarded": 1 if tr.has("choice") else 0 if tr.has("choice_unrewarded") else "",
                 "p_chosen": p.get(chosen, "") if chosen else "",
                 "best": " | ".join(best), "chose_best": (1 if chosen in best else 0) if chosen else "",
