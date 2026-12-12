@@ -1241,8 +1241,12 @@ ring is, the same for the cue and the reward. Every task sends it (default 0.02,
 the POWER note in `end_effector_metro_code/code.py`) to the board when it starts and whenever it is changed
 (Live), into the board's RAM only, so the ring is as bright as the task says whatever it was left at, and the
 value is in each trial's record. Over serial this needs board firmware that answers `GET` (the current
-`code.py`); older firmware replies `ERR` and the log says so. A brightness set in Diagnostics lasts until the
-next run starts.
+`code.py`); older firmware replies `ERR` and the log says so. The rig's board runs it since its reflash on
+2026-12-11 (issue #15), so every task's `visual_cue.brightness` (default 0.02, about 5 of 255) now reaches the
+board at run start and on each change; before, the old firmware refused it and the ring kept whatever brightness
+had been saved on the board over Wi-Fi, so the ring may look dimmer than it used to. The task's setting is what
+counts: the board's saved brightness applies only when `visual_cue.brightness` is 0. A brightness set in
+Diagnostics lasts until the next run starts.
 
 **Quarter-ring states.** The tasks do not flash a cue; they *hold* a
 state on the ring — chosen quarters green for the cue, the whole ring white for a reward (the reward cue,
@@ -1252,8 +1256,10 @@ the same in every task), dark otherwise — on either path. See
 #### Changing what the cue looks like
 
 **On the board, not in ROS**, apart from a per‑event colour (`visual_cue.colours`
-above). Brightness, pattern, segments, duration, rate and the default colour live **on the board** and
-are set over the board's **own Wi‑Fi access point**:
+above) and the brightness, which is the task's (`visual_cue.brightness`, above). Pattern, segments,
+duration, rate and the default colour live **on the board**. Set them from the dashboard's Diagnostics page
+(either path: over serial, the board runs each setting as a `GET` line), or from a laptop on the board's
+**own Wi‑Fi access point**:
 
 1. Join **`KUKA_NEOPIXEL`** from a laptop or phone (the board hosts it; it never joins another
    network). The board is always at **`192.168.4.1`**.
@@ -1264,7 +1270,8 @@ are set over the board's **own Wi‑Fi access point**:
    curl "http://192.168.4.1/config?save=1"   # keep it across reboots
    curl  http://192.168.4.1/status           # read everything back, incl. the live trigger pin
    ```
-3. **`brightness` (0.0–1.0) is not capped in firmware.** At 1.0 the 60‑LED ring can draw up to
+3. **`brightness` (0.0–1.0) on the board is used only by a task whose `visual_cue.brightness` is 0**; every
+   other run sends its own. It is not capped in firmware. At 1.0 the 60‑LED ring can draw up to
    **~4.8 A at 5 V**; the default `0.2` is a conservative starting point, not a measured limit for
    your build. Before raising it, check the converter rating, the 5 V wiring gauge, that 5 V is
    injected at all four quarter‑ring joints, and the temperature inside the casing — the effector
@@ -1273,8 +1280,8 @@ are set over the board's **own Wi‑Fi access point**:
    the per‑colour current table.
 
 The split is deliberate: each cue says *when*, and the board — already configured by hand — decides
-*what*. A cue adds only a colour per event: pattern, duration and brightness stay a commissioning
-step.
+*what*. A cue adds only a colour per event: pattern and duration stay a commissioning step, and the
+brightness is each task's setting.
 
 > **Full settings reference, wiring, patterns, and the commissioning order are in
 > [`end_effector_metro_code/README.md`](end_effector_metro_code/README.md).**
