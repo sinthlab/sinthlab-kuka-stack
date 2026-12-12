@@ -174,14 +174,14 @@ class FakeRing:
 
 def monitor(monkeypatch, **over):
     """The monitor on a fake arm and ring. Its marks go through a real ExperimentControl (inert pulser, as the
-    orchestrator wires it: zones are sequenced reward events), so a zone pays only with reward_pulse.enabled;
+    orchestrator wires it: zones are sequenced reward events), so a zone pays unless Stop was accepted;
     the control is node.control."""
     import test_reward_burst as rb
     clock = Clock()
     monkeypatch.setattr(fa, "time", clock)
     params = {**yaml_params(), "subject": "M1", **over}
     node, arm, ring, marks = kit.FakeNode(params), FakeArm(), FakeRing(), []
-    node.control = rb.control((4, 120, 1, 300) if params["reward_pulse.enabled"] else None)
+    node.control = rb.control((4, 120, 1, 300))
     node.control.set_reward_events(("zone",), sequence=True)
 
     def mark(e, a=None):
@@ -221,14 +221,15 @@ def test_a_search_with_the_warm_cue_a_reward_flash_and_the_end(monkeypatch):
     assert r["paid"] == [0, 1] and mon.last_paid()
 
 
-def test_without_rewards_a_zone_is_counted_with_no_reward_cue(monkeypatch):
-    """reward_pulse.enabled false: both zones are found and marked, but no pulse, no reward tone and no white
-    ring -- at the intermediate zone or the last one -- and the warm cue does not stay stuck on."""
-    node, arm, ring, mon, marks, clock = monitor(monkeypatch, **{
-        "reward_pulse.enabled": False, "forage.n_zones": 2, "forage.zone_radius_m": 0.02})
+def test_after_stop_a_zone_is_counted_with_no_reward_cue(monkeypatch):
+    """Once Stop is accepted no reward goes out (ExperimentControl._cancel_rewards): a zone reached before the
+    trial ends is still found and marked, but with no pulse, no reward tone and no white ring -- at the
+    intermediate zone or the last one -- and the warm cue does not stay stuck on."""
+    node, arm, ring, mon, marks, clock = monitor(monkeypatch, **{"forage.n_zones": 2, "forage.zone_radius_m": 0.02})
     mon.pick(1)
     got, paid = [], []
     mon.start(paid.append, got.append)
+    node.control._cancel_rewards("STOP")                       # what Stop does to the rewards
     z0, z1 = mon.zones
     arm.pos = z0 + np.array([0, 0.03, 0.0])
     tick(node)
