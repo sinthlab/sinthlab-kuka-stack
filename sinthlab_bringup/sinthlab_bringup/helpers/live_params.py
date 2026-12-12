@@ -48,8 +48,8 @@ _COMMON = [
 ]
 
 # The reward: a pulse on a Beckhoff output (SYNC 4) into the reward box's NSP jack on a successful trial.
-# Every experiment has it; the success outcomes are experiment_control.REWARD_EVENTS.
-_REWARD = ["reward_pulse.enabled", "reward_pulse.output", "reward_pulse.pulse_ms",
+# Every experiment has it and always pays (no off switch); the success outcomes are experiment_control.REWARD_EVENTS.
+_REWARD = ["reward_pulse.output", "reward_pulse.pulse_ms",
            "reward_pulse.count", "reward_pulse.gap_ms"]
 
 # Move speed of every joint-space move (to the start, to park): one scale per move that

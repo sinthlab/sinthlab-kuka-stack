@@ -190,7 +190,7 @@
       duration_ms: 800  # wrong-choice tone: length [ms]
 # @end
 
-# @section nsp_sync  (used by every task)
+# @section nsp_sync..end_effector  (used by every task)
     nsp_sync:  # TTL sync pulses to the Blackrock NSP, through the cabinet's Beckhoff outputs
       enabled: true  # send a pulse at Start (experiment start) and at every trial start and trial end
       cabinet_ip: "172.31.1.147"  # the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002)
@@ -198,16 +198,12 @@
       trial_end_output: 2  # EL2124 output (1-4) pulsed at trial end
       experiment_start_output: 3  # EL2124 output (1-4) pulsed once per run, before trial 1
       pulse_width_ms: 500  # how long each pulse stays high [ms], 10-5000
-# @end
 
-# @section reward_pulse.output..gap_ms  (used by every task)
+    reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
       output: 4  # EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs
       pulse_ms: 500  # Valve open time per pulse [ms], from 10 to 5000
       count: 1  # Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses.
       gap_ms: 300  # Time the valve stays closed between pulses [ms], from 100 to 5000
-# @end
-
-# @section end_effector  (used by every task)
 
     # THE APPLE'S FORCE SENSOR (FSR), streamed by the end-effector board over the serial link (visual_cue.serial_port)
     # into four columns of every trial file: fsr_raw, fsr_t_ms, fsr_age_ms, haptic_pct (README, "Haptics and force sensor").

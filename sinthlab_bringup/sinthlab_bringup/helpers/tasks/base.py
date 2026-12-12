@@ -132,6 +132,10 @@ class TaskSpec:
     # some tabs only (PARADIGM_ONLY) are shown only under them.
     paradigms: Tuple[Tuple[str, str], ...] = ()
     paradigm_param: str = "paradigm"
+    # False: the dashboard shows paradigm_param as a drop-down among the Task settings, not as tabs (N-Choice's number
+    # of choices: seven values, a step up over sessions rather than a variant). It stays the task's paradigm
+    # everywhere else (run names, history, the Mode tile); list it in task_settings.
+    paradigm_tabs: bool = True
     # TODAY'S settings: the few the task itself needs, on the front page (Task tab). The monkey's own (feel, reach,
     # pacing, reward) come from his profile; everything else is under All settings.
     task_settings: Tuple[str, ...] = ()

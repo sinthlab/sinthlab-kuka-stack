@@ -19,7 +19,7 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
 1. **Park, then the start.** The trial starts at park (`trial_start`). The arm waits `move_to_park.hold_sec` (2 s), moves to the start pose (`at_start`) and hands over to the admittance (`fixture_active`).
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s), guarded (see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`. The guard stays on through the cue in step 3, so moving during the cue is an early touch too. The window counts only fresh, valid force readings: if the robot state stalls, it waits (`quiet_state_wait`, "No valid robot state" on the dashboard) until readings return.
 3. **The cue.** The goal is drawn now (`target`), and the ring shows it in green (`cue_preview`):
-   - **Either end:** the whole ring; `target` is `either`.
+   - **Either end:** both ends' quarters (left and right on Horizontal, down and up on Vertical), showing that either way pays; `target` is `either`.
    - **Restricted cued**, **Cued, can correct**, **Cued, one choice:** one end at random (never more than `centre_out.max_repeats` of the same end in a row); only that end's quarter lights (`centre_out.quarter_*`). **Restricted cued** also closes the other half of the rail (`closed_end`, marked first), so the arm can only move toward the cue.
    - **Free, Any direction:** the whole ring; `target` is `any`. **Free, Cued:** one direction (right, left, down, up) from shuffled blocks; its quarter lights.
 
@@ -63,7 +63,7 @@ The rail ends come from the monkey's profile (**Left**, **Right**, **Down**, **U
 
 | Tab (`centre_out.target`) | Cue | Rail | Wrong end | Use it |
 |---|---|---|---|---|
-| **Either end** (`either`, default) | Whole ring | Open | Both ends pay | Free choice: no direction cued |
+| **Either end** (`either`, default) | Both ends' quarters | Open | Both ends pay | Free choice: both directions shown, neither favoured |
 | **Restricted cued** (`restricted`) | Cued end's quarter | The other half closed | Cannot be reached | Following the cue with only one way to go |
 | **Cued, can correct** (`retry`) | Cued end's quarter | Open | `wrong_end`, nothing else; he can go on to the cued end | The first step with both directions open |
 | **Cued, one choice** (`cued`) | Cued end's quarter | Open | `reach_wrong`: no juice, parks at once | A real choice |
@@ -236,7 +236,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 61 live, 63 per-run |
+| Settings | 60 live, 63 per-run |
 
 #### On the front page (Task tab)
 
@@ -275,7 +275,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Right (`reach.right_m`) | `free_move.rail_max_m` | `0.15` | Per-run |
 
 <details>
-<summary>All live settings (61)</summary>
+<summary>All live settings (60)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -325,7 +325,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
 | `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
-| `reward_pulse.enabled` | `true` |  | send the reward pulse when the centre-out reach gets to a goal end (centre_out.enabled), else when a session runs its full session_sec; a wrong end, no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
 | `reward_pulse.count` | `1` | 1 – 10 | Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses. |
@@ -446,7 +445,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 61 live, 63 per-run |
+| Settings | 60 live, 63 per-run |
 
 #### On the front page (Task tab)
 
@@ -485,7 +484,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Up (`reach.up_m`) | `free_move.rail_max_m` | `0.07` | Per-run |
 
 <details>
-<summary>All live settings (61)</summary>
+<summary>All live settings (60)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -535,7 +534,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
 | `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
-| `reward_pulse.enabled` | `true` |  | send the reward pulse when the centre-out reach gets to a goal end (centre_out.enabled), else when a session runs its full session_sec; a wrong end, no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
 | `reward_pulse.count` | `1` | 1 – 10 | Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses. |
@@ -656,7 +654,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 64 live, 65 per-run |
+| Settings | 63 live, 65 per-run |
 
 #### On the front page (Task tab)
 
@@ -698,7 +696,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Up (`reach.up_m`) | `rails.up_m` | `0.07` | Per-run |
 
 <details>
-<summary>All live settings (64)</summary>
+<summary>All live settings (63)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -751,7 +749,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
 | `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
-| `reward_pulse.enabled` | `true` |  | send the reward pulse when the centre-out reach gets to a goal end (centre_out.enabled), else when a session runs its full session_sec; a wrong end, no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
 | `reward_pulse.count` | `1` | 1 – 10 | Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses. |
@@ -875,7 +872,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 74 live, 68 per-run |
+| Settings | 73 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -926,7 +923,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (74)</summary>
+<summary>All live settings (73)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -994,7 +991,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
 | `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
-| `reward_pulse.enabled` | `true` |  | send the reward pulse at a reach to the target (event reach); a reach outside it, no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
 | `reward_pulse.count` | `1` | 1 – 10 | Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses. |

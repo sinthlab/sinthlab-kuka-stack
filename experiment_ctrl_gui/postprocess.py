@@ -89,7 +89,8 @@ class PostProcessor:
                     experiment_start_channel=exp_start,
                     threshold_v=float(body.get("threshold_v", 2.5)),
                     include_continuous=bool(body.get("include_continuous", True)),
-                    include_spikes=bool(body.get("include_spikes", True)))
+                    include_spikes=bool(body.get("include_spikes", True)),
+                    allow_missing=int(body.get("allow_missing", 0) or 0))
         return self._start("convert", f"Archiving {os.path.basename(robot.rstrip('/'))} to {out}",
                            lambda say: nx.export(**args, progress=say))
 

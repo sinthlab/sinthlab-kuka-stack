@@ -164,7 +164,7 @@ import optas
 
 from sinthlab_bringup.helpers.node_utils import DebugTicker, get_required_param, get_launch_param
 from sinthlab_bringup.helpers.floor import Floor
-from sinthlab_bringup.helpers import rail_shapes, switch_rails
+from sinthlab_bringup.helpers import rail_shapes, recording_schema, switch_rails
 from sinthlab_bringup.helpers.free_move_box import box_bounds
 from sinthlab_bringup.helpers.hand_force import HandForce, reading_stamp
 from sinthlab_bringup.helpers.free_reach import min_jerk
@@ -649,15 +649,15 @@ class AdmittanceMoveAction:
         return self._p_meas - self._anchor[0:3, 3]
 
     def record_extra_header(self):
-        maze = ["maze_path", "maze_s"] if getattr(self, "_shape", None) in rail_shapes.TRACKED_SHAPES else []
-        return ["eq_dx", "eq_dy", "eq_dz", "f_adm_x", "f_adm_y", "f_adm_z"] + maze
+        """The trial file's columns this writes (helpers/recording_schema.admittance_columns)."""
+        return recording_schema.admittance_columns(getattr(self, "_shape", None))
 
     def record_extra(self, measured_T):
         """The equilibrium from the start, the force that moved it; the maze: the path the equilibrium is on (0 =
         the route, k = dead end k) and how far along it [m]; Chained Reaches the same on its track (blank when free)."""
-        n_maze = 2 if getattr(self, "_shape", None) in rail_shapes.TRACKED_SHAPES else 0
+        n_maze = len(recording_schema.TRACK) if getattr(self, "_shape", None) in rail_shapes.TRACKED_SHAPES else 0
         if self._anchor is None or self._eq is None:
-            return [float("nan")] * (6 + n_maze)
+            return [float("nan")] * (len(recording_schema.ADMITTANCE) + n_maze)
         d = self._eq - self._anchor[0:3, 3]
         out = [round(float(v), 5) for v in d] + [round(float(v), 3) for v in self._step.f_used]
         if n_maze:

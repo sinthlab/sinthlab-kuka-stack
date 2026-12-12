@@ -321,3 +321,107 @@ def test_every_task_has_every_scenario():
     from sinthlab_bringup.helpers import tasks
     for t in tasks.TASKS:
         assert CONFIGS[t.key][0] == t.key and CONFIGS[t.key][2][:len(EVERY)] == EVERY, t.key
+
+
+# ---------------------------------------------------------------- B8: a live change applies from the next trial
+def _live(run, name, value):
+    """A live change from the dashboard, as rclpy takes it: checked, stored in the node at once, applied at the
+    next trial boundary."""
+    from types import SimpleNamespace
+    (result,) = run.node.set_parameters([SimpleNamespace(name=name, value=value)])
+    assert result.successful, result.reason
+
+
+def _parks(run):
+    """The waits at park before each trial's move to the start [s]."""
+    return [c[2] for c in run.sim.calls if c[1] == "park.hold"]
+
+
+@pytest.mark.parametrize("task,name,shipped,new", [("move_rails", "response_timeout_sec", 30.0, 5.0),
+                                                   ("forage", "forage.time_limit_sec", 60.0, 12.0)])
+def test_a_time_limit_changed_mid_trial_applies_from_the_next_trial(monkeypatch, task, name, shipped, new):
+    """Review 2026-12-06, B8: the node stores a live change at once, and the time limit was read from it at the
+    go, so a change made between a trial's start and its go applied to that trial, though the log said
+    "applies from trial N+1"."""
+    run = Run(monkeypatch, task)
+    run.until_marked("at_start", trial=1)
+    _live(run, name, new)
+    run.run_until(lambda: run.trial() >= 3, 300)
+    waited = [round(run.when("response_timeout", k) - run.when("armed", k), 1) for k in (1, 2)]
+    assert waited == [shipped, new]
+
+
+def test_the_early_touch_penalty_changed_mid_trial_applies_from_the_next_trial(monkeypatch):
+    run = Run(monkeypatch, "move_rails")
+    run.sim.hand = early_hand
+    run.until_marked("at_start", trial=1)
+    _live(run, "quiet_gate.penalty_sec", 9.0)
+    run.run_until(lambda: run.trial() >= 3, 120)
+    assert [run.marked("early_touch", k) for k in (1, 2)] == [True, True]
+    assert _parks(run)[1:3] == [2.0 + 5.0, 2.0 + 9.0]      # move_to_park.hold_sec plus the penalty in force
+
+
+def test_the_free_session_movement_limit_changed_mid_session_applies_from_the_next_session(monkeypatch):
+    """quiet_gate.move_m: a session that moved less than it by response_timeout_sec ends. A 2 cm move with the
+    shipped 3 cm: the session ends, although the limit was lowered to 1 cm during it."""
+    run = Run(monkeypatch, "free_move", {"response_timeout_sec": 4.0})
+    run.sim.hand = lambda r: np.array([0.0, 0.02, 0.0]) if responding(r) else None
+    run.until_marked("at_start", trial=1)
+    _live(run, "quiet_gate.move_m", 0.01)
+    run.run_until(lambda: run.trial() >= 2, 60)
+    assert run.marked("response_timeout", 1)
+    run.run_for(10.0)
+    assert not run.marked("response_timeout", 2)            # 2 cm is over the new 1 cm: the session runs on
+
+
+def test_the_park_hold_changed_mid_trial_applies_from_the_next_trial(monkeypatch):
+    run = Run(monkeypatch, "move_rails")
+    run.until_marked("at_start", trial=1)
+    _live(run, "move_to_park.hold_sec", 6.0)
+    run.run_until(lambda: run.trial() >= 3, 300)
+    assert _parks(run)[:3] == [2.0, 6.0, 6.0]
+
+
+# ---------------------------------------------------------------- B2: Pause while Foraging's rewards drain
+def _check_one_trial_loop(run):
+    """Every trial file has one trial_start and one trial_end, trials do not overlap, and the NSP saw
+    trial_start and trial_end alternate."""
+    trials = sorted(run.recorder.trials, key=lambda m: m["trial_index"])
+    for m in trials:
+        tokens = [e["event"] for e in m["events"]]
+        assert tokens.count("trial_start") == 1, (m["trial_index"], tokens)
+        assert tokens.count("trial_end") <= 1, (m["trial_index"], tokens)
+    for a, b in zip(trials, trials[1:]):
+        assert "saved" in a, a["trial_index"]                         # every trial but the last is saved
+        assert b["events"][0]["t"] >= a["saved"] - 1e-9, (a["trial_index"], b["trial_index"])
+    sync = [label for _, _, _, label in run.sim.pulses if label in ("trial_start", "trial_end")]
+    assert all(x != y for x, y in zip(sync, sync[1:])), sync
+
+
+@pytest.mark.parametrize("then", ["resume_at_once", "resume_after_rewards", "stop"])
+def test_pause_while_forage_rewards_drain_keeps_one_trial_loop(monkeypatch, then):
+    """Review 2026-12-06, B2: the next trial waits on a timer for Foraging's queued rewards. Pause in that wait,
+    then Resume, started a second trial loop (the first timer, never destroyed, kept calling begin_trial): two
+    trial_start pulses in a row and a trial file with no trial_end. Pause now treats the wait as Stop does."""
+    run = Run(monkeypatch, "forage", {"reward_pulse.count": 6, "reward_pulse.gap_ms": 900})
+    run.sim.hand = forage_hand
+    run.run_until(lambda: run.node.control._reward_wait is not None, 200)
+    paused_in = run.trial()
+    run.pause()
+    assert run.node.control._reward_wait is None                      # the wait is dropped, as on Stop
+    run.run_for(0.3)
+    if then == "resume_at_once":
+        run.resume()                                                  # the rewards are still draining
+    elif then == "resume_after_rewards":
+        run.run_for(15.0)
+        assert run.trial() == paused_in and run.status().get("held")  # held at park, no new trial
+        run.resume()
+    else:
+        run.stop()
+    if then == "stop":
+        run.run_for(20.0)
+        assert run.trial() == paused_in
+    else:
+        run.run_until(lambda: run.trial() >= paused_in + 2, 200)
+        run.run_for(3.0)
+    _check_one_trial_loop(run)

@@ -37,8 +37,8 @@ from sinthlab_bringup.helpers import outcome_tables, run_stats  # noqa: E402,F40
 from sinthlab_bringup.helpers import standard_cues  # noqa: E402,F401  (for params.py: ex.standard_cues)
 from sinthlab_bringup.helpers import tasks  # noqa: E402
 
-# Where the recordings are: the recorder's save folder (outcome_tables.data_dir: $SINTHLAB_DATA_DIR, else
-# ~/lbr-stack/src/sinthlab-kuka-stack/analysis), whichever checkout this dashboard runs from. ANALYSIS
+# Where the recordings are: the recorder's save folder (outcome_tables.data_dir: $SINTHLAB_DATA_DIR, else the
+# folder for the workspace this dashboard runs from, by the recorder's own rule). ANALYSIS
 # above is this checkout's analysis CODE (validate_recording.py, nwb_export.py).
 DATA = outcome_tables.data_dir()
 
@@ -67,6 +67,7 @@ class Experiment:
     # paradigm only (live_params.PARADIGM_ONLY) are shown only under it.
     paradigms: List[Tuple[str, str]] = field(default_factory=list)
     paradigm_param: str = "paradigm"
+    paradigm_tabs: bool = True         # False: paradigm_param is a Task setting, not tabs (TaskSpec.paradigm_tabs)
     # Parameters fixed by the task itself, not shown in the dashboard (the Color Rule: centre_out.target is
     # always "rule"). The YAML holds them; the node refuses another value.
     hidden: Tuple[str, ...] = ()
@@ -119,7 +120,7 @@ def _experiment(t: tasks.TaskSpec) -> Experiment:
         key=t.key, label=t.label, summary=t.summary, params_yaml=t.params_yaml, node="free_move_orchestrator",
         stiffness_profile=required_profile(t.key), ros_controller="kuka_clik_controller",
         launch_args=dict(_MAZE_LAUNCH), group=t.group, unit=t.unit, paradigms=list(t.paradigms),
-        paradigm_param=t.paradigm_param, hidden=t.hidden, card=t.card, variant=t.variant,
+        paradigm_param=t.paradigm_param, paradigm_tabs=t.paradigm_tabs, hidden=t.hidden, card=t.card, variant=t.variant,
         task_settings=t.task_settings, steps=t.trial_steps)
 
 

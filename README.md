@@ -221,7 +221,7 @@ from the page; stop it with Ctrl-C in its own terminal.
 | `visual_cue.colours.<site>` | `[r, g, b, w]` per cue site |
 | `nsp_sync.enabled`, `nsp_sync.cabinet_ip`, `nsp_sync.trial_start_output`, `nsp_sync.trial_end_output`, `nsp_sync.pulse_width_ms` | [sync pulses to the Blackrock NSP](#sync-to-the-blackrock-nsp): on/off, the cabinet's address (default `172.31.1.147`), the EL2124 output pulsed at trial start and at trial end (1–4, default 1 and 2, different from each other and from `nsp_sync.experiment_start_output`, default 3, which is per-run), and the pulse width (10–5000 ms, default 500) |
 | `haptic.enabled`, `haptic.min_pct`, `haptic.max_pct`, `haptic.ramp_start_m`, `haptic.ramp_full_m` | Cued Reaches Horizontal, Vertical and Rails: the [haptic guidance](#haptic-guidance-and-the-force-sensor): on/off, the strength where the buzz starts and at its strongest (0–100 %, min ≤ max), and the distances to the goal where it starts and reaches full strength (full closer than start) |
-| `reward_pulse.enabled`, `reward_pulse.output`, `reward_pulse.pulse_ms` | the [reward pulse](#reward-pulse) on a successful trial — on/off (default on), the EL2124 output cabled to the reward box (1–4, default 4, different from the `nsp_sync` outputs), and how long the valve stays open (10–5000 ms, default 500) |
+| `reward_pulse.output`, `reward_pulse.pulse_ms` | the [reward pulse](#reward-pulse), sent on every successful trial (there is no off switch): the EL2124 output cabled to the reward box (1–4, default 4, different from the `nsp_sync` outputs), and how long the valve stays open (10–5000 ms, default 500) |
 | `move_to_start.speed_scale`, `move_to_park.speed_scale` | **move speed** (slider, 0.25–2, default 1): time-stretches the move — 0.5 = twice as slow, 2 = twice as fast. **Applies at once** (badge *next move*), from the next move — even within the current trial; a move already under way finishes at its speed. Each change is logged in the trial sidecar's `live_changes`. See [Move speed](#move-speed). |
 
 **Plus, per experiment:**
@@ -1241,8 +1241,12 @@ ring is, the same for the cue and the reward. Every task sends it (default 0.02,
 the POWER note in `end_effector_metro_code/code.py`) to the board when it starts and whenever it is changed
 (Live), into the board's RAM only, so the ring is as bright as the task says whatever it was left at, and the
 value is in each trial's record. Over serial this needs board firmware that answers `GET` (the current
-`code.py`); older firmware replies `ERR` and the log says so. A brightness set in Diagnostics lasts until the
-next run starts.
+`code.py`); older firmware replies `ERR` and the log says so. The rig's board runs it since its reflash on
+2026-12-11 (issue #15), so every task's `visual_cue.brightness` (default 0.02, about 5 of 255) now reaches the
+board at run start and on each change; before, the old firmware refused it and the ring kept whatever brightness
+had been saved on the board over Wi-Fi, so the ring may look dimmer than it used to. The task's setting is what
+counts: the board's saved brightness applies only when `visual_cue.brightness` is 0. A brightness set in
+Diagnostics lasts until the next run starts.
 
 **Quarter-ring states.** The tasks do not flash a cue; they *hold* a
 state on the ring — chosen quarters green for the cue, the whole ring white for a reward (the reward cue,
@@ -1252,8 +1256,10 @@ the same in every task), dark otherwise — on either path. See
 #### Changing what the cue looks like
 
 **On the board, not in ROS**, apart from a per‑event colour (`visual_cue.colours`
-above). Brightness, pattern, segments, duration, rate and the default colour live **on the board** and
-are set over the board's **own Wi‑Fi access point**:
+above) and the brightness, which is the task's (`visual_cue.brightness`, above). Pattern, segments,
+duration, rate and the default colour live **on the board**. Set them from the dashboard's Diagnostics page
+(either path: over serial, the board runs each setting as a `GET` line), or from a laptop on the board's
+**own Wi‑Fi access point**:
 
 1. Join **`KUKA_NEOPIXEL`** from a laptop or phone (the board hosts it; it never joins another
    network). The board is always at **`192.168.4.1`**.
@@ -1264,7 +1270,8 @@ are set over the board's **own Wi‑Fi access point**:
    curl "http://192.168.4.1/config?save=1"   # keep it across reboots
    curl  http://192.168.4.1/status           # read everything back, incl. the live trigger pin
    ```
-3. **`brightness` (0.0–1.0) is not capped in firmware.** At 1.0 the 60‑LED ring can draw up to
+3. **`brightness` (0.0–1.0) on the board is used only by a task whose `visual_cue.brightness` is 0**; every
+   other run sends its own. It is not capped in firmware. At 1.0 the 60‑LED ring can draw up to
    **~4.8 A at 5 V**; the default `0.2` is a conservative starting point, not a measured limit for
    your build. Before raising it, check the converter rating, the 5 V wiring gauge, that 5 V is
    injected at all four quarter‑ring joints, and the temperature inside the casing — the effector
@@ -1273,8 +1280,8 @@ are set over the board's **own Wi‑Fi access point**:
    the per‑colour current table.
 
 The split is deliberate: each cue says *when*, and the board — already configured by hand — decides
-*what*. A cue adds only a colour per event: pattern, duration and brightness stay a commissioning
-step.
+*what*. A cue adds only a colour per event: pattern and duration stay a commissioning step, and the
+brightness is each task's setting.
 
 > **Full settings reference, wiring, patterns, and the commissioning order are in
 > [`end_effector_metro_code/README.md`](end_effector_metro_code/README.md).**
@@ -1610,17 +1617,16 @@ runs until Stop, so it never sends one: set a session length to reward it.
 
 It is independent of `nsp_sync.enabled` and uses the same `nsp_sync.cabinet_ip`. Each reward is logged
 (*Reward: PULSE 4 500 (SYNC 4, valve open 500 ms) on goal.*). The settings are the `reward_pulse`
-block of every experiment YAML, all live:
+block of every experiment YAML, all live. Every successful outcome sends the pulse; there is no switch to turn it off:
 
 | Parameter | Default | Meaning |
 |---|---|---|
-| `reward_pulse.enabled` | `true` | send the reward pulse on a successful trial |
 | `reward_pulse.output` | `4` | EL2124 output (front jack SYNC 1–4) cabled to the reward box's NSP jack; must differ from the `nsp_sync` outputs |
 | `reward_pulse.pulse_ms` | `500` | how long the valve stays open, 10–5000 ms |
 | `reward_pulse.count` | `1` | pulses per reward: more than 1 gives a burst of separate drops, each `pulse_ms` long |
 | `reward_pulse.gap_ms` | `300` | closed valve between a burst's pulses, 100–5000 ms (pulses must not touch: the cabinet stretches a pulse that is still high into one long opening) |
 
-**The reward tone goes with the pulse.** Every task hands its reward tone to the reward (`ExperimentControl.set_reward_tone`), which starts it in the same step that sends the reward's first pulse: the tone is queued, then the pulse is sent, well under a millisecond apart, in every task. A reward that waits for the one before it (two Foraging zones close together) gets its tone when its pulse goes. A burst plays one tone, with its first pulse. A reward not given (`reward_pulse.enabled` off, or after Stop, which also cancels pulses not yet sent) plays no tone. The tone is queued first because its path (the Windows audio player) is the slower one; the log gives the gap that remains for each reward (*Reward tone on reach: started N ms after its pulse was commanded (the Windows player's START).*), the player's own estimate of when the sound began.
+**The reward tone goes with the pulse.** Every task hands its reward tone to the reward (`ExperimentControl.set_reward_tone`), which starts it in the same step that sends the reward's first pulse: the tone is queued, then the pulse is sent, well under a millisecond apart, in every task. A reward that waits for the one before it (two Foraging zones close together) gets its tone when its pulse goes. A burst plays one tone, with its first pulse. A reward not given (after Stop, which also cancels pulses not yet sent) plays no tone. The tone is queued first because its path (the Windows audio player) is the slower one; the log gives the gap that remains for each reward (*Reward tone on reach: started N ms after its pulse was commanded (the Windows player's START).*), the player's own estimate of when the sound began.
 
 **Calibrating the reward: milliseconds to microlitres.** `pulse_ms` is a time, not a volume.
 [`analysis/reward_calibration.py`](analysis/reward_calibration.py) measures the conversion. It sends the
@@ -1659,7 +1665,7 @@ Pause lets an earned burst finish). Commanded is not proof the valve opened: the
 a README saying what was measured. The dashboard (`experiment_ctrl_gui/reward_volume.py`) reads the newest
 folder: every task's Reward section shows mL per reward (⚠ outside the calibrated widths, or for a burst
 whose gap differs from its calibration), can set the valve time from a volume, and the Run monitor shows the
-juice given and the rate per hour. A reward with no calibration for its pulse count makes the juice
+juice given and the rate per hour. The volume for a width is one rule everywhere (`reward_calibration.volume_for` in Python, `profileVolume` in `static/juice.js`, tested against one table of cases): the profile's model inside the calibrated widths, and outside them an extrapolation from the calibrated end along the least-squares line's slope (`slope_ul_per_ms`, for `interp` profiles too, not the end segment's), never a clamp (more valve time gives more juice). 0 ms or less is 0 (no pulse). A reward with no calibration for its pulse count makes the juice
 `unknown`; a run that mixes calibrated and uncalibrated rewards shows the calibrated subtotal (`≥`), and the
 copied summary says how many rewards it covers. A burst whose gap differs from its calibration's is marked `≈`. Current: `2026-11-23_gravity_reservoir`, provisional (the gravity-fed
 reservoir's flow falls as it empties, ±10 %): about 0.78–1.69 mL for one pulse of 100–400 ms, and every
@@ -1732,9 +1738,7 @@ are different subjects, and `0`, `False` or `null` are IDs like any other. The d
 `start_id:=<id>`, which the recorder writes into the run folder (`run_launch.json`) so the dashboard finds
 this run's folder and no other; from a terminal it is left out.
 
-**The data folder** is `~/lbr-stack/src/sinthlab-kuka-stack/analysis`, or `$SINTHLAB_DATA_DIR` if set,
-for the recorder and the dashboard alike, so a dashboard started from a test checkout (`~/lbr-test`)
-still finds the runs.
+**The data folder** is the same for the recorder and the dashboard (`outcome_tables.data_dir`): `$SINTHLAB_DATA_DIR` if set, which `kuka` sets for every dashboard it starts (`~/lbr-stack/src/sinthlab-kuka-stack/analysis` for `kuka main`, `~/lbr-test-full/test-recordings` for `kuka test`). Without it, a launch from a terminal follows the workspace it runs from, by the same rule: production's workspace (`$KUKA_MAIN_WS`, else `~/lbr-stack`, as `kuka` picks it) records into its checkout's `analysis/`, any other workspace into `<workspace>/test-recordings`, and a plain checkout outside a workspace into its own `analysis/`. A launch outside production's workspace never records into production's folder.
 
 #### A run's numbers, defined once
 
@@ -1851,7 +1855,7 @@ written (rows follow `lbr_state`, ~100 Hz); a repeated `fsr_t_ms` is the same sa
 |---|---|---|
 | `fsr_raw` | 0–65535 | The FSR divider on the board's A2 (`AnalogIn.value`). Higher = more force; uncalibrated. |
 | `fsr_t_ms` | ms | The board's own clock when that sample was taken. |
-| `fsr_age_ms` | ms | How long before this row the sample arrived on the ROS computer. Growing values mean the stream stopped. |
+| `fsr_age_ms` | ms | How long before this row the sample arrived on the ROS computer. Growing values mean the stream stopped: once the sample is older than 5 sample periods (at least 0.1 s), `fsr_raw`, `fsr_t_ms` and `haptic_pct` are blank and only this column is written. |
 | `haptic_pct` | % | The haptic strength the board was driving **at that sample**: mask or model motor leakage with it. |
 
 All four are blank (`nan`) until the first sample arrives.
@@ -1929,7 +1933,7 @@ complete on disk (it ends at park) but carries `stop_requested` and lacks the ev
 ```bash
 python3 plot_trajectory.py                                        # newest trial, in a window
 python3 plot_trajectory.py --folder 20260924_M1_maze-gen_101500 # every trial of one run, overlaid
-python3 plot_trajectory.py --file 20260924_M1_maze-gen_101500/robot_trajectory_20260924_101512.csv
+python3 plot_trajectory.py --file 20260924_M1_maze-gen_101500/robot_trajectory_20260924_101512_001.csv
 python3 plot_trajectory.py --folder <run> --save run.png          # static image of the final frame
 python3 plot_trajectory.py --file <trial.csv> --save trial.gif    # animated GIF of the 3-D path
 ```
@@ -1966,8 +1970,8 @@ python3 retime_gif.py trial.gif 57 -o synced.gif   # make it play in exactly 57.
 
 ```python
 import csv, json
-rows = list(csv.DictReader(open("20260923_M1_free-move_160523/robot_trajectory_20260923_160541.csv")))
-meta = json.load(open("20260923_M1_free-move_160523/robot_trajectory_20260923_160541.meta.json"))
+rows = list(csv.DictReader(open("20260923_M1_free-move_160523/robot_trajectory_20260923_160541_002.csv")))
+meta = json.load(open("20260923_M1_free-move_160523/robot_trajectory_20260923_160541_002.meta.json"))
 events = meta["events"]            # precise event times (wall, ROS and cabinet clock)
 params = meta["params"]            # every parameter this trial ran with
 ```
@@ -1982,13 +1986,13 @@ Each launch gets a folder named `YYYYMMDD_subject_task_HHMMSS`, using the rig’
 ```
 analysis/
   20260923_M1_free-move_160523/
-      robot_trajectory_20260923_160523.csv
-      robot_trajectory_20260923_160523.meta.json
-      robot_trajectory_20260923_160541.csv
+      robot_trajectory_20260923_160523_001.csv
+      robot_trajectory_20260923_160523_001.meta.json
+      robot_trajectory_20260923_160541_002.csv
       ...
 ```
 
-The subject comes from the dashboard or the `subject:=` launch argument. A launch without a subject uses `unknown`. Task names use hyphens between words, such as `color-rule` and `n-choice`. Launches with the same name in the same second get a suffix such as `-02`. Each folder holds one CSV and one JSON sidecar per trial, and `run_launch.json`: the subject, task and start time, and the dashboard's Start id (`null` for a launch from a terminal).
+The subject comes from the dashboard or the `subject:=` launch argument. A launch without a subject uses `unknown`. Task names use hyphens between words, such as `color-rule` and `n-choice`. Launches with the same name in the same second get a suffix such as `-02`. Each folder holds one CSV and one JSON sidecar per trial, named by the trial's start time and its number (recordings before December 2026 have the time only); a trial's files are created new, never over an existing name (a second start of the same trial in the same second gets `_2`, which sorts after the first), and the sidecar is written whole each time (a temporary file, then swapped in), so a run stopped mid-write leaves a readable sidecar. The folder also holds `run_launch.json`: the subject, task and start time, and the dashboard's Start id (`null` for a launch from a terminal).
 
 **All of it is gitignored** (run folders and any loose `analysis/*.csv` / `*.meta.json`). Recorded data is never version-controlled.
 

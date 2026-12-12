@@ -19,7 +19,8 @@ SHAPES (each a dict, positions in the base frame [m]):
     vcyl     c: [x, y], r: a vertical cylinder -- a circle in the top view
     zline    z: a height (the floor and its trip line) -- the front view only
     marker   p, r: a point with a radius (start, goal, rail end)
-Each also has role (how it is drawn), label and, where the view lights it, id.
+Each also has role (how it is drawn), label and, where the view lights it, id; a shape of one route of several
+(Chained Reaches' legs and goals) has route, and the page draws only this trial's route in full.
 
 Which shapes a task has: its drawing (DRAWINGS below), named in its file in sinthlab_bringup/helpers/tasks/
 (TaskSpec.live_view); the floor, the start and the safety distance are every task's.
@@ -278,7 +279,9 @@ def _arena(p, a, add) -> None:
 
 
 def _chain(p, a, add) -> None:
-    """Chained Reaches: the box, and every corner and goal a trial can use."""
+    """Chained Reaches: the box, and every corner and goal a trial can use. Each leg and goal carries its route
+    (`first`, or `first-turn` as the trial's target names it), so the page draws this trial's route in full and the
+    others faint and unlabelled (rig results 2026-12-07, follow-up 9)."""
     if not _box(p, a, add):
         return
     try:
@@ -289,13 +292,14 @@ def _chain(p, a, add) -> None:
         if first not in chain_reach.DIRECTIONS:
             continue
         corner = a + free_reach.to_base(s.leg_m * free_reach.unit(first))
-        add({"kind": "seg", "a": a.tolist(), "b": corner.tolist(), "role": "guide", "label": f"leg 1 {first}"})
+        add({"kind": "seg", "a": a.tolist(), "b": corner.tolist(), "role": "guide", "label": f"leg 1 {first}",
+             "route": first})
         for turn in chain_reach.TURNS[first]:
             end = corner + free_reach.to_base(s.leg_m * free_reach.unit(turn))
             add({"kind": "seg", "a": corner.tolist(), "b": end.tolist(), "role": "guide",
-                 "label": f"{first} then {turn}"})
+                 "label": f"{first} then {turn}", "route": f"{first}-{turn}"})
             add({"kind": "marker", "p": end.tolist(), "r": 0.006, "role": "end",
-                 "id": f"end:{first}-{turn}", "label": f"{first}-{turn} goal"})
+                 "id": f"end:{first}-{turn}", "label": f"{first}-{turn}", "route": f"{first}-{turn}"})
 
 
 def _free_reach(p, a, add) -> None:

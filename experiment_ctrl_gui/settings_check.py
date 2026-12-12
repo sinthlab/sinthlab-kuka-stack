@@ -3,8 +3,10 @@ live change during a run.
 
 Each check says when it runs. Start runs them all, first problem first. An edit (Task, Per-run and All settings
 tabs) and a live change run theirs on the values with the change applied, and are refused only when the change
-makes a new problem: one that was already there (a profile saved since, a settings file edited) is left for Start
-to refuse, so it never blocks an unrelated edit.
+makes a new problem: a check that already failed before it (a profile saved since, a settings file edited) is left
+for Start to refuse, so it never blocks an unrelated edit, nor a step toward fixing it (Foraging's zones that do not
+fit: 5 to 4 zones still does not fit, and its message names the count, so problems are compared by check name, not
+by their words).
 
     problem(key, values, when, subject, before)   the first problem, or None
     problems(key, values, when, subject)          every check's problem, [(check, reason)]
@@ -74,13 +76,13 @@ def problems(key: str, values: Dict[str, object], when: str, subject: str = "",
 def problem(key: str, values: Dict[str, object], when: str, subject: str = "",
             before: Optional[Dict[str, object]] = None) -> Optional[str]:
     """The first problem with `values` (the task's, with the change applied), or None. At Start, the reason says
-    what to do. For an edit or a live change, `before` (the values without the change) lets a problem that was
-    already there, word for word, pass."""
+    what to do. For an edit or a live change, `before` (the values without the change) lets a check that already
+    failed there pass, whatever its message says now."""
     changed = None if before is None else [n for n in values if before.get(n) != values[n]]
     found = problems(key, values, when, subject, changed)
     if when != START and before is not None and found:
-        old = problems(key, before, when, subject, changed)
-        found = [p for p in found if p not in old]
+        failing = {name for name, _ in problems(key, before, when, subject, changed)}
+        found = [(name, reason) for name, reason in found if name not in failing]
     if not found:
         return None
     name, reason = found[0]
