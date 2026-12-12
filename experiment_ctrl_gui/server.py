@@ -53,7 +53,7 @@ from sinthlab_bringup.helpers import stiffness_profiles  # noqa: E402
 from sinthlab_bringup.helpers import run_identity  # noqa: E402
 import valve  # noqa: E402
 from postprocess import PostProcessor  # noqa: E402
-from runner import LaunchRunner  # noqa: E402
+from runner import CLEAN_EXIT_CODES, LaunchRunner  # noqa: E402
 from session_history import SessionHistory  # noqa: E402
 
 STATIC = HERE / "static"
@@ -320,6 +320,8 @@ class App:
         return {
             "runner": {"state": r.state, "experiment": r.experiment, "started_at": r.started_at,
                        "exit_code": r.exit_code, "command": r.command, "params_file": r.params_file,
+                       "exit_failed": r.exit_code is not None and r.exit_code not in CLEAN_EXIT_CODES,
+                       "forced": r.forced,         # Stop needed SIGTERM or SIGKILL: did not stop cleanly
                        "log_path": str(r.log_path) if r.log_path else None},
             "ros": {"available": self.bridge.available, "reason": self.bridge.reason, "demo": self.demo},
             "status": status,
