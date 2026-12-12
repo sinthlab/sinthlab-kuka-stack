@@ -51,6 +51,7 @@ CONFIGS = {
     "chained_reach.free": ("chained_reach", {"chain.mode": "free"}, ("reach",)),
     "n_choice": ("n_choice", {}, EVERY),
     "n_choice.4": ("n_choice", {"free_move.ray_layout": "4"}, ("reach",)),
+    "n_choice.4_rotated": ("n_choice", {"free_move.ray_layout": "4", "free_move.ray_rotated": True}, ("reach",)),
     "maze_gen": ("maze_gen", {}, EVERY),
     "forage": ("forage", {}, EVERY),
     "forage.3d": ("forage", {"free_move.rail_axis": "none"}, ("reach",)),
@@ -94,7 +95,8 @@ def reach_hand(task):
         def ray(run):
             if not responding(run):
                 return None
-            deg = rail_shapes.layout_degs(run.node.get_parameter("free_move.ray_layout").value)[0]
+            get = lambda name: run.node.get_parameter(name).value   # noqa: E731
+            deg = rail_shapes.layout_degs(get("free_move.ray_layout"), get("free_move.ray_rotated"))[0]
             return rail_shapes.frontal_dir(deg) * FAR
         return ray
     if task == "chained_reach":

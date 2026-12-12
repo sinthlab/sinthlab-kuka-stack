@@ -3,7 +3,7 @@
 
 The arm is held to an asterisk of straight rails from the start, in the plane facing the monkey
 (free_move.rail_axis rays; free_move.ray_layout rails, 2-8, evenly spaced; free_move.ray_length_m;
-helpers/rail_shapes.py). ONE CHOICE
+free_move.ray_rotated turns them by 180/n deg; helpers/rail_shapes.py). ONE CHOICE
 PER TRIAL: at the go cue the whole ring lights (no cue: nothing says which direction is best), and the
 trial ends when the arm reaches the end of a ray (within n_choice.end_tol_m). That direction pays with its
 current probability; then it depletes and the others recover (helpers/bandit_schedule.py).
@@ -14,7 +14,8 @@ probability before the choice. No choice within response_timeout_sec ends the tr
 
 It only watches and reports: the motion is the admittance's.
 
-Parameters (all live, from the next trial; the asterisk itself is per-run):
+Parameters (all live, from the next trial; the asterisk itself is per-run, except free_move.ray_rotated, which is
+live: turning it gives new directions, so their probabilities start again as at the run's start, n_choice.start):
     n_choice.end_tol_m   float  this close to a ray's end counts as choosing it [m]
     n_choice.p_max       float  the highest probability a direction recovers to
     n_choice.p_min       float  the lowest it depletes to
@@ -41,22 +42,32 @@ class NChoiceMonitor:
         self._node = node
         self._adm = admittance
         self._p = param_prefix + "."
-        degs, self._length = admittance.rays()
-        if not degs:
+        self._degs, self._length = admittance.rays()
+        if not self._degs:
             raise ValueError("the N-choice task needs free_move.rail_axis: rays (an asterisk of rails)")
-        self.names = [rail_shapes.direction_name(a) for a in degs]
         self._on_choice: Optional[Callable[[str, bool], None]] = None
-        n, p = node, self._p
-        self._bandit = DepletingBandit(self.names, float(get_required_param(n, p + "p_max")),
-                                       float(get_required_param(n, p + "p_min")),
-                                       float(get_required_param(n, p + "deplete")),
-                                       float(get_required_param(n, p + "recover")),
-                                       str(get_required_param(n, p + "start")).strip().lower())
+        self._start = str(get_required_param(node, self._p + "start")).strip().lower()   # read at the run's start
+        self._new_bandit()
         self.reload()
         node.create_timer(1.0 / RATE_HZ, self._tick)
 
+    def _new_bandit(self) -> None:
+        """Every direction of the asterisk in force, at its starting probability (n_choice.start)."""
+        n, p = self._node, self._p
+        self.names = [rail_shapes.direction_name(a) for a in self._degs]
+        self._bandit = DepletingBandit(self.names, float(get_required_param(n, p + "p_max")),
+                                       float(get_required_param(n, p + "p_min")),
+                                       float(get_required_param(n, p + "deplete")),
+                                       float(get_required_param(n, p + "recover")), self._start)
+
     def reload(self) -> None:
         n, p = self._node, self._p
+        degs, _ = self._adm.rays()          # the admittance reloads first: free_move.ray_rotated may have turned them
+        if degs != self._degs:
+            self._degs = degs
+            self._new_bandit()
+            n.get_logger().info("N-choice: the rails turned (free_move.ray_rotated); every direction's reward "
+                                f"probability starts again ({self._start}).")
         self._end_tol = float(get_required_param(n, p + "end_tol_m"))
         self._bandit.configure(float(get_required_param(n, p + "p_max")), float(get_required_param(n, p + "p_min")),
                                float(get_required_param(n, p + "deplete")), float(get_required_param(n, p + "recover")))

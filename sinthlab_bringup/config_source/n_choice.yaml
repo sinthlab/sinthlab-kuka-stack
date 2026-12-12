@@ -17,10 +17,13 @@
     # monkey, HOW MANY picked per run in the Task settings (free_move.ray_layout, 2-8), always EVENLY SPACED (360/n
     # apart) so no two choices are closer than any others: 2 = left, right; 3 = down and two at 30 deg above
     # level (recorded as down, 30deg, 150deg); 4 = the cross; 8 = every compass direction. Start with 2 and
-    # add choices over sessions. ONE CHOICE PER TRIAL: at the go cue the whole ring flashes green for about
-    # 300 ms and goes dark as the go tone plays (nothing says which direction is best); the
-    # trial ends when the arm reaches the end of a rail. That direction pays with its current probability,
-    # which then falls, while every other direction's recovers (the n_choice block; helpers/bandit_schedule.py).
+    # add choices over sessions. free_move.ray_rotated turns the whole asterisk by half a step (180/n deg),
+    # keeping its left-right mirror symmetry: 2 = up, down; 3 = up and two at 30 deg below level (an
+    # upside-down Y); 4 = the diagonals (an X). Live: both orientations are checked at the run's start.
+    # ONE CHOICE PER TRIAL: at the go cue the whole ring flashes green for about 300 ms and goes dark as the
+    # go tone plays (nothing says which direction is best); the trial ends when the arm reaches the end of a
+    # rail. That direction pays with its current probability, which then falls, while every other
+    # direction's recovers (the n_choice block; helpers/bandit_schedule.py).
     # He has to track which directions are paying from his own rewards.
     #
     # HOW: the free-move admittance on the asterisk (actions/admittance_move.py, helpers/rail_shapes.py):
@@ -69,6 +72,7 @@
       # @shared free_move.damping_ns_per_m..smartpad_stiffness_n_per_m
       rail_axis: "rays"  # the asterisk: straight rails from the start in the frontal plane (helpers/rail_shapes.py). Per-run
       ray_layout: "2"  # how many choices (Number of choices, a Task setting), 2-8, evenly spaced: even numbers start at right, odd ones straight down (helpers/rail_shapes.layout_degs). Quoted: a string. Per-run
+      ray_rotated: false  # turn every rail by half a step, 180/n deg: 2 vertical, 3 an upside-down Y, 4 an X (helpers/rail_shapes.layout_degs). Live: the probabilities start again
       ray_length_m: 0.07  # every rail's length from the start [m]: the lowest end keeps the apple bottom at 0.90 m. Per-run
       debug_log_enabled: false  # print force, speed and position twice a second while moving
       debug_log_rate_hz: 2.0  # how often that line prints [Hz]

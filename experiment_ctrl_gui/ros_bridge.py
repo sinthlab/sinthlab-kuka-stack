@@ -555,8 +555,9 @@ class DemoBridge:
             elif "n_choice.p_max" in self._effective:
                 # N-choice: a simulated chooser that prefers directions that have been paying.
                 e = self._effective
-                if self._bandit is None:
-                    names = [direction_name(a) for a in layout_degs(self._params.get("free_move.ray_layout", "4"))]
+                names = [direction_name(a) for a in layout_degs(self._params.get("free_move.ray_layout", "4"),
+                                                                e.get("free_move.ray_rotated", False))]
+                if self._bandit is None or self._bandit.names != names:     # first trial, or the rails turned (live)
                     self._bandit = DepletingBandit(names, start=str(e.get("n_choice.start", "full")))
                 self._bandit.configure(float(e["n_choice.p_max"]), float(e.get("n_choice.p_min", 0.1)),
                                        float(e.get("n_choice.deplete", 0.3)), float(e.get("n_choice.recover", 0.1)))

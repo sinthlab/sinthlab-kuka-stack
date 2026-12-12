@@ -137,8 +137,8 @@ def setup_problem(params: dict, fk: Callable, grid=None) -> Optional[str]:
     if axis == "maze" and "maze.depth_m" in params:               # the generated maze: its whole area, as a box
         return room(z0 - float(params["maze.depth_m"]), "the maze's lowest row")
     if str(params.get("free_move.rail_axis", "none")) == "rays":   # N-choice: every rail reachable, and the lowest end
-        from sinthlab_bringup.helpers.rail_shapes import layout_degs
-        degs = layout_degs(params["free_move.ray_layout"])
+        from sinthlab_bringup.helpers.rail_shapes import both_orientations
+        degs = both_orientations(params["free_move.ray_layout"])   # in either orientation: ray_rotated is live
         low = min(float(np.sin(np.radians(a))) for a in degs)
         return room(z0 + low * float(params["free_move.ray_length_m"]), "the lowest rail's end")
     return None

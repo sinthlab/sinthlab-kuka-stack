@@ -271,7 +271,7 @@ def reach_notes(reach: Dict[str, float], context: Dict[str, object]) -> Dict[str
     length = context.get("free_move.ray_length_m")
     if isinstance(length, (int, float)):
         try:
-            degs = layout_degs(context.get("free_move.ray_layout"))
+            degs = layout_degs(context.get("free_move.ray_layout"), context.get("free_move.ray_rotated", False))
         except ValueError:
             degs = []
         short = [(d, _ray_reach(d, left, right, down, up)) for d in degs]
