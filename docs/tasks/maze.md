@@ -20,7 +20,7 @@ Before trial 1, the SmartPad app has left the arm at the maze's park (elbow posi
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec` (2 s), moves to the start pose (`at_start`) and hands over to the CLIK (`fixture_active`).
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch tone (220 Hz, 0.8 s), yellow flashes, no juice, a quick park and a penalty wait. The window counts only fresh, valid robot-state readings; without them it waits (`quiet_state_wait`, then `quiet_state_ok`).
-3. **The go.** The whole ring lights green for about 0.3 s, then goes dark as the go tone plays (`cue_go`; 1500 Hz, 0.8 s, the same in every task: root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). The response clock starts (`armed`).
+3. **The go.** The whole ring lights green, then the go tone plays (`cue_go`; 1500 Hz, 0.8 s, the same in every task: root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). The green stays lit until the arm has moved 1 cm (`cue_off`; `ring_cue.off_at: move`, as in every task but Foraging). The response clock starts (`armed`).
 4. **The search.** The free-move admittance holds the arm to the maze's rails. The arm moves at the push, but along a rail only the force along it counts, so leaning on a wall does nothing. Within 2 cm of a junction or a sharp corner the whole push in the plane counts, and at a junction the arm carries on into the branch he pushes toward. Every vertical leg goes down, never up.
 5. **A fork** is a T: the leg he comes down ends in a wall and he must push left or right. A push straight into the head of the T is held there. With `maze.junction_room` the head of the T is an open area he can move about in. Entering dead end k marks `maze_branch` k, reaching its end `dead_end` k (at least 5 mm further in than where he entered it), and coming back out `maze_route` k. A dead end costs time; nothing else.
 6. **The goal**, within `maze.end_tol_m` (1 cm) of the route's end: `goal`. The reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white. The arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`, 1.25), taking the apple from his hand whether or not he lets go (`snatch`). The ring goes dark as the arm leaves; the reward tone plays on.
@@ -147,6 +147,7 @@ The start is the end-effector pose at about (0.38, 0.01, 1.03) m (`move_to_start
 
 - Open: the tool's load data. On 2026-12-02, ROS taking over at the elbow-positive park read 2.2 Nm on A2 at rest, over the StateGuard's external-torque limit of 2 Nm at the time, and was refused. Since #39 every maze run hands over there, and since 2026-12-04 both stacks run the limit at 4.0 Nm ([install step](../../README.md#fri-torque-limit)), so the handover passes. Whether the tool's load data explain the 2.2 Nm at rest is for Navin to check.
 - Open: where the maze sits in training, and the criterion for adding turns and forks.
+- 2026-12-11 (Zach, 2026-12-07): the go cue stays lit until the reach starts, in every task but Foraging (`ring_cue.off_at: move`, now a standard cue: fixed, and checked by CI in every task YAML), so a monkey who looked away still sees it and green comes to mean go. It used to go dark at the go tone here.
 - 2026-12-05: **Fixed rails** (`maze`, Navin Modi's six-rail maze on the CLIK fixture) archived with Apple Pluck and Restricted Plane; the generated maze is the only maze (Zach). The full earlier page, both variants, is [archive/legacy_tasks/docs/tasks/maze.md](../../archive/legacy_tasks/docs/tasks/maze.md).
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04, #40: the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together (Zach).
@@ -178,7 +179,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 54 live, 64 per-run |
+| Settings | 53 live, 64 per-run |
 
 #### On the front page (Task tab)
 
@@ -216,7 +217,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (54)</summary>
+<summary>All live settings (53)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -272,7 +273,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"go"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | the whole ring, 0-3 |
 
 </details>
