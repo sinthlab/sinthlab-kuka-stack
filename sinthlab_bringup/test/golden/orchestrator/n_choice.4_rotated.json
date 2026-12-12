@@ -12,8 +12,8 @@
      [4.565, "cue_visual_ack", 2.0],
      [4.865, "cue_go", null],
      [4.87, "cue_audio_start", null],
-     [4.87, "cue_visual_off", 2.0],
      [4.87, "armed", null],
+     [4.975, "cue_off", 0.01],
      [5.18, "choice", "up-right"],
      [5.18, "trial_end", 1],
      [5.18, "snatch_wait", 0.5],
@@ -103,8 +103,8 @@
   "cues": [
    [3.0, "ring_off", "/off"],
    [4.56, "go_1_preview", "/segments?factor=4&colors=0,255,0,0.0,255,0,0.0,255,0,0.0,255,0,0"],
-   [4.865, "go_1_release", "/off"],
    [4.865, "tone", "audio_cue_play"],
+   [4.975, "ring_off", "/off"],
    [5.18, "tone", "audio_cue_reward"],
    [5.18, "ring_reward", "/segments?factor=4&colors=0,0,0,255.0,0,0,255.0,0,0,255.0,0,0,255"],
    [5.68, "ring_off", "/off"]
