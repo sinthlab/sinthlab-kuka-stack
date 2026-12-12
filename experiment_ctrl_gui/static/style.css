@@ -618,8 +618,10 @@ table.hist tr.sel td { background: color-mix(in srgb, var(--accent) 8%, transpar
 .sweep-box table.batches { margin-top: 10px; }
 .fit-grid { margin-top: 10px; }
 
-/* ---------- the generated maze's drawing (Task view) ---------- */
-.maze-preview { margin: 4px 0 10px; }
+/* ---------- the generated maze's design (the view card, maze.js) ---------- */
+.maze-in > summary { cursor: pointer; font-weight: 600; font-size: 13px; }   /* as the live view's */
+.maze-in:not(.hidden) + .live-in { margin-top: 10px; }
+.maze-preview { margin: 8px 0 4px; }
 .maze-svg svg { display: block; width: 100%; max-width: 460px; height: auto; background: var(--panel-2); border: 1px solid var(--line); border-radius: 8px; }
 .maze-svg.warn { color: var(--warn); }
 .maze-cap { margin: 4px 0 6px; }
