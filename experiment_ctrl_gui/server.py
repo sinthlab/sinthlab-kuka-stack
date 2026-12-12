@@ -343,6 +343,15 @@ class App:
         pending = self._pending
         return {"key": pending["key"], "task": pending["label"], "message": pending["message"]} if pending else None
 
+    def check_not_waiting(self, key: str) -> None:
+        """A Start waiting for the SmartPad app launches with the settings it had when Start was pressed checked
+        again (_watch_pending): an edit made meanwhile would go into that run unseen. Refused until it launches
+        or Cancel start drops it."""
+        pending = self._pending
+        if pending and pending["key"] == key:
+            raise RuntimeError(f"{pending['label']} is waiting for Use on the SmartPad: its settings are locked "
+                               f"until it starts. Press Cancel start to change them.")
+
     def _smartpad_app(self) -> Optional[dict]:
         """For the checklist: what the SmartPad app last reported on smartpad_sender.STATUS_PORT. None in demo."""
         if self.app_status is None:
@@ -1362,6 +1371,7 @@ def make_handler(app: App):
                 p = app.params[key]
                 if app.runner.running() and app.runner.experiment == key:
                     raise RuntimeError("Stop the experiment before editing the start pose.")
+                app.check_not_waiting(key)
                 q, report = kinematics.start_for_height(float(body["height_m"]), p.current())
                 value = app.edit_params(p, ex.START_POSE, q)
                 app.runner.emit(f"Start height {float(body['height_m']):.3f} m -> {ex.START_POSE} = {value}: "
@@ -1374,6 +1384,7 @@ def make_handler(app: App):
                 p = app.params[key]
                 if app.runner.running() and app.runner.experiment == key:
                     raise RuntimeError("per-run parameters are locked while this experiment runs")
+                app.check_not_waiting(key)
                 if len(parts) > 4 and parts[4] == "reset":
                     if p.live_edits:
                         old_live = dict(p.live_edits)

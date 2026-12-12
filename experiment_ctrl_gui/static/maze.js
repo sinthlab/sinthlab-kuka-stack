@@ -30,12 +30,13 @@ function mazePreview(mode) {
   box.querySelector('[data-maze="today"]').title = `Back to today's maze for this monkey ${when} (maze number 0)`;
   box.querySelector('[data-maze="new"]').onclick = () => setParam("maze.seed", 100000 + Math.floor(Math.random() * 900000));
   box.querySelector('[data-maze="today"]').onclick = () => setParam("maze.seed", 0);
+  box.querySelector('[data-maze="new"]').disabled = mode === "waiting";      // a Start waits for Use: settings locked
   api(`/api/maze/${S.selected}`).then((m) => {
     const svg = box.querySelector(".maze-svg"), cap = box.querySelector(".maze-cap");
     if (!m.maze) { svg.className = "maze-svg small warn"; svg.textContent = m.error || "No maze"; $("#maze-sub").textContent = ""; return; }
     const d = m.maze;
     svg.className = "maze-svg"; svg.innerHTML = mazeSvg(d);
-    box.querySelector('[data-maze="today"]').disabled = d.todays;
+    box.querySelector('[data-maze="today"]').disabled = d.todays || mode === "waiting";
     cap.textContent = [`Route ${(d.route_len_m * 100).toFixed(0)} cm`, `${d.turns} turn${d.turns === 1 ? "" : "s"}`,
       `${d.forks} fork${d.forks === 1 ? "" : "s"}`, d.radius > 0 ? `corners ${(d.radius * 100).toFixed(1)} cm` : "sharp corners",
       ...((d.rooms || []).length ? ["room at the forks"] : []),
