@@ -24,9 +24,10 @@ import math
 import time
 from typing import Callable, List, Optional, Tuple
 
+from sinthlab_bringup.helpers import recording_schema
 from sinthlab_bringup.helpers.node_utils import get_required_param
 
-RECORD_HEADER = ["fsr_raw", "fsr_t_ms", "fsr_age_ms", "haptic_pct"]
+RECORD_HEADER = recording_schema.FSR       # the columns, defined with the rest of the trial file's
 STALE_PERIODS = 5          # a sample this many periods old means the stream has stopped...
 STALE_MIN_SEC = 0.1        # ...but never less than this (serial jitter at high rates)
 

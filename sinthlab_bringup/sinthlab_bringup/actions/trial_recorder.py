@@ -51,21 +51,13 @@ from rclpy.node import Node as rclpyNode
 
 from lbr_fri_idl.msg import LBRState
 from sinthlab_bringup.helpers import outcome_tables, run_identity
+from sinthlab_bringup.helpers.recording_schema import CORE as CORE_HEADER, SCHEMA_VERSION  # noqa: F401
 from sinthlab_bringup.helpers.node_utils import get_launch_param
 from sinthlab_bringup.helpers.smartpad_link import SmartPadLink
 
-# Core schema, in file order. Experiment columns are appended after these -- never substituted, so
-# one loader reads every experiment. See README.md section 7, Data Collected §4 and §11.
-CORE_HEADER = (
-    ["t", "t_wall", "t_ros", "fri_s", "fri_ns"]
-    + ["x", "y", "z", "qx", "qy", "qz", "qw"]
-    + [f"meas_A{i}" for i in range(1, 8)]
-    + [f"cmd_A{i}" for i in range(1, 8)]
-    + [f"ext_A{i}" for i in range(1, 8)]
-    + ["tracking", "session", "quality", "safety", "drive", "control"]
-    + ["event", "event_arg"]
-)
-SCHEMA_VERSION = 1
+# The core columns (CORE_HEADER) and the schema version are in helpers/recording_schema.py, with every other column
+# of the trial file. Experiment columns are appended after the core ones -- never substituted, so one loader reads
+# every experiment. See README.md section 7, Data Collected §4 and §11.
 
 
 def _git_describe(start: str) -> dict:

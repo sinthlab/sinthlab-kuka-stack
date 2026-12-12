@@ -146,8 +146,11 @@ def test_the_validator_expects_the_header_the_recorder_writes():
     import validate_recording as vr
     from sinthlab_bringup.actions import admittance_move, trial_recorder
     from sinthlab_bringup.helpers import end_effector
-    assert vr.CORE == trial_recorder.CORE_HEADER
-    assert vr.FSR == end_effector.RECORD_HEADER
+    from sinthlab_bringup.helpers import recording_schema as schema
+    # One definition, imported by all of them (duplication backlog item 1): not equal copies, the same lists.
+    assert vr.CORE is trial_recorder.CORE_HEADER is schema.CORE
+    assert vr.FSR is end_effector.RECORD_HEADER is schema.FSR
+    assert vr.TRACK is schema.TRACK and vr.EXTRA[tasks.TASKS[0].key] is schema.ADMITTANCE
     for t in tasks.TASKS:
         params = dict(ExperimentParams(ex.BY_KEY[t.key]).defaults)
         assert params["end_effector.fsr_rate_hz"] > 0, t.key
