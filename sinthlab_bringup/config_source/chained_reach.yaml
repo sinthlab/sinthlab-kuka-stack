@@ -90,6 +90,7 @@
       # @shared free_move_safety.max_speed_mps..debug_log_rate_hz
     # @shared tare_calibration..quiet_window_sec
     response_timeout_sec: 30.0  # longest time from the go to the goal, both legs [s]; shorten over training
+    wrong_timeout_sec: 0.0  # a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s]
     # @shared audio_cue..audio_cue_reward
     # @shared audio_cue_wrong
     # @shared nsp_sync..end_effector

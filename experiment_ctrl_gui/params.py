@@ -30,6 +30,22 @@ RETIRED_SETTINGS = {
     "force_release.snatch": "the snatch is the standard in every task (no release option)",
     "reward_pulse.enabled": "every successful outcome pays; only Stop prevents a reward (2026-12-11)",
 }
+# Settings that were renamed: a monkey's saved live edits are carried over to the new name on load (with one line
+# in the log, and the file saved under the new name), and an older session's value is read under the new name
+# where "Use last session's settings" reads the history (server.history). Old name -> new name.
+RENAMED_SETTINGS = {
+    "centre_out.wrong_timeout_sec": "wrong_timeout_sec",    # one time-out for every choice task
+}
+
+
+def renamed(values: Dict[str, object]) -> Dict[str, object]:
+    """values with every old name (RENAMED_SETTINGS) under its new one; a value already under the new name wins."""
+    out = dict(values)
+    for old, new in RENAMED_SETTINGS.items():
+        if old in out:
+            value = out.pop(old)
+            out.setdefault(new, value)
+    return out
 
 
 class _RosDumper(yaml.SafeDumper):
@@ -225,12 +241,16 @@ class ExperimentParams:
     def load_live_edits(self, subject: str) -> Dict[str, object]:
         self.retired_edits: List[str] = []      # saved settings that no longer exist (RETIRED_SETTINGS), dropped
         self.discarded_edits: List[str] = []    # saved values of standard cues, dropped (see below)
+        self.renamed_edits: List[Tuple[str, str]] = []   # saved under an old name (RENAMED_SETTINGS), carried over
         try:
             stored = json.loads(self.live_edits_path(subject).read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
         if not isinstance(stored, dict):
             raise ValueError("expected a mapping of parameter names to values")
+        self.renamed_edits = [(old, new) for old, new in RENAMED_SETTINGS.items()
+                              if old in stored and old not in self.defaults and new in self.defaults and new not in stored]
+        stored = renamed(stored) if any(old in stored and old not in self.defaults for old in RENAMED_SETTINGS) else stored
         self.retired_edits = sorted(name for name in stored if name in RETIRED_SETTINGS and name not in self.defaults)
         # A saved value of a standard cue (the go or reward colour, from before the cues were fixed) is dropped,
         # as is any setting no longer live: the cues are the same in every task (standard_cues).
