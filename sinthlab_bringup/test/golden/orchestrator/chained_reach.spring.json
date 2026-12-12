@@ -1,0 +1,160 @@
+{
+ "reach": {
+  "task": "chained_reach",
+  "trials": [
+   {
+    "trial": 1,
+    "events": [
+     [1.0, "trial_start", 1],
+     [4.0, "at_start", null],
+     [4.05, "fixture_active", null],
+     [4.56, "target", "left-up"],
+     [4.56, "cue_preview", null],
+     [4.565, "cue_visual_ack", 2.0],
+     [4.865, "cue_go", null],
+     [4.87, "cue_audio_start", null],
+     [4.87, "armed", null],
+     [4.975, "cue_off", 0.01],
+     [5.08, "corner", "up"],
+     [5.52, "reach", "up"],
+     [5.52, "trial_end", 1],
+     [5.52, "snatch_wait", 0.5],
+     [5.665, "cue_audio_end", 0.8],
+     [6.02, "snatch", null]
+    ],
+    "annotations": {
+     "chain": {
+      "first": "left",
+      "second": "up",
+      "block": 1,
+      "mode": "felt_l",
+      "leg_m": 0.05,
+      "corner_radius_m": 0.015,
+      "end_tol_m": 0.01,
+      "route_len_m": 0.0935,
+      "branch_len_m": [],
+      "goal": [-0.05, 0.05]
+     },
+     "tare": {"raw_n": [0.0, 0.0, 0.0], "used_n": [0.0, 0.0, 0.0], "usual_n": null, "kept": "own"},
+     "spring": {
+      "stiffness_n_per_m": 50.0,
+      "return_speed_mps": 0.05,
+      "along": "path",
+      "centre_m": [0.0, 0.0, 0.0],
+      "path_start_m": {"0": 0.0}
+     },
+     "chain_result": {
+      "corner": 1,
+      "first_deg": null,
+      "first_error_deg": null,
+      "second_deg": null,
+      "second_error_deg": null,
+      "wrong_ends": 0,
+      "other_arm_entered": 0,
+      "t_corner_s": 0.21,
+      "t_end_s": 0.65
+     }
+    },
+    "rewards": [{"output": 4, "ms": 500, "count": 1, "gap_ms": 300, "burst": 1, "event": "reach"}],
+    "row": {
+     "experiment": "chained_reach",
+     "paradigm": "felt_l",
+     "trial": 1,
+     "t_start": 1.0,
+     "t_go": 4.865,
+     "t_outcome": 5.52,
+     "t_end": 5.52,
+     "outcome": "reach",
+     "success": 1,
+     "outcome_latency_s": 0.655,
+     "n_rewards": 1,
+     "reward_ms": 500,
+     "reward_pulses": 1,
+     "reward_bursts": "1/1",
+     "reward_gap_ms": 300,
+     "partial": 0,
+     "target": "left-up",
+     "first": "left",
+     "second": "up",
+     "corner": 1,
+     "went": "up",
+     "correct": 1,
+     "wrong_ends": 0,
+     "other_arm_entered": 0,
+     "corner_s": 0.21,
+     "end_s": 0.65,
+     "first_error_deg": "",
+     "second_error_deg": "",
+     "block": 1
+    },
+    "saved": 7.07
+   },
+   {
+    "trial": 2,
+    "events": [[7.07, "trial_start", 2]],
+    "annotations": {},
+    "rewards": [],
+    "row": {
+     "experiment": "chained_reach",
+     "paradigm": "felt_l",
+     "trial": 2,
+     "t_start": 7.07,
+     "t_go": "",
+     "t_outcome": "",
+     "t_end": "",
+     "outcome": "",
+     "success": "",
+     "outcome_latency_s": "",
+     "n_rewards": 0,
+     "reward_ms": 0,
+     "reward_pulses": 0,
+     "reward_bursts": "",
+     "reward_gap_ms": "",
+     "partial": 1,
+     "target": "",
+     "first": "",
+     "second": "",
+     "corner": "",
+     "went": "",
+     "correct": "",
+     "wrong_ends": "",
+     "other_arm_entered": "",
+     "corner_s": "",
+     "end_s": "",
+     "first_error_deg": "",
+     "second_error_deg": "",
+     "block": ""
+    },
+    "saved": null
+   }
+  ],
+  "moves": [
+   [0.0, "park.first", null],
+   [1.0, "park.hold", 2.0],
+   [3.0, "move_to_start", null],
+   [4.0, "switch", "clik"],
+   [6.02, "switch", "joint"],
+   [6.07, "park", "retreat"],
+   [7.07, "park.hold", 2.0]
+  ],
+  "cues": [
+   [3.0, "ring_off", "/off"],
+   [4.56, "go_1_preview", "/segments?factor=4&colors=0,0,0,0.0,0,0,0.0,0,0,0.0,255,0,0"],
+   [4.865, "tone", "audio_cue_play"],
+   [4.975, "ring_off", "/off"],
+   [5.08, "ring_go", "/segments?factor=4&colors=0,255,0,0.0,0,0,0.0,0,0,0.0,0,0,0"],
+   [5.52, "tone", "audio_cue_reward"],
+   [5.52, "ring_reward", "/segments?factor=4&colors=0,0,0,255.0,0,0,255.0,0,0,255.0,0,0,255"],
+   [6.02, "ring_off", "/off"]
+  ],
+  "pulses": [
+   [0.0, 3, 500, "experiment_start"],
+   [1.0, 1, 500, "trial_start"],
+   [5.52, 4, 500, "reward on reach"],
+   [5.52, 2, 500, "trial_end"],
+   [7.07, 1, 500, "trial_start"]
+  ],
+  "experiment_start": {"tare_calibration": {"source": "off"}},
+  "end": {"t": 7.07, "phase": "trial_start", "held": false, "paused": false}
+ }
+}

@@ -62,6 +62,22 @@ force dipped under the threshold for a moment (free-move recording 26 Oct: 5 of 
 the acceleration limit, as before.
 Orientation is held at the start orientation (rotational stiffness on the SmartPad).
 
+THE ELASTIC (free_move.spring.*, off by default; helpers/admittance_step.Spring): a virtual spring toward the trial's
+start, so the apple is harder to move the farther it is from where the go cue found it: Apple Pluck's spring pull
+(archive/legacy_tasks/), rebuilt on the admittance: v = (F - k x) / damping. x is measured along the shape: along the
+rail, in the plane or the box, out along the ray, and on the maze or a felt track along its path from the start
+(through a dead end's junction), the force acting along the path. Holding the apple x out takes k x.
+  What it may do on its own: only move the apple back toward the start, at most return_speed_mps (default 0: never,
+so a let-go apple stays where he left it, as without the spring), never past the start, never across a maze junction
+(with no push the maze never crosses one) and never while gliding to a stop after a let-go. It never moves the apple
+away from the start. The cap bounds speed, not force: the hand holding the apple out feels the whole k x.
+  Where it acts: from the go cue (enable_motion), centred on the equilibrium there (the trial's anchor); after a jump
+(displace) centred where the jump put the apple, so the jump is not pulled back. Not before the go (the arm holds),
+not during a jump (the equilibrium is driven), and not from stop() on: the outcome's hold, the snatch and the park
+move keep the equilibrium where the outcome left it, as without the spring. Its settings and centre go into each
+trial's sidecar (spring_record) so analysis can rebuild the force: k x, x from eq_dx..dz or, on a track, maze_path and
+maze_s.
+
 THE PER-TICK MATHS (the force to the equilibrium, the shapes, the box; HOLD_SEC, RELEASE_SEC and the other constants
 named here) are in helpers/admittance_step.py, without ROS. This node feeds them each robot state.
 
@@ -267,6 +283,7 @@ class AdmittanceMoveAction:
         self._f_hand = np.zeros(3)                      # tared hand force, every direction, filtered (the grip)
         self._disp = None                               # displace(): (eq0, offset, t0, duration, on_done)
         self._push = None                               # push(): (force, t_end, on_done)
+        self._centre: Optional[np.ndarray] = None       # the elastic's centre: the equilibrium at the go (or a jump's end)
 
         node.create_subscription(LBRState, state_topic, self._on_state, 1)
         self._pub = node.create_publisher(PoseStamped, cmd_topic, 1)
@@ -360,6 +377,16 @@ class AdmittanceMoveAction:
         if getattr(self, "_step", None) is None:
             self._step = maths.Step(f)                  # what carries from tick to tick
         self._step.feel = f
+        # The elastic (class doc): every task's YAML has it, off; a hand-written one without it runs without.
+        self._step.spring = (maths.spring_from(lambda name: get_required_param(n, name), p)
+                             if n.has_parameter(p + "spring.enabled") else maths.Spring())
+        if self._step.spring.on:
+            sp = self._step.spring
+            n.get_logger().info(
+                f"Elastic: {sp.stiffness:g} N/m toward the start "
+                f"({'along the path' if getattr(self, '_shape', '') in ('maze', 'chain') else 'along the shape'}), "
+                + (f"back toward it at most {sp.return_speed:g} m/s with no hand on it." if sp.return_speed > 0
+                   else "never moving the apple back by itself."))
         self._tare_sec = max(0.0, float(get_required_param(n, p + "tare_sec")))
         self._tare_tol = (max(0.0, float(get_required_param(n, p + "tare_tol_n")))
                           if n.has_parameter(p + "tare_tol_n") else 0.0)
@@ -389,6 +416,7 @@ class AdmittanceMoveAction:
             self._track.reset()
         self._disp = None
         self._push = None
+        self._centre = None
         self._f_hand[:] = 0.0
         self._moved_cb = None
         self._t_start = time.monotonic()
@@ -424,6 +452,7 @@ class AdmittanceMoveAction:
         self._node.get_logger().info(f"Free move: tare {np.round(self._tare, 2)} N (base frame), resting offset "
                                      f"{np.round(self._rest_offset * 1000, 1)} mm; moving.")
         self._step.go()
+        self._centre = None if self._eq is None else self._eq.copy()   # the elastic pulls back toward here
         self._f_hand[:] = 0.0
         self._p_go = None if self._p_meas is None else self._p_meas.copy()
         self._max_exc = 0.0
@@ -479,6 +508,7 @@ class AdmittanceMoveAction:
         self._moved_cb = None
         self._disp = None
         self._push = None
+        self._centre = None                     # the elastic is off until the next go
 
     def displace(self, offset_xyz, duration_sec: float, on_done=None) -> bool:
         """Move the equilibrium by offset_xyz [m, base frame] over duration_sec, minimum jerk, whatever the
@@ -505,6 +535,20 @@ class AdmittanceMoveAction:
 
     def pushing(self) -> bool:
         return self._push is not None
+
+    def spring_record(self) -> Optional[dict]:
+        """This trial's elastic for its sidecar, or None when it is off (or before the go): the stiffness, the
+        return speed, how the distance is measured (straight: from the centre, the eq_dx..dz columns minus centre_m;
+        path: along the track, path_start_m[maze_path] + maze_s), and the centre from the start [m]."""
+        sp = self._step.spring
+        if not sp.on or self._centre is None or self._anchor is None:
+            return None
+        rec = sp.record()
+        rec["along"] = self._geom().along
+        rec["centre_m"] = [round(float(v), 5) for v in self._centre - self._anchor[0:3, 3]]
+        if self._track is not None:
+            rec["path_start_m"] = {str(k): round(v, 4) for k, v in sorted(self._track.path_start_m.items())}
+        return rec
 
     def perturbing(self) -> bool:
         """A jump (displace) or a bump (push) under way."""
@@ -691,12 +735,14 @@ class AdmittanceMoveAction:
         def bound(xyz, hint=None, commit=True):
             return maths.bound(xyz, geom, box, self._floor, self._anchor, hint, commit)
         self._eq = self._step.tick(self._eq, self._p_meas, f_base - self._tare, dt, now, lambda: self._push_velocity(now),
-                                   shape=geom, bound=bound, rest_offset=self._rest_offset, leash=self._leash)
+                                   shape=geom, bound=bound, rest_offset=self._rest_offset, leash=self._leash,
+                                   centre=self._centre)
         self._publish(self._eq)
 
         if self._debug and self._step.pushing and self._dbg.tick(max(dt, 1e-3)):
             self._node.get_logger().info(
                 f"free move: F={np.round(self._step.f_used, 1)} N  v={np.round(self._step.v_cmd, 3)} m/s  "
+                + (f"spring={np.round(self._step.f_spring, 1)} N  " if self._step.spring.on else "")
                 + f"tau_ext={np.round(getattr(self, '_tau_ext', np.zeros(7)), 2)} Nm  "
                 + f"q4={np.degrees(self._q_last[3]):.1f} deg  "
                 f"eq-start={np.round(self._eq - self._anchor[0:3, 3], 3)} m")
@@ -712,6 +758,9 @@ class AdmittanceMoveAction:
             return
         self._disp = None
         self._step.after_displacement()
+        if self._centre is not None:            # the elastic: centred where the jump put the apple, which is on the
+            self._centre = self._eq.copy()      # shape, in the box or the open span and above the floor (every jump
+                                                # tick is _bound), so a return can always reach it
         if on_done is not None:
             on_done()
 

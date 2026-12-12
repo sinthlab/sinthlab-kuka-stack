@@ -102,6 +102,15 @@ The feel comes from the monkey's profile and is live in every free-move task. RO
 - `free_move.low_force_n` (**Light-push range**, 10 N) and `free_move.low_force_damping_ns_per_m` (**Light-push damping**, 100 N s/m): extra damping for light forces, so a resting hand does not make the arm bob. Set the two dampings equal to turn it off.
 - `free_move.jacobian_damping` (0.1, per-run): leave it. If the arm oscillates around the elbow, mostly in Z, first re-determine the tool's load data (root README, [Tool Load Data](../../README.md#tool-load-data-payload-calibration)), then raise `deadband_n`.
 
+### The elastic
+
+**Elastic: harder farther from the start** (`free_move.spring.enabled`, off) and **Elastic stiffness** (`free_move.spring.stiffness_n_per_m`, 100 N/m), on the Task page here and in Cued Reaches, Chained Reaches, N-Choice, Color Rule and the Maze; live, from the next trial. A virtual spring toward the trial's start, as Apple Pluck's spring pull was (archived): the farther the apple is from where the go cue found it, the harder it is to push on. Holding it x from the start takes k x (100 N/m: 5 N at 5 cm, 10 N at 10 cm). It acts along the shape: along the rail, in the plane or the box, out along an N-Choice ray, and on the maze or a felt Chained Reaches track along the path from the start.
+
+- **It never moves the apple on its own** by default. `free_move.spring.return_speed_mps` (0, All settings) is the fastest the spring alone takes a let-go apple back toward the start; at 0 the apple stays where he lets go, as without the spring. Above 0 it goes back at most that fast and stops at the start; on the maze it stops at the first junction behind it. It never moves the apple away from the start or past it, and the cap bounds only speed: holding the apple out still takes the whole k x.
+- **When it acts:** from the go cue to the outcome. The quiet window, the outcome's hold, the snatch and the move to park are as without it. After a Cued Reaches Free jump it pulls toward where the jump put the apple.
+- **Data:** the sidecar's `spring` holds the stiffness, the return speed and the centre, so the felt force can be rebuilt (README, [Sidecar fields](../../README.md#sidecar-fields)).
+- Not on the Reach Map's or Foraging's Task page: it would shorten the reach the map measures, and a return would carry the apple out of a zone he dwells in. In Long moves, a return speed above `long_move.start_speed_mps` (0.03 m/s) counts the way back as a movement.
+
 ### The box
 
 The equilibrium never leaves a box around the start, a soft wall like the floor: pushing past a face only stretches the cabinet spring (10 N per cm). The bounds are offsets from the start, base frame (X toward him, Y sideways, Z up), chosen per run with `free_move.box.preset`:
@@ -253,7 +262,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Uniform 1000; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 53 live, 68 per-run |
+| Settings | 56 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -263,6 +272,8 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Shortest rewarded move [m] | `long_move.min_m` | `0.1` | 0.02 – 0.4 | Live | shortest rewarded movement: straight-line distance from where it started to where it ended [m] *Only in: Long moves.* |
 | Min straightness (0 = off) | `long_move.min_straightness` | `0.0` | 0 – 1 | Live | 0-1: that distance over the path actually travelled must be at least this; 0 = not checked *Only in: Long moves.* |
 | Min time between rewards [s] | `long_move.min_gap_sec` | `1.0` | 0 – 30 | Live | at least this long between two rewards [s] *Only in: Long moves.* |
+| Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
 
 #### From the monkey's profile
 
@@ -287,7 +298,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (53)</summary>
+<summary>All live settings (56)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -326,6 +337,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
+| `free_move.spring.enabled` | `false` |  | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | the arm not moved more than quiet_gate.move_m within this long after the go cue -> the session ends (event response_timeout), park [s] |

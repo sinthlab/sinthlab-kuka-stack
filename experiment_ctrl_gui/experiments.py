@@ -177,6 +177,8 @@ LABELS: Dict[str, str] = {
     "ring_cue.off_at": "Go cue light goes out at",
     "force_release.snatch_after_sec": "Snatch after the outcome cue [s]",
     "free_move.tare_tol_n": "Tare check: hand on the apple above [N]",
+    "free_move.spring.enabled": "Elastic: harder farther from the start",
+    "free_move.spring.stiffness_n_per_m": "Elastic stiffness [N/m]",
     "quiet_gate.flashes": "Early-touch flashes",
     # The card's tabs (paradigms): named in lists such as today's edits.
     "paradigm": "Paradigm (tab)",

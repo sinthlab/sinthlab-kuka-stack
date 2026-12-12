@@ -2,12 +2,21 @@
 has the why of each part, in its module doc).
 
     Feel                  the feel settings (free_move.*: damping, threshold, speed and acceleration limits, ...)
+    Spring                the elastic (free_move.spring.*): harder to move the farther from the start, off by default
     Free, Rail, Plane, Rays, Track
                           one small object per rail shape (helpers/rail_shapes.py): which part of a force counts
                           (force, push_force) and where on the shape a point is held (onto)
     Box                   Free Move's box (helpers/free_move_box.py), a rectangle or the ellipse inside it
     bound()               a point held on the shape, in the box and above the floor
     Step                  the state that carries from tick to tick, and tick(): one robot state's step
+
+THE ELASTIC (Spring). A virtual spring toward the trial's start: v = (F - k x) / damping, with x how far the
+equilibrium is from the start along the shape (along the rail, in the plane or the box, along the maze's path back to
+its start) and k the stiffness. Holding the apple still x from the start takes k x; pushing it on takes more. It only
+ever resists: the spring's own speed back toward the start is capped at return_speed (0: never moves it back, so a
+let-go apple stays where it is), and it never moves it past the start. The cap bounds the spring's speed, not its
+force, so a hand holding the apple out feels the whole k x however low the cap is. It acts on the equilibrium the node
+integrates, not on the measured arm, so it adds no delay to the loop through the hand.
 
 The node (AdmittanceMoveAction) owns the rest: the robot state and the hand-force estimate, the tare, the jump
 (displace) and the bump's timing (push), and publishing the equilibrium.
@@ -18,7 +27,7 @@ and box.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Callable, Optional
+from typing import Callable, Optional, Tuple
 
 import numpy as np
 
@@ -66,10 +75,43 @@ def feel_from(get: Callable[[str], object], prefix: str = "free_move.") -> Feel:
                 low_damping=max(damping, float(get(prefix + "low_force_damping_ns_per_m"))))
 
 
+@dataclass
+class Spring:
+    enabled: bool = False
+    stiffness: float = 0.0         # N/m: the force back toward the start per metre from it
+    return_speed: float = 0.0      # m/s: the fastest the spring alone moves the apple back toward the start (0: never)
+
+    @property
+    def on(self) -> bool:
+        return self.enabled and self.stiffness > 0.0
+
+    def record(self) -> dict:
+        return {"stiffness_n_per_m": self.stiffness, "return_speed_mps": self.return_speed}
+
+
+def _true(v) -> bool:
+    return v if isinstance(v, bool) else str(v).strip().lower() in ("true", "1", "yes", "on")
+
+
+# The elastic's ranges, the dashboard's (live_params.LIMITS uses these) and the node's: a hand-edited YAML or a
+# `ros2 param set` is clamped to them too.
+SPRING_MAX_N_PER_M = 400.0       # Apple Pluck's base: 40 N to hold the apple 10 cm out
+SPRING_MAX_RETURN_MPS = 0.1
+
+
+def spring_from(get: Callable[[str], object], prefix: str = "free_move.") -> Spring:
+    """The elastic from parameter values (get(full name) -> value), read with the feel, clamped to its ranges."""
+    p = prefix + "spring."
+    return Spring(enabled=_true(get(p + "enabled")),
+                  stiffness=min(SPRING_MAX_N_PER_M, max(0.0, float(get(p + "stiffness_n_per_m")))),
+                  return_speed=min(SPRING_MAX_RETURN_MPS, max(0.0, float(get(p + "return_speed_mps")))))
+
+
 # ---------------------------------------------------------------- the shapes
 class Free:
     """rail_axis none: every direction."""
     plane_n: Optional[np.ndarray] = None
+    along = "straight"            # how the spring measures the distance from the start (back)
 
     def force(self, f: np.ndarray) -> np.ndarray:
         """The part of the hand's force that moves the equilibrium."""
@@ -82,6 +124,14 @@ class Free:
     def onto(self, xyz: np.ndarray, a: np.ndarray, hint=None, commit: bool = True) -> np.ndarray:
         """xyz held on the shape. hint: the maze's in-plane push at a junction; commit False: only look."""
         return xyz
+
+    def back(self, xyz: np.ndarray, centre: np.ndarray) -> Tuple[float, np.ndarray]:
+        """For the spring: how far xyz (on the shape) is from the centre [m], and the unit direction back toward it
+        along the shape. Off a track both lie on the shape (a rail, the plane, one ray), so the straight line is the
+        way back."""
+        d = np.asarray(centre, dtype=float) - np.asarray(xyz, dtype=float)
+        dist = float(np.linalg.norm(d))
+        return (dist, d / dist) if dist > 1e-9 else (0.0, np.zeros(3))
 
 
 class Rail(Free):
@@ -133,9 +183,17 @@ class Track(Plane):
     """rail_axis maze, or chain with this trial's felt track: the rails of a helpers/maze_gen.MazeTrack. Off a junction
     only the force along the rail counts."""
 
+    along = "path"
+
     def __init__(self, normal: np.ndarray, track) -> None:
         super().__init__(normal)
         self.track = track
+
+    def back(self, xyz, centre):
+        """Along the maze's path: how far along it from its start the arm is (a dead end's distance counts from the
+        start, through its junction), and the path's direction back toward the start where the arm is. The centre is
+        always the track's start."""
+        return self.track.from_start(), np.r_[0.0, self.track.back()]
 
     def force(self, f):
         f = rail_shapes.on_plane(f, self.plane_n)
@@ -177,9 +235,11 @@ def bound(xyz: np.ndarray, shape: Free, box: Optional[Box], floor, anchor: np.nd
 class Step:
     """What carries from one tick to the next while the arm may move, and tick(). reset() at every trial's start."""
 
-    def __init__(self, feel: Feel) -> None:
+    def __init__(self, feel: Feel, spring: Optional[Spring] = None) -> None:
         self.feel = feel
+        self.spring = spring or Spring()   # the elastic (off by default)
         self.f_used = np.zeros(3)          # the force that moved the equilibrium last tick (recorded)
+        self.f_spring = np.zeros(3)        # the spring's force last tick, k x toward the start (the debug line)
         self.reset()
 
     def reset(self) -> None:
@@ -230,12 +290,74 @@ class Step:
             return np.zeros(3)
         return f * min(1.0, (mag - deadband) / deadband)
 
+    def _spring_pull(self, eq: np.ndarray, centre: Optional[np.ndarray], shape: Free, damping: float,
+                     dt: float) -> Tuple[float, np.ndarray]:
+        """The spring's speed back toward the start, uncapped (k x / damping, never past the start in one tick), and
+        that direction; (0, zeros) with the spring off. Sets f_spring."""
+        self.f_spring = np.zeros(3)
+        if centre is None or not self.spring.on:
+            return 0.0, np.zeros(3)
+        dist, u = shape.back(eq, centre)
+        if dist <= 0.0 or not np.any(u):
+            return 0.0, np.zeros(3)
+        self.f_spring = self.spring.stiffness * dist * u
+        pull = self.spring.stiffness * dist / damping
+        if dt > 0.0:
+            pull = min(pull, dist / dt)
+        return pull, u
+
+    def _with_spring(self, v_hand: np.ndarray, eq: np.ndarray, centre, shape: Free, damping: float,
+                     dt: float) -> np.ndarray:
+        """The hand's velocity with the spring's added: v = (F - k x) / damping. Back toward the start it is capped at
+        return_speed, or at the hand's own speed that way if faster (a hand bringing the apple back is not slowed,
+        and not sped up either): the spring resists in full but moves the apple back only that slowly. Only while the
+        hand's force counts (f_used): with none, the spring waits for the let-go's glide to end (_relax)."""
+        pull, u = self._spring_pull(eq, centre, shape, damping, dt)
+        if pull <= 0.0:
+            return v_hand
+        if not np.any(self.f_used):
+            # The hand's force counts for nothing: a let-go not yet confirmed (RELEASE_SEC) or a moving hand's dip.
+            # The spring does not move the apple back then: a let-go coasts and glides to a stop first, as without it,
+            # and the return (_relax) starts only after that.
+            return v_hand
+        v = v_hand + pull * u
+        over = float(v @ u) - max(self.spring.return_speed, float(v_hand @ u))
+        return v - over * u if over > 0.0 else v
+
+    def _relax(self, eq: np.ndarray, p_meas: np.ndarray, centre, shape: Free, bound: Callable[..., np.ndarray],
+               dt: float, leash: float) -> np.ndarray:
+        """No hand on the apple (the force under the threshold, not gliding to a stop): the spring alone takes it back
+        toward the start, at most return_speed, under the acceleration limit; with return_speed 0 it stays."""
+        pull, u = self._spring_pull(eq, centre, shape, self.feel.damping_for(0.0), dt)
+        if pull <= 0.0 or self.spring.return_speed <= 0.0 or dt <= 0.0:
+            if centre is not None and self.spring.on:
+                self.v[:] = 0.0           # at the start, or a spring that never moves it back: it holds
+            return eq
+        v = min(pull, self.spring.return_speed) * u
+        if self.feel.accel > 0.0:
+            dv = v - self.v
+            step = float(np.linalg.norm(dv))
+            if step > self.feel.accel * dt:
+                v = self.v + dv * (self.feel.accel * dt / step)
+        if not np.any(v):
+            self.v[:] = 0.0
+            return eq
+        new = eq + v * dt
+        lead = new - p_meas
+        dist = float(np.linalg.norm(lead))
+        if dist > leash:
+            new = p_meas + lead * (leash / dist)
+        new = bound(new, hint=self.hint)
+        self.v = (new - eq) / dt
+        return new
+
     def tick(self, eq: np.ndarray, p_meas: np.ndarray, f: np.ndarray, dt: float, now: float,
              push: Callable[[], np.ndarray], *, shape: Free, bound: Callable[..., np.ndarray], rest_offset: np.ndarray,
-             leash: float) -> np.ndarray:
+             leash: float, centre: Optional[np.ndarray] = None) -> np.ndarray:
         """The next equilibrium. eq: this one; p_meas: the arm; f: the hand's force, tared [N]; push(): a bump's
         velocity this step, zeros without one (it may end the bump); bound(xyz, hint=..., commit=...): bound() for
-        this trial; rest_offset: equilibrium - arm at rest (the gravity sag); leash: leash_m."""
+        this trial; rest_offset: equilibrium - arm at rest (the gravity sag); leash: leash_m; centre: where the
+        spring pulls toward (the trial's start), None: no spring."""
         feel = self.feel
         # Force -> velocity.
         f = shape.force(f)
@@ -270,11 +392,13 @@ class Step:
                         eq = bound(eq, hint=self.hint)
                     if arm_speed < SETTLED_MPS and float(np.linalg.norm(target - eq)) < 1e-3:
                         self.settle_until = 0.0
-                return eq
+                    return eq
+                return self._relax(eq, p_meas, centre, shape, bound, dt, leash)
             self.pushing = True
             self.settle_until = 0.0
 
-        v = self.f_used / feel.damping_for(float(np.linalg.norm(self.f_used)))
+        damping = feel.damping_for(float(np.linalg.norm(self.f_used)))
+        v = self._with_spring(self.f_used / damping, eq, centre, shape, damping, dt)
         speed = float(np.linalg.norm(v))
         if speed > feel.max_speed > 0.0:
             v *= feel.max_speed / speed

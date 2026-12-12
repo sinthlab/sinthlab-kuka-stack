@@ -12,7 +12,7 @@
 
 This file also owns the centre-out reach's settings (centre_out.*), which the Color Rule reuses.
 """
-from sinthlab_bringup.helpers.tasks.base import Average, Card, Fraction, TaskSpec, scored, yes
+from sinthlab_bringup.helpers.tasks.base import Average, Card, ELASTIC, Fraction, TaskSpec, scored, yes
 
 CARD = Card("cued_reach", "Cued Reaches", "One reach per trial: along a rail, or free in 3-D with jumps and bumps.",
             docs="cued-reaches")
@@ -23,7 +23,7 @@ CARD = Card("cued_reach", "Cued Reaches", "One reach per trial: along a rail, or
 _CENTRE_OUT = (("either", "Either end"), ("restricted", "Restricted cued"), ("retry", "Cued, can correct"),
                ("cued", "Cued, one choice"))
 _CUED_TASK = ("centre_out.max_repeats", "centre_out.end_tol_m", "centre_out.wrong_timeout_sec",
-              "ring_cue.off_at", "force_release.snatch_after_sec")
+              "ring_cue.off_at", "force_release.snatch_after_sec") + ELASTIC
 
 
 def _free_check(values, subject):
@@ -79,7 +79,7 @@ TASKS = [
                        "perturb.probability", "perturb.jump_m", "perturb.jump_angles_deg",
                        "perturb.jump_delay_min_sec", "perturb.jump_delay_max_sec", "perturb.bump_force_n",
                        "perturb.bump_sec", "perturb.bump_angles_deg", "perturb.bump_at_m", "perturb.bump_depth_force_n",
-                       "perturb.bump_depth_rules", "ring_cue.off_at", "force_release.snatch_after_sec"),
+                       "perturb.bump_depth_rules", "ring_cue.off_at", "force_release.snatch_after_sec") + ELASTIC,
         # The cue, the reach, the perturbations and the grip are all live (actions/free_reach.py checks every change
         # against the box); rail_axis and the box are per-run.
         live=("free_reach.*", "perturb.*", "grip.*"),
