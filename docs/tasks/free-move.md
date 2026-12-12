@@ -77,7 +77,7 @@ With `tare_calibration.enabled: false`, each session's quiet window measures the
 | `go_cue_failed` | The ring or the speaker did not confirm the go cue | No | The arm stays at the start; press **Stop** | Aborted |
 | `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No (**Stop** also cancels pulses not yet sent) | | Aborted |
 
-On **Long moves** the rewards come during the session: the event `long_move` (its length) with the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s. A movement pays if it is at least `long_move.min_m` long, at least `long_move.min_straightness` straight (0 = not checked) and at least `long_move.min_gap_sec` (1 s) after the last reward. The tone and the white ring come only with a reward that is given: with `reward_pulse.enabled` off, a long move is logged but shows no cue. `n_rewards` in `trials.csv` counts them; `success` counts only how the session ended.
+On **Long moves** the rewards come during the session: the event `long_move` (its length) with the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s. A movement pays if it is at least `long_move.min_m` long, at least `long_move.min_straightness` straight (0 = not checked) and at least `long_move.min_gap_sec` (1 s) after the last reward. `n_rewards` in `trials.csv` counts them; `success` counts only how the session ended.
 
 ## Variants
 
