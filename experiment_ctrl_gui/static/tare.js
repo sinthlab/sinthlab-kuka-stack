@@ -32,10 +32,10 @@ function renderTare() {
   const rec = d.record;
   let text, hint = "";
   if (!d.enabled) text = `<span class="muted">Calibration off</span>`, hint = "Off: each trial's quiet window measures the tare. ";
-  else if (d.valid) text = `Last calibrated <span class="ok">${esc(rec.age)} ago</span>`;
+  else if (d.valid) text = `Last calibrated <span class="ok">${esc(rec.ago)}</span>`;
   else if (d.source === "here") text = `<span class="muted">Calibrates at Start</span>`;
   else {
-    text = `<span class="warn">${rec ? `Last calibrated ${esc(rec.age)} ago: too old` : "Not calibrated at this pose"}</span>`;
+    text = `<span class="warn">${rec ? `Last calibrated ${esc(rec.ago)}: too old` : "Not calibrated at this pose"}</span>`;
     hint = d.source === "saved" ? "Calibrate with the chair empty before Start. " : "Start will calibrate in the run. ";
   }
   $("#tare-text").innerHTML = text;
