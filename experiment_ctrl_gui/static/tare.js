@@ -45,6 +45,8 @@ function renderTare() {
   $("#btn-calibrate").disabled = TARE.busy || !d.enabled;
   const all = $("#btn-calibrate-all");
   all.disabled = TARE.busy || d.all_running || !d.all.length;
+  // Greyed because there is nothing to do: say so on the button, not only on hover (rig results follow-up 11).
+  all.textContent = d.all.length ? "Calibrate all" : "All calibrated";
   all.title = d.all.length ? `One launch per start pose: ${d.all.join("; ")}`
     : `Every start pose was calibrated in the last ${d.fresh_min} min`;
 }
