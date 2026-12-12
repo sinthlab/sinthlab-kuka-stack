@@ -161,12 +161,13 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 52 live, 62 per-run |
+| Settings | 52 live, 63 per-run |
 
 #### On the front page (Task tab)
 
 | Setting | Name | Default | Range | When | Description |
 |---|---|---|---|---|---|
+| Number of choices | `free_move.ray_layout` | `"2"` | `2` · `3` · `4` · `5` · `6` · `7` · `8` | Per-run | how many choices (Number of choices, a Task setting), 2-8, evenly spaced: even numbers start at right, odd ones straight down (helpers/rail_shapes.layout_degs). Quoted: a string. Per-run |
 | Highest reward probability | `n_choice.p_max` | `0.9` | 0 – 1 | Live | the highest reward probability a direction recovers to |
 | Lowest reward probability | `n_choice.p_min` | `0.1` | 0 – 1 | Live | the lowest it depletes to |
 | Depletion per choice | `n_choice.deplete` | `0.3` | 0 – 1 | Live | 0-1: how much of the way to p_min the chosen direction falls, per choice |
@@ -258,7 +259,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (62)</summary>
+<summary>All per-run settings (63)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -301,6 +302,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
 | `free_move.rail_axis` | `"rays"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | the asterisk: straight rails from the start in the frontal plane (helpers/rail_shapes.py). Per-run |
+| `free_move.ray_layout` | `"2"` | `2` · `3` · `4` · `5` · `6` · `7` · `8` | how many choices (Number of choices, a Task setting), 2-8, evenly spaced: even numbers start at right, odd ones straight down (helpers/rail_shapes.layout_degs). Quoted: a string. Per-run |
 | `free_move.ray_length_m` | `0.07` | 0.02 – 0.15 | every rail's length from the start [m]: the lowest end keeps the apple bottom at 0.90 m. Per-run |
 | `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
 | `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |

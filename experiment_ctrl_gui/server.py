@@ -1155,7 +1155,7 @@ def make_handler(app: App):
                     "task_slug": ex.outcome_tables.task_slug(e.key), "group": e.group, "unit": e.unit,
                     "smartpad": e.smartpad(app.params[e.key].current()),
                     "paradigms": [{"key": k, "label": lab} for k, lab in e.paradigms],
-                    "paradigm_param": e.paradigm_param, "steps": list(e.steps),
+                    "paradigm_param": e.paradigm_param, "paradigm_tabs": e.paradigm_tabs, "steps": list(e.steps),
                     # Cards holding several experiments (experiments.CARDS): the card and this one's variant.
                     "card": e.card, "card_label": ex.CARDS.get(e.card, ("", ""))[0] if e.card else "",
                     "card_summary": ex.CARDS.get(e.card, ("", ""))[1] if e.card else "", "variant": e.variant,
