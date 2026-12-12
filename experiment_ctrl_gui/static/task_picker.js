@@ -121,6 +121,11 @@ function checklistSig() {
   return JSON.stringify([S.selected, smartpadOf(S.selected), S.app?.smartpad_sending, !!S.app?.external,
     p && [p.alive, p.keep_alive, p.state, p.profile, p.park, p.task, p.runs]]);
 }
+// Wi-Fi is the fallback route to the cue board; serial (RS-422) is the normal one and needs no step here.
+function cueOverWifi(key) {
+  const ps = S.params[key]?.params || [], val = (n) => ps.find((p) => p.name === n)?.value;
+  return val("visual_cue.enabled") !== false && val("visual_cue.trigger") === "wifi";
+}
 function renderChecklist() {
   const e = exp(S.selected); if (!e) return;
   const want = smartpadOf(e.key);
@@ -136,6 +141,6 @@ function renderChecklist() {
   $("#checklist").innerHTML = `
     <li>Once per session, if it is not running: start <code>LbrImpedanceControlServer</code> on the SmartPad. The dashboard sends it this task's settings: check them in its one dialog and tap <strong>Use</strong>. If it says nothing arrived, tap <strong>Try again</strong>; to choose by hand, tap <strong>Choose manually</strong> and select these.<ul>${sp}</ul><span class="muted small">${sending}</span><br><span class="small">${appLine(S.app?.smartpad_app)}</span></li>
     <li>Press <strong>Start</strong>. If the app holds other settings, tap <strong>Use</strong> on the SmartPad and the run starts by itself.</li>
-    <li>For visual cues over Wi-Fi, first connect this computer to <code>KUKA_NEOPIXEL</code>.</li>
+${cueOverWifi(e.key) ? `<li>This task's visual cues go over Wi-Fi (<code>visual_cue.trigger: wifi</code>): first connect this computer to <code>KUKA_NEOPIXEL</code>.</li>` : ""}
     <li>Runs <code>ros2 launch sinthlab_bringup ${esc(e.launch_file)}</code>. Recordings are saved to <code>YYYYMMDD_&lt;subject&gt;_${esc(e.task_slug)}_HHMMSS/</code>.</li>`;
 }
