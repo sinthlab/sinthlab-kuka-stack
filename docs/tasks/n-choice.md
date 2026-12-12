@@ -31,7 +31,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
 | `choice` | He reaches a rail's end and that direction's draw pays | Yes | Reward tone (800 Hz); whole ring white until the arm leaves | Success |
-| `choice_unrewarded` | He reaches a rail's end and the draw does not pay | No | Wrong-choice tone (400 Hz); ring dark | Success (a completed choice; `rewarded` is 0) |
+| `choice_unrewarded` | He reaches a rail's end and the draw does not pay | No | Wrong-choice tone (400 Hz); ring dark; the hold and the snatch; then `wrong_timeout_sec` at park (0 s by default) | Success (a completed choice; `rewarded` is 0) |
 | `response_timeout` | No rail end within `response_timeout_sec` | No | Silent; ring dark | Failure |
 | `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz); yellow flashes | Failure |
 | `safety_trip`, `smartpad_mismatch`, `go_cue_failed`, `stop_requested`, `paused` | A safety limit, the wrong SmartPad profile, an unconfirmed go cue, **Stop** or **Pause** | No | | Aborted |
@@ -161,7 +161,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 52 live, 63 per-run |
+| Settings | 53 live, 63 per-run |
 
 #### On the front page (Task tab)
 
@@ -199,7 +199,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (52)</summary>
+<summary>All live settings (53)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -240,6 +240,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand |
+| `wrong_timeout_sec` | `0.0` | 0 – 60 | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: 2 choices, 3, 4, 5, 6, 7, 8.* |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |

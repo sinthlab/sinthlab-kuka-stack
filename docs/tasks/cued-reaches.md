@@ -37,7 +37,7 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
 | `reach` | A goal end (rails) or a reach to the target (Free) | Yes | Reward tone (800 Hz, 800 ms); whole ring white until the arm leaves 0.5 s later | Success |
-| `reach_wrong` | **Cued, one choice:** the other end. **Free, Cued:** a reach outside the cone | No | Wrong-choice tone (400 Hz, 800 ms); ring dark. Rails: parks at once, then `wrong_timeout_sec`. Free: holds 0.5 s, then snatches | Failure |
+| `reach_wrong` | **Cued, one choice:** the other end. **Free, Cued:** a reach outside the cone | No | Wrong-choice tone (400 Hz, 800 ms); ring dark; holds 0.5 s, then snatches, then `wrong_timeout_sec` at park | Failure |
 | `response_timeout` | No reach within `response_timeout_sec` of `armed` | No | No tone; ring dark; holds 0.5 s, then snatches | Failure |
 | `early_touch` | Hand on the apple in the quiet window or during the cue | No | Early-touch tone (220 Hz, 800 ms); two yellow flashes; quick park, then `quiet_gate.penalty_sec` (5 s) | Failure |
 | `smartpad_mismatch` | The cabinet reports another stiffness profile (checked before the go) | No | No go cue; the arm parks and the run holds at park until **Stop** | Aborted |
@@ -66,7 +66,7 @@ The rail ends come from the monkey's profile (**Left**, **Right**, **Down**, **U
 | **Either end** (`either`, default) | Both ends' quarters | Open | Both ends pay | Free choice: both directions shown, neither favoured |
 | **Restricted cued** (`restricted`) | Cued end's quarter | The other half closed | Cannot be reached | Following the cue with only one way to go |
 | **Cued, can correct** (`retry`) | Cued end's quarter | Open | `wrong_end`, nothing else; he can go on to the cued end | The first step with both directions open |
-| **Cued, one choice** (`cued`) | Cued end's quarter | Open | `reach_wrong`: no juice, parks at once | A real choice |
+| **Cued, one choice** (`cued`) | Cued end's quarter | Open | `reach_wrong`: no juice; the hold and the snatch, as a reach | A real choice |
 
 The ends are named by where they are, seen from the front of the arm: left / right on the horizontal rail, down / up on the vertical one. The ring quarters face up (0), right (1), down (2) and left (3) at the start poses; quarter 3 does not light on the current ring, so the left end's cue shows dark ([The rails and the ring](#the-rails-and-the-ring)).
 
@@ -118,7 +118,7 @@ A jump comes before he holds the apple, so it drives the admittance's equilibriu
 
 - The tab (above). `centre_out.max_repeats` (3): a lower cap breaks up runs to one end; 0 removes it.
 - `centre_out.end_tol_m` (2 cm, 0.5 to 3 cm): larger counts a reach sooner. Every end must lie at least 5 mm beyond it (all four on Rails, switchable), or a hand that has not moved could score; a 1 cm reach needs a tolerance of 0.5 cm. The dashboard refuses a tolerance or a rail end that breaks this, on an edit and at **Start**, the node refuses it as a live change, and the monkey's profile notes it on the tolerance field.
-- `centre_out.wrong_timeout_sec` (**Cued, one choice** only): a time-out at park after a wrong end. 0 s by default.
+- `wrong_timeout_sec` (where he can be wrong: **Cued, one choice**, Free's **Cued**): a time-out at park after a wrong choice, after the hold and the snatch. 0 s by default. The same setting in every choice task.
 - `quiet_window_sec`, or the staircase `quiet_ramp.*`: lengthen the wait as he learns to hold still.
 - `response_timeout_sec` (30 s): the Free YAML suggests shortening it over training, toward 1 s.
 - `ring_cue.off_at`: `move` keeps the cue in view for a monkey slow to start; `end` keeps it lit until the outcome, useful in **Cued, can correct**, where the cue still matters after a wrong end.
@@ -156,7 +156,7 @@ Do these without a monkey, from `kuka test`, hand on the E-stop. First do Free M
 - [ ] **Go cue light.** With `off_at: move` the cue stays lit after the go tone until the arm moves, then goes out; with `end` it stays until the outcome.
 - [ ] **Restricted cued.** Pushed toward the closed end, the arm stops at the centre (a soft wall).
 - [ ] **Cued, can correct.** The wrong end does nothing (`wrong_end` in the log); going on to the cued end pays.
-- [ ] **Cued, one choice.** A wrong end plays the low (400 Hz) tone and parks promptly, and `wrong_timeout_sec` is added at park. A cued end plays the 800 Hz tone with the white ring.
+- [ ] **Cued, one choice.** A wrong end plays the low (400 Hz) tone, holds 0.5 s and snatches with no shake, like a cued end; with `wrong_timeout_sec` above 0 the arm then waits that much longer at park. A cued end plays the 800 Hz tone with the white ring.
 - [ ] **Tones.** Every tone lasts 800 ms: go, reward, wrong choice and early touch. The reward tone starts with the valve's click, not after it, and plays on as the arm leaves. **Cued, can correct** plays nothing at the wrong end, and a time-out plays nothing.
 - [ ] **Snatch.** The arm leaves 0.5 s after the reward cue whether or not the apple is held, and is not violent against a firm grip. Letting a choice window run out while holding the apple: the arm holds 0.5 s, then snatches too.
 - [ ] **Stop during a burst.** With `reward_pulse.count` 3, **Stop** right after a rewarded reach: the remaining pulses do not fire, and `trials.csv` shows `1/3` in `reward_bursts`. With **Pause** instead, all three fire.
@@ -209,6 +209,7 @@ Seen so far (the first session with a monkey, by 2026-11-25): the arm crept alon
 - 2026-12-04 (#25): the snatch is the standard in every task and `force_release.snatch` is gone (Zach, after a rig test of Apple Pluck): every trial holds `force_release.snatch_after_sec` (0.5 s), then parks at the quick-retreat speed, missed choices included. #30 had made a missed choice wait for release; #25 removed the release wait.
 - 2026-12-04 (#37): the standard cues, the same in every task (Zach): go 1500 Hz, 800 ms (was 500 ms); reward 800 Hz, 800 ms, with the white ring; a new wrong-choice tone, 400 Hz, 800 ms, on `reach_wrong`; early touch 220 Hz, 800 ms. The old end tone for any reach (800 Hz, 350 ms) is gone. **Cued, can correct** stays silent at the wrong end.
 - 2026-12-04 (#29): Rails (switchable) starts (the constructor ran the fixed-rail check with the axis `switch` and raised). Every end must lie at least 5 mm beyond `centre_out.end_tol_m`, checked on edits, at **Start**, in the live gate and in the profile; **Cued, can correct** on a short rail counts a second visit to the wrong end once the arm is back past the centre.
+- 2026-12-11: every wrong choice holds 0.5 s, then snatches, like a right one (Zach, 2026-12-07: on **Cued, one choice** the arm parked at once while the hand still pushed and shook for about 0.2 s). `centre_out.wrong_timeout_sec` became `wrong_timeout_sec`, one setting for every choice task, applied at park after the snatch.
 - 2026-12-04 (#30): the pre-task calibration and the quiet window count only valid, fresh force readings; a dropout fails the calibration or makes the window wait.
 - 2026-12-04 (#32, #39): these tasks are held to the Z-lock profile on the Per-run tab, the sender and **Start**. The SmartPad app hands over at the task's own park (the park is the sixth setting in its dialog); a first move across the straight elbow is refused (`park_mismatch`). Deploy the new app with this change.
 - 2026-12-04 (#34): **Stop** cancels the reward pulses not yet sent; **Pause** does not (Zach, 2026-12-03). `trials.csv` gains `reward_bursts` and `reward_gap_ms`.
@@ -243,7 +244,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 |---|---|---|---|---|---|
 | Max repeats at the same end | `centre_out.max_repeats` | `3` | 0 – 20 | Live | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | End tolerance [m] | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | Live | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
-| Time-out after a wrong choice [s] | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | Live | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
+| Time-out after a wrong choice [s] | `wrong_timeout_sec` | `0.0` | 0 – 60 | Live | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: Cued, one choice.* |
 | Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 
@@ -292,7 +293,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.enabled` | `true` |  | off = plain free movement on the rail, one session per trial (the session's end rewards) |
 | `centre_out.max_repeats` | `3` | 0 – 20 | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
-| `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
 | `centre_out.quarter_left` | `3` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the left end (rail_min_m, -Y) (docs/tasks/cued-reaches.md, "The rails and the ring") |
 | `centre_out.quarter_right` | `1` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the right end (rail_max_m, +Y) |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -313,6 +313,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand; in plain rail sessions this is the initial movement deadline |
+| `wrong_timeout_sec` | `0.0` | 0 – 60 | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: Cued, one choice.* |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
@@ -447,7 +448,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 |---|---|---|---|---|---|
 | Max repeats at the same end | `centre_out.max_repeats` | `3` | 0 – 20 | Live | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | End tolerance [m] | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | Live | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
-| Time-out after a wrong choice [s] | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | Live | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
+| Time-out after a wrong choice [s] | `wrong_timeout_sec` | `0.0` | 0 – 60 | Live | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: Cued, one choice.* |
 | Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 
@@ -496,7 +497,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.enabled` | `true` |  | off = plain free movement on the rail, one session per trial (the session's end rewards) |
 | `centre_out.max_repeats` | `3` | 0 – 20 | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
-| `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
 | `centre_out.quarter_down` | `2` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the down end (rail_min_m, -Z) (docs/tasks/cued-reaches.md, "The rails and the ring") |
 | `centre_out.quarter_up` | `0` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the up end (rail_max_m, +Z) |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -517,6 +517,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand; in plain rail sessions this is the initial movement deadline |
+| `wrong_timeout_sec` | `0.0` | 0 – 60 | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: Cued, one choice.* |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
@@ -652,7 +653,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Rail | `rails.axis` | `"horizontal"` | `horizontal` · `vertical` | Live | horizontal \| vertical: the rail in force (live, from the next trial; no restart) |
 | Max repeats at the same end | `centre_out.max_repeats` | `3` | 0 – 20 | Live | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | End tolerance [m] | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | Live | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
-| Time-out after a wrong choice [s] | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | Live | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
+| Time-out after a wrong choice [s] | `wrong_timeout_sec` | `0.0` | 0 – 60 | Live | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: Cued, one choice.* |
 | Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 
@@ -703,7 +704,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.enabled` | `true` |  | off = plain free movement on the rail, one session per trial (the session's end rewards) |
 | `centre_out.max_repeats` | `3` | 0 – 20 | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
-| `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
 | `centre_out.quarter_left` | `3` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the left end (horizontal rail, -Y) (docs/tasks/cued-reaches.md, "The rails and the ring") |
 | `centre_out.quarter_right` | `1` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the right end (horizontal rail, +Y) |
 | `centre_out.quarter_down` | `2` | `0` · `1` · `2` · `3` | ring quarter (0-3) lit for the down end (vertical rail, -Z) |
@@ -727,6 +727,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand; in plain rail sessions this is the initial movement deadline |
+| `wrong_timeout_sec` | `0.0` | 0 – 60 | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: Cued, one choice.* |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
@@ -856,7 +857,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 70 live, 68 per-run |
+| Settings | 71 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -905,7 +906,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (70)</summary>
+<summary>All live settings (71)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -964,6 +965,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | longest time from the go to the end of the reach [s]; shorten over training, toward 1 s |
+| `wrong_timeout_sec` | `0.0` | 0 – 60 | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: Cued.* |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
