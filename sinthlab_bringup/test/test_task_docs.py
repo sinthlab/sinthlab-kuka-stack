@@ -91,5 +91,12 @@ def test_reference_marks_live_per_run_and_tab_only_settings():
     assert "`centre_out.target`" not in text.split("All live settings")[1]   # hidden: fixed by the task
 
 
+def test_a_task_without_tabs_has_no_tabs_row():
+    """N-Choice's number of choices is a Task setting (paradigm_tabs False): its page lists it there, not as tabs."""
+    text = task_docs.reference([task_docs.ex.BY_KEY["n_choice"]])
+    assert "| Tabs |" not in text
+    assert "| Number of choices | `free_move.ray_layout` |" in text
+
+
 def test_the_pages_in_the_repo_are_current():
     assert task_docs.main(["--check"]) == 0

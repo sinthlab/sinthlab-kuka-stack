@@ -193,7 +193,7 @@ def _experiment_reference(exp: ex.Experiment, several: bool) -> List[str]:
     card_label = card_info(exp)[0]
     where = f"{group} › {card_label}" + (f" › {exp.variant}" if exp.variant else "")
     out += ["| | |", "|---|---|", f"| Dashboard | {where} |"]
-    if exp.paradigms:
+    if exp.paradigms and exp.paradigm_tabs:   # without tabs, paradigm_param is a Task setting, in the tables below
         default = str(p.defaults.get(exp.paradigm_param, ""))
         tabs = " · ".join(f"**{label}**" if str(value) == default else label for value, label in exp.paradigms)
         tier = by_name.get(exp.paradigm_param, {}).get("tier")
