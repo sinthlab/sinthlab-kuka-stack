@@ -213,6 +213,24 @@ function renderParams(force = false) {
   if (!root.children.length) root.innerHTML = `<p class="muted">${view === "task" && !f ? "This task has no additional settings in this view." : `No settings${f ? " match the filter" : ""}.`}</p>`;
 }
 
+// A refused edit: draw the settings again at once, so the field shows the value in force, not the refused one. The
+// usual redraw waits while a field has focus, and that may be the field the refused value was typed in, or the
+// next one the user moved to; focus goes back to it. Text already typed in that next field is carried over, and
+// commits as usual on Enter or leaving the field (the browser fires no change for a value set by script).
+function putBackRefused(name) {
+  const el = document.activeElement, at = el?.getAttribute("aria-label");
+  const typed = at && at !== name && el.tagName === "INPUT" && /^(text|number)$/.test(el.type) ? el.value : null;
+  renderParams(true);
+  const now = at && $("#params").querySelector(`[aria-label="${CSS.escape(at)}"]`); if (!now) return;
+  now.focus();
+  if (typed === null || typed === now.value || now.disabled) return;
+  const shown = now.value; let sent = false;
+  now.value = typed;
+  const send = () => { if (!sent && now.value !== shown) { sent = true; now.dispatchEvent(new Event("change")); } };
+  now.addEventListener("change", () => { sent = true; });
+  now.addEventListener("blur", send, { once: true });
+  now.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+}
 function paramRow(p, mode, liveVals, pending, groups = {}) {
   const row = document.createElement("div"); row.className = "param";
   const isLiveRunning = p.tier === "live" && mode === "running";
@@ -237,10 +255,11 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
     const commit = async (v) => {
       if (isLiveRunning) {
         const r = await act(() => api("/api/live", { name: p.name, value: v }), `${p.name}`);
-        if (!r) renderParams(true);        // rejected: put the control back to the real value
+        if (!r) putBackRefused(p.name);
       } else {
         const r = await act(() => api(`/api/params/${S.selected}`, { name: p.name, value: v }));
         await loadParams(S.selected, true);
+        if (!r) putBackRefused(p.name);
         if (r) toast(`${p.name} = ${fmtVal(r.value)} for the next run` +
                      (p.linked && p.linked.length ? ` (and ${p.linked.length} linked)` : ""), "ok");
       }
