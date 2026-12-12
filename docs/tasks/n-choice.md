@@ -38,7 +38,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 
 Both kinds of choice count as success in `trials.csv`: the task has no wrong answer, only better and worse directions. Whether a choice paid is the `rewarded` column; whether it was a best direction is `chose_best`.
 
-Every tone lasts 800 ms, and the cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). After a choice or a time-out the arm holds 0.5 s, then snatches the apple back to park; after an early touch or an abort it parks at once. With `reward_pulse.enabled` false, a draw that pays is still recorded as `choice` (`rewarded` 1), but nothing is given: no pulse, no tone, and the ring stays dark.
+Every tone lasts 800 ms, and the cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). After a choice or a time-out the arm holds 0.5 s, then snatches the apple back to park; after an early touch or an abort it parks at once.
 
 ## Variants
 
