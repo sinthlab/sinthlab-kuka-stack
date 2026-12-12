@@ -108,6 +108,7 @@ async function loadParams(key, force = false) {
   S.renderSig = ""; renderParams();
   if (key === S.selected) renderChecklist();
 }
+const START_POSE_KEY = "move_to_start.target_joint_position";   // experiments.START_POSE
 // "waiting": this task's Start waits for Use on the SmartPad (server.py check_not_waiting): every setting is locked.
 function paramMode() { return isRunningSelected() ? "running" : S.app?.pending_start?.key === S.selected ? "waiting" : "idle"; }
 const WAITING_HELP = "This task's Start is waiting for Use on the SmartPad: its settings are locked until it starts. Cancel start to change them.";
@@ -196,6 +197,15 @@ function renderParams(force = false) {
       box.innerHTML = view === "task" ? `<h3 class="section">${esc(g)}</h3>`
         : `<h3${gt ? ` data-tip="${tipId(gt)}" tabindex="0"` : ""}>${esc(g)}${gdesc ? `<span class="gdesc"> · ${esc(gdesc)}</span>` : ""}</h3>`;
       for (const p of ps) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
+      root.appendChild(box);
+    }
+    // The start height on the Task view, for the tasks with a start pose and a floor; per-run, so not while
+    // this task runs or its Start waits for Use (the server refuses it then too).
+    const hasStart = data.params.some((p) => p.name === START_POSE_KEY);
+    if (view === "task" && hasStart && mode === "idle" && (!f || "start height".includes(f))) {
+      const box = document.createElement("div"); box.className = "group";
+      box.innerHTML = `<h3 class="section">Start pose</h3>`;
+      box.appendChild(startHeightParam());
       root.appendChild(box);
     }
   }
@@ -304,12 +314,14 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
     const h = document.createElement("div"); h.className = "help linked";
     h.textContent = `🔗 This edit also updates ${p.linked.join(", ")}`; row.appendChild(h);
   }
-  if (p.name === "move_to_start.target_joint_position" && !locked && !isLiveRunning) row.appendChild(startHeightRow());
+  if (p.name === START_POSE_KEY && !locked && !isLiveRunning) row.appendChild(startHeightRow());
   return row;
 }
 
 // The start pose from a height above the ground: the floor's reference point (apple bottom or base edge)
 // is put there by moving the end effector straight up or down from the current start (kinematics.py).
+// Under All settings it sits below move_to_start.target_joint_position; the Task view has it as a row of its
+// own (startHeightParam), so it can be found without All settings and the filter (rig results follow-up 12).
 function startHeightRow() {
   const sh = (S.params[S.selected] || {}).start_height || {};
   const box = document.createElement("div"); box.className = "help start-height";
@@ -319,11 +331,34 @@ function startHeightRow() {
     `value="${sh.height_m}"> m above the ground <button>Solve</button> ` +
     `<span class="default">now ${sh.height_m.toFixed(3)} m · floor ${Number(sh.floor_m).toFixed(3)} m</span>`;
   const inp = box.querySelector("input");
-  box.querySelector("button").onclick = async () => {
-    const r = await act(() => api(`/api/start_height/${S.selected}`, { height_m: Number(inp.value) }), "Start pose updated");
-    if (r) await loadParams(S.selected, true);
-  };
+  box.querySelector("button").onclick = () => solveStartHeight(inp.value);
   return box;
+}
+
+function startHeightParam() {
+  const sh = (S.params[S.selected] || {}).start_height || {};
+  const ref = (sh.reference || "apple_bottom").replace("_", " ");
+  const row = document.createElement("div"); row.className = "param";
+  const tip = `<div class="tip-name">Start height</div><div class="tip-desc">The height of the ${esc(ref)} above the ground at the ` +
+    `start pose. Solve moves the start straight up or down to put it there: a per-run edit of ${esc(START_POSE_KEY)}, ` +
+    `which All settings shows.</div>`;
+  row.innerHTML = `<div class="name" tabindex="0" data-tip="${tipId(tip)}">Start height [m]</div>`;
+  const ctl = document.createElement("div"); ctl.className = "ctl";
+  if (!sh.available) ctl.innerHTML = `<span class="default">${esc(sh.reason || "unavailable")}</span>`;
+  else {
+    ctl.innerHTML = `<input type="number" step="0.005" min="${sh.floor_m}" value="${sh.height_m}" aria-label="Start height">` +
+      `<button class="btn small">Solve</button><span class="default">floor ${Number(sh.floor_m).toFixed(3)}</span>`;
+    const inp = ctl.querySelector("input");
+    ctl.querySelector("button").onclick = () => solveStartHeight(inp.value);
+    inp.onkeydown = (e) => { if (e.key === "Enter") solveStartHeight(inp.value); };
+  }
+  row.appendChild(ctl);
+  return row;
+}
+
+async function solveStartHeight(value) {
+  const r = await act(() => api(`/api/start_height/${S.selected}`, { height_m: Number(value) }), "Start pose updated");
+  if (r) await loadParams(S.selected, true);
 }
 
 function buildControl(ctl, p, value, commit, disabled) {
