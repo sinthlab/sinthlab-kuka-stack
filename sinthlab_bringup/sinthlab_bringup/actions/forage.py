@@ -48,8 +48,8 @@ from sinthlab_bringup.helpers.task_settings import TaskSettings
 
 RATE_HZ = 100.0
 ALL = [0, 1, 2, 3]
-LIVE = ("forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.mode", "warm.start_factor", "warm.shrink_trials",
-        "warm.fade_trials", "probe.probability", "probe.after_trial")
+LIVE = ("forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.mode", "warm.start_factor",
+        "warm.fade_factor", "warm.shrink_trials", "warm.fade_trials", "probe.probability", "probe.after_trial")
 
 
 def _keep_environment(new: fg.ForageSettings, old: fg.ForageSettings) -> None:

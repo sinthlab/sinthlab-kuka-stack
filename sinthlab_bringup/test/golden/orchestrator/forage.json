@@ -739,7 +739,7 @@
      [11.89, "cue_audio_start", null],
      [11.89, "cue_visual_off", 2.0],
      [11.89, "armed", null],
-     [12.09, "warm_on", null],
+     [12.08, "warm_on", null],
      [12.23, "zone_enter", 0],
      [12.23, "zone", 0],
      [12.23, "forage_done", null],
@@ -756,7 +756,7 @@
       "zone_radius_m": 0.03,
       "zones": [[0.0, -0.0947, -0.0018]],
       "trial": 2,
-      "warm_factor": 2.125,
+      "warm_factor": 2.25,
       "warm_brightness": 1.0,
       "probe": false,
       "dwell_sec": 0.0
@@ -770,7 +770,7 @@
       "t_zone_s": [0.34],
       "revisits": 0,
       "path_m": 0.0654,
-      "warm_on_s": 0.14
+      "warm_on_s": 0.15
      }
     },
     "rewards": [{"output": 4, "ms": 500, "count": 1, "gap_ms": 300, "burst": 1, "event": "zone"}],
@@ -802,9 +802,9 @@
      "t_all_s": 0.34,
      "revisits": 0,
      "path_m": 0.0654,
-     "warm_factor": 2.125,
+     "warm_factor": 2.25,
      "warm_brightness": 1.0,
-     "warm_on_s": 0.14,
+     "warm_on_s": 0.15,
      "probe": 0,
      "dwell_s": 0.0
     },
@@ -876,7 +876,7 @@
    [11.58, "go_2_preview", "/segments?factor=4&colors=0,255,0,0.0,255,0,0.0,255,0,0.0,255,0,0"],
    [11.885, "go_2_release", "/off"],
    [11.885, "tone", "audio_cue_play"],
-   [12.09, "ring_warm", "/segments?factor=4&colors=255,96,0,0.255,96,0,0.255,96,0,0.255,96,0,0"],
+   [12.08, "ring_warm", "/segments?factor=4&colors=255,96,0,0.255,96,0,0.255,96,0,0.255,96,0,0"],
    [12.23, "tone", "audio_cue_reward"],
    [12.23, "ring_reward", "/segments?factor=4&colors=0,0,0,255.0,0,0,255.0,0,0,255.0,0,0,255"],
    [12.73, "ring_off", "/off"]

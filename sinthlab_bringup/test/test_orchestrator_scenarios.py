@@ -61,6 +61,8 @@ CONFIGS = {
     # trial is `forage_done` at the limit, not a `response_timeout`.
     "forage.queued_limit": ("forage", {"forage.n_zones": 2, "reward_pulse.count": 3, "forage.time_limit_sec": 2.0},
                             ("reach",)),
+    # Trial 1 is the first fade step (the 2026-12-07 rig case): the dim cue lights on the way in, before the zone pays.
+    "forage.fading": ("forage", {"warm.shrink_trials": 0}, ("reach",)),
     # Free Move and the Reach Map run until Stop as shipped (session_sec 0): here a session of 6 s.
     "free_move": ("free_move", {"session_sec": 6.0}, EVERY),
     "free_move.each_move": ("free_move", {"session_sec": 6.0, "long_move.reward": "each_move"}, ("reach",)),
