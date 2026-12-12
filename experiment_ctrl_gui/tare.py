@@ -21,6 +21,17 @@ PLAIN = ("move_horizontal", "move_vertical")   # Calibrate all measures a group 
 FRESH_MIN = 30.0    # Calibrate all skips a start pose measured this recently [min]: a second press resumes
 
 
+def ago(sec: float) -> str:
+    """The calibration's age as the top bar shows it, in whole minutes: the bar refreshes every 3 s, and a count in
+    seconds ticked with it (rig results 2026-12-07, follow-up 2). Just now, 14 min ago, 3.2 h ago, 2 days ago."""
+    sec = max(0.0, float(sec))
+    if sec < 60:
+        return "just now"
+    if sec < 3600:
+        return f"{int(sec // 60)} min ago"
+    return f"{tare_store.age_text(sec)} ago"
+
+
 def applies(values: Dict[str, object]) -> bool:
     """The task has the pre-task calibration (and so can use a saved one)."""
     return "tare_calibration.enabled" in values
@@ -63,6 +74,7 @@ def status(key: str, values: Dict[str, object], records: List[dict], others: Dic
         out["record"] = {"id": shown.get("id"), "measured_at": shown.get("measured_at"),
                          "age_sec": round(now - float(shown["created"]), 1),
                          "age": tare_store.age_text(now - float(shown["created"])),
+                         "ago": ago(now - float(shown["created"])),
                          "tare_n": shown.get("tare_n"), "spread_n": shown.get("spread_n"),
                          "rest_offset_mm": shown.get("rest_offset_mm"),
                          "by": ex.BY_KEY[shown["experiment"]].label if shown.get("experiment") in ex.BY_KEY

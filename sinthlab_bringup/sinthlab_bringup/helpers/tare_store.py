@@ -26,7 +26,7 @@ work day and the next day starts with a new one. Each session's quiet window sti
 from the calibration (tare.off_n in the sidecar), so drift within the day shows in the data.
 
 WHERE. <data>/tare_calibrations/<run folder>/tare_calibration.json, where <data> is the recordings folder
-(outcome_tables.data_dir: $SINTHLAB_DATA_DIR, else the analysis folder), and the run folder is the
+(outcome_tables.data_dir: $SINTHLAB_DATA_DIR, else the workspace's own data folder), and the run folder is the
 calibration launch's own (its run_launch.json, smartpad.json, experiment_start.json). One file per
 calibration, never overwritten: a run records the id (the folder name) of the one it used, in its
 experiment_start.json and every trial sidecar (tare.calibration), so the analysis can find it. The folder

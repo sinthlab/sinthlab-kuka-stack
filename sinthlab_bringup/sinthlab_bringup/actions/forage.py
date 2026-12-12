@@ -10,8 +10,8 @@ and the same on every trial. Each trial starts at the start pose, near the arena
     a zone   his hand stays in a zone he has not emptied this trial for forage.dwell_sec -> `zone` (its
              index; the reward pulse, the reward tone, and the reward cue -- the whole ring white -- for
              REWARD_FLASH_SEC). Entering an emptied zone -> `zone_revisit`; entering any zone `zone_enter`.
-             The tone and the white ring follow the reward itself: with reward_pulse.enabled false (or after
-             Stop) the zone is still marked and counted, with no reward cue. The tone starts with the zone's
+             The tone and the white ring follow the reward itself: after Stop the zone is still
+             marked and counted, with no reward cue. The tone starts with the zone's
              pulse (ExperimentControl.set_reward_tone): when the previous zone's reward delays the pulse, the tone waits too.
              The white ring waits for the pulse too: it lights on the first tick at or after the moment the
              zone's pulse is sent (the reward's delay_ms), so it never comes before the juice.
