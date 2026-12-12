@@ -9,6 +9,13 @@ function setLamp(kind, text) {
   l.className = `run-lamp ${kind}`; l.textContent = { run: "▶", pause: "❚❚", warn: "…", err: "!", idle: "" }[kind];
   l.title = text; l.setAttribute("aria-label", `Run state: ${text}`);
 }
+// Why the go cue was not confirmed: the status's phase_arg for go_cue_failed. A sentence (helpers/cue_failures
+// go_cue_reason, #91): what failed and at which stage, then ": " and what to check. Before #91 a bare token ("visual").
+function goCueReason(arg) {
+  const full = String(arg || "").trim(), at = full.indexOf(": ");
+  const hint = at < 0 ? "" : full.slice(at + 2).replace(/\.$/, "");
+  return { short: at < 0 ? full : full.slice(0, at), hint: hint && hint[0].toUpperCase() + hint.slice(1), full };
+}
 function renderControls() {
   const a = S.app; if (!a) return;
   const r = a.runner, s = statusLive();
@@ -29,7 +36,7 @@ function renderControls() {
   const showStatus = !!(s || r.state !== "idle");
   if (showStatus === $("#status-card").classList.contains("hidden")) {
     $("#status-card").classList.toggle("hidden", !showStatus);
-    $("#arm-card").classList.toggle("hidden", !showStatus);
+    viewCard(showStatus);
     liveToggled(false);
   }
   $("#checklist-card").classList.toggle("hidden", !!(s || r.state !== "idle"));
@@ -56,10 +63,21 @@ function renderControls() {
   else if (s) { pl.className = "pill run"; pl.textContent = `${external ? "External · " : ""}${expLabel(s.experiment)} · trial ${s.trial}`; }
   else if (mine) { pl.className = "pill warn"; pl.textContent = `Starting ${exp(r.experiment)?.label ?? ""}…`; }
   else if (pending) { pl.className = "pill warn"; pl.textContent = `Waiting for the SmartPad · ${pending.task}`; }
+  else if (r.exit_failed) {          // until the next Start
+    pl.className = "pill err";
+    pl.textContent = r.forced ? `Last launch did not stop cleanly (needed ${r.forced})` : `Last launch failed (exit ${r.exit_code})`;
+  }
   else { pl.className = "pill"; pl.textContent = r.exit_code != null ? `Idle (last exit ${r.exit_code})` : "Idle"; }
-  const fault = (!a.ros.available && !a.ros.demo) || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));
-  setLamp(fault ? "err" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
-    : pl.classList.contains("warn") ? "warn" : "idle", !a.ros.available && !a.ros.demo ? `ROS not available · ${pl.textContent}` : pl.textContent);
+  const fault = (!a.ros.available && !a.ros.demo) || pl.classList.contains("err")
+    || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));
+  // The SmartPad app's own move (start-up, settling, a park) waits for Start on the SmartPad (server.py _smartpad_app).
+  const sp = a.smartpad_app, spPaused = !!(sp && sp.alive && sp.paused);
+  const pausedText = spPaused ? `SmartPad: motion paused${sp.mode && sp.mode !== "unknown" ? ` (${sp.mode})` : ""}. `
+    + (sp.press || "Hold the enabling switch and press Start on the SmartPad.") : "";
+  const lampText = !a.ros.available && !a.ros.demo ? `ROS not available · ${pl.textContent}` : pl.textContent;
+  setLamp(fault ? "err" : spPaused ? "warn" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
+    : pl.classList.contains("warn") ? "warn" : "idle",
+    spPaused ? (fault ? `${lampText} · ${pausedText}` : pausedText) : lampText);     // a fault keeps its own text first
 
   // banner
   const bn = $("#banner");
@@ -72,7 +90,13 @@ function renderControls() {
   if (s && s.held && s.paused && s.pause_note === "calibration_failed") { msg = "Calibration failed: the force reading at the start pose was not steady, or not valid throughout the hold (someone touched the apple, the arm had not settled, or the robot state dropped out). Keep clear of it and press Resume to try again. The log has the reason."; }
   if (s && s.phase === "tare_calibration" && !s.held) { msg = "Calibrating: the arm goes to the start pose and holds still for a few seconds. Keep clear of the apple."; }
   if (s && s.phase === "park_mismatch") { msg = `First move refused: ${s.phase_arg}.`; }
+  if (s && s.phase === "go_cue_failed") {
+    const why = goCueReason(s.phase_arg);
+    msg = `Go cue not confirmed${why.short ? `: ${why.short}` : ""}.${why.hint ? ` ${why.hint}.` : ""} Press Stop to end the run.`;
+  }
   if (s && s.phase === "early_touch") { msg = "Early touch. The apple moved before the go cue. The trial ends without reward. The arm parks and waits before the next trial."; }
+  // Nothing moves until Start, so the paused sentence comes before every other message; after a fault's, which stays.
+  if (spPaused) { if (fault && msg) msg = `${msg} ${pausedText}`; else { msg = pausedText; cls = "banner paused"; } }
   bn.className = msg ? cls : "banner hidden"; bn.textContent = msg;
 
   // run info
@@ -111,7 +135,9 @@ function renderStatus() {
   $("#st-trial").textContent = s ? s.trial || "–" : "–";
   const phaseName = s ? (s.held && !["park_mismatch", "tare_saved", "tare_not_saved"].includes(s.phase) ? (s.paused ? (s.pause_note ? `paused_${s.pause_note}` : "paused_held") : "stopped") : s.phase) : null;
   const text = s ? ((S.text.phases_by_task[s.experiment] || {})[phaseName] ?? S.text.phases[phaseName] ?? phaseName) : "Not running";
-  $("#st-phase").textContent = text;
+  const goFail = s && phaseName === "go_cue_failed" && s.phase_arg ? goCueReason(s.phase_arg) : null;
+  $("#st-phase").textContent = goFail ? `Go cue not confirmed: ${goFail.short}` : text;
+  $("#st-phase").title = goFail ? goFail.full : "";
   $("#st-phase-t").textContent = s ? `${Math.max(0, (Date.now() / 1000 - s.phase_t)).toFixed(0)} s` : "–";
 
   const key = s ? s.experiment : S.selected;

@@ -54,6 +54,13 @@ def test_phase_text_is_for_real_tasks():
     assert set(tt.PHASE_TEXT_BY_TASK) <= {t.key for t in tasks.TASKS}
 
 
+
+def test_every_phase_text_starts_with_a_capital():
+    """Review 2026-12-06, B11: the Reach Map's and Free Move's moves showed a lowercase "moving" as the phase."""
+    texts = list(tt.PHASE_TEXT.values()) + [v for by in tt.PHASE_TEXT_BY_TASK.values() for v in by.values()]
+    lower = [t for t in texts if t is not None and not t[0].isupper()]
+    assert not lower, lower
+
 def test_no_dashboard_script_keeps_its_own_copy():
     """The step labels, phase text and outcome classes come from the server; api, esc, toast and the request header
     are defined once, in common.js."""

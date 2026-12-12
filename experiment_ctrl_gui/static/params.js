@@ -8,6 +8,9 @@ const GROUP_LABEL = { general: "Session", centre_out: "Choice", rule: "Color Rul
                       free_reach: "Reach", perturb: "Perturbations", grip: "Grip",
                       forage: "Environment", warm: "Warm-zone cue", probe: "Probe trials", chain: "Chain",
                       ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
+// Settings the Task view shows under another block's heading, beside the settings they go with: a probe's length
+// is in the forage block but belongs with the probe trials (rig results follow-up 6). They come last in that group.
+const TASK_GROUP = { "forage.probe_sec": "probe" };
 
 // Set a parameter of the selected experiment: live while it runs (if live), else for the next run.
 async function setParam(name, value) {
@@ -105,10 +108,13 @@ async function loadParams(key, force = false) {
   S.renderSig = ""; renderParams();
   if (key === S.selected) renderChecklist();
 }
-function paramMode() { return isRunningSelected() ? "running" : "idle"; }
+// "waiting": this task's Start waits for Use on the SmartPad (server.py check_not_waiting): every setting is locked.
+function paramMode() { return isRunningSelected() ? "running" : S.app?.pending_start?.key === S.selected ? "waiting" : "idle"; }
+const WAITING_HELP = "This task's Start is waiting for Use on the SmartPad: its settings are locked until it starts. Cancel start to change them.";
 
 function renderParams(force = false) {
   const data = S.params[S.selected]; if (!data) return;
+  renderMazeCard();                 // the Maze's design, in the view card (maze.js)
   const mode = paramMode(), s = statusLive();
   const liveVals = mode === "running" && s ? s.live : null, pending = mode === "running" && s ? s.pending : null;
   const layered = data.params.some((p) => p.layer !== "other");      // has a Task view
@@ -140,9 +146,9 @@ function renderParams(force = false) {
   });
   $("#all-tabs").classList.toggle("hidden", view !== "all");
   document.querySelectorAll(".tab[data-tab]").forEach((t) => t.classList.toggle("active", t.dataset.tab === S.tab));
-  $("#tab-help").textContent = TAB_HELP[view === "all" ? S.tab : view][mode];
-  $("#tab-help").classList.toggle("hidden", view === "task");
-  $("#btn-reset-edits").disabled = mode === "running" || !data.params.some((p) => p.edited);
+  $("#tab-help").textContent = mode === "waiting" ? WAITING_HELP : TAB_HELP[view === "all" ? S.tab : view][mode];
+  $("#tab-help").classList.toggle("hidden", view === "task" && mode !== "waiting");
+  $("#btn-reset-edits").disabled = mode !== "idle" || !data.params.some((p) => p.edited);
   renderProfileBar(view, layered);
 
   const f = S.paramFilter.toLowerCase();
@@ -179,15 +185,16 @@ function renderParams(force = false) {
     }
     const byGroup = new Map();
     // The Task view groups by plain heading, so blocks that share one (two "Pull" blocks) show as one.
-    const gkey = (p) => (view === "task" ? GROUP_LABEL[p.group] || p.group : p.group);
-    for (const p of rows.filter((x) => !(view === "task" && isReward(x)))) { const k = gkey(p); if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(p); }
+    const moved = (p) => view === "task" && p.name in TASK_GROUP;
+    const gkey = (p) => { const g = moved(p) ? TASK_GROUP[p.name] : p.group; return view === "task" ? GROUP_LABEL[g] || g : g; };
+    const listed = rows.filter((x) => !(view === "task" && isReward(x)));
+    for (const p of [...listed.filter((x) => !moved(x)), ...listed.filter(moved)]) { const k = gkey(p); if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(p); }
     for (const [g, ps] of byGroup) {
       const box = document.createElement("div"); box.className = "group";
       const gt = groupTip(g, groups[g]);
       const gdesc = groups[g] && groups[g].help;
       box.innerHTML = view === "task" ? `<h3 class="section">${esc(g)}</h3>`
-        : `<h3${gt ? ` data-tip="${tipId(gt)}" tabindex="0"` : ""}>${esc(g)}${gdesc ? `<span class="gdesc"> — ${esc(gdesc)}</span>` : ""}</h3>`;
-      if (view === "task" && ps.some((p) => p.name === "maze.turns")) box.appendChild(mazePreview(mode));
+        : `<h3${gt ? ` data-tip="${tipId(gt)}" tabindex="0"` : ""}>${esc(g)}${gdesc ? `<span class="gdesc"> · ${esc(gdesc)}</span>` : ""}</h3>`;
       for (const p of ps) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
       root.appendChild(box);
     }
@@ -206,10 +213,28 @@ function renderParams(force = false) {
   if (!root.children.length) root.innerHTML = `<p class="muted">${view === "task" && !f ? "This task has no additional settings in this view." : `No settings${f ? " match the filter" : ""}.`}</p>`;
 }
 
+// A refused edit: draw the settings again at once, so the field shows the value in force, not the refused one. The
+// usual redraw waits while a field has focus, and that may be the field the refused value was typed in, or the
+// next one the user moved to; focus goes back to it. Text already typed in that next field is carried over, and
+// commits as usual on Enter or leaving the field (the browser fires no change for a value set by script).
+function putBackRefused(name) {
+  const el = document.activeElement, at = el?.getAttribute("aria-label");
+  const typed = at && at !== name && el.tagName === "INPUT" && /^(text|number)$/.test(el.type) ? el.value : null;
+  renderParams(true);
+  const now = at && $("#params").querySelector(`[aria-label="${CSS.escape(at)}"]`); if (!now) return;
+  now.focus();
+  if (typed === null || typed === now.value || now.disabled) return;
+  const shown = now.value; let sent = false;
+  now.value = typed;
+  const send = () => { if (!sent && now.value !== shown) { sent = true; now.dispatchEvent(new Event("change")); } };
+  now.addEventListener("change", () => { sent = true; });
+  now.addEventListener("blur", send, { once: true });
+  now.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
+}
 function paramRow(p, mode, liveVals, pending, groups = {}) {
   const row = document.createElement("div"); row.className = "param";
   const isLiveRunning = p.tier === "live" && mode === "running";
-  const locked = (p.tier === "run" && mode === "running") || !!p.read_only;   // read_only: never edited here
+  const locked = (p.tier === "run" && mode === "running") || mode === "waiting" || !!p.read_only;   // read_only: never edited here
   if (locked) row.classList.add("locked");
   const value = isLiveRunning && liveVals && p.name in liveVals ? liveVals[p.name] : p.value;
   const pend = isLiveRunning && pending && p.name in pending;
@@ -230,10 +255,11 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
     const commit = async (v) => {
       if (isLiveRunning) {
         const r = await act(() => api("/api/live", { name: p.name, value: v }), `${p.name}`);
-        if (!r) renderParams(true);        // rejected: put the control back to the real value
+        if (!r) putBackRefused(p.name);
       } else {
         const r = await act(() => api(`/api/params/${S.selected}`, { name: p.name, value: v }));
         await loadParams(S.selected, true);
+        if (!r) putBackRefused(p.name);
         if (r) toast(`${p.name} = ${fmtVal(r.value)} for the next run` +
                      (p.linked && p.linked.length ? ` (and ${p.linked.length} linked)` : ""), "ok");
       }

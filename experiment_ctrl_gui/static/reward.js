@@ -37,6 +37,7 @@ function renderRewardBar() {
       <div class="row muted">Set the pulse count and gap in the Task tab.</div></div>` : "");
   box.querySelectorAll(".step").forEach((b) => b.onclick = () => setParam("reward_pulse.pulse_ms", Math.max(10, Number(nx ?? ms) + Number(b.dataset.d))));
   $("#rw-more").onclick = () => { S.rewardPop = !S.rewardPop; renderRewardBar(); if (S.rewardPop) $("#rw-ml")?.focus(); };
+  if (paramMode() === "waiting") box.querySelectorAll(".step, #rw-set").forEach((x) => { x.disabled = true; x.title = WAITING_HELP; });
   const set = $("#rw-set");
   if (set) set.onclick = async () => {
     let w; try { w = await api(`/api/reward/width?ml=${encodeURIComponent($("#rw-ml").value)}&count=${n}`); } catch (e) { toast(e.message, "err"); return; }

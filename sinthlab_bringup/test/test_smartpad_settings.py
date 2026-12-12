@@ -333,6 +333,23 @@ def test_start_with_other_settings_waits_for_use_then_launches(app):
     assert a.state()["pending_start"] is None and a._start_token() == token     # kept for the run
 
 
+
+def test_a_start_waiting_for_use_locks_its_tasks_settings(app):
+    """Review 2026-12-06, B11: an edit made while a Start waited for Use was accepted and went into that run."""
+    a, post = app
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report(stiffness_profile="Uniform 100", task="Apple Pluck"))
+    assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
+    before = a.params["maze_gen"].current()["maze.turns"]
+    for path, body in (("/api/params/maze_gen", {"name": "maze.turns", "value": before + 1}),
+                       ("/api/params/maze_gen/reset", {}), ("/api/start_height/maze_gen", {"height_m": 0.5})):
+        with pytest.raises(RuntimeError, match="waiting for Use.*Cancel start"):
+            post(path, **body)
+    assert a.params["maze_gen"].current()["maze.turns"] == before
+    post("/api/params/free_move", name="reward_pulse.count", value=2)            # another task: still editable
+    post("/api/cancel_start")
+    post("/api/params/maze_gen", name="maze.turns", value=before + 1)           # dropped: editable again
+
 def test_keep_current_declines_the_start(app):
     a, post = app
     post("/api/subject", subject="M1")
@@ -391,7 +408,8 @@ def test_a_pending_start_is_dropped_if_its_smartpad_settings_change(app):
     post("/api/subject", subject="M1")
     a.app_status.receive(_report(state="parking"))
     assert post("/api/start", experiment="maze_gen", subject="M1")["pending"]
-    post("/api/params/maze_gen", name="smartpad.damping", value=0.3)
+    # The page cannot edit a waiting task (check_not_waiting); the YAML or the profile can still change under it.
+    a.params["maze_gen"].session_edits["smartpad.damping"] = 0.3
     a.app_status.receive(_report())
     assert _wait_for(lambda: any("changed while it waited" in str(c) for c in a.runner.emit.call_args_list))
     assert a.launched == [] and a._pending is None
@@ -664,7 +682,7 @@ def test_a_pending_start_holds_the_valve_and_its_start_id_until_dropped(app):
     a.valve.claim("calibration", "sweep").release()
     a.app_status.receive(_report(state="parking"))                      # and a re-check that refuses
     post("/api/start", experiment="maze_gen", subject="M1")
-    post("/api/params/maze_gen", name="smartpad.damping", value=0.3)
+    a.params["maze_gen"].session_edits["smartpad.damping"] = 0.3       # changed under it (not from the page)
     a.app_status.receive(_report())
     assert _wait_for(lambda: a._pending is None and a._run_launch is None)
     a.valve.claim("calibration", "sweep").release()

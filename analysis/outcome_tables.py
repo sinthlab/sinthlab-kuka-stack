@@ -58,7 +58,7 @@ def main(argv=None) -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter, epilog=__doc__)
     ap.add_argument("runs", nargs="*", help="run folders (default: every recording folder in the data folder)")
     ap.add_argument("--data-dir", default=None,
-                    help=f"the data folder (default: ${ot.DATA_DIR_ENV}, else {ot.DEFAULT_DATA_DIR})")
+                    help=f"the data folder (default: ${ot.DATA_DIR_ENV}, else this workspace's: README §7, \"The data folder\")")
     args = ap.parse_args(argv)
     data = Path(args.data_dir).expanduser() if args.data_dir else ot.data_dir()
     if args.runs:

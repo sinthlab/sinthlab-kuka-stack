@@ -443,3 +443,16 @@ def test_first_leg_directions_are_a_check_box_each():
     assert p.set_edit("chain.first", ["left", "down"]) == ["left", "down"]
     with pytest.raises(ValueError, match="each must be one of"):
         p.set_edit("chain.first", ["left", "north"])
+
+
+def test_the_live_view_marks_each_route():
+    """Rig results 2026-12-07, follow-up 9: every leg and goal carries its route, named as the trial's target is
+    (first-second), so the page draws this trial's route in full and the others faint; goals have no "goal" suffix."""
+    live_view = pytest.importorskip("live_view")
+    shapes = []
+    live_view.draw("chain", {**yaml_params(), "chain.first": ["up", "right"]}, np.array([0.38, 0.01, 0.98]), shapes.append)
+    goals = [s for s in shapes if s["kind"] == "marker"]
+    assert sorted(s["route"] for s in goals) == ["right-down", "right-up", "up-left", "up-right"]
+    assert all(s["label"] == s["route"] and s["id"] == "end:" + s["route"] for s in goals)
+    legs = [s for s in shapes if s["kind"] == "seg"]
+    assert {s["route"] for s in legs} == {"up", "right", "up-left", "up-right", "right-up", "right-down"}

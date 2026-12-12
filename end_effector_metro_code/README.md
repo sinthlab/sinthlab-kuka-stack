@@ -2,8 +2,14 @@
 
 > # ⛔ DO NOT COPY THIS FILE TO THE BOARD
 > **`README.md` and `test_code.py` are repository files only — they must never be written to the
-> `CIRCUITPY` drive.** When flashing or refreshing a board, copy **only** `code.py`,
-> `settings.toml` and `lib/` — that is the complete payload. See [Deployment](#deployment).
+> `CIRCUITPY` drive.** When flashing or refreshing a board, copy **only** `code.py` and `lib/`.
+> See [Deployment](#deployment).
+>
+> # ⛔ NEVER COPY THE REPO'S `settings.toml` TO THE BOARD
+> **Its Wi-Fi password is redacted (`####`).** Copied over the board's own `settings.toml`, it replaces the real
+> password, and the board's access point does not come up (`WiFi/HTTP unavailable: invalid syntax for integer
+> with base 10`; this happened on the rig on 2026-12-11). The board keeps its own `settings.toml`; a fresh
+> board gets one written by hand. See [`settings.toml`](#settingstoml--wi-fi-credentials).
 
 CircuitPython firmware for the **Adafruit Metro M4 Express AirLift Lite** that lives in the base hub
 of the [apple-pluck end effector](../end_effector_design/README.md). It drives the **60-LED RGBW
@@ -302,7 +308,7 @@ curl http://192.168.4.1/cue                                      # try it withou
 
 | Field | Values | What it does |
 |---|---|---|
-| `brightness` | 0.0–1.0 | scales the whole ring. **Not capped — [read this](#power--read-before-raising-brightness).** |
+| `brightness` | 0.0–1.0 | scales the whole ring. **Not capped: [read this](#power--read-before-raising-brightness).** In an experiment the task's `visual_cue.brightness` (default 0.02) replaces it at every run start and change, in RAM; the saved value applies only when that setting is 0. |
 | `mode` | `pulse` `follow` | who owns the cue's length — `duration`, or the wire |
 | `active_low` | 0 / 1 | trigger polarity — **flip this if the trigger reads inverted, without opening the box** |
 | `debounce_ms` | 1–200 | how long the input must hold a level |
@@ -403,12 +409,13 @@ comes up on defaults rather than on a corrupted config. Save while the arm is id
 ## Files on the board
 
 Only `code.py` and `settings.toml` run on the board as our code; `lib/` is the Adafruit library
-bundle, and `README.md` never leaves the repo.
+bundle, and `README.md` never leaves the repo. The board's `settings.toml` is its own: the repo's copy is a
+template with the password redacted, never deployed.
 
 | Path | Origin | Deploy to board? | Notes |
 |---|---|---|---|
 | **`code.py`** | **ours** | **yes** | The entire application. Auto-run and auto-reloaded by CircuitPython. |
-| **`settings.toml`** | **ours** | **yes** | AP SSID + password. See [below](#settingstoml--wi-fi-credentials). |
+| `settings.toml` | **ours** | **never** | AP SSID + password. The repo's copy is a template with the password redacted (`####`); the board keeps its own, with the real one. A fresh board gets one written by hand. See [below](#settingstoml--wi-fi-credentials). |
 | **`lib/`** | Adafruit bundle | **yes** | `.mpy` libraries, below. |
 | `README.md` | **ours** | **no** | This document. Repository documentation only. |
 | **`test_code.py`** | **ours** | **no** | Offline test suite — see [Testing](#testing). Never copy it to the drive. |
@@ -574,27 +581,34 @@ cp end_effector_metro_code/code.py /mnt/d/code.py
 
 On Windows just copy to the `CIRCUITPY:` drive in Explorer; on macOS to `/Volumes/CIRCUITPY`.
 
-**For a fresh board**, copy exactly three things — and nothing else:
+**Before a refresh, back up the board's drive** (copy all of `CIRCUITPY` somewhere safe): it holds the board's
+own `settings.toml`, with the real Wi-Fi password, which exists nowhere else.
+
+**To refresh a board** (new firmware), copy `code.py`, and `lib/` if it changed, and nothing else. **Never
+copy the repo's `settings.toml`**: its password is redacted, and it would replace the board's real one.
 
 ```bash
 cp end_effector_metro_code/code.py       /mnt/d/
-cp end_effector_metro_code/settings.toml /mnt/d/
 mkdir -p /mnt/d/lib
 cp -r end_effector_metro_code/lib/. /mnt/d/lib/    # note the /. — `cp -r lib /mnt/d/lib` would
                                                    # nest it as /mnt/d/lib/lib on an existing board
 ```
 
+**A fresh board** gets the same two, plus a `settings.toml` written on the board by hand: the SSID as in the
+repo's template and the real password, quoted (see [`settings.toml`](#settingstoml--wi-fi-credentials)).
+Never copy the template itself.
+
 A board straight from Adafruit already has a populated `lib/`; this copy adds ours **alongside**
 those files rather than replacing them. Delete the factory-demo libraries off the drive
 (`simpleio`, `adafruit_dotstar`, `adafruit_hid/`, `adafruit_waveform/`) to match this folder.
 
-**Never copy `README.md` or `test_code.py` to the drive**, and never copy the board's
+**Never copy `README.md`, `test_code.py` or the repo's `settings.toml` to the drive**, and never copy the board's
 `boot_out.txt` back over itself —
 it is the board's own record of the installed firmware. Leave the board's `.fseventsd/`,
 `.metadata_never_index` and `.Trashes` in place.
 
 **To pull the board's state back into this repo**, copy `code.py` (and `lib/` if you changed it) in
-the other direction, and **mask the Wi-Fi password before committing** (see below).
+the other direction. Never pull the board's `settings.toml` into the repo: it holds the real password.
 
 ### Serial console (REPL)
 
@@ -668,10 +682,12 @@ Two things worth knowing:
    reads them to auto-join a network as a *client*. This board has no native Wi-Fi, so nothing
    automatic happens — `code.py` reads them itself and uses them to **create an AP**.
 2. **⚠️ The committed copy has the password masked out (`####`), and that masked form is not valid
-   TOML** — `#` starts a comment, so the value is lost and `os.getenv()` returns `None`. This is
-   deliberate (the real credential is not in the repo), but it means **you must write a real, quoted
-   password onto the board's own `settings.toml`** before the Wi-Fi path will come up. WPA2 requires
-   **8–63 characters**.
+   TOML**: `#` starts a comment, so the value is lost. This is deliberate (the real credential is not
+   in the repo), and it is why **the repo's `settings.toml` is never copied to the board**: the board
+   keeps its own, and a fresh board gets one written by hand with a real, quoted password. WPA2 requires
+   **8–63 characters**. If the board prints `WiFi/HTTP unavailable: invalid syntax for integer with base
+   10` at boot, the redacted template has been copied onto it: restore the board's own file from the
+   backup taken before the refresh, or write the password in again.
 
    The firmware detects this case explicitly and prints
    `WiFi/HTTP unavailable: CIRCUITPY_WIFI_SSID / CIRCUITPY_WIFI_PASSWORD missing …` rather than
@@ -919,11 +935,15 @@ it down. The LED refresh itself (~2.4 ms for 60 RGBW pixels) happens before the 
 
 ## Known limitations
 
-1. **The serial path is untested in an experiment.** The link passed an echo test to the board, and
-   the ROS sender passed tests against a simulated board; no experiment has run on it yet.
-2. **Only colour comes from ROS.** Each cue can carry a colour (`CUE r g b w`, or `/config` before
-   `/cue` over Wi-Fi, in RAM, never saved). Pattern, duration and brightness are always the board's
-   settings, set from any machine joined to its access point.
+1. **The serial path carries the experiments.** Since the reflash of 2026-12-11 (issue #15) every task's
+   cues, ring states and settings go over the serial link (2.6–5.6 ms a round trip on the rig); the Wi-Fi
+   access point is still up for Diagnostics and `/fs`, but nothing in a task needs it.
+2. **Colour and brightness come from ROS.** Each cue can carry a colour (`CUE r g b w`, or `/config` before
+   `/cue` over Wi-Fi, in RAM, never saved), and every task sends its `visual_cue.brightness` (default 0.02,
+   about 5 of 255) when it starts and on each change, over serial as `GET /config?brightness=...`, into RAM.
+   The board's saved brightness applies only when that setting is 0. Before the reflash the old firmware
+   refused it and the ring used the brightness saved over Wi-Fi. Pattern and duration are the board's saved
+   settings, which Diagnostics can change over serial or Wi-Fi.
 3. **The X76 plug's contacts are held by tape, not by its insulating insert,** which would not seat.
    Recheck the link (Diagnostics → Visual cue, path **Serial**, **Check board**) after the plug is unplugged and refitted.
 4. **The unused `D2` input stays in the firmware.** Its pull-up keeps it idle, so it cannot fire a cue.
