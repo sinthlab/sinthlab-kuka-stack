@@ -19,7 +19,6 @@ Prints the lists and plots them, one panel per clock. Needs neo: pip install --u
 """
 import datetime as dt
 import glob
-import json
 import os
 import struct
 import sys
@@ -28,6 +27,8 @@ import matplotlib.dates as mdates
 import matplotlib.pyplot as plt
 import numpy as np
 from neo.rawio import BlackrockRawIO
+
+from nwb_export import read_sidecar, read_trial_csv
 
 NSP_CHANNELS = {"ainp2": "trial start", "ainp3": "trial end", "ainp4": "experiment start"}
 ROBOT_EVENTS = {"trial_start": "SYNC 1 (trial start)", "trial_end": "SYNC 2 (trial end)",
@@ -77,16 +78,29 @@ def robot_pulses(folder):
     sent each pulse [Unix s]."""
     out = {e: [] for e in ROBOT_EVENTS}
     for meta in sorted(glob.glob(os.path.join(folder, "robot_trajectory_*.meta.json"))):
-        side = json.load(open(meta))
+        side, problem = read_sidecar(meta)
+        if problem:
+            # A sidecar cut short mid-write (recorded before it was swapped in whole): the trial's events from its
+            # CSV's event column instead, on the 10 ms sample grid, and its rewards are not known.
+            print(f"note: {problem}; its trial_start / trial_end are taken from the CSV (0-10 ms late)")
+            csv_path = meta[:-len(".meta.json")] + ".csv"
+            if os.path.isfile(csv_path):
+                for row in read_trial_csv(csv_path)[1]:
+                    for tok in (row.get("event") or "").split("|"):
+                        if tok in out and row.get("t_wall"):
+                            out[tok].append(float(row["t_wall"]))
+            continue
         for ev in side.get("events", []):
-            if ev["event"] in out:
+            if ev.get("event") in out:
                 out[ev["event"]].append(ev["t_wall"])
         # a reward Stop cancelled before its first pulse (issued 0; a sequenced one still queued) sent nothing
         out["reward"] += [r["t_wall"] for r in side.get("rewards") or [] if r.get("issued", 1) > 0]
     start = os.path.join(folder, "experiment_start.json")
     if os.path.isfile(start):
-        rec = json.load(open(start))
-        if rec.get("pulse_sent", True):
+        rec, problem = read_sidecar(start)
+        if problem:
+            print(f"note: {problem}")
+        elif rec.get("pulse_sent", True):
             out["experiment_start"].append(rec["t_wall"])
     else:
         print("note: no experiment_start.json in the robot folder (recorded before the robot sent SYNC 3)")

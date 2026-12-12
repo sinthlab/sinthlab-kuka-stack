@@ -1919,7 +1919,7 @@ complete on disk (it ends at park) but carries `stop_requested` and lacks the ev
 ```bash
 python3 plot_trajectory.py                                        # newest trial, in a window
 python3 plot_trajectory.py --folder 20260924_M1_maze-gen_101500 # every trial of one run, overlaid
-python3 plot_trajectory.py --file 20260924_M1_maze-gen_101500/robot_trajectory_20260924_101512.csv
+python3 plot_trajectory.py --file 20260924_M1_maze-gen_101500/robot_trajectory_20260924_101512_001.csv
 python3 plot_trajectory.py --folder <run> --save run.png          # static image of the final frame
 python3 plot_trajectory.py --file <trial.csv> --save trial.gif    # animated GIF of the 3-D path
 ```
@@ -1956,8 +1956,8 @@ python3 retime_gif.py trial.gif 57 -o synced.gif   # make it play in exactly 57.
 
 ```python
 import csv, json
-rows = list(csv.DictReader(open("20260923_M1_free-move_160523/robot_trajectory_20260923_160541.csv")))
-meta = json.load(open("20260923_M1_free-move_160523/robot_trajectory_20260923_160541.meta.json"))
+rows = list(csv.DictReader(open("20260923_M1_free-move_160523/robot_trajectory_20260923_160541_002.csv")))
+meta = json.load(open("20260923_M1_free-move_160523/robot_trajectory_20260923_160541_002.meta.json"))
 events = meta["events"]            # precise event times (wall, ROS and cabinet clock)
 params = meta["params"]            # every parameter this trial ran with
 ```
@@ -1972,13 +1972,13 @@ Each launch gets a folder named `YYYYMMDD_subject_task_HHMMSS`, using the rig’
 ```
 analysis/
   20260923_M1_free-move_160523/
-      robot_trajectory_20260923_160523.csv
-      robot_trajectory_20260923_160523.meta.json
-      robot_trajectory_20260923_160541.csv
+      robot_trajectory_20260923_160523_001.csv
+      robot_trajectory_20260923_160523_001.meta.json
+      robot_trajectory_20260923_160541_002.csv
       ...
 ```
 
-The subject comes from the dashboard or the `subject:=` launch argument. A launch without a subject uses `unknown`. Task names use hyphens between words, such as `color-rule` and `n-choice`. Launches with the same name in the same second get a suffix such as `-02`. Each folder holds one CSV and one JSON sidecar per trial, and `run_launch.json`: the subject, task and start time, and the dashboard's Start id (`null` for a launch from a terminal).
+The subject comes from the dashboard or the `subject:=` launch argument. A launch without a subject uses `unknown`. Task names use hyphens between words, such as `color-rule` and `n-choice`. Launches with the same name in the same second get a suffix such as `-02`. Each folder holds one CSV and one JSON sidecar per trial, named by the trial's start time and its number (recordings before December 2026 have the time only); a trial's files are created new, never over an existing name (a second start of the same trial in the same second gets `_2`, which sorts after the first), and the sidecar is written whole each time (a temporary file, then swapped in), so a run stopped mid-write leaves a readable sidecar. The folder also holds `run_launch.json`: the subject, task and start time, and the dashboard's Start id (`null` for a launch from a terminal).
 
 **All of it is gitignored** (run folders and any loose `analysis/*.csv` / `*.meta.json`). Recorded data is never version-controlled.
 

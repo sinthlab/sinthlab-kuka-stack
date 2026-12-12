@@ -173,6 +173,18 @@ class RobotSession:
     def events(self, token: str) -> np.ndarray:
         return np.array(sorted(t for tr in self.trials for t, tok, _ in tr.events if tok == token))
 
+    def columns(self) -> List[str]:
+        """The numeric columns to archive: every one any trial has, in file order, left out only when no trial has
+        a value in it (disp_m is always kept). A trial blank throughout one of them (stopped at park before the
+        admittance anchored: eq_*, f_adm_*) does not drop it for the whole session."""
+        cols = dict.fromkeys(c for t in self.trials for c in t.numeric)
+        return [c for c in cols if c == "disp_m" or any(np.any(np.isfinite(t.numeric[c]))
+                                                        for t in self.trials if c in t.numeric)]
+
+    def column(self, col: str) -> np.ndarray:
+        """One column over the whole session, NaN for a trial that has no value there or no such column."""
+        return np.concatenate([t.numeric.get(col, np.full(len(t.numeric["t_wall"]), np.nan)) for t in self.trials])
+
     def t_range(self) -> Tuple[float, float]:
         """First and last time of the run: samples and events."""
         ev = [t for tr in self.trials for t, _, _ in tr.events]
@@ -180,11 +192,49 @@ class RobotSession:
                 max([float(t.numeric["t_wall"][-1]) for t in self.trials] + ev))
 
 
-def _float(s: str) -> float:
+def _float(s: Optional[str]) -> float:
     try:
         return float(s)
-    except ValueError:
+    except (TypeError, ValueError):
         return float("nan")
+
+
+def read_trial_csv(path: str) -> Tuple[List[str], List[dict]]:
+    """(columns, rows) of a trajectory CSV. A last row the recorder did not finish (the run was killed mid-write:
+    no line end, or fewer cells than the header) is left out; every complete row is kept."""
+    with open(path, newline="") as f:
+        text = f.read()
+    complete = text.endswith("\n")
+    reader = csv.DictReader(text.splitlines())
+    columns = list(reader.fieldnames or [])
+    rows = list(reader)
+    if rows and (not complete or None in rows[-1].values()):
+        rows.pop()
+    return columns, rows
+
+
+def read_sidecar(path: str) -> Tuple[dict, Optional[str]]:
+    """(the sidecar, None), or ({}, why) when it is missing or cannot be read whole (written before the recorder
+    swapped its sidecars in whole, a kill mid-write could leave half a file)."""
+    if not os.path.isfile(path):
+        return {}, f"{os.path.basename(path)} missing"
+    try:
+        with open(path, encoding="utf-8") as f:
+            meta = json.load(f)
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError) as exc:
+        return {}, f"{os.path.basename(path)} unreadable ({exc.__class__.__name__})"
+    return (meta, None) if isinstance(meta, dict) else ({}, f"{os.path.basename(path)} is not a sidecar")
+
+
+def _numeric(rows: List[dict], c: str) -> Optional[np.ndarray]:
+    """A column's values as floats, blanks as NaN; None for a text column (every filled cell is text). A column
+    blank throughout this trial is numeric: the trial simply has no value there (B6)."""
+    cells = [r.get(c) for r in rows]
+    vals = np.array([_float(v) for v in cells])
+    filled = [v for v in cells if v not in (None, "")]
+    if filled and np.all(np.isnan(vals)) and not any(str(v).strip().lower() == "nan" for v in filled):
+        return None
+    return vals
 
 
 def _trial_events(rows: List[dict], meta: dict) -> List[Tuple[float, str, str]]:
@@ -213,23 +263,19 @@ def load_robot(folder: str) -> RobotSession:
         raise ExportError(f"no robot_trajectory_*.csv in {folder}")
     trials = []
     for path in csvs:
-        meta_path = path[:-4] + ".meta.json"
-        meta = {}
-        if os.path.isfile(meta_path):
-            with open(meta_path) as f:
-                meta = json.load(f)
-        with open(path, newline="") as f:
-            reader = csv.DictReader(f)
-            columns = list(reader.fieldnames or [])
-            rows = list(reader)
+        meta, problem = read_sidecar(path[:-4] + ".meta.json")
+        if problem and os.path.isfile(path[:-4] + ".meta.json"):
+            # Its events come from the CSV's event column instead (on the sample grid, 0-10 ms late).
+            meta = {"partial": True, "sidecar_problem": problem}
+        columns, rows = read_trial_csv(path)
         if not rows or "t_wall" not in columns:
             continue                     # an empty or foreign file: nothing to archive
         numeric = {}
         for c in columns:
             if c in ("event", "event_arg"):
                 continue
-            vals = np.array([_float(r[c]) for r in rows])
-            if not np.all(np.isnan(vals)) or c == "disp_m":
+            vals = _numeric(rows, c)
+            if vals is not None:
                 numeric[c] = vals
         trials.append(RobotTrial(path, meta, columns, numeric, _trial_events(rows, meta)))
     if not trials:
@@ -746,8 +792,8 @@ def export(robot_folder: str, out_path: str, meta: Metadata, nsp_path: Optional[
 
     # ---- robot: one continuous set of series over all trials
     say("Writing the robot data", -1)
-    cat = lambda col: np.concatenate([t.numeric[col] for t in robot.trials])   # noqa: E731
-    cols = [c for c in robot.trials[0].numeric if all(c in t.numeric for t in robot.trials)]
+    cat = robot.column
+    cols = robot.columns()
     ts = to_file(cat("t_wall"))
     behavior = nwb.create_processing_module("behavior", "The robot (KUKA LBR iiwa7) during the session")
     clock = None
