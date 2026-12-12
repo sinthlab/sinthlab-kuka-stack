@@ -17,7 +17,21 @@ async function liveLoad() {
     $("#live-sub").textContent = m.geometry ? "Live position and trial bounds" : "No experiment running";
   } catch { /* the next message retries */ }
 }
-function liveShown() { return $("#live-card").open && !$("#arm-card").classList.contains("hidden"); }
+function liveShown() {
+  return $("#live-card").open && !$("#arm-card").classList.contains("hidden") && !$("#live-card").classList.contains("hidden");
+}
+// The view card: the live view while a run goes; the Maze's design (maze.js) before Start, folded to one line during
+// the run (rig results 2026-12-07, follow-up 8). `running`: a run is under way.
+function viewCard(running) {
+  const maze = mazeApplies();
+  $("#arm-card").classList.toggle("hidden", !running && !maze);
+  $("#live-card").classList.toggle("hidden", !running);
+  $("#maze-card").classList.toggle("hidden", !maze);
+  // Open before Start, folded once it runs. Not tied to `maze`: the params reload at Stop, and the call that sees the
+  // run end may come before they are back.
+  if (running !== MZ.running) $("#maze-card").open = !running;
+  MZ.running = running;
+}
 function onLive(l) {
   if (!LV.view || !liveShown()) return;
   if ((l.version ?? null) !== LV.version || (l.experiment && !LV.view.geom) || (!l.experiment && LV.view.geom)) liveLoad();
@@ -45,7 +59,9 @@ function onState(a) {
     const changed = psig !== S.profSig;
     S.profSig = psig;
     if (changed) { S.params = {}; loadProfile(); loadParams(S.selected, true).then(() => { renderExperiments(); }); refreshSession(true); }
-    else { renderMonkey(); if (a.runner.state === "idle") { S.params = {}; loadParams(S.selected, true); } }
+    // A run ended: reload the settings, then redraw the card, whose paradigm tabs need them (they vanished until
+    // the next click, rig results 2026-12-07 follow-up 15).
+    else { renderMonkey(); if (a.runner.state === "idle") { S.params = {}; loadParams(S.selected, true).then(renderExperiments); } }
   } else if (editsChanged) {
     loadParams(S.selected, true);
   }

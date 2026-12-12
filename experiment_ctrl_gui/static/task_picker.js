@@ -25,9 +25,9 @@ function renderExperiments() {
   const cards = S.groups.map((g) => ({ g, cs: cardsOf(g.key) }));
   const menu = cards.filter(({ g }) => g.menu), profileSel = cards.some(({ g, cs }) => !g.menu && cs.some((c) => c.key === selCard));
   box.innerHTML = `<select id="task-select" aria-label="Task"${rk ? ` disabled title="Stop ${esc(expLabel(rk))} to change the task"` : ""}>` +
-    (profileSel ? `<option value="${esc(selCard)}" hidden selected>${esc(sel.label)}${sel.key === rk ? " ● running" : ""}</option>` : "") + menu.map(({ g, cs }) =>
+    (profileSel ? `<option value="${esc(selCard)}" hidden selected>${esc(sel.label)}${sel.key === rk ? " ●" : ""}</option>` : "") + menu.map(({ g, cs }) =>
     `<optgroup label="${esc(g.label)}">` + cs.map((c) => `<option value="${esc(c.key)}"${c.key === selCard ? " selected" : ""}>` +
-      `${esc(c.label)}${c.members.some((m) => m.key === rk) ? " ● running" : ""}</option>`).join("") + `</optgroup>`).join("") + `</select>`;
+      `${esc(c.label)}${c.members.some((m) => m.key === rk) ? " ●" : ""}</option>`).join("") + `</optgroup>`).join("") + `</select>`;
   $("#task-select").onchange = (ev) => {
     const c = cards.flatMap((x) => x.cs).find((x) => x.key === ev.target.value); if (!c) return;
     const target = c.members.find((m) => m.key === rk) || c.members.find((m) => m.key === store.get(`variant.${c.key}`)) || c.members[0];
@@ -36,11 +36,11 @@ function renderExperiments() {
   const card = cards.flatMap((x) => x.cs).find((x) => x.key === selCard);
   if (card && card.members.length > 1) {          // each variant is its own experiment: fixed while one of them runs
     const locked = card.members.some((m) => m.key === rk);
-    const row = document.createElement("span"); row.className = "chips"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${card.label} rail`);
+    const row = document.createElement("span"); row.className = "chips variants"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${card.label} rail`);
     for (const m of card.members) {
       const t = document.createElement("button"); const on = m.key === sel.key;
       t.className = `chip${on ? " on" : ""}`; t.textContent = m.variant || m.label; t.setAttribute("role", "tab"); t.setAttribute("aria-selected", String(on));
-      t.disabled = locked && !on; t.title = locked ? "Fixed for this run — stop to change it" : `${card.label}: ${m.variant || m.label}`;
+      t.disabled = locked && !on; t.title = locked ? "Fixed for this run. Stop to change it." : `${card.label}: ${m.variant || m.label}`;
       t.onclick = () => { if (!t.disabled && !on) select(m.key); };
       row.appendChild(t);
     }
@@ -55,12 +55,12 @@ function renderParadigmTabs(e, box, rk) {
   // The paradigm chips (the rails: either / cued / one end only; Cued Reaches Free: any direction / cued). They set the
   // paradigm parameter for the next run. While that experiment runs they are locked -- unless the parameter is
   // live (the rails, the Reach Map's reward): then they switch it from the next trial, and the one waiting is marked.
-  if (!(e.paradigms || []).length || !S.params[e.key]) return;
+  if (!(e.paradigms || []).length || e.paradigm_tabs === false || !S.params[e.key]) return;   // or a Task setting
   const running = rk === e.key, live = running && paradigmIsLive(e.key);
   const run = running ? runningParadigm(e.key) : { now: null, next: null };
   const cur = paradigmOf(e.key), locked = running && !live;
-  if (box.querySelector(".chips")) { const sep = document.createElement("span"); sep.className = "chip-sep"; box.appendChild(sep); }
-  const row = document.createElement("span"); row.className = "chips"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${e.label} paradigm`);
+  // On a line of their own, under the task and its variants (style.css .chips.paradigms).
+  const row = document.createElement("span"); row.className = "chips paradigms"; row.setAttribute("role", "tablist"); row.setAttribute("aria-label", `${e.label} paradigm`);
   for (const pr of e.paradigms) {
     const t = document.createElement("button");
     const isNext = pr.key === run.next;
@@ -68,7 +68,7 @@ function renderParadigmTabs(e, box, rk) {
     t.setAttribute("aria-selected", String(pr.key === cur));
     t.textContent = pr.label + (isNext ? " · next trial" : "");
     t.disabled = locked && pr.key !== cur;
-    t.title = locked ? "Fixed for this run — stop to change it"
+    t.title = locked ? "Fixed for this run. Stop to change it."
       : live ? (pr.key === cur && !run.next ? "Running now" : `Switch to ${pr.label.toLowerCase()} from the next trial`)
       : `Run ${e.label} in the ${pr.label.toLowerCase()} paradigm`;
     t.onclick = async () => {
@@ -112,14 +112,21 @@ function appLine(p) {
   if (!p) return "";
   if (!p.alive) return "SmartPad app: not reporting. Start it on the SmartPad.";
   if (!p.keep_alive) return "SmartPad app: an older version, which ends after each run.";
-  const doing = { waiting: "waiting for Start", parking: "moving to park", asking: "showing a dialog", running: "serving a run" }[p.state] ?? p.state;
+  const doing = p.paused ? "move paused, waiting for Start on the SmartPad"
+    : { waiting: "waiting for Start", parking: "moving to park", asking: "showing a dialog", running: "serving a run",
+        starting: "starting up", ending: "ending (idle limit)" }[p.state] ?? p.state;
   const park = { elbow_neg: "elbow-negative park", elbow_pos: "elbow-positive park" }[p.park];
   return `SmartPad app: ${esc(doing)}, holds <strong>${esc(p.profile)}</strong>${park ? ` at the ${park}` : ""}${p.task ? ` (${esc(p.task)})` : ""}, ${Number(p.runs) || 0} run${Number(p.runs) === 1 ? "" : "s"} so far.`;
 }
 function checklistSig() {
   const p = S.app?.smartpad_app;
   return JSON.stringify([S.selected, smartpadOf(S.selected), S.app?.smartpad_sending, !!S.app?.external,
-    p && [p.alive, p.keep_alive, p.state, p.profile, p.park, p.task, p.runs]]);
+    p && [p.alive, p.keep_alive, p.state, p.profile, p.park, p.task, p.runs, p.paused]]);
+}
+// Wi-Fi is the fallback route to the cue board; serial (RS-422) is the normal one and needs no step here.
+function cueOverWifi(key) {
+  const ps = S.params[key]?.params || [], val = (n) => ps.find((p) => p.name === n)?.value;
+  return val("visual_cue.enabled") !== false && val("visual_cue.trigger") === "wifi";
 }
 function renderChecklist() {
   const e = exp(S.selected); if (!e) return;
@@ -136,6 +143,6 @@ function renderChecklist() {
   $("#checklist").innerHTML = `
     <li>Once per session, if it is not running: start <code>LbrImpedanceControlServer</code> on the SmartPad. The dashboard sends it this task's settings: check them in its one dialog and tap <strong>Use</strong>. If it says nothing arrived, tap <strong>Try again</strong>; to choose by hand, tap <strong>Choose manually</strong> and select these.<ul>${sp}</ul><span class="muted small">${sending}</span><br><span class="small">${appLine(S.app?.smartpad_app)}</span></li>
     <li>Press <strong>Start</strong>. If the app holds other settings, tap <strong>Use</strong> on the SmartPad and the run starts by itself.</li>
-    <li>For visual cues over Wi-Fi, first connect this computer to <code>KUKA_NEOPIXEL</code>.</li>
+${cueOverWifi(e.key) ? `<li>This task's visual cues go over Wi-Fi (<code>visual_cue.trigger: wifi</code>): first connect this computer to <code>KUKA_NEOPIXEL</code>.</li>` : ""}
     <li>Runs <code>ros2 launch sinthlab_bringup ${esc(e.launch_file)}</code>. Recordings are saved to <code>YYYYMMDD_&lt;subject&gt;_${esc(e.task_slug)}_HHMMSS/</code>.</li>`;
 }
