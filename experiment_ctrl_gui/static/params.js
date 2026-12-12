@@ -335,6 +335,18 @@ function buildControl(ctl, p, value, commit, disabled) {
     const t = document.createElement("span"); t.className = "default"; t.textContent = value ? "on" : "off"; ctl.appendChild(t);
     return;
   }
+  if (p.choices && Array.isArray(value)) {        // a list of some of the choices (chain.first): a check box each
+    const on = new Set(value.map(String));
+    const box = document.createElement("span"); box.className = "checks";
+    box.innerHTML = p.choices.map((c) => `<label class="check"><input type="checkbox" value="${esc(c)}" ${on.has(c) ? "checked" : ""} ` +
+      `${disabled ? "disabled" : ""} aria-label="${esc(p.name)} ${esc(c)}">${esc(c)}</label>`).join("");
+    box.onchange = (e) => {
+      const picked = [...box.querySelectorAll("input:checked")].map((i) => i.value);
+      if (!picked.length) { e.target.checked = true; toast(`${p.label || p.name}: keep at least one`, "err"); return; }
+      commit(picked);
+    };
+    ctl.appendChild(box); return;
+  }
   if (p.choices) {
     const sel = document.createElement("select"); sel.disabled = disabled; sel.setAttribute("aria-label", p.name);
     for (const c of p.choices) { const o = document.createElement("option"); o.value = o.textContent = c; if (c === String(value)) o.selected = true; sel.appendChild(o); }
