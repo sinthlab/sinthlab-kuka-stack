@@ -54,6 +54,13 @@ CONFIGS = {
     "maze_gen": ("maze_gen", {}, EVERY),
     "forage": ("forage", {}, EVERY),
     "forage.3d": ("forage", {"free_move.rail_axis": "none"}, ("reach",)),
+    # Two zones and a three-pulse reward: the second zone is found while the first zone's reward still runs, so its
+    # pulse, tone and white ring wait in the queue, and the trial ends when that pulse goes.
+    "forage.queued": ("forage", {"forage.n_zones": 2, "reward_pulse.count": 3}, ("reach",)),
+    # The same, with the time limit falling while the last zone's pulse is queued: every zone was found, so the
+    # trial is `forage_done` at the limit, not a `response_timeout`.
+    "forage.queued_limit": ("forage", {"forage.n_zones": 2, "reward_pulse.count": 3, "forage.time_limit_sec": 2.0},
+                            ("reach",)),
     # Free Move and the Reach Map run until Stop as shipped (session_sec 0): here a session of 6 s.
     "free_move": ("free_move", {"session_sec": 6.0}, EVERY),
     "free_move.each_move": ("free_move", {"session_sec": 6.0, "long_move.reward": "each_move"}, ("reach",)),
