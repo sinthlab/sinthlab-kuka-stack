@@ -21,6 +21,7 @@ import ipaddress
 from fnmatch import fnmatch
 from typing import Dict, List, Optional, Tuple
 
+from sinthlab_bringup.helpers import admittance_step as _adm
 from sinthlab_bringup.helpers import standard_cues as _cues
 from sinthlab_bringup.helpers import stiffness_profiles as _sp
 from sinthlab_bringup.helpers import reach_targets as _reach, switch_rails as _switch
@@ -83,6 +84,7 @@ FREE_MOVE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     "free_move.trail_m",
     "free_move.low_force_n",
     "free_move.low_force_damping_ns_per_m",
+    "free_move.spring.*",          # the elastic: harder to move the farther from the start (off by default)
 ]
 
 # Each task's live settings: every free-move task's, and its own (helpers/tasks/).
@@ -155,6 +157,10 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "free_move.trail_m": (0.0, 0.03),               # at most the leash
     "free_move.low_force_n": (0.0, 30.0),
     "free_move.low_force_damping_ns_per_m": (40.0, 300.0),
+    # The elastic: up to Apple Pluck's 400 N/m base (40 N to hold the apple 10 cm out), its return at most 0.1 m/s.
+    # The node clamps to the same (helpers/admittance_step.SPRING_MAX_*).
+    "free_move.spring.stiffness_n_per_m": (0.0, _adm.SPRING_MAX_N_PER_M),
+    "free_move.spring.return_speed_mps": (0.0, _adm.SPRING_MAX_RETURN_MPS),
     **_tasks.LIMITS,              # each task's own (helpers/tasks/)
 }
 
@@ -184,6 +190,7 @@ def paradigm_of(name: str) -> Optional[Tuple[str, ...]]:
 STEPS: Dict[str, float] = {
     "*.speed_scale": 0.05,
     "*_speed_scale": 0.05,
+    "free_move.spring.stiffness_n_per_m": 10.0,
     **_tasks.STEPS,               # each task's own (helpers/tasks/)
 }
 

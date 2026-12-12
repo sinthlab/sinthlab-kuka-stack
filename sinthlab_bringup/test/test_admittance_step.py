@@ -122,3 +122,165 @@ def test_after_a_jump_no_speed_is_carried():
     step.v[:], step.f_filt[:], step.quiet, step.settle_until = 1.0, 1.0, 0.05, 9.0
     step.after_displacement()
     assert not np.any(step.v) and not np.any(step.f_filt) and step.quiet == 0.0 and step.settle_until == 0.0
+
+
+# ---------------------------------------------------------------- the elastic (Spring)
+def spring_run(step, forces, *, shape=m.Free(), dt=0.005, leash=0.05, arm_lag=0.02, centre=A, start=A):
+    """run(), with the spring pulling toward `centre`, from `start`."""
+    eq, arm, out = np.array(start, dtype=float), np.array(start, dtype=float), []
+    for i, f in enumerate(forces):
+        eq = step.tick(eq, arm, np.asarray(f, dtype=float), dt, i * dt, lambda: np.zeros(3), shape=shape,
+                       bound=free_bound(shape), rest_offset=np.zeros(3), leash=leash, centre=centre)
+        arm = arm + min(1.0, dt / arm_lag) * (eq - arm)
+        out.append(eq.copy())
+    return np.array(out)
+
+
+def elastic(k=100.0, r=0.0, **feel):
+    return m.Step(m.Feel(**{"damping": 50.0, "deadband": 2.0, **feel}), m.Spring(True, k, r))
+
+
+def test_spring_from_the_parameters():
+    p = {"free_move.spring.enabled": "true", "free_move.spring.stiffness_n_per_m": -5,
+         "free_move.spring.return_speed_mps": 0.02}
+    s = m.spring_from(p.__getitem__)
+    assert s.enabled and s.stiffness == 0.0 and not s.on and s.return_speed == 0.02
+    p["free_move.spring.stiffness_n_per_m"] = 150
+    assert m.spring_from(p.__getitem__).on
+    p["free_move.spring.enabled"] = False
+    assert not m.spring_from(p.__getitem__).on
+    # A hand-edited YAML or a ros2 param set past the dashboard's range is clamped to it.
+    p.update({"free_move.spring.stiffness_n_per_m": 5000, "free_move.spring.return_speed_mps": 2.0})
+    s = m.spring_from(p.__getitem__)
+    assert s.stiffness == m.SPRING_MAX_N_PER_M and s.return_speed == m.SPRING_MAX_RETURN_MPS
+
+
+def test_the_dashboard_s_range_is_the_node_s():
+    from sinthlab_bringup.helpers import live_params
+    assert live_params.LIMITS["free_move.spring.stiffness_n_per_m"] == (0.0, m.SPRING_MAX_N_PER_M)
+    assert live_params.LIMITS["free_move.spring.return_speed_mps"] == (0.0, m.SPRING_MAX_RETURN_MPS)
+
+
+def test_a_let_go_coasts_and_glides_before_the_spring_brings_it_back():
+    """Until the let-go is confirmed (RELEASE_SEC) and the glide is over, the spring does not move the apple back:
+    the first ticks after the let-go are those of the same push without a spring."""
+    forces = [[0, 12.0, 0]] * 60 + [[0, 0, 0]] * 400
+    plain = run(m.Step(m.Feel(damping=50.0, deadband=2.0)), forces)
+    step = elastic(1.0, 0.05)                                  # too soft to tell during the push
+    eq = spring_run(step, forces)
+    n = round(m.RELEASE_SEC / 0.005)
+    assert np.allclose(eq[60:60 + n, 1] - eq[59, 1], plain[60:60 + n, 1] - plain[59, 1], atol=2e-5)
+
+
+def test_off_it_changes_nothing():
+    forces = [[0, 8.0, 0]] * 100 + [[0, 0, 0]] * 100 + [[0, -6.0, 3.0]] * 100
+    plain = run(m.Step(m.Feel(damping=50.0, deadband=2.0)), forces)
+    for spring in (m.Spring(), m.Spring(False, 300.0, 0.05), m.Spring(True, 0.0, 0.05)):
+        step = m.Step(m.Feel(damping=50.0, deadband=2.0), spring)
+        assert np.array_equal(spring_run(step, forces), plain)
+    assert np.array_equal(spring_run(elastic(), forces, centre=None), plain)     # no centre: before the go
+
+
+def test_a_steady_push_holds_the_apple_where_k_x_balances_it():
+    """v = (F - k x) / damping: 8 N against 100 N/m comes to rest 8 cm out, never beyond, and holding it there
+    takes the whole 8 N, whatever the return speed."""
+    for r in (0.0, 0.05):
+        eq = spring_run(elastic(100.0, r), [[0, 8.0, 0]] * 2000)
+        x = eq[:, 1] - A[1]
+        assert x[-1] == pytest.approx(0.08, abs=5e-4)
+        assert x.max() <= 0.08 + 1e-9 and np.all(np.diff(x) >= -1e-12)    # straight there, no overshoot
+        assert np.allclose(eq[:, [0, 2]], A[[0, 2]])
+
+
+def test_it_is_harder_the_farther_out():
+    """The same push moves the apple more slowly the farther it is from the start."""
+    step = elastic(100.0)
+    eq = spring_run(step, [[0, 10.0, 0]] * 400)
+    v = np.diff(eq[:, 1]) / 0.005
+    near, far = v[20:40].mean(), v[300:320].mean()
+    assert far < 0.5 * near
+    assert step.f_spring[1] == pytest.approx(-100.0 * (eq[-1, 1] - A[1]), rel=1e-3)   # (last tick's x)
+
+
+def test_return_speed_zero_the_apple_stays_where_he_lets_go():
+    step = elastic(200.0, 0.0)
+    eq = spring_run(step, [[0, 10.0, 0]] * 400 + [[0, 0, 0]] * 1000)
+    let_go = eq[399, 1]
+    assert not step.pushing
+    assert np.allclose(eq[-1], eq[-300], atol=1e-9)                       # still
+    assert abs(eq[-1, 1] - let_go) < 0.003                                # where it was let go (the glide only)
+    assert eq[:, 1].max() <= let_go + 0.003                               # never pushed on, away from the start
+
+
+def test_with_a_return_speed_it_goes_back_slowly_and_stops_at_the_start():
+    r = 0.03
+    step = elastic(200.0, r)
+    eq = spring_run(step, [[0, 12.0, 0]] * 400 + [[0, 0, 0]] * 3000)
+    out = eq[399:, 1] - A[1]
+    assert out[0] > 0.04
+    speed = -np.diff(out) / 0.005
+    assert speed.max() <= r + 1e-9                                        # back no faster than the return speed
+    assert out.min() >= -1e-12                                            # never past the start
+    assert out[-1] == pytest.approx(0.0, abs=1e-6)                        # all the way back
+    # Only ever back, but for the let-go's glide onto the arm (a fraction of a mm, as without the spring).
+    assert out.max() <= out[0] + 1e-12
+    assert np.all(np.diff(out[100:]) <= 1e-12)
+
+
+def test_a_hand_bringing_it_back_is_neither_slowed_nor_sped_up():
+    """Pulled back toward the start faster than the return speed, the apple moves as the hand alone would move it."""
+    pull = [[0, 10.0, 0]] * 300 + [[0, -9.0, 0]] * 60
+    plain = m.Step(m.Feel(damping=50.0, deadband=2.0))
+    spring = elastic(100.0, 0.02)
+    e_plain = run(plain, [[0, 0, 0]] * 1 + [[0, -9.0, 0]] * 59)
+    e_spring = spring_run(spring, pull)
+    v_plain = np.diff(e_plain[:, 1])[-20:].mean() / 0.005
+    v_spring = np.diff(e_spring[:, 1])[-20:].mean() / 0.005
+    assert v_spring == pytest.approx(v_plain, rel=1e-6)
+
+
+def test_on_a_rail_it_acts_along_the_rail():
+    rail = m.Rail(np.eye(3)[2], -0.15, 0.15)
+    eq = spring_run(elastic(100.0), [[3.0, 2.0, -6.0]] * 2000, shape=rail)
+    assert eq[-1, 2] - A[2] == pytest.approx(-0.06, abs=5e-4)
+    assert np.allclose(eq[:, :2], A[:2])
+
+
+def test_a_jump_s_centre_is_where_it_pulls_back_to():
+    centre = A + np.array([0.0, -0.03, 0.0])
+    eq = spring_run(elastic(100.0, 0.05), [[0, 0, 0]] * 2000, start=A, centre=centre)
+    assert np.allclose(eq[-1], centre, atol=1e-6)
+
+
+def test_on_the_maze_it_pulls_back_along_the_path():
+    from sinthlab_bringup.helpers import maze_gen
+    maze = maze_gen.generate(maze_gen.MazeSettings(turns=2, forks=0, corner_radius_m=0.015), 7)
+    track = maze_gen.MazeTrack(maze)
+    shape = m.Track(rail_shapes.FRONTAL_NORMAL, track)
+    route = maze.route_pts()
+    # Push along the route's first leg, then round the corner, then let go: it comes back along the path.
+    first = np.r_[0.0, route[5] - route[0]]
+    first /= np.linalg.norm(first)
+    step = elastic(100.0, 0.05)
+    eq = spring_run(step, [first * 12.0] * 600, shape=shape)
+    s_out = track.from_start()
+    assert s_out > 0.02 and s_out == pytest.approx(track.s())
+    assert step.f_spring @ np.r_[0.0, track.back()] == pytest.approx(100.0 * s_out, rel=1e-3)
+    eq2 = spring_run(step, [[0, 0, 0]] * 3000, shape=shape, start=eq[-1])
+    assert track.from_start() == pytest.approx(0.0, abs=1e-6)
+    assert np.allclose(eq2[-1], A, atol=1e-6)
+
+
+def test_a_dead_end_counts_from_the_start_through_its_junction():
+    from sinthlab_bringup.helpers import maze_gen
+    maze = maze_gen.generate(maze_gen.MazeSettings(turns=3, forks=1, corner_radius_m=0.015), 3)
+    track = maze_gen.MazeTrack(maze)
+    k = 1
+    first = next(e for e in maze.edges if e.path == k and abs(e.s[0]) < 1e-9)
+    on_route = [e for e in maze.edges if e.path == 0 and first.a in (e.a, e.b)]
+    assert on_route
+    junction = maze.node_xy[first.a]
+    s_route = float(np.linalg.norm(maze.route_pts() - junction, axis=1).argmin())
+    assert track.path_start_m[k] == pytest.approx(
+        float(maze_gen._path_s(maze.route_pts())[int(s_route)]), abs=1e-6)
+    assert track.path_start_m[0] == 0.0

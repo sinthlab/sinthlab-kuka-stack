@@ -66,6 +66,7 @@ None. There is one maze, generated from the `maze` block (`free_move_orchestrato
 - **Corner radius** (`maze.corner_radius_m`, 0.015 m; 0 = sharp corners) and **Room at the head of each T** (`maze.junction_room`, needs a radius above 0).
 - **Maze (0 = today's)** (`maze.seed`): 0 is today's maze for this monkey, the same all day. **New maze** and **Today's maze** on the Task view set it; the number shown repeats a maze later.
 - **Grid cell** (`maze.cell_m`, 0.035 m) and **Longest dead end** (`maze.branch_cells`, 2 cells).
+- **Elastic** (`free_move.spring.enabled`, `stiffness_n_per_m`, off): harder to push the farther the apple is from the start, measured along the path (a dead end through its junction); see [The elastic](free-move.md#the-elastic).
 
 **Live, during a run**
 
@@ -179,7 +180,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 53 live, 64 per-run |
+| Settings | 56 live, 64 per-run |
 
 #### On the front page (Task tab)
 
@@ -193,6 +194,8 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Grid cell [m] | `maze.cell_m` | `0.035` | 0.02 – 0.08 | Live | the grid the rails run on: every straight leg is a whole number of cells [m] |
 | Longest dead end [cells] | `maze.branch_cells` | `2` | 1 – 4 | Live | a dead end is at most this many cells long |
 | Goal tolerance [m] | `maze.end_tol_m` | `0.01` | 0.003 – 0.03 | Live | this close to the end of the route counts as the goal (and to a dead end's end as reaching it) [m] |
+| Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
 
 #### From the monkey's profile
 
@@ -217,7 +220,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (53)</summary>
+<summary>All live settings (56)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -257,6 +260,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
+| `free_move.spring.enabled` | `false` |  | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | the trial's time limit from the go cue [s] (the monkey's profile sets it); no goal by then: no reward, then the snatch to park (force_release.snatch_after_sec) |

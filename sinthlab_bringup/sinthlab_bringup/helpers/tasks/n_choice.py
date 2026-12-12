@@ -1,7 +1,7 @@
 """N-Choice with depleting rewards on an asterisk of rails (actions/n_choice.py, helpers/bandit_schedule.py): the
 chosen rail's reward probability drops and the others' recover. It starts where Cued Reaches Vertical does (the middle
 of the arm's vertical span), so rails can go up and down."""
-from sinthlab_bringup.helpers.tasks.base import Fraction, TaskSpec, Total, scored, yes
+from sinthlab_bringup.helpers.tasks.base import ELASTIC, Fraction, TaskSpec, Total, scored, yes
 
 
 def _chosen(rows):
@@ -29,7 +29,7 @@ TASKS = [
         paradigm_param="free_move.ray_layout", paradigm_tabs=False,
         task_settings=("free_move.ray_layout", "n_choice.p_max", "n_choice.p_min", "n_choice.deplete",
                        "n_choice.recover", "n_choice.start", "n_choice.end_tol_m", "free_move.ray_rotated",
-                       "free_move.ray_length_m"),
+                       "free_move.ray_length_m") + ELASTIC,
         # The asterisk (free_move.rail_axis, ray_layout, ray_length_m) is per-run. Its orientation is live: both are
         # checked at start-up (helpers/rail_shapes.shape_problem), and turning it restarts the probabilities.
         live=("n_choice.*", "free_move.ray_rotated"),

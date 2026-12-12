@@ -401,6 +401,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if self._cal_rec is not None and self._cal_rec.get("ok"):
             tare["calibration"] = self._cal_rec
         self.recorder.annotate(tare=tare)
+        self._note_spring()
         if self._off_at == "move" and self._keep_lit() and self.task.cue_off_at_move():
             self.admittance.notify_moved(MOVE_ONSET_M, self._cue_out)
         self.safety.start()
@@ -562,7 +563,15 @@ class FreeMoveOrchestratorNode(rclpyNode):
         The park move that follows is still in the trial's file."""
         self.go.cancel()
         self.recorder.mark(why, arg)
+        self._note_spring()
         self._mark_end()
+
+    def _note_spring(self):
+        """The elastic's settings and centre in the sidecar, when it is on (AdmittanceMoveAction.spring_record): at
+        the go, and again at the outcome, after any jump moved its centre."""
+        spring = self.admittance.spring_record()
+        if spring:
+            self.recorder.annotate(spring=spring)
 
     def _mark_end(self):
         if not self._ended:
