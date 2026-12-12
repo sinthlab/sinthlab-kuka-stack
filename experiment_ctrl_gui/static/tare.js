@@ -63,7 +63,7 @@ async function refreshTare() {
 
 $("#btn-calibrate").onclick = async () => {
   const label = (S.experiments.find((e) => e.key === S.selected) || {}).label || S.selected;
-  if (!confirm(`Calibrate the tare at ${label}'s start pose?\n\nThe chair must be empty. Start the SmartPad app with this task selected first. The arm moves to the start pose, holds still for about 4 s untouched, parks, and the launch ends by itself.`)) return;
+  if (!confirm(`Calibrate the tare at ${label}'s start pose?\n\nThe chair must be empty. The dashboard sends this task's settings to the SmartPad app: tap Use if it asks. The arm moves to the start pose, holds still for about 4 s untouched, parks, and the launch ends by itself.`)) return;
   TARE.busy = true; renderTare();
   await act(() => api("/api/tare/calibrate", { experiment: S.selected }), "Calibrating");
   TARE.busy = false; refreshTare();
