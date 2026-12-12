@@ -101,7 +101,6 @@ Do these without a monkey, from `kuka test`:
 - [ ] With `forage.dwell_sec` at 1 s, passing through a zone pays nothing and staying in it pays: the reward tone (800 Hz, 800 ms), the white ring for 1 s, and the pulse.
 - [ ] With two zones close together, both reward tones play, one after the other, and the log has no "Audio cue skipped because playback was delayed".
 - [ ] Finding the last zone plays its reward tone and no other tone; the ring stays white, then the arm holds 0.5 s and parks at the quick-retreat speed, whether or not the apple is held. A time-out does the same, silent and with the ring dark.
-- [ ] With `reward_pulse.enabled` false, a zone gives no tone, no white ring and no pulse, and the ring stays dark when the last zone is found.
 - [ ] With `reward_pulse.count` 3, **Stop** right after a zone pays: the pulses not yet sent do not fire, and the trial's `reward_bursts` in `trials.csv` shows the pulses sent of 3 (for example `1/3`).
 - [ ] Zones pay where the Arm view draws them.
 - [ ] A restart the same day keeps the environment: the same seed in the start-up log, the same zones.
@@ -172,7 +171,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 56 live, 74 per-run |
+| Settings | 55 live, 74 per-run |
 
 #### On the front page (Task tab)
 
@@ -187,6 +186,8 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Trials to shrink | `warm.shrink_trials` | `5` | 0 – 50 | Live | trials over which the warm radius shrinks to the zone radius |
 | Trials to fade | `warm.fade_trials` | `5` | 0 – 50 | Live | then trials over which the cue's brightness falls to off |
 | Probe trials [fraction] | `probe.probability` | `0.0` | 0 – 1 | Live | chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning) |
+| Probes from trial | `probe.after_trial` | `10` | 1 – 500 | Live | probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11 |
+| Probe length [s] | `forage.probe_sec` | `20.0` | 5 – 120 | Live | LIVE: how long a probe trial lasts [s], whatever time_limit_sec is (a probe has no search limit) |
 | Search time limit [s] | `forage.time_limit_sec` | `60.0` | 5 – 600 | Live | LIVE: the longest search from the go [s] (response_timeout); the zones found by then have paid |
 | Environment (0 = today's) | `forage.seed` | `0` |  | Per-run | 0 = today's environment (from the date and the monkey: the same all day, new each day); any other number repeats that environment |
 
@@ -213,7 +214,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (56)</summary>
+<summary>All live settings (55)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -263,7 +264,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
 | `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
-| `reward_pulse.enabled` | `true` |  | send the reward pulse when a zone pays (event zone, once per zone per trial); a probe, no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
 | `reward_pulse.count` | `1` | 1 – 10 | Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses. |

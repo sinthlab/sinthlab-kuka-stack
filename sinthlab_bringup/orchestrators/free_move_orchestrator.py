@@ -156,6 +156,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         # The snatch: the hold after the outcome (force_release.snatch_after_sec), before the arm leaves.
         self.snatch_wait = WaitAction(self, duration_sec=0.5, on_complete=self.on_snatch, name="snatch")
         self._read_trial_end()
+        self._read_trial_limits()
         self.switch_to_joint = SwitchControllerAction(
             self, activate=[JOINT_CTRL], deactivate=[CLIK_CTRL],
             on_complete=self.on_switched_to_joint, name="switch->joint")
@@ -312,6 +313,14 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self._snatch_sec = max(0.0, float(get("force_release.snatch_after_sec", 0.5)))
         self._wrong_timeout = max(0.0, float(get("wrong_timeout_sec", 0.0)))
 
+    def _read_trial_limits(self):
+        """Live settings used during a trial (at the go, a time-out, an early touch), read at the trial boundary
+        like every live setting: the node's parameter store takes a change at once, so reading it there would
+        apply the change to the trial under way although the log says "from trial N+1" (review B8)."""
+        self._response_timeout_sec = float(get_required_param(self, "response_timeout_sec"))
+        self._quiet_move_m = float(get_required_param(self, "quiet_gate.move_m"))
+        self._penalty_sec = float(get_required_param(self, "quiet_gate.penalty_sec"))
+
     def _keep_lit(self) -> bool:
         """The go cue's light stays on through the go tone (ring_cue.off_at move or end)."""
         return self._off_at != "go" and self.ring.enabled()
@@ -355,7 +364,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         """The trial's time limit: the task's own (a Foraging probe's length, Foraging's search limit), else
         response_timeout_sec."""
         limit = self.task.response_limit()
-        return float(get_required_param(self, "response_timeout_sec")) if limit is None else limit
+        return self._response_timeout_sec if limit is None else limit
 
     def _set_reward_events(self):
         """The task's reward events: a reach, a choice, the maze's goal, a zone (sequenced), a long movement; else
@@ -447,7 +456,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self._end_trial("response_timeout")
             return
         moved = self.admittance.max_excursion_m()
-        if moved > float(get_required_param(self, "quiet_gate.move_m")):
+        if moved > self._quiet_move_m:
             return
         self.get_logger().warn(
             f"NO RESPONSE within {self.response_timeout.duration_sec():g} s (arm moved "
@@ -459,7 +468,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         without reward, park, and add the penalty wait before the next trial."""
         self.go.cancel()
         self.get_logger().warn(f"EARLY TOUCH ({why}): no reward, parking, then a penalty wait.")
-        self.move_park.penalize(float(get_required_param(self, "quiet_gate.penalty_sec")))
+        self.move_park.penalize(self._penalty_sec)
         self._end_trial("early_touch")
         self.go.warn_early_touch()         # after _end_trial darkens the ring, so the flashes are not cut short
 
@@ -609,6 +618,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             if cue is not None:
                 cue.reload()
         self._read_trial_end()
+        self._read_trial_limits()
         self.ring.reload()
         self.quiet_window.set_duration(float(get_required_param(self, "quiet_window_sec")))
         self.quiet_window.reload()

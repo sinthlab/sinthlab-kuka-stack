@@ -84,12 +84,7 @@
     wrong_timeout_sec: 0.0  # a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s]
     # @shared audio_cue..audio_cue_reward
     # @shared audio_cue_wrong
-    # @shared nsp_sync
-
-    reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
-      enabled: true  # send the reward pulse when the centre-out reach gets to a goal end (centre_out.enabled), else when a session runs its full session_sec; a wrong end, no response, early touch, safety trip and Stop get none
-      # @shared reward_pulse.output..gap_ms
-    # @shared end_effector
+    # @shared nsp_sync..end_effector
 
     # HAPTIC GUIDANCE (actions/haptic_guidance.py): the apple buzzes harder as it nears the goal end of the rail (either: the nearer end; cued: the cued end); silent within 2 cm of the centre.
     # Silent beyond ramp_start_m; min_pct there, rising to max_pct at ramp_full_m. Sent over the serial link.

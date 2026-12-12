@@ -286,6 +286,7 @@ class ForageRunner(TaskRunner):
     def __init__(self, node, admittance, recorder, ring) -> None:
         super().__init__(node, admittance, recorder, ring)
         self.forage = ForageMonitor(node, admittance, ring, recorder.mark)
+        self._time_limit = float(get_required_param(node, "forage.time_limit_sec"))   # live: from the next trial
 
     @property
     def choice(self):
@@ -299,6 +300,7 @@ class ForageRunner(TaskRunner):
 
     def reload(self):
         self.forage.reload()
+        self._time_limit = float(get_required_param(self._node, "forage.time_limit_sec"))
 
     def _probe(self) -> bool:
         return self.forage.plan is not None and bool(self.forage.plan.probe)
@@ -326,7 +328,7 @@ class ForageRunner(TaskRunner):
         """A probe's length (forage.probe_sec), else the search limit (forage.time_limit_sec)."""
         if self._probe():
             return float(self.forage.settings().probe_sec)
-        return float(get_required_param(self._node, "forage.time_limit_sec"))
+        return self._time_limit
 
     def timeout_outcome(self):
         return "probe_end" if self._probe() else None      # the probe's own clock: it is over, not missed

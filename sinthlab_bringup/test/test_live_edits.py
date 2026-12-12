@@ -255,6 +255,28 @@ def test_a_value_already_under_the_new_name_wins():
     assert params.renamed({"x": 1}) == {"x": 1}
 
 
+def test_a_saved_reward_switch_is_dropped_with_a_warning(dashboard):
+    """reward_pulse.enabled, saved for a monkey before every success always paid (false for a no-juice day, say):
+    dropped on load with a warning, so nobody is surprised that he is paid, and Start goes ahead with the reward
+    on and the other saved edits kept."""
+    app, _ = dashboard()
+    path = app.params[TASK].live_edits_path("M1")
+    path.parent.mkdir(parents=True)
+    path.write_text('{"reward_pulse.enabled": false, "reward_pulse.pulse_ms": 350}')
+
+    app, post = dashboard()
+    emitted = []
+    app.runner.emit = lambda text, kind="gui": emitted.append((text, kind))
+    post("/api/subject", subject="M1")
+    assert "reward_pulse.enabled" not in app.params[TASK].defaults
+    assert app.params[TASK].live_edits == {REWARD: 350}
+    warnings = [text for text, kind in emitted if kind == "warn"]
+    assert len(warnings) == 1 and "reward_pulse.enabled" in warnings[0] and "only Stop prevents a reward" in warnings[0]
+    assert "reward_pulse.enabled" not in path.read_text()             # saved away: the warning comes once
+    start(post)
+    assert app.runner.running()
+
+
 def test_a_dropped_setting_is_saved_away_so_the_warning_comes_once(dashboard):
     """The cleaned edits are written back at once, and a file left with nothing in it goes."""
     app, _ = dashboard()

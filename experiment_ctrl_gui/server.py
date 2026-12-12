@@ -46,13 +46,14 @@ from live_view import LiveView  # noqa: E402
 import ttl  # noqa: E402
 import smartpad_sender  # noqa: E402
 import tare  # noqa: E402
+import trial_text  # noqa: E402
 import settings_check  # noqa: E402
 from sinthlab_bringup.helpers import tare_store  # noqa: E402
 from sinthlab_bringup.helpers import stiffness_profiles  # noqa: E402
 from sinthlab_bringup.helpers import run_identity  # noqa: E402
 import valve  # noqa: E402
 from postprocess import PostProcessor  # noqa: E402
-from runner import LaunchRunner  # noqa: E402
+from runner import CLEAN_EXIT_CODES, LaunchRunner  # noqa: E402
 from session_history import SessionHistory  # noqa: E402
 
 STATIC = HERE / "static"
@@ -319,6 +320,8 @@ class App:
         return {
             "runner": {"state": r.state, "experiment": r.experiment, "started_at": r.started_at,
                        "exit_code": r.exit_code, "command": r.command, "params_file": r.params_file,
+                       "exit_failed": r.exit_code is not None and r.exit_code not in CLEAN_EXIT_CODES,
+                       "forced": r.forced,         # Stop needed SIGTERM or SIGKILL: did not stop cleanly
                        "log_path": str(r.log_path) if r.log_path else None},
             "ros": {"available": self.bridge.available, "reason": self.bridge.reason, "demo": self.demo},
             "status": status,
@@ -341,6 +344,15 @@ class App:
     def _pending_state(self) -> Optional[dict]:
         pending = self._pending
         return {"key": pending["key"], "task": pending["label"], "message": pending["message"]} if pending else None
+
+    def check_not_waiting(self, key: str) -> None:
+        """A Start waiting for the SmartPad app launches with the settings it had when Start was pressed checked
+        again (_watch_pending): an edit made meanwhile would go into that run unseen. Refused until it launches
+        or Cancel start drops it."""
+        pending = self._pending
+        if pending and pending["key"] == key:
+            raise RuntimeError(f"{pending['label']} is waiting for Use on the SmartPad: its settings are locked "
+                               f"until it starts. Press Cancel start to change them.")
 
     def _smartpad_app(self) -> Optional[dict]:
         """For the checklist: what the SmartPad app last reported on smartpad_sender.STATUS_PORT. None in demo."""
@@ -976,7 +988,8 @@ class App:
         return {"ok": True, "message": "nothing was launched"}
 
     def stop(self) -> dict:
-        if self.tare_all is not None:            # Stop also ends Calibrate all: the next launch never starts
+        ended_all = self.tare_all is not None
+        if ended_all:                            # Stop also ends Calibrate all: the next launch never starts
             self.tare_all = None
             self.runner.emit("Calibrate all ended by Stop: the start poses not yet measured keep no calibration.",
                              "warn")
@@ -984,6 +997,8 @@ class App:
             return self.cancel_start()
         exp = self.running_experiment()
         if not self.runner.running():
+            if ended_all:           # between two of its launches: ending the sequence was all there was to stop
+                return {"ok": True, "message": "Calibrate all ended; no launch was running."}
             if exp and not self._own_heartbeat(self.status() or {}):
                 raise RuntimeError("This experiment was started outside the dashboard; stop it with "
                                    "Ctrl-C in its terminal.")
@@ -1159,11 +1174,13 @@ def make_handler(app: App):
                     "task_slug": ex.outcome_tables.task_slug(e.key), "group": e.group, "unit": e.unit,
                     "smartpad": e.smartpad(app.params[e.key].current()),
                     "paradigms": [{"key": k, "label": lab} for k, lab in e.paradigms],
-                    "paradigm_param": e.paradigm_param, "steps": list(e.steps),
+                    "paradigm_param": e.paradigm_param, "paradigm_tabs": e.paradigm_tabs, "steps": list(e.steps),
                     # Cards holding several experiments (experiments.CARDS): the card and this one's variant.
                     "card": e.card, "card_label": ex.CARDS.get(e.card, ("", ""))[0] if e.card else "",
                     "card_summary": ex.CARDS.get(e.card, ("", ""))[1] if e.card else "", "variant": e.variant,
                 } for e in ex.EXPERIMENTS])
+            if path == "/api/trial_text":        # the words for a trial's steps, phases and outcomes
+                return self._json(trial_text.served())
             if path == "/api/groups":
                 return self._json([{"key": k, "label": v, "menu": k != ex.PROFILE} for k, v in ex.GROUPS])
             if path == "/api/live_view":
@@ -1361,6 +1378,7 @@ def make_handler(app: App):
                 p = app.params[key]
                 if app.runner.running() and app.runner.experiment == key:
                     raise RuntimeError("Stop the experiment before editing the start pose.")
+                app.check_not_waiting(key)
                 q, report = kinematics.start_for_height(float(body["height_m"]), p.current())
                 value = app.edit_params(p, ex.START_POSE, q)
                 app.runner.emit(f"Start height {float(body['height_m']):.3f} m -> {ex.START_POSE} = {value}: "
@@ -1373,6 +1391,7 @@ def make_handler(app: App):
                 p = app.params[key]
                 if app.runner.running() and app.runner.experiment == key:
                     raise RuntimeError("per-run parameters are locked while this experiment runs")
+                app.check_not_waiting(key)
                 if len(parts) > 4 and parts[4] == "reset":
                     if p.live_edits:
                         old_live = dict(p.live_edits)
