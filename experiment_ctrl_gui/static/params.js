@@ -8,6 +8,9 @@ const GROUP_LABEL = { general: "Session", centre_out: "Choice", rule: "Color Rul
                       free_reach: "Reach", perturb: "Perturbations", grip: "Grip",
                       forage: "Environment", warm: "Warm-zone cue", probe: "Probe trials", chain: "Chain",
                       ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
+// Settings the Task view shows under another block's heading, beside the settings they go with: a probe's length
+// is in the forage block but belongs with the probe trials (rig results follow-up 6). They come last in that group.
+const TASK_GROUP = { "forage.probe_sec": "probe" };
 
 // Set a parameter of the selected experiment: live while it runs (if live), else for the next run.
 async function setParam(name, value) {
@@ -180,8 +183,10 @@ function renderParams(force = false) {
     }
     const byGroup = new Map();
     // The Task view groups by plain heading, so blocks that share one (two "Pull" blocks) show as one.
-    const gkey = (p) => (view === "task" ? GROUP_LABEL[p.group] || p.group : p.group);
-    for (const p of rows.filter((x) => !(view === "task" && isReward(x)))) { const k = gkey(p); if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(p); }
+    const moved = (p) => view === "task" && p.name in TASK_GROUP;
+    const gkey = (p) => { const g = moved(p) ? TASK_GROUP[p.name] : p.group; return view === "task" ? GROUP_LABEL[g] || g : g; };
+    const listed = rows.filter((x) => !(view === "task" && isReward(x)));
+    for (const p of [...listed.filter((x) => !moved(x)), ...listed.filter(moved)]) { const k = gkey(p); if (!byGroup.has(k)) byGroup.set(k, []); byGroup.get(k).push(p); }
     for (const [g, ps] of byGroup) {
       const box = document.createElement("div"); box.className = "group";
       const gt = groupTip(g, groups[g]);

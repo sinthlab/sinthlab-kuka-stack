@@ -186,6 +186,8 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Trials to shrink | `warm.shrink_trials` | `5` | 0 – 50 | Live | trials over which the warm radius shrinks to the zone radius |
 | Trials to fade | `warm.fade_trials` | `5` | 0 – 50 | Live | then trials over which the cue's brightness falls to off |
 | Probe trials [fraction] | `probe.probability` | `0.0` | 0 – 1 | Live | chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning) |
+| Probes from trial | `probe.after_trial` | `10` | 1 – 500 | Live | probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11 |
+| Probe length [s] | `forage.probe_sec` | `20.0` | 5 – 120 | Live | LIVE: how long a probe trial lasts [s], whatever time_limit_sec is (a probe has no search limit) |
 | Search time limit [s] | `forage.time_limit_sec` | `60.0` | 5 – 600 | Live | LIVE: the longest search from the go [s] (response_timeout); the zones found by then have paid |
 | Environment (0 = today's) | `forage.seed` | `0` |  | Per-run | 0 = today's environment (from the date and the monkey: the same all day, new each day); any other number repeats that environment |
 
