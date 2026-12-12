@@ -74,7 +74,7 @@ With `tare_calibration.enabled: false`, each session's quiet window measures the
 | `response_timeout` | Arm not moved more than `quiet_gate.move_m` within `response_timeout_sec` of the go | No | Silent; ring dark; parks at once, no hold | Failure |
 | `early_touch` | Hand on the apple in the quiet window or the go cue's preview | No | Early-touch tone (220 Hz); yellow flashes; quick park | Failure |
 | `smartpad_mismatch` | The SmartPad app's report at the end of the quiet window is not the full "Uniform 1000" profile, or is missing or stale | No | No go cue; the arm parks and the run holds until **Stop** | Aborted |
-| `go_cue_failed` | The ring or the speaker did not confirm the go cue | No | The arm stays at the start; press **Stop** | Aborted |
+| `go_cue_failed` | The ring or the speaker did not confirm the go cue within 0.25 s; the log, the trial record and the dashboard status say which and at which stage ("the ring did not confirm the preview within 250 ms", "the go tone did not start within 250 ms"), with what to check | No | The arm stays at the start; press **Stop** | Aborted |
 | `safety_trip` | A safety limit | No | | Aborted |
 | `stop_requested`, `paused` | **Stop** or **Pause** | No (**Stop** also cancels pulses not yet sent) | | Completed once the session had its go cue; before it, the operator's |
 

@@ -48,6 +48,8 @@ again until the port is reopened.
 GUARANTEES
     * No call waits on the port: commands go out from one background thread.
     * Nothing here raises into the orchestrator. A failure logs a warning; the trial goes on.
+    * A repeated failure of one kind logs once every WARN_EVERY_SEC, then says how many like it were held back
+      ("... and 49 more like it in the last 5 s"). A go cue's own failure always logs.
     * One command at a time. A cue that waited longer than STALE_SEC is dropped, never lit late.
     * The port is opened on first use and reopened after an error, so unplugging and re-attaching
       the adapter (usbipd attach) recovers without restarting the experiment.
@@ -63,6 +65,7 @@ from typing import Dict, Optional, Tuple
 
 from rclpy.node import Node as rclpyNode
 
+from sinthlab_bringup.helpers.cue_failures import WarnLimiter
 from sinthlab_bringup.helpers.haptic_level import HapticLevel
 
 BAUD = 115200
@@ -71,6 +74,7 @@ STALE_SEC = 0.5                 # a cue older than this when its turn comes is d
 REOPEN_WARN_SEC = 10.0          # repeat "cannot open the port" at most this often
 STREAM_RESTART_SEC = 1.0        # no sample for this long while streaming: send FSR <rate> again
 IDLE_TICK_SEC = 0.02            # the writer checks the haptic level and the stream this often
+WARN_EVERY_SEC = 5.0            # a repeated warning of one kind at most this often, with how many were held back
 
 _HINT = ("Is the StarTech adapter attached to WSL (usbipd attach --wsl --busid <id>), is this user in "
          "the dialout group, and is python3-serial installed?")
@@ -147,6 +151,9 @@ class SerialCueTrigger:
         self._port = None
         self._port_lock = threading.Lock()
         self._last_open_warn = 0.0
+        # Repeated failures of one kind (a dead link sends dozens a second) log once per WARN_EVERY_SEC, with a count
+        # of the ones held back; a go cue's own warnings always log (helpers/cue_failures.WarnLimiter).
+        self._warns = WarnLimiter(WARN_EVERY_SEC)
         self._jobs: queue.SimpleQueue = queue.SimpleQueue()
         self._replies: queue.SimpleQueue = queue.SimpleQueue()
         # Haptics: the strength wanted, what was last sent and when, and whether the board has the motor.
@@ -217,6 +224,8 @@ class SerialCueTrigger:
                     self._send(*job)
                 self._service_haptic()
                 self._service_stream()
+                for line in self._warns.flush():          # warnings held back, counted once their time is up
+                    self._log.warn(line)
             except Exception as exc:    # this thread must outlive anything the port can throw
                 self._close()
                 self._log.warn(f"End-effector serial link: unexpected error, carrying on: {exc!r}")
@@ -309,7 +318,7 @@ class SerialCueTrigger:
             self._port.write((cmd + "\n").encode())
         except Exception as exc:                      # adapter unplugged or detached from WSL
             self._close()
-            self._log.warn(f"{what} NOT sent: serial error ({exc}). {_HINT}", throttle_duration_sec=5.0)
+            self._warn(self._warn_key("write", cmd, label), f"{what} NOT sent: serial error ({exc}). {_HINT}")
             return False
         word = "PING" if cmd == "PING" else cmd.split()[0]
         deadline = sent_at + REPLY_TIMEOUT_SEC
@@ -336,9 +345,8 @@ class SerialCueTrigger:
                     "brightness saved on the board."
                     if cmd.startswith("GET ") and reply.startswith("ERR") else
                     "Is the board powered and the link wired?")
-            self._log.warn(f"{what} ({cmd}) NOT confirmed: {why} within "
-                           f"{REPLY_TIMEOUT_SEC * 1000:.0f} ms. {hint}",
-                           throttle_duration_sec=5.0)
+            self._warn(self._warn_key("reply", cmd, label),
+                       f"{what} ({cmd}) NOT confirmed: {why} within {REPLY_TIMEOUT_SEC * 1000:.0f} ms. {hint}")
             return False
         if label == "brightness":
             self._log.info(f"Ring brightness set to {cmd.rsplit('=', 1)[1]} on the board ({ms:.1f} ms): every colour "
@@ -355,6 +363,19 @@ class SerialCueTrigger:
         elif cmd.startswith("CUE"):
             self._log.info(f"Visual cue '{label}' fired over the serial link ({ms:.1f} ms round trip).")
         return True
+
+    @staticmethod
+    def _warn_key(failure: str, cmd: str, label: Optional[str]) -> Optional[str]:
+        """Which warnings are held back together: one kind per failure and command word (SEG, CUE, HAP, ...). A go
+        cue's (label go_*) is never held back: the go cue's own failure must be in the log."""
+        if label and label.startswith("go_"):
+            return None
+        return f"{failure} {cmd.split()[0] if cmd else ''}"
+
+    def _warn(self, key: Optional[str], text: str) -> None:
+        line = self._warns.allow(key, text)
+        if line is not None:
+            self._log.warn(line)
 
     def _late_reply(self, reply: str, owner: str) -> None:
         """A reply that arrived after its command gave up waiting. What it says still counts for the
