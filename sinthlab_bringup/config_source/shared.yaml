@@ -1,6 +1,13 @@
 # Settings shared by the task settings files: each section is pasted where a task's file in this folder
 # has `# @shared <name>`. Edit here, then run build.py (README, "Task settings files").
 
+# @section smartpad.send_period_ms..nullspace_stiffness  (used by every task)
+      send_period_ms: 10  # FRI send period [ms]: 1, 2, 5 or 10
+      remote_ip: 172.31.1.148  # where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100
+      damping: 0.7  # Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0
+      nullspace_stiffness: 30.0  # elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5
+# @end
+
 # @section floor..quiet_ramp  (used by every task)
 
     # ---- THE FLOOR: the end effector never goes below this height above the ground (per-run) ----
@@ -45,7 +52,8 @@
     end_effector_link: "lbr_link_ee"  # URDF end-effector link that is moved
 # @end
 
-# @section move_to_start.joint_move_tolerance..physical_arrival_timeout_sec  (used by every task)
+# @section move_to_start.update_rate..physical_arrival_timeout_sec  (used by every task)
+      update_rate: 200  # Action loop rate [Hz]
       joint_move_tolerance: 0.03  # Maximum joint error at the target [rad]
       wait_for_physical_arrival: true  # Wait for the measured arm position to reach the target
       cartesian_move_tolerance: 0.03  # EE within this of the target counts as physically arrived [m]
@@ -87,7 +95,7 @@
       physical_arrival_timeout_sec: 10.0  # Wait this long for the measured arm position to reach the target before issuing a warning [s]
 # @end
 
-# @section free_move.damping_ns_per_m..smartpad_stiffness_n_per_m  (used by every task)
+# @section free_move.damping_ns_per_m..debug_log_rate_hz  (used by every task)
       # STABILITY FIRST. Free Move is a loop through the hand: force -> equilibrium -> (~80 ms) cabinet
       # -> (~45 ms) arm -> hand, ~170 ms round trip with the force filter. A loop through a hand with
       # that much delay is stable only if the damping is high enough for how firmly the hand holds:
@@ -126,6 +134,8 @@
       tare_tol_n: 2.0  # a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N]
       leash_m: 0.03  # the equilibrium never runs more than this ahead of the arm (force <= K * leash) [m]
       smartpad_stiffness_n_per_m: 1000.0  # X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m]
+      debug_log_enabled: false  # print force, speed and position twice a second while moving
+      debug_log_rate_hz: 2.0  # how often that line prints [Hz]
 # @end
 
 # @section free_move_safety.update_rate..ee_frame  (used by every task)

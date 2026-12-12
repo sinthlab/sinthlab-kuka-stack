@@ -342,9 +342,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 | Name | Default | Range | Description |
 |---|---|---|---|
+| `smartpad.stiffness_profile` | `"Z lock 2500, X/Y 1000, rot 120"` | `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
 | `smartpad.send_period_ms` | `10` | `1` · `2` · `5` · `10` | FRI send period [ms]: 1, 2, 5 or 10 |
 | `smartpad.remote_ip` | `"172.31.1.148"` | `172.31.1.148` · `192.170.10.100` | where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100 |
-| `smartpad.stiffness_profile` | `"Z lock 2500, X/Y 1000, rot 120"` | `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
 | `smartpad.damping` | `0.7` | `0.1` · `0.2` · `0.3` · `0.7` · `1.0` | Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0 |
 | `smartpad.nullspace_stiffness` | `30.0` | `30.0` · `15.0` · `5.0` | elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5 |
 | `floor.height_m` | `0.88` | 0 – 1.3 | Floor height above ground [m] |
@@ -354,8 +354,8 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `state_topic` | `"lbr_state"` |  | LBRState topic, relative to the robot namespace |
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
-| `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
 | `move_to_start.target_joint_position` | `[1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 2.0]` |  | start pose, joint angles A1..A7 [deg] |
+| `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
 | `move_to_start.joint_move_tolerance` | `0.03` |  | Maximum joint error at the target [rad] |
 | `move_to_start.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_start.cartesian_move_tolerance` | `0.03` |  | EE within this of the target counts as physically arrived [m] |
@@ -380,11 +380,11 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_max_n` | `10.0` |  | a resting force above this means someone touched it: keep the previous tare [N] |
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
+| `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
+| `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |
 | `free_move.rail_axis` | `"y"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | quoted: a bare y is read as true. The rail: the base Y axis through the start (none = free in every direction, as Free Move) |
 | `free_move.rail_min_m` | `-0.15` | -0.3 – 0 | the rail's -Y end, from the start [m]: the equilibrium stops there |
 | `free_move.rail_max_m` | `0.15` | 0 – 0.3 | the rail's +Y end, from the start [m] |
-| `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
-| `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |
 | `free_move_safety.update_rate` | `100` |  | Action loop rate [Hz] |
 | `free_move_safety.base_frame` | `"lbr_link_0"` |  | TF frame positions are measured in |
 | `free_move_safety.ee_frame` | `"lbr_link_ee"` |  | TF frame of the end effector being tracked |
@@ -547,9 +547,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 | Name | Default | Range | Description |
 |---|---|---|---|
+| `smartpad.stiffness_profile` | `"Z lock 2500, X/Y 1000, rot 120"` | `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
 | `smartpad.send_period_ms` | `10` | `1` · `2` · `5` · `10` | FRI send period [ms]: 1, 2, 5 or 10 |
 | `smartpad.remote_ip` | `"172.31.1.148"` | `172.31.1.148` · `192.170.10.100` | where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100 |
-| `smartpad.stiffness_profile` | `"Z lock 2500, X/Y 1000, rot 120"` | `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
 | `smartpad.damping` | `0.7` | `0.1` · `0.2` · `0.3` · `0.7` · `1.0` | Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0 |
 | `smartpad.nullspace_stiffness` | `30.0` | `30.0` · `15.0` · `5.0` | elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5 |
 | `floor.height_m` | `0.88` | 0 – 1.3 | Floor height above ground [m] |
@@ -559,8 +559,8 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `state_topic` | `"lbr_state"` |  | LBRState topic, relative to the robot namespace |
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
-| `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
 | `move_to_start.target_joint_position` | `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]` |  | start pose, joint angles A1..A7 [deg] |
+| `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
 | `move_to_start.joint_move_tolerance` | `0.03` |  | Maximum joint error at the target [rad] |
 | `move_to_start.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_start.cartesian_move_tolerance` | `0.03` |  | EE within this of the target counts as physically arrived [m] |
@@ -585,11 +585,11 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_max_n` | `10.0` |  | a resting force above this means someone touched it: keep the previous tare [N] |
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
+| `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
+| `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |
 | `free_move.rail_axis` | `"z"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | the rail: the base Z axis through the start (none = free in every direction, as Free Move) |
 | `free_move.rail_min_m` | `-0.07` | -0.3 – 0 | the rail's lower end, from the start [m]: the equilibrium stops there (apple bottom 0.90 m) |
 | `free_move.rail_max_m` | `0.07` | 0 – 0.3 | the rail's upper end, from the start [m]: the arm's reach ends just above |
-| `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
-| `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |
 | `free_move_safety.update_rate` | `100` |  | Action loop rate [Hz] |
 | `free_move_safety.base_frame` | `"lbr_link_0"` |  | TF frame positions are measured in |
 | `free_move_safety.ee_frame` | `"lbr_link_ee"` |  | TF frame of the end effector being tracked |
@@ -758,9 +758,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 | Name | Default | Range | Description |
 |---|---|---|---|
+| `smartpad.stiffness_profile` | `"Z lock 2500, X/Y 1000, rot 120"` | `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
 | `smartpad.send_period_ms` | `10` | `1` · `2` · `5` · `10` | FRI send period [ms]: 1, 2, 5 or 10 |
 | `smartpad.remote_ip` | `"172.31.1.148"` | `172.31.1.148` · `192.170.10.100` | where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100 |
-| `smartpad.stiffness_profile` | `"Z lock 2500, X/Y 1000, rot 120"` | `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
 | `smartpad.damping` | `0.7` | `0.1` · `0.2` · `0.3` · `0.7` · `1.0` | Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0 |
 | `smartpad.nullspace_stiffness` | `30.0` | `30.0` · `15.0` · `5.0` | elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5 |
 | `floor.height_m` | `0.88` | 0 – 1.3 | Floor height above ground [m] |
@@ -774,8 +774,8 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `rails.right_m` | `0.15` | 0.02 – 0.3 | the horizontal rail's right end, from the start [m] (per-run) |
 | `rails.down_m` | `0.07` | 0.02 – 0.3 | the vertical rail's lower end, from the start [m] (per-run; apple bottom 0.90 m) |
 | `rails.up_m` | `0.07` | 0.02 – 0.3 | the vertical rail's upper end, from the start [m] (per-run): the arm's reach ends just above |
-| `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
 | `move_to_start.target_joint_position` | `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]` |  | start pose, joint angles A1..A7 [deg] |
+| `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
 | `move_to_start.joint_move_tolerance` | `0.03` |  | Maximum joint error at the target [rad] |
 | `move_to_start.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_start.cartesian_move_tolerance` | `0.03` |  | EE within this of the target counts as physically arrived [m] |
@@ -800,9 +800,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_max_n` | `10.0` |  | a resting force above this means someone touched it: keep the previous tare [N] |
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
-| `free_move.rail_axis` | `"switch"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | the rail: horizontal or vertical as the rails block says, switched between trials |
 | `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
 | `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |
+| `free_move.rail_axis` | `"switch"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | the rail: horizontal or vertical as the rails block says, switched between trials |
 | `free_move_safety.update_rate` | `100` |  | Action loop rate [Hz] |
 | `free_move_safety.base_frame` | `"lbr_link_0"` |  | TF frame positions are measured in |
 | `free_move_safety.ee_frame` | `"lbr_link_ee"` |  | TF frame of the end effector being tracked |
@@ -991,9 +991,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 
 | Name | Default | Range | Description |
 |---|---|---|---|
+| `smartpad.stiffness_profile` | `"Z lock 2500, X/Y 1000, rot 120"` | `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
 | `smartpad.send_period_ms` | `10` | `1` · `2` · `5` · `10` | FRI send period [ms]: 1, 2, 5 or 10 |
 | `smartpad.remote_ip` | `"172.31.1.148"` | `172.31.1.148` · `192.170.10.100` | where the cabinet sends FRI, this ROS computer: 172.31.1.148 or 192.170.10.100 |
-| `smartpad.stiffness_profile` | `"Z lock 2500, X/Y 1000, rot 120"` | `Z lock 2500, X/Y 1000, rot 120` | Cartesian stiffness profile {X, Y, Z, A, B, C}, one of the app's (helpers/stiffness_profiles.py) |
 | `smartpad.damping` | `0.7` | `0.1` · `0.2` · `0.3` · `0.7` · `1.0` | Cartesian damping ratio D0: 0.1, 0.2, 0.3, 0.7 or 1.0 |
 | `smartpad.nullspace_stiffness` | `30.0` | `30.0` · `15.0` · `5.0` | elbow (null-space) stiffness [Nm/rad]: 30, 15 or 5 |
 | `floor.height_m` | `0.88` | 0 – 1.3 | Floor height above ground [m] |
@@ -1003,8 +1003,8 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `state_topic` | `"lbr_state"` |  | LBRState topic, relative to the robot namespace |
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
-| `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
 | `move_to_start.target_joint_position` | `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]` |  | start pose, joint angles A1..A7 [deg] |
+| `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
 | `move_to_start.joint_move_tolerance` | `0.03` |  | Maximum joint error at the target [rad] |
 | `move_to_start.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_start.cartesian_move_tolerance` | `0.03` |  | EE within this of the target counts as physically arrived [m] |
@@ -1029,6 +1029,8 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.tare_max_n` | `10.0` |  | a resting force above this means someone touched it: keep the previous tare [N] |
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
+| `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
+| `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |
 | `free_move.rail_axis` | `"none"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | none = free in 3-D inside the box (depth free, not scored) \| frontal = held to the plane facing the monkey. Per-run |
 | `free_move.box.preset` | `"custom"` | `standard` · `more_x` · `most_x` · `centred` · `custom` | standard \| more_x \| most_x \| centred \| custom (the six values below) |
 | `free_move.box.x_min_m` | `-0.05` |  | (custom) back: how far toward -X from the start [m], &lt;= 0 |
@@ -1037,8 +1039,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.box.y_max_m` | `0.15` |  | (custom) how far toward +Y from the start [m], >= 0 |
 | `free_move.box.z_min_m` | `-0.07` |  | (custom) down: how far below the start [m], &lt;= 0 |
 | `free_move.box.z_max_m` | `0.06` |  | (custom) up: how far above the start [m], >= 0 |
-| `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
-| `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |
 | `free_move_safety.update_rate` | `100` |  | Action loop rate [Hz] |
 | `free_move_safety.base_frame` | `"lbr_link_0"` |  | TF frame positions are measured in |
 | `free_move_safety.ee_frame` | `"lbr_link_ee"` |  | TF frame of the end effector being tracked |
