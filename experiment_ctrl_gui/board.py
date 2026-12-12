@@ -85,8 +85,9 @@ def _legacy_line(cmd: str, params: Dict[str, object]):
     return None
 
 
-_LEGACY_NOTE = ("(board firmware without GET: over serial only Check board, Fire cue, Solid colour, "
-                "Quarter 0-3 and Off work; settings and the LED test need the Wi-Fi path)")
+_LEGACY_NOTE = ("(board firmware older than the current code.py, without GET: over serial only Check board, "
+                "Fire cue, Solid colour, Quarter 0-3 and Off work; flash the current code.py over USB for "
+                "settings and the LED test, which until then work only on the Wi-Fi path)")
 
 
 def _exchange(port: str, line: str) -> Tuple[bool, str, float]:
@@ -125,8 +126,8 @@ def serial_call(port: str, cmd: str, params: Dict[str, object]) -> Tuple[bool, s
         if not opened:
             return False, reply, 0.0
         ok = reply == "PONG" or reply.startswith("ACK")
-        text = (("serial=up\nfirmware=older: over serial only cues work; settings (brightness included) need the "
-                 "Wi-Fi path, or the current code.py flashed over USB\n" + _LEGACY_NOTE + "\n")
+        text = (("serial=up\nfirmware=older: over serial only cues work; flash the current code.py over USB for "
+                 "settings (brightness included)\n" + _LEGACY_NOTE + "\n")
                 if cmd == "status" and ok else f"{legacy} -> {reply}\n")
         return ok, text if ok else (reply or "no reply"), ms
     if not reply:

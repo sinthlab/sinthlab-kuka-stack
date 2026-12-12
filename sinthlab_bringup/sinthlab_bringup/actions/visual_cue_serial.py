@@ -331,8 +331,9 @@ class SerialCueTrigger:
             if quiet:
                 return False
             why = "no reply" if not reply else f"replied {reply!r}"
-            hint = ("The board's firmware cannot change settings over the serial link: update it "
-                    "(end_effector_metro_code/code.py), or set the brightness over Wi-Fi in Diagnostics."
+            hint = ("The board runs firmware older than the current code.py, which takes settings over the serial "
+                    "link: flash end_effector_metro_code/code.py over USB. Until then the ring keeps the "
+                    "brightness saved on the board."
                     if cmd.startswith("GET ") and reply.startswith("ERR") else
                     "Is the board powered and the link wired?")
             self._log.warn(f"{what} ({cmd}) NOT confirmed: {why} within "
