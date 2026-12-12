@@ -18,7 +18,8 @@ monitor watches after the go, how a trial can end, and what the sidecar records.
     choice              one choice per trial (True), or a free session that runs until session_sec or Stop
     reward_events()     which tokens pay, and whether rewards are sequenced (Foraging's zones)
     response_limit()    the trial's time limit, if not response_timeout_sec
-    timeout_outcome()   what a time-out is instead of `response_timeout` (a Foraging probe's end), or None
+    timeout_outcome()   what a time-out is instead of `response_timeout` (a Foraging probe's end, or `forage_done` once every
+                        zone is found but its last pulse is still queued), or None
     reward_shown(reason)  the reward cue shows at this outcome although the outcome itself does not pay (Foraging:
                         the last zone paid)
     quick_retreat(reason)  park at once, with this time-out at park, instead of the snatch hold (a wrong end under
@@ -345,7 +346,11 @@ class ForageRunner(TaskRunner):
         return self._time_limit
 
     def timeout_outcome(self):
-        return "probe_end" if self._probe() else None      # the probe's own clock: it is over, not missed
+        if self._probe():
+            return "probe_end"                # the probe's own clock: it is over, not missed
+        if self.forage.all_found():
+            return "forage_done"              # every zone found, the last one's pulse still queued: not a miss
+        return None
 
     def reward_shown(self, reason):
         return reason == "forage_done" and self.forage.last_paid()   # the last zone's reward cue

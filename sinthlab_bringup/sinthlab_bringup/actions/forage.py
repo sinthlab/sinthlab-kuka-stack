@@ -13,8 +13,11 @@ and the same on every trial. Each trial starts at the start pose, near the arena
              The tone and the white ring follow the reward itself: after Stop the zone is still
              marked and counted, with no reward cue. The tone starts with the zone's
              pulse (ExperimentControl.set_reward_tone): when the previous zone's reward delays the pulse, the tone waits too.
-    all found -> `forage_done`; the reward cue stays until the hand lets go, as at any trial's end (only
-             if the last zone paid: last_paid())
+             The white ring waits for the pulse too: it lights on the first tick at or after the moment the
+             zone's pulse is sent (the reward's delay_ms), so it never comes before the juice.
+    all found -> `forage_done`, once the last zone's pulse has gone (a queued reward is waited for); the
+             reward cue stays until the hand lets go, as at any trial's end (only if the last zone paid:
+             last_paid())
     time limit (forage.time_limit_sec) -> `response_timeout`, the zones found so far having paid
     probe trial -> no cue and no rewards; it ends after forage.probe_sec -> `probe_end`
 
@@ -33,7 +36,7 @@ from __future__ import annotations
 
 import random
 import time
-from typing import Callable, Optional
+from typing import Callable, List, Optional
 
 import numpy as np
 from rclpy.node import Node as rclpyNode
@@ -113,6 +116,8 @@ class ForageMonitor:
         self._t0, self._prev, self._path = now, None, 0.0
         self._warm, self._warm_since, self._warm_total = False, None, 0.0
         self._flash_until = 0.0
+        self._flashes: List[float] = []          # the paid zones' white rings still to show, each due when its pulse goes
+        self._pulse_at = 0.0                     # when the latest paid zone's pulse goes (now, or later if queued)
         self._t_zone = {}
         self._paid = []
 
@@ -127,12 +132,23 @@ class ForageMonitor:
                 "t_zone_s": [self._t_zone.get(i) for i in t.found], "revisits": t.revisits,
                 "path_m": round(self._path, 4), "warm_on_s": round(warm, 3)}
 
+    def all_found(self) -> bool:
+        """Whether every zone has been found this trial (while the last zone's queued pulse is still awaited)."""
+        t = getattr(self, "_tracker", None)
+        return bool(self._on_done is not None and t is not None and t.done())
+
     def last_paid(self) -> bool:
         """Whether the last zone found this trial sent the reward (the final zone's reward cue at the trial's end)."""
         t = getattr(self, "_tracker", None)
         return bool(t is not None and t.found and t.found[-1] in self._paid)
 
     # ------------------------------------------------------------------ the loop
+    def _end_warm(self, now: float) -> None:
+        """The warm cue gives way to the reward cue (its time so far counted; no warm_off mark)."""
+        if self._warm and self._warm_since is not None:
+            self._warm_total += now - self._warm_since
+        self._warm, self._warm_since = False, None
+
     def _set_warm(self, on: bool, now: float) -> None:
         if on == self._warm:
             return
@@ -161,21 +177,28 @@ class ForageMonitor:
         for ev, i in self._tracker.step(p, now):
             if ev == "zone":
                 self._t_zone[i] = round(now - self._t0, 3)
-                paid = self._mark("zone", i) is not None         # the reward pulse (a reward event), if it pays
-                if not paid:                                     # no reward: no reward cue; the warm cue goes on
+                reward = self._mark("zone", i)                   # the reward pulse (a reward event), if it pays
+                if reward is None:                               # no reward: no reward cue; the warm cue goes on
                     continue
                 self._paid.append(i)
-                if self._warm and self._warm_since is not None:   # the reward cue takes the ring
-                    self._warm_total += now - self._warm_since
-                self._warm, self._warm_since = False, None
+                # Its pulse, and the tone with it, go now, or later when the previous zone's reward holds the queue.
+                self._pulse_at = now + float(reward.get("delay_ms") or 0.0) / 1000.0
                 if self._on_zone is not None:
-                    self._on_zone(i)                             # (the tone already went with the pulse)
+                    self._on_zone(i)
                 if not self._tracker.done():
-                    self._ring.reward()
-                    self._flash_until = now + REWARD_FLASH_SEC
+                    self._flashes.append(self._pulse_at)         # the white ring with the pulse, never before
             else:
                 self._mark("zone_revisit" if ev == "revisit" else "zone_enter", i)
+        due = [t for t in self._flashes if now >= t]
+        if due:                                                  # each pulse lights the ring for 1 s from it
+            self._flashes = [t for t in self._flashes if now < t]
+            self._flash_until = max(due) + REWARD_FLASH_SEC
+            self._end_warm(now)                                  # the reward cue takes the ring
+            self._ring.reward()
         if self._tracker.done():
+            if self.last_paid() and now < self._pulse_at:
+                return                       # the last zone's pulse is still queued: the trial ends when it goes
+            self._end_warm(now)
             on_done, self._on_done = self._on_done, None
             self._node.get_logger().info(f"Foraging: every zone found ({self._t_zone}).")
             on_done("forage_done")
