@@ -112,14 +112,16 @@ function appLine(p) {
   if (!p) return "";
   if (!p.alive) return "SmartPad app: not reporting. Start it on the SmartPad.";
   if (!p.keep_alive) return "SmartPad app: an older version, which ends after each run.";
-  const doing = { waiting: "waiting for Start", parking: "moving to park", asking: "showing a dialog", running: "serving a run" }[p.state] ?? p.state;
+  const doing = p.paused ? "move paused, waiting for Start on the SmartPad"
+    : { waiting: "waiting for Start", parking: "moving to park", asking: "showing a dialog", running: "serving a run",
+        starting: "starting up", ending: "ending (idle limit)" }[p.state] ?? p.state;
   const park = { elbow_neg: "elbow-negative park", elbow_pos: "elbow-positive park" }[p.park];
   return `SmartPad app: ${esc(doing)}, holds <strong>${esc(p.profile)}</strong>${park ? ` at the ${park}` : ""}${p.task ? ` (${esc(p.task)})` : ""}, ${Number(p.runs) || 0} run${Number(p.runs) === 1 ? "" : "s"} so far.`;
 }
 function checklistSig() {
   const p = S.app?.smartpad_app;
   return JSON.stringify([S.selected, smartpadOf(S.selected), S.app?.smartpad_sending, !!S.app?.external,
-    p && [p.alive, p.keep_alive, p.state, p.profile, p.park, p.task, p.runs]]);
+    p && [p.alive, p.keep_alive, p.state, p.profile, p.park, p.task, p.runs, p.paused]]);
 }
 // Wi-Fi is the fallback route to the cue board; serial (RS-422) is the normal one and needs no step here.
 function cueOverWifi(key) {

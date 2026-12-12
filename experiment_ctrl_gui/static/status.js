@@ -63,8 +63,14 @@ function renderControls() {
   else { pl.className = "pill"; pl.textContent = r.exit_code != null ? `Idle (last exit ${r.exit_code})` : "Idle"; }
   const fault = (!a.ros.available && !a.ros.demo) || pl.classList.contains("err")
     || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));
-  setLamp(fault ? "err" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
-    : pl.classList.contains("warn") ? "warn" : "idle", !a.ros.available && !a.ros.demo ? `ROS not available · ${pl.textContent}` : pl.textContent);
+  // The SmartPad app's own move (start-up, settling, a park) waits for Start on the SmartPad (server.py _smartpad_app).
+  const sp = a.smartpad_app, spPaused = !!(sp && sp.alive && sp.paused);
+  const pausedText = spPaused ? `SmartPad: motion paused${sp.mode && sp.mode !== "unknown" ? ` (${sp.mode})` : ""}. `
+    + (sp.press || "Hold the enabling switch and press Start on the SmartPad.") : "";
+  const lampText = !a.ros.available && !a.ros.demo ? `ROS not available · ${pl.textContent}` : pl.textContent;
+  setLamp(fault ? "err" : spPaused ? "warn" : pl.classList.contains("run") ? "run" : pl.classList.contains("pause") ? "pause"
+    : pl.classList.contains("warn") ? "warn" : "idle",
+    spPaused ? (fault ? `${lampText} · ${pausedText}` : pausedText) : lampText);     // a fault keeps its own text first
 
   // banner
   const bn = $("#banner");
@@ -78,6 +84,8 @@ function renderControls() {
   if (s && s.phase === "tare_calibration" && !s.held) { msg = "Calibrating: the arm goes to the start pose and holds still for a few seconds. Keep clear of the apple."; }
   if (s && s.phase === "park_mismatch") { msg = `First move refused: ${s.phase_arg}.`; }
   if (s && s.phase === "early_touch") { msg = "Early touch. The apple moved before the go cue. The trial ends without reward. The arm parks and waits before the next trial."; }
+  // Nothing moves until Start, so the paused sentence comes before every other message; after a fault's, which stays.
+  if (spPaused) { if (fault && msg) msg = `${msg} ${pausedText}`; else { msg = pausedText; cls = "banner paused"; } }
   bn.className = msg ? cls : "banner hidden"; bn.textContent = msg;
 
   // run info
