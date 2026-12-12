@@ -267,19 +267,20 @@ class TrialRecorder:
             return None
         reward = None
         entry = None
+        now = time.time()        # read once, before on_event: it sends the sync pulse and schedules the reward
         if self._on_event is not None:
             try:
                 reward = self._on_event(event, arg)   # sync pulse first: nothing above should delay it
             except Exception as exc:
                 self._node.get_logger().warn(f"TrialRecorder sync hook failed on '{event}': {exc}")
         if isinstance(reward, dict):            # the event sent the reward pulse: keep what was scheduled
-            entry = {**reward, "event": event, "row": self._rows, "t_wall": time.time()}
+            entry = {**reward, "event": event, "row": self._rows, "t_wall": now}
             self._sidecar.setdefault("rewards", []).append(entry)
         m = self._last_msg
         self._events.append({
             "event": event, "arg": arg, "row": self._rows,
-            "t": (time.time() - self._t0) if self._t0 is not None else 0.0,
-            "t_wall": time.time(),
+            "t": (now - self._t0) if self._t0 is not None else 0.0,
+            "t_wall": now,
             "t_ros": self._node.get_clock().now().nanoseconds * 1e-9,
             "fri_s": int(m.time_stamp_sec) if m else None,
             "fri_ns": int(m.time_stamp_nano_sec) if m else None,

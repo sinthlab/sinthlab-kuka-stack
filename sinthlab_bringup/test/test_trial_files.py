@@ -154,3 +154,22 @@ def test_a_text_column_is_not_archived_as_numbers(tmp_path):
     (run / "robot_trajectory_1.csv").write_text("t_wall,x,phase,event,event_arg\n1.0,0.1,reach,,\n2.0,0.2,,,\n")
     session = nwb_export.load_robot(str(run))
     assert "phase" not in session.trials[0].numeric and "x" in session.columns()
+
+
+def test_an_events_time_is_read_before_on_event_sends_the_pulse(recorder):
+    """on_event sends the sync pulse and schedules the reward (delay_ms counts from there): the event's and the
+    reward's t_wall are read just before it, not after it returns, so a slow on_event cannot make them late."""
+    import time
+    rec, node = recorder
+    seen = {}
+
+    def on_event(event, arg):
+        seen[event] = time.time()
+        time.sleep(0.05)                      # a slow hook: the times must not include it
+        return {"output": 4, "ms": 350, "delay_ms": 0} if event == "reach" else None
+
+    rec._on_event = on_event
+    rec.start(trial_index=1)
+    reward = rec.mark("reach", 1)
+    event = rec._events[-1]
+    assert reward["t_wall"] == event["t_wall"] <= seen["reach"] < event["t_wall"] + 0.01
