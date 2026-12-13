@@ -39,7 +39,7 @@ Ring color cues left or right. The rule reverses without warning at criterion.
 | `response_timeout` | No choice within `response_timeout_sec` | No | No tone; ring dark; holds 0.5 s, then snatches | Failure |
 | `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz, 800 ms); yellow flashes; quick park, then `quiet_gate.penalty_sec` | Failure |
 | `smartpad_mismatch` | The cabinet reports another stiffness profile (checked before the go) | No | No go cue; the arm parks and the run holds at park until **Stop** | Aborted |
-| `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | Ring dark; the arm parks | Aborted |
+| `safety_trip`, `stop_requested`, `paused`, `arm_lost` | A safety limit, **Stop**, **Pause** or [the arm lost](../../README.md#arm-lost) | No | Ring dark; the arm parks | Aborted |
 
 Only `reach` and `reach_wrong` count toward the criterion. A trial with no choice neither helps nor hurts it. With a burst reward (`reward_pulse.count` above 1), **Stop** cancels the pulses not yet sent; **Pause** lets an earned burst finish while the arm parks.
 

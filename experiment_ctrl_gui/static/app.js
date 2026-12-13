@@ -186,6 +186,7 @@ async function init() {
     act(() => api(paused ? "/api/resume" : "/api/pause", {}).then((r) => ({ ...r, message: "" })),
         paused ? "Resuming: the next trial starts" : "Pausing: the trial ends, the arm parks and waits for Resume");
   };
+  $("#btn-park").onclick = () => act(() => api("/api/park_now", {}), "Park now: the trial ends and the arm parks");
   $("#btn-validate").onclick = () => act(() => api("/api/validate", {}), "Validating recording. See the log for details.");
   $("#btn-reset-edits").onclick = async () => { await act(() => api(`/api/params/${S.selected}/reset`, {}), "Edits cleared"); loadParams(S.selected, true); };
   document.querySelectorAll(".tab[data-tab]").forEach((t) => t.onclick = () => { S.tab = t.dataset.tab; store.set("tab", S.tab); renderParams(true); });

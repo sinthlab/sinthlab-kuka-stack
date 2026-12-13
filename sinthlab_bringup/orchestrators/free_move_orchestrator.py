@@ -8,6 +8,7 @@ from sinthlab_bringup.actions.park_move import ParkMove
 from sinthlab_bringup.actions.switch_controller import SwitchControllerAction
 from sinthlab_bringup.actions.admittance_move import AdmittanceMoveAction
 from sinthlab_bringup.actions.safety_stop_monitor import SafetyStopMonitor
+from sinthlab_bringup.actions.command_watch import CommandWatch
 from sinthlab_bringup.helpers.live_params import CHOICE_GEOMETRY, choice_geometry_problem
 from sinthlab_bringup.helpers.stiffness_profiles import GUARD_PARAM, SMARTPAD_PROFILES, guard_requirement
 from sinthlab_bringup.actions.audio_cue import AudioCue
@@ -76,6 +77,15 @@ class FreeMoveOrchestratorNode(rclpyNode):
        trial waits for the hand to let go
     -> switch to JOINT -> park (out of reach) -> the next session.
 
+    PARK NOW (the dashboard's emergency button, ExperimentControl ~/park_now): end the trial at once and park at the
+    quick retreat's speed, then hold, paused. A park move already under way goes on (it is parking).
+
+    THE ARM LOST (actions/command_watch.py, the whole run): if what the cabinet receives stops following what ROS
+    commands (upstream lbr_fri_ros2's command guard latching, which left the arm limp on 2026-12-11; FRI not
+    commanding; a controller not active), no park move can help: the trial ends (`arm_lost`) and so does the run
+    (phase arm_lost); the dashboard ends the launch at once, FRI closes, and the SmartPad app takes the arm, holds it
+    and asks Move to park.
+
     THE GO CUE'S LIGHT (ring_cue.off_at): go = it goes out with the go tone (the go is light-off plus the
     tone); move = it stays lit through the go tone until the arm has moved MOVE_ONSET_M, so a monkey who
     does not start at once still sees the cue; end = it stays lit until the trial's outcome. Foraging
@@ -123,6 +133,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.control.add_validator(lambda n, v, c: self.move_park.check_live(n, v, c))
         self.control.on_reload(self._reload_live)
         self.control.on_stop_request(self._stop_now)   # Stop: end the trial, park, hold
+        self.control.on_park_now(self._park_now)       # Park now: the same, at once and quickly, then hold paused
         self._stopping = False
         self._session_live = False
         self.recorder = TrialRecorder(
@@ -157,10 +168,17 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.snatch_wait = WaitAction(self, duration_sec=0.5, on_complete=self.on_snatch, name="snatch")
         self._read_trial_end()
         self._read_trial_limits()
+        self.move_park = ParkMove(self, on_complete=self.on_park_complete)
+        # Before the joint controller is back on: hold where the CLIK left the arm, not the last start move's end.
         self.switch_to_joint = SwitchControllerAction(
             self, activate=[JOINT_CTRL], deactivate=[CLIK_CTRL],
-            on_complete=self.on_switched_to_joint, name="switch->joint")
-        self.move_park = ParkMove(self, on_complete=self.on_park_complete)
+            on_complete=self.on_switched_to_joint, name="switch->joint", before=self.move_park.hold_commanded)
+        # Is the arm following what ROS sends? Every command is reported to the watch as it is published.
+        self._lost = False
+        self.watch = CommandWatch(self, on_lost=self.on_arm_lost)
+        self.admittance.report_commands_to(self.watch.expect_ee)
+        for move in (self.move_to_start, self.move_park):
+            move.report_setpoints_to(self.watch.expect_joints)
         self._calibrating, self._cal_rec = False, None
         self.calibration_wait = WaitAction(self, duration_sec=4.0, on_complete=self.on_calibration_done,
                                            name="tare_calibration")
@@ -328,11 +346,15 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.move_to_start.start()
 
     def on_move_complete(self):
+        if self._lost:
+            return
         if not self._calibrating:
             self.recorder.mark("at_start")
         self.switch_to_fixture.start()
 
     def on_switched_to_fixture(self):
+        if self._lost:
+            return
         if self._stopping:                 # Stop came during the switch: straight back
             self.switch_to_joint.start()
             return
@@ -538,9 +560,13 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.switch_to_joint.start()
 
     def on_switched_to_joint(self):
+        if self._lost:
+            return
         self.move_park.start()
 
     def on_park_complete(self):
+        if self._lost:
+            return
         if self._calibrating:
             self._calibration_parked()
             return
@@ -573,9 +599,56 @@ class FreeMoveOrchestratorNode(rclpyNode):
             self._ended = True
             self.recorder.mark("trial_end", self.trial_count)
 
-    def _stop_now(self):
+    def _park_now(self):
+        """Park now (the dashboard's emergency button; helpers/experiment_control.py, PARK NOW): end the trial at once,
+        as Stop does, and park at the quick retreat's speed (move_to_park.early_touch_speed_scale); the run then holds
+        there, paused. A park move already under way goes on: it is parking. If the arm does not follow, the command
+        watch ends the run (on_arm_lost)."""
+        if self._lost:
+            return
+        self.recorder.mark("park_now")
+        if self.move_park.active():
+            return
+        # Stop or Pause already under way, park not started yet (switching back to joint, or mid-switch to the CLIK
+        # and about to turn back): its park move is the quick retreat.
+        if self.switch_to_joint.active() or (self._stopping and self.switch_to_fixture.active()):
+            self.move_park.retreat()
+            return
+        self._stop_now(quick=True)
+
+    def on_arm_lost(self, why: str):
+        """The arm is not following ROS's commands (actions/command_watch.py): nothing ROS sends reaches it, so no
+        park move can help. Stop everything, end the trial (`arm_lost`) and the run (phase arm_lost): the dashboard
+        ends the launch at once, FRI closes, and the SmartPad app takes the arm, holds it and asks Move to park."""
+        if self._lost:
+            return
+        self._lost = True
+        self._stopping = self._trial_ending = True
+        self._session_live = False
+        for action in (self.quiet_window, self.task, self.session, self.response_timeout, self.safety, self.admittance,
+                       self.snatch_wait, self.calibration_wait, self.reward_flash):
+            action.stop()
+        self.go.cancel()
+        self.move_to_start.cancel()
+        self.move_park.cancel()
+        self.move_park.cancel_hold()
+        self.ring.show("off")
+        self.recorder.mark("arm_lost", why)
+        self._mark_end()
+        self.recorder.stop_and_save()
+        self.control.end_run(
+            "arm_lost", why,
+            f"ARM LOST: {why}. ROS cannot move the arm, so the run ends now: the launch stops, FRI closes and the "
+            "SmartPad app takes the arm and holds it. Clear the space around the arm, then choose Move to park on the "
+            "SmartPad. Check the lbr log for 'Velocity not in limits' (the command guard; README, Building the Stack, step 4).")
+
+    def _stop_now(self, quick: bool = False):
         """Stop (the dashboard's Stop, or ~/stop): end the trial at once and park -- no cue, no snatch
-        hold. No further trial starts, so the arm then holds at park and the launch can end."""
+        hold. No further trial starts, so the arm then holds at park and the launch can end. quick (Park now): the
+        trial's park move, started here or after the switch back to the joint controller, is the quick retreat (not
+        the pre-task calibration's: the chair is empty then)."""
+        if self._lost:
+            return
         if self._stopping:
             return
         if self._calibrating:                      # the pre-task calibration: no trial to end; back to park
@@ -609,6 +682,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.admittance.stop()
         self.snatch_wait.stop()
         self.ring.show("off")
+        if quick:
+            self.move_park.retreat()
         if self.move_to_start.active():           # still on the joint controller
             self.move_to_start.cancel()
             self.recorder.mark("recover_start")

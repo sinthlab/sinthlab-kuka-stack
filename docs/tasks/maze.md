@@ -45,7 +45,7 @@ The runaway stop (speed above 1.5 m/s for 5 samples, the floor, no robot state f
 | `response_timeout` | No goal within `response_timeout_sec` of the go | No | Ring dark; no tone | Failure; then the snatch |
 | `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz, 0.8 s); yellow flashes | Failure; a quick park and a penalty wait |
 | `smartpad_mismatch` | The cabinet does not report the required stiffness profile, checked before the go | No | | Aborted; the arm holds at park until **Stop** |
-| `safety_trip`, `stop_requested`, `paused` | A runaway limit, **Stop** or **Pause** | No; **Stop** also cancels pulses not yet sent | | Aborted |
+| `safety_trip`, `stop_requested`, `paused`, `arm_lost` | A runaway limit, **Stop**, **Pause** or [the arm lost](../../README.md#arm-lost) | No; **Stop** also cancels pulses not yet sent | | Aborted |
 | `go_cue_failed` | The ring or the tone not confirmed within 0.25 s | No | | Aborted; the arm stays at the start |
 | `park_mismatch` (a phase, before trial 1) | The run's first move refused: the measured elbow bends the other way from the maze's park, or is within 10° of straight | No | | No trial starts; the arm holds where the SmartPad app left it until **Stop** |
 

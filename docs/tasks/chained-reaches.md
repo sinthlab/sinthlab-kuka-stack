@@ -35,7 +35,7 @@ Two cued reaches per trial at a right angle: the second cue lights at the corner
 | `reach_wrong` | **Felt T, one choice:** the other arm's end. **Free:** either leg outside its cone | No | Wrong-choice tone (400 Hz, 800 ms); ring dark; holds 0.5 s, then the snatch | Failure |
 | `response_timeout` | No goal within `response_timeout_sec` of `armed` | No | No tone; ring dark; holds 0.5 s, then the snatch | Failure |
 | `early_touch` | Hand on the apple in the quiet window or during the cue | No | Early-touch tone and flashes; quick park, then `quiet_gate.penalty_sec` | Failure |
-| `smartpad_mismatch`, `go_cue_failed`, `safety_trip`, `stop_requested`, `paused` | As in every free-move task ([cued-reaches.md](cued-reaches.md#outcomes-and-reward)) | No | Ring dark; the arm parks | Aborted |
+| `smartpad_mismatch`, `go_cue_failed`, `safety_trip`, `stop_requested`, `paused`, `arm_lost` | As in every free-move task ([cued-reaches.md](cued-reaches.md#outcomes-and-reward)) | No | Ring dark; the arm parks | Aborted |
 
 `corner` and `wrong_end` are marks, not outcomes: the trial goes on. The argument of `reach` and `reach_wrong` is where the trial ended: the second direction at the goal, the other arm's name in a T, or in Free the direction the wrong leg went: the nearest of the three other than its cue, so a leg 25° off an up cue toward the right is `right`.
 

@@ -164,6 +164,8 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
    - **From a terminal**, Ctrl-C reaches every process at once, so nothing parks first. To park, call
      `ros2 service call /lbr/<orchestrator>/stop std_srvs/srv/Trigger` and Ctrl-C once the log says it
      is holding.
+   - **⇤ Park now** is the emergency park, for an arm that a monkey has hold of or that is not doing what it should. It ends the trial at once and parks at retreat speed, even while Stop or Pause is already parking; the run then holds at park, paused (event `park_now`), until Resume, or ends if Stop was pressed. It asks nothing first. Unlike Pause it also stops the reward: any pulse not yet sent (the rest of a burst) is cancelled, as at Stop, and recorded as cut in the trial's sidecar; after Resume, rewards are paid as usual. If the orchestrator does not answer, the dashboard ends the launch instead, so the SmartPad app takes the arm: choose **Move to park** on the SmartPad (`<ns>/<orchestrator>/park_now`, std_srvs/Trigger, from a terminal).
+   - <a id="arm-lost"></a>**Arm lost.** If the arm stops following ROS's commands for 0.5 s (10° on a joint during a move, 5 cm from the admittance's equilibrium), the orchestrator ends the trial and the run (event `arm_lost`, an aborted trial), and the dashboard ends the launch at once, so the SmartPad app takes the arm and holds it in position control. The run pill reads *Arm lost*. Clear the space around the arm, choose **Move to park** on the SmartPad, then Start again. The cause seen on 2026-12-11 is lbr_fri_ros2's command guard: one joint sample faster than the joint's velocity limit (a monkey yanking the apple, say) made it replace every later command with the measured pose, so the impedance spring had nothing to pull toward and the arm went limp until ROS restarted. The [patched guard](#lbr-guard-patch) rejects only that one command; the watch remains for anything else (FRI not commanding, a controller not active). Look in the log for `Velocity not in limits` or `Overriding invalid command`.
 8. **Validate recording** checks this run's data folder
    (`analysis/validate_recording.py --folder …`) and prints the result in the log. To plot the
    run afterwards, see [Working with the data](#working-with-the-data).
@@ -325,6 +327,7 @@ None of these are committed to git.
   `usbipd attach --wsl --busid <busid>`; if that fails too, `usbipd detach`, `unbind`, `bind` (as
   administrator), then `attach` again. Full steps:
   [Re-attach after WSL restarts or crashes](in_electric_flange_data_path/README.md#re-attach-after-wsl-restarts-or-crashes).
+- **The arm went limp, or the run pill reads "Arm lost".** See [Arm lost](#arm-lost): Move to park on the SmartPad, then Start. If Start is refused because lbr_fri_ros2 lacks the command-guard fix, run `tools/apply_lbr_patches.sh` on that workspace ([install step 4](#lbr-guard-patch)).
 - **"Dashboard disconnected".** The dashboard server stopped. Restart it. If it was running an
   experiment, that experiment was stopped cleanly when the server stopped.
 
@@ -567,11 +570,12 @@ unmaster that axis, move it back, and master it again (manual §7.3):
    Each workspace has its own copy (`~/lbr-stack` for `kuka main`, `~/lbr-test-full` for `kuka test`). Check both with `grep -n external_torque_limit ~/lbr-stack/src/lbr_fri_ros2_stack/lbr_description/ros2_control/lbr_system_config.yaml` (and the same under `~/lbr-test-full`); after an edit, rebuild that workspace. The StateGuard's own error message also prints the limit in force (`limit: 4 Nm`).
 
    Why 4 Nm (decided 2026-12-04): the SmartPad app hands the arm to ROS at the task's own park (#39), and for every task that is the elbow + park ([Start-up posture](#start-up-posture)). At rest there A2 reads 2.2 Nm, so with the upstream 2.0 the handover is refused (seen on the rig, 2026-12-02). Production (`~/lbr-stack`) and the test stack (`~/lbr-test-full`) both run 4.0, so a branch tried with `kuka test` meets the same check as `kuka main`. This replaces the earlier advice to keep 2 Nm and to set the limit back to 2.0 before experiments: do not set either workspace to 2.0. Open question: A2 reading 2.2 Nm with nothing touching the arm suggests the tool's load data do not match what is mounted. Navin is to check it (§2 "Tool Load Data"); if recalibrating brings the residual well under 2 Nm, the limit can be revisited. Skip this for mock/sim.
-4. Install the required Python packages (only needed once per WSL session install):
+4. <a id="lbr-guard-patch"></a>**(Hardware only)** Patch lbr_fri_ros2's command guard in both workspaces: `tools/apply_lbr_patches.sh ~/lbr-stack` and `tools/apply_lbr_patches.sh ~/lbr-test-full` (from this repo's checkout; it applies `patches/lbr_fri_ros2/*.patch`, skips one already applied, and rebuilds `lbr_fri_ros2`). Upstream, one joint sample faster than its velocity limit makes the guard refuse every later command, which leaves the arm limp under impedance until ROS restarts ([Arm lost](#arm-lost)); the patch refuses only that one command. The dashboard refuses Start on an lbr_fri_ros2 build without it. Run it again after `vcs import` or `vcs pull` replaces the source. To undo it (if the patch itself causes trouble): `tools/apply_lbr_patches.sh <workspace> --revert` restores and rebuilds the upstream guard; then start the dashboard with `SINTHLAB_ALLOW_UNPATCHED_LBR=1` (e.g. `SINTHLAB_ALLOW_UNPATCHED_LBR=1 kuka test <branch>`) so Start accepts it.
+5. Install the required Python packages (only needed once per WSL session install):
    ```bash
    pip install pyoptas ruckig --break-system-packages
    ```
-5. Build:
+6. Build:
    ```bash
    colcon build --symlink-install
    ```
@@ -1648,8 +1652,8 @@ amount on top of its width, and the line may not recover between drops, so a bur
 pulses. The fit is then microlitres per reward against each pulse's width, and `ms` says which
 `count`, `gap_ms` and `pulse_ms` to set. Keep each burst setting in its own sweep file. `trials.csv`
 counts every opening commanded (`reward_pulses`), the total valve time, and each reward as pulses
-commanded/scheduled (`reward_bursts`: Stop cancels a burst's pulses not yet sent, so a cut burst reads `1/3`;
-Pause lets an earned burst finish). Commanded is not proof the valve opened: the NSP's SYNC line is.
+commanded/scheduled (`reward_bursts`: Stop and Park now cancel a burst's pulses not yet sent, so a cut burst
+reads `1/3`; Pause lets an earned burst finish). Commanded is not proof the valve opened: the NSP's SYNC line is.
 
 **The calibration the dashboard uses.** Commit each calibration's files (the sweep CSVs, plans and the
 `fit --model interp` profiles, one per burst setting) to `analysis/reward_calibrations/<date>_<setup>/`, with

@@ -38,7 +38,7 @@ Search the arena for hidden rewards. One environment per session, new each day.
 | `response_timeout` | `forage.time_limit_sec` from `armed` before every zone has paid (not on a probe) | The zones found have paid | Silent; ring dark | Failure |
 | `probe_end` | A probe trial reaches `forage.probe_sec` | No | Silent; ring dark | Neither (blank) |
 | `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz); yellow flashes | Failure |
-| `safety_trip`, `smartpad_mismatch`, `go_cue_failed`, `stop_requested`, `paused` | A safety limit, the wrong SmartPad profile, an unconfirmed go cue, **Stop** or **Pause** | No more zones | | Aborted |
+| `safety_trip`, `smartpad_mismatch`, `go_cue_failed`, `stop_requested`, `paused`, `arm_lost` | A safety limit, the wrong SmartPad profile, an unconfirmed go cue, **Stop**, **Pause** or [the arm lost](../../README.md#arm-lost) | No more zones | | Aborted |
 
 A time-out after some zones were found is still a failure in `success`; `n_found` says how far he got. Probes are left out of the scoring: `success` is blank for a probe in `trials.csv`, and `pct_completed`, `n_searches` and `pct_all_found` in `sessions.csv`, the run summary and the Run pane's counts leave probes out. The summary's notes say "N trials and M probes". A probe that ends in `go_cue_failed` or `safety_trip` still counts as aborted.
 

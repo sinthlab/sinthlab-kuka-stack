@@ -74,9 +74,12 @@ class MoveActionBase:
         self._q_cmd_completion = np.zeros(7)
         self._q_meas_completion = np.zeros(7)
         self._shutdown_requested = False
+        self._seen_state = False        # a robot state has arrived (ever): _q_init is a real pose (hold_commanded)
 
         # Where each planned move is reported (report_moves_to; the trial's TrialRecorder).
         self._move_log: Optional[Callable[[dict], None]] = None
+        # Where each published setpoint is reported (report_setpoints_to; actions/command_watch.py).
+        self._setpoint_log: Optional[Callable[[np.ndarray], None]] = None
         self._move_reported = False
 
         # Trajectory generator (Ruckig)
@@ -115,6 +118,15 @@ class MoveActionBase:
         """Report every move as it is planned -- the limits it actually ran with and its duration --
         to `fn` (TrialRecorder.note_move: the trial sidecar's `moves`)."""
         self._move_log = fn
+
+    def report_setpoints_to(self, fn: Callable[[np.ndarray], None]) -> None:
+        """Report every setpoint as it is published, joints [rad] (actions/command_watch.py: is the arm following?)."""
+        self._setpoint_log = fn
+
+    def _publish(self, q: np.ndarray) -> None:
+        self._publish_setpoint(q)
+        if self._setpoint_log is not None:
+            self._setpoint_log(q)
 
     def _apply_limits(self) -> None:
         # Scaling v, a, j by s, s^2, s^3 time-stretches the whole move by exactly 1/s. v is capped at
@@ -201,9 +213,20 @@ class MoveActionBase:
 
         except Exception:
             return
+        self._seen_state = True
         # Don't plan/check until we've actually seen the robot's joint state once.
         if not self._init:
             self._init = True
+
+    def hold_commanded(self) -> bool:
+        """Publish where the cabinet was last commanded (lbr_state; _q_init) as this action's command, without
+        starting a move: the joint controller, switched on next, then holds the arm where the previous controller
+        left it instead of replaying its own last command (actions/switch_controller.py, `before`). False before
+        any robot state has arrived (nothing is sent)."""
+        if not self._seen_state or not np.all(np.isfinite(self._q_init)):
+            return False
+        self._publish(np.array(self._q_init, dtype=float))
+        return True
 
     def start(self) -> None:
         """Trigger the action to start."""
@@ -283,7 +306,7 @@ class MoveActionBase:
 
         # Step the joint trajectory and publish the next setpoint (subclass-defined).
         _ = self._trajectory_generation.update(self._trajectory_gen_in, self._trajectory_gen_out)
-        self._publish_setpoint(np.array(self._trajectory_gen_out.new_position, dtype=float))
+        self._publish(np.array(self._trajectory_gen_out.new_position, dtype=float))
         if not self._move_reported:
             self._move_reported = True
             self._report_move()

@@ -254,7 +254,7 @@ def test_the_last_zones_reward_cue_follows_its_reward(monkeypatch):
     cls = guards._free_move_node_class(monkeypatch)
     for paid in (True, False):
         node = kit.node_of(cls)
-        node._trial_ending = node._stopping = node._ended = False
+        node._trial_ending = node._stopping = node._ended = node._lost = False
         node._snatch_sec = 0.5
         node.trial_count = 3
         node.task = guards._runner(node, "forage")
@@ -372,7 +372,7 @@ def orchestrated(monkeypatch, **over):
     node = kit.node_of(cls)
     node.has_parameter, node.get_parameter = fnode.has_parameter, fnode.get_parameter
     node.task = _runner(node, "forage", monitor=mon)
-    node._stopping = node._trial_ending = False
+    node._stopping = node._trial_ending = node._lost = False
     node._snatch_sec = 0.5
     node._cal_rec, node._off_at, node._session_sec = None, "go", 0
     node.control.pays.return_value = False
