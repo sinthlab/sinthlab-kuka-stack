@@ -25,8 +25,8 @@ JAVA = (ROOT / "sunrise_controller_code" / "LbrImpedanceControlServer.java").rea
 VALUES = {"smartpad.send_period_ms": 10, "smartpad.remote_ip": "172.31.1.148",
           "smartpad.stiffness_profile": "Z lock 2500, X/Y 1000, rot 120", "smartpad.damping": 0.7,
           "smartpad.nullspace_stiffness": 30.0, sp.PARK_KEY: [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]}
-# Every task parks elbow-positive (README, "Two postures, one place"). The app keeps the elbow-negative park,
-# the archived Apple Pluck's and Restricted Plane's (archive/legacy_tasks/), so the line can still name it.
+# Every task parks elbow-positive, the app's one park since 2026-12 (the elbow-negative park went with the archived
+# Apple Pluck and Restricted Plane). An app on the cabinet from before that deploy can still report elbow_neg.
 
 
 def _java_array(name):
@@ -35,12 +35,9 @@ def _java_array(name):
     return re.findall(r'"([^"]*)"', body) or [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", body)]
 
 
-def _java_park(token):
-    """The app's own pose for a park token: targetPark() indexes PARK_POSES_DEG by park_tokens_."""
-    names = re.search(r"PARK_POSES_DEG\s*=\s*\{(.*?)\};", JAVA, re.S).group(1).replace(" ", "").split(",")
-    name = names[_java_array("park_tokens_").index(token)]
-    body = re.search(name + r"\s*=\s*\{(.*?)\};", JAVA, re.S).group(1)
-    return [float(x) for x in body.split(",")]
+def _java_park():
+    """The app's own park pose (PARK_DEG)."""
+    return [float(x) for x in re.search(r"PARK_DEG\s*=\s*\{(.*?)\};", JAVA, re.S).group(1).split(",")]
 
 
 def test_python_lists_equal_the_apps_choices():
@@ -58,6 +55,38 @@ def test_python_lists_equal_the_apps_choices():
     assert [[float(v) for v in r] for r in rows] == list(sp.SMARTPAD_PROFILES.values())
 
 
+def test_the_other_ports_and_the_cabinet_address_are_written_alike():
+    """Review 2026-12-06, section 5 item 4: UDP 30001 (the app's report to ROS), 30002 (TTL pulses) and the
+    cabinet's address, each written in Python and Java."""
+    from sinthlab_bringup.helpers import smartpad_link
+    import ttl
+    ttl_java = (ROOT / "sunrise_controller_code" / "TtlPulser.java").read_text()
+    control = (ROOT / "sinthlab_bringup" / "sinthlab_bringup" / "helpers" / "experiment_control.py").read_text()
+    calibration = (ROOT / "analysis" / "reward_calibration.py").read_text()
+    sender = (ROOT / "experiment_ctrl_gui" / "smartpad_sender.py").read_text()
+    assert f"SETTINGS_PORT = {smartpad_link.SETTINGS_PORT};" in JAVA
+    assert f"DEFAULT_PORT = {ttl.PORT};" in ttl_java
+    assert re.search(r"^PULSE_PORT = (\d+)$", control, re.M).group(1) == str(ttl.PORT)   # needs ROS to import
+    cabinet = re.search(r'os\.environ\.get\("KUKA_CABINET_IP", "([\d.]+)"\)', sender).group(1)   # the default
+    assert re.search(r'^DEFAULT_CABINET = "([\d.]+)"', calibration, re.M).group(1) == cabinet
+    for exp in ex.EXPERIMENTS:
+        doc = yaml.safe_load((ex.CONFIG / exp.params_yaml).read_text())
+        assert doc["/**"]["ros__parameters"]["nsp_sync"]["cabinet_ip"] == cabinet, exp.params_yaml
+    assert f"nc -u -w1 {cabinet} {ttl.PORT}" in ttl_java        # the example in its doc
+
+
+def test_every_state_the_app_reports_is_documented_and_handled():
+    """Review B10: smartpad_link's doc and the dashboard's Start gate know every state the app reports."""
+    from sinthlab_bringup.helpers import smartpad_link
+    states = set(re.findall(r'(?<!\w)state_ = "(\w+)"', JAVA))
+    assert states == {"starting", "parking", "waiting", "asking", "running", "ending"}
+    listed = re.search(r"`state`: ([a-z /]+);", smartpad_link.__doc__).group(1)
+    assert set(listed.split(" / ")) == states
+    for state in states - {"waiting"}:
+        verdict, msg = smartpad_sender.start_gate(_report(state=state), 0.5, VALUES, "tok", waiting=True)
+        assert verdict == "wait" and msg != f"Waiting for the SmartPad app: it is {state}.", state   # its own words
+
+
 def test_port_and_magic_match_the_app():
     assert f"SETTINGS_IN_PORT = {smartpad_sender.PORT};" in JAVA
     assert f'SETTINGS_MAGIC = "{smartpad_sender.MAGIC}";' in JAVA
@@ -66,11 +95,11 @@ def test_port_and_magic_match_the_app():
 
 def test_the_apps_report_and_answers_are_what_the_dashboard_reads():
     for field in ("keep_alive", "state", "runs", "answered", "answer", "remote_ip", "send_period_ms",
-                  "stiffness_profile", "damping", "nullspace_stiffness"):
+                  "stiffness_profile", "damping", "nullspace_stiffness", "mode", "paused"):
         assert f'\\"{field}\\"' in JAVA, field
     for state in ("parking", "waiting", "asking", "running"):
         assert f'state_ = "{state}"' in JAVA, state
-    for answer in ("use", "keep", "invalid"):
+    for answer in ("use", "keep", "invalid", "cancelled"):
         assert f'answer_ = new String[] {{ start, "{answer}" }}' in JAVA, answer
     assert 'indexOf(";start=")' in JAVA
     assert "String why = startLineRefusal();" in JAVA          # refuses ROS for a Start with other settings
@@ -86,7 +115,7 @@ def test_every_task_yaml_has_valid_smartpad_settings(exp):
     park = doc["/**"]["ros__parameters"]["move_to_park"]["target_joint_position"]
     assert sp.settings_problem({**values, sp.PARK_KEY: park}) is None
     assert sp.park_of(park) == "elbow_pos"
-    assert park == _java_park(sp.park_of(park))          # the app's own pose for that token is the task's park
+    assert park == _java_park()                          # the app's own pose is the task's park
     assert values["smartpad.stiffness_profile"] == exp.stiffness_profile
     for name, value in values.items():      # the dashboard's per-run check accepts them too
         assert live_params.check_value(name, value) is None
@@ -101,6 +130,8 @@ def test_settings_problem_names_the_bad_value():
     assert "A4 = 0" in sp.settings_problem({**VALUES, sp.PARK_KEY: [0, 0, 0, 0, 0, 0, 0]})
     assert "7 joints" in sp.settings_problem({**VALUES, sp.PARK_KEY: [0, -55, 0, -95]})
     assert "missing" in sp.settings_problem({k: v for k, v in VALUES.items() if k != sp.PARK_KEY})
+    assert "elbow negative" in sp.settings_problem({**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})   # retired
+    assert "stiffness_profile" in sp.settings_problem({**VALUES, "smartpad.stiffness_profile": "Uniform 400"})
     assert live_params.check_value("smartpad.damping", 0.5)
 
 
@@ -112,15 +143,15 @@ def test_line_is_one_ascii_line_the_app_can_split():
     f = dict(x.split("=", 1) for x in fields)
     assert f == {"key": "maze_gen", "task": "Maze - generated- a-b", "period": "10", "ip": "172.31.1.148",
                  "profile": "Z lock 2500, X/Y 1000, rot 120", "damping": "0.7", "elbow": "30.0",
-                 "park": "elbow_pos"}
+                 "park": "elbow_pos", "settle": "skip"}
     neg = smartpad_sender.line("free_move", "Free Move", {**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
-    assert neg.endswith(";park=elbow_neg")
+    assert neg.endswith(";park=elbow_neg;settle=skip")
     assert "start" not in text
 
 
 def test_line_with_a_start_request_ends_with_its_id():
     text = smartpad_sender.line("maze_gen", "Maze", VALUES, start="ab12;x")
-    assert text.endswith(";park=elbow_pos;start=ab12-x")    # last, as the app's startOf() reads it either way
+    assert text.endswith(";park=elbow_pos;settle=skip;start=ab12-x")    # last, as the app's startOf() reads it either way
     assert smartpad_sender.line("maze_gen", "Maze", VALUES, start=None) == smartpad_sender.line("maze_gen", "Maze", VALUES)
 
 
@@ -166,10 +197,46 @@ def test_settings_difference():
     (_report(stiffness_profile="Uniform 100", answered="tok", answer="invalid"), 0.5, True, "declined", "refused"),
     (_report(stiffness_profile="Uniform 100", answered="old", answer="keep"), 0.5, True, "wait", "Tap Use"),
     (_report(answered="tok", answer="use"), 0.5, True, "launch", "holds these"),
+    (_report(state="parking", paused=True, mode="AUT"), 0.5, True, "wait", "paused. Press Start on the SmartPad"),
+    (_report(state="parking", paused=True, mode="T1"), 0.5, True, "wait", "Hold the enabling switch and press Start"),
+    (_report(state="asking", paused=True), 0.5, True, "wait", "Hold the enabling switch"),   # no mode: say both
+    (_report(state="ending"), 0.5, True, "wait", "30 min with no run"),     # a Start now still keeps the app
+    (_report(state="starting"), 0.5, False, "wait", "set up"),
 ])
 def test_start_gate(report, age, waiting, verdict, words):
     got, msg = smartpad_sender.start_gate(report, age, VALUES, "tok", waiting=waiting)
     assert got == verdict and words in msg
+
+
+@pytest.mark.parametrize("env, sent", [("skip", "skip"), ("ptp", "ptp"), ("PTP", "skip"), ("", "skip")])
+def test_the_settle_mode_goes_on_every_line(monkeypatch, env, sent):
+    """KUKA_SMARTPAD_SETTLE (SETTLE in the app): anything but skip or ptp sends skip, and the sender says so."""
+    monkeypatch.setattr(smartpad_sender, "SETTLE", env)
+    assert f";settle={sent};start=t1" in smartpad_sender.line("maze_gen", "Maze", VALUES, start="t1")
+    log = Mock()
+    monkeypatch.setattr(smartpad_sender.threading, "Thread", Mock())
+    smartpad_sender.SmartPadSender(lambda: None, log)
+    assert log.called == (env not in smartpad_sender.SETTLE_MODES)
+
+
+def test_the_app_settles_only_when_ros_did_not_leave_the_arm_commanded_at_the_park():
+    """SETTLE: the settling PTP depends on the commanded pose, which the app logs against the measured one; the
+    line's settle=ptp brings it back after every run. The harness (test_smartpad_app_sim) runs it."""
+    end = JAVA[JAVA.index("            if (atPark()) {"):JAVA.index('"Run " + runs_ + " ended with the arm away from park.')]
+    assert "if (!settledByRos()) {" in end and end.index("settledByRos") < end.index("ptpDeg(PARK_DEG);")
+    assert "lbr_.getCommandedJointPosition()" in JAVA and "SETTLE_SKIP_DEG = 1.0;" in JAVA
+    assert f'SETTLE_PTP = "{smartpad_sender.SETTLE_MODES[1]}";' in JAVA
+    assert 'settingsFields(line).get("settle")' in JAVA
+
+
+def test_the_page_says_when_the_apps_move_is_paused(app):
+    a, _post = app
+    a.app_status.receive(_report(state="parking", paused=True, mode="AUT"))
+    got = a.state()["smartpad_app"]
+    assert got["paused"] is True and got["mode"] == "AUT" and got["press"] == "Press Start on the SmartPad."
+    a.app_status.receive(_report())                 # an app before 2026-12-11 sends neither
+    got = a.state()["smartpad_app"]
+    assert got["paused"] is False and got["mode"] is None
 
 
 def test_app_status_keeps_the_latest_report():
@@ -217,9 +284,9 @@ def test_sender_sends_the_target_and_skips_none():
     s._target, s._log, s._address, s._token = (lambda: target[0]), Mock(), rx.getsockname(), (lambda: None)
     s._sock, s._last_error, s.last_line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), None, None
     assert s.send_once() is None
-    target[0] = ("free_move", "Free Move", {**VALUES, "smartpad.stiffness_profile": "Uniform 400"})
+    target[0] = ("free_move", "Free Move", {**VALUES, "smartpad.stiffness_profile": "Uniform 100"})
     sent = s.send_once()
-    assert rx.recv(2048).decode() == sent and "profile=Uniform 400" in sent
+    assert rx.recv(2048).decode() == sent and "profile=Uniform 100" in sent
 
 
 def test_checklist_shows_the_tasks_values_as_the_app_names_them():
@@ -273,7 +340,7 @@ def test_server_sends_the_selected_task_then_the_run(app):
     post("/api/select", experiment="free_move")             # another tab: the run's settings still go out
     key, _, values = a.smartpad_target()
     assert key == "maze_gen" and values["smartpad.damping"] == 0.3
-    assert smartpad_sender.line(key, _, values).endswith(";park=elbow_pos")     # the run's park goes too
+    assert ";park=elbow_pos;" in smartpad_sender.line(key, _, values)     # the run's park goes too
     assert a.state()["smartpad_sending"]["key"] == "maze_gen"
     a.runner.proc, a.runner.state = None, "idle"
     assert a.smartpad_target()[0] == "free_move"
@@ -644,21 +711,22 @@ def test_park_of_follows_the_elbow():
 
 
 def test_the_app_takes_its_park_from_its_own_constants_and_reports_it():
-    """The line's park is a token the app maps to its own pose: it never parses a pose off the network."""
-    assert "static double[] targetPark(String token)" in JAVA
+    """The line's park is a token checked against the app's own (one since 2026-12): it never parses a pose off the
+    network, and park=elbow_neg is refused like any value the app does not offer."""
+    assert _java_array("park_tokens_") == ["elbow_pos"] and "elbow_neg" not in sp.PARKS
     assert 'choiceIndex("park", park_tokens_, f.get("park"))' in JAVA      # any other token: the line is refused
-    assert "moveToStartupPose(park_token_);" in JAVA
-    assert "targetPark(" in JAVA and "moveToStartupPose();" not in JAVA      # never the Apple Pluck park by default
+    assert "ELBOW_NEG" not in JAVA and "PARK_POSES_DEG" not in JAVA
+    assert JAVA.count("ptpDeg(PARK_DEG);") == 3     # start-up (onto it, or after zero) and the settle; nothing else
     assert '\\"park\\": \\"%s\\"' in JAVA and "park_token_, settings_source_" in JAVA
-    assert JAVA.count("ptpDeg(park);") == 2 and "ptpDeg(STARTUP_POSE_DEG)" not in JAVA
+    assert "ptpDeg(STARTUP_POSE_DEG)" not in JAVA
 
 
 def test_checklist_names_the_tasks_park_as_the_app_does():
     rows = ex.BY_KEY["maze_gen"].smartpad({**VALUES})
-    assert rows["Park pose"] == sp.PARK_OPTIONS[1]
-    rows = ex.BY_KEY["free_move"].smartpad({**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
     assert rows["Park pose"] == sp.PARK_OPTIONS[0]
-    assert "move_to_park" in ex.BY_KEY["free_move"].smartpad()["Park pose"]      # no values: says where it comes from
+    rows = ex.BY_KEY["free_move"].smartpad({**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
+    assert "move_to_park" in rows["Park pose"]          # not a park the app has: says where it comes from
+    assert "move_to_park" in ex.BY_KEY["free_move"].smartpad()["Park pose"]      # no values: the same
 
 
 def test_a_pending_start_holds_the_valve_and_its_start_id_until_dropped(app):
@@ -707,27 +775,28 @@ def test_a_start_the_app_cannot_hear_is_not_left_waiting(app):
 
 
 def test_a_start_on_the_other_park_family_waits_for_use(app):
-    """#39 x #26: the park is one of the settings the app holds. A maze task while the app holds the Apple Pluck
-    park waits for Use, which moves the arm across first; then it launches."""
+    """#39 x #26: the park is one of the settings the app holds. An app from before 2026-12 can still hold the
+    elbow-negative park (Apple Pluck's): a maze task then waits for Use, which moves the arm across first."""
     a, post = app
     post("/api/subject", subject="M1")
     a.app_status.receive(_report(park="elbow_neg", task="Apple Pluck"))
     r = post("/api/start", experiment="maze_gen", subject="M1")
     assert r["pending"] and "park elbow_neg (needs elbow_pos)" in r["message"]
     token = a._start_token()
-    assert ";park=elbow_pos;start=" in smartpad_sender.line(*a.smartpad_target(), start=token)
+    assert ";park=elbow_pos;settle=skip;start=" in smartpad_sender.line(*a.smartpad_target(), start=token)
     a.app_status.receive(_report(answered=token, answer="use"))          # moved across, now holds elbow_pos
     assert _wait_for(lambda: a.launched == ["maze_gen"])
     assert a.state()["smartpad_app"]["park"] == "elbow_pos"
 
 
-def test_the_app_holds_the_runs_park_and_asks_before_moving_to_another():
-    """Between runs: the run's park (no re-arm to the Apple Pluck park); Use with the other park moves there
-    with no FRI session open; Move to park goes to the next task's park."""
-    assert "boolean parkChanged = norm(c)[5] != choices_[5];" in JAVA
-    use = JAVA[JAVA.index("boolean parkChanged"):JAVA.index('answer_ = new String[] { start, "use" };')]
-    assert use.index("closeFri();") < use.index("moveToStartupPose(park_token_);")
-    assert "String park = nextTaskPark();" in JAVA and "setPark(park);" in JAVA
-    assert "moveToStartupPose(park_token_)" not in JAVA[JAVA.index("String at = parkAt();"):JAVA.index("String park = nextTaskPark();")]
+def test_the_app_holds_its_one_park_and_use_moves_nothing():
+    """One park since 2026-12: Use never moves the arm, and Move to park after a run away from it goes via zero."""
+    for gone in ("parkChanged", "nextTaskPark", "setPark", "parkAt()", "targetPark"):
+        assert gone not in JAVA, gone
+    use = JAVA[JAVA.index('getLogger().info("Using the dashboard\'s settings for " + task + ".");\n            boolean sessionChanged'):
+               JAVA.index('answer_ = new String[] { start, "use" };')]
+    assert "ptpDeg" not in use and "moveToStartupPose" not in use and "closeFri();" in use
+    away = JAVA[JAVA.index('"Run " + runs_ + " ended with the arm away from park.'):JAVA.index("public void dispose()")]
+    assert "moveToStartupPose();" in away and "mechanical zero" in away
     assert '\\"listening\\": %s' in JAVA and "hearsDashboard()" in JAVA
     assert JAVA.count("Arrays.equals(norm(c), choices_)") == 2        # the park counts in both comparisons
