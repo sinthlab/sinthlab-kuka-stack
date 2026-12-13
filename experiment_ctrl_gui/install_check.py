@@ -25,8 +25,8 @@ from typing import List, Optional, Tuple
 
 PACKAGE = "sinthlab_bringup"
 LBR_PACKAGE = "lbr_fri_ros2"
-GUARD_MARK = b"sinthlab no-latch guard"
-ALLOW_UNPATCHED = "SINTHLAB_ALLOW_UNPATCHED_LBR"   # =1: Start without the fix (lbr_guard_problem)     # in the patched library's error message (patches/lbr_fri_ros2/)
+GUARD_MARK = b"sinthlab no-latch guard"     # in the patched library's error message (patches/lbr_fri_ros2/)
+ALLOW_UNPATCHED = "SINTHLAB_ALLOW_UNPATCHED_LBR"   # =1: Start without the fix (lbr_guard_problem)
 
 
 def installed_prefix(package: str = PACKAGE) -> Optional[Path]:

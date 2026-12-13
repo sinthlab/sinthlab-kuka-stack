@@ -225,6 +225,63 @@ def test_pause_lets_an_earned_burst_finish_and_stop_while_paused_cuts_it(monkeyp
     assert len(c._nsp.sent) == 2 and cut[0]["issued"] == 2 and cut[0]["cancelled"] == 1
 
 
+def parkable(reward, monkeypatch):
+    """stoppable() with Park now's hooks too (the orchestrator's _park_now), recorded as `park_now`."""
+    c, timers, hooks, cut = stoppable(reward, monkeypatch)
+    c._park_hooks = []
+    c.on_park_now(lambda: hooks.append("park_now"))
+    return c, timers, hooks, cut
+
+
+def test_park_now_cuts_the_rest_of_a_burst_but_pays_after_resume(monkeypatch):
+    """Zach (2026-12-13): Park now stops the reward in progress; unlike Stop it refuses nothing after Resume."""
+    c, timers, hooks, cut = parkable((4, 100, 3, 100), monkeypatch)
+    c.on_event("reach", "left")
+    res = call(c._on_park_now)
+    assert res.success and hooks == ["park_now"] and "(2 reward pulse(s) cut)" in res.message
+    assert c._paused and all(t.cancelled for t in timers.made)
+    timers.fire(cancelled=True)                           # a timer that lost the race to Park now
+    assert len(c._nsp.sent) == 1
+    assert cut == [{"burst": 1, "event": "reach", "count": 3, "issued": 1, "cancelled": 2}]
+    c._held = True                                        # parked; Resume, and the next trial's reward is paid
+    c.begin_trial = lambda fn: None
+    c._resume_fn = lambda: None
+    assert call(c._on_resume).success and not c._paused
+    assert c.pays("reach") and c.on_event("reach", "right")["count"] == 3 and len(c._nsp.sent) == 2
+
+
+def test_park_now_while_paused_at_park_still_cuts_the_burst(monkeypatch):
+    """Pause let the burst run on; Park now at park stops it there, with nothing else to do."""
+    c, timers, hooks, cut = parkable((4, 100, 3, 100), monkeypatch)
+    c.on_event("reach", "left")
+    call(c._on_pause)
+    c._held = True
+    timers.fire(1)
+    res = call(c._on_park_now)
+    assert res.message == "already holding at park (1 reward pulse(s) cut)" and hooks == ["paused"]
+    timers.fire(cancelled=True)
+    assert len(c._nsp.sent) == 2 and cut[0]["issued"] == 2 and cut[0]["cancelled"] == 1
+
+
+def test_park_now_with_no_reward_running_cuts_nothing(monkeypatch):
+    c, timers, hooks, cut = parkable((4, 100, 3, 100), monkeypatch)
+    res = call(c._on_park_now)
+    assert res.message == "parking now; then holding at park until Resume" and cut == []
+
+
+def test_park_now_drops_the_wait_for_queued_rewards_and_holds(monkeypatch):
+    """Between trials, the next one waiting for a sequenced queue: Park now cuts the queue and holds at once."""
+    c, timers, hooks, cut = parkable((4, 500, 2, 300), monkeypatch)
+    c.set_reward_events(("zone",), sequence=True)
+    c.on_event("zone", 0)
+    dropped = []
+    c._node = SimpleNamespace(destroy_timer=dropped.append)
+    c._reward_wait, c._reward_wait_fn = "wait", (lambda: None)
+    res = call(c._on_park_now)
+    assert dropped == ["wait"] and c._held and hooks == []
+    assert res.message.startswith("holding at park until Resume") and cut[0]["cancelled"] == 1
+
+
 def test_the_lock_orders_a_real_timer_against_stop():
     """A real timer thread whose wait is over but which has not yet taken the lock: Stop wins, nothing sent."""
     import threading

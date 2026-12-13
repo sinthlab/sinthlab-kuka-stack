@@ -29,7 +29,8 @@ PARK NOW (the dashboard's emergency button) is Pause that does not wait: the orc
 trial at once (marked `park_now`, then `paused`) and send the arm to park at the quick retreat's speed, starting the
 park move again from where the arm is if one is already under way (Stop and Pause leave that one to finish), and
 the run then holds at park, paused (Resume continues, Stop ends). After Stop it parks the same way and the run still
-ends. An earned reward finishes, as with Pause. If ROS has lost the arm (actions/command_watch.py), no park move
+ends. Unlike Pause it also cuts the reward: every pulse not yet commanded is cancelled, as at Stop, and recorded
+as cut in the trial that earned it; rewards earned after Resume are paid as usual. If ROS has lost the arm (actions/command_watch.py), no park move
 can help: the orchestrator ends the run instead (end_run, phase `arm_lost`) and the SmartPad app takes the arm.
 
 NSP SYNC. `on_event` is what TrialRecorder calls synchronously inside mark(); with
@@ -64,7 +65,8 @@ onset) shows the gap that remains.
 A burst's later pulses are timers, and every reward's timers, sequenced or not, are tracked the same way.
 STOP cancels every pulse not yet commanded, at the moment Stop is accepted, and no reward is scheduled after
 it; a timer that races Stop either commanded its pulse before Stop was accepted or commands nothing (one
-lock, one generation counter). Repeated Stops cancel nothing more. PAUSE does not cancel: a reward already
+lock, one generation counter). Repeated Stops cancel nothing more. PARK NOW cancels the same way but refuses
+no later reward, since Resume follows. PAUSE does not cancel: a reward already
 earned finishes while the arm parks, as at any trial's end (and a sequenced queue still holds the next
 trial back until it is done); Stop during the pause cancels what remains. Each reward in the sidecar keeps
 its scheduled `count` and its `burst` id; a cancelled burst also gets `issued` (pulses commanded) and
@@ -417,11 +419,12 @@ class ExperimentControl:
             return None
         return sent
 
-    def _cancel_rewards(self, why: str) -> List[dict]:
-        """Stop: refuse every later reward, cancel every pulse not yet commanded, and tell the recorder how far
-        each burst got."""
+    def _cancel_rewards(self, why: str, refuse_later: bool = True) -> List[dict]:
+        """Stop (and Park now): cancel every pulse not yet commanded and tell the recorder how far each burst got.
+        refuse_later (Stop): no reward is scheduled after it either; Park now leaves later rewards to Resume."""
         with self._reward_lock:
-            self._rewards_stopped = True
+            if refuse_later:
+                self._rewards_stopped = True
             self._reward_epoch += 1
             for timer in self._reward_timers:
                 timer.cancel()
@@ -560,21 +563,29 @@ class ExperimentControl:
         return response
 
     def _on_park_now(self, request, response):
-        """Park now (module doc): paused unless stopped, then the park-now hooks, whatever the run is doing."""
+        """Park now (module doc): cut the reward in progress, paused unless stopped, then the park-now hooks,
+        whatever the run is doing."""
         response.success = True
+        cut = sum(c["cancelled"] for c in self._cancel_rewards("PARK NOW", refuse_later=False))
         if self._held:
             response.message = "already holding at park"
         else:
             if not self._stopped:
                 self._paused, self._pause_note = True, None
-            self._log.warn("PARK NOW requested: ending the trial and moving to park at once; then holding.")
-            for fn in self._park_hooks:
-                try:
-                    fn()
-                except Exception as exc:
-                    self._log.error(f"park now hook failed: {exc}")
-            response.message = ("parking now; the run then ends" if self._stopped else
-                                "parking now; then holding at park until Resume")
+                self._drop_reward_wait()    # parked already, waiting for queued rewards: hold now, as Pause does
+            if self._held:
+                response.message = "holding at park until Resume"
+            else:
+                self._log.warn("PARK NOW requested: ending the trial and moving to park at once; then holding.")
+                for fn in self._park_hooks:
+                    try:
+                        fn()
+                    except Exception as exc:
+                        self._log.error(f"park now hook failed: {exc}")
+                response.message = ("parking now; the run then ends" if self._stopped else
+                                    "parking now; then holding at park until Resume")
+        if cut:
+            response.message += f" ({cut} reward pulse(s) cut)"
         self._publish()
         return response
 
