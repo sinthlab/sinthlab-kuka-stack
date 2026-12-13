@@ -45,14 +45,26 @@ class HardEndSettings:
     cue: bool = False
 
 
+def block_trials(value) -> Optional[int]:
+    """hard_end.block_trials as a whole number of trials (at least 1), or None if it is not one (2.5, 0, "x")."""
+    if isinstance(value, bool):
+        return None
+    try:
+        v = float(value)
+    except (TypeError, ValueError):
+        return None
+    return int(v) if v.is_integer() and v >= 1 else None
+
+
 def settings_from(get) -> HardEndSettings:
     """HardEndSettings from parameter values (get(name) -> value)."""
     first = str(get("hard_end.first")).strip().lower()
     if first not in FIRST:
         raise ValueError(f"hard_end.first must be one of {list(FIRST)}, got {first!r}")
-    block = int(round(float(get("hard_end.block_trials"))))
-    if block < 1:
-        raise ValueError(f"hard_end.block_trials must be at least 1, got {block}")
+    block = block_trials(get("hard_end.block_trials"))
+    if block is None:
+        raise ValueError(f"hard_end.block_trials must be a whole number of trials, at least 1, got "
+                         f"{get('hard_end.block_trials')!r}")
     return HardEndSettings(enabled=_true(get("hard_end.enabled")),
                            stiffness=max(0.0, float(get("hard_end.stiffness_n_per_m"))),
                            block_trials=block, first=first, cue=_true(get("hard_end.cue")))

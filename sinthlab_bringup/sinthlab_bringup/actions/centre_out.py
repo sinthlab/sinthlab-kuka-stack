@@ -189,11 +189,8 @@ class CentreOutMonitor:
             ok = ("random",) + self._hard_names()
             return None if v in ok else f"hard_end.first must be one of {list(ok)}, got {v!r}"
         if name == "hard_end.block_trials":
-            try:
-                ok = float(value) >= 1
-            except (TypeError, ValueError):
-                ok = False
-            return None if ok else "hard_end.block_trials must be at least 1"
+            return (None if hard_end.block_trials(value) is not None
+                    else f"hard_end.block_trials must be a whole number of trials, at least 1, got {value!r}")
         if name != self._p + "target":
             return None
         mode = str(value).strip().lower()

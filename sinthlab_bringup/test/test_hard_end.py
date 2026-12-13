@@ -73,8 +73,10 @@ def test_the_ends_stiffness_and_the_record():
 def test_settings_are_checked():
     with pytest.raises(ValueError):
         hard_end.settings_from({**HARD, "hard_end.first": "sideways"}.__getitem__)
-    with pytest.raises(ValueError):
-        hard_end.settings_from({**HARD, "hard_end.block_trials": 0}.__getitem__)
+    for bad in (0, 2.5, "x", True):
+        with pytest.raises(ValueError):
+            hard_end.settings_from({**HARD, "hard_end.block_trials": bad}.__getitem__)
+    assert hard_end.settings_from({**HARD, "hard_end.block_trials": "4"}.__getitem__).block_trials == 4
     s = hard_end.settings_from({**HARD, "hard_end.enabled": "false", "hard_end.stiffness_n_per_m": -3}.__getitem__)
     assert not s.enabled and s.stiffness == 0.0
 
@@ -170,6 +172,8 @@ def test_the_validator_refuses_another_rail_s_end():
     assert mon.check_live("hard_end.first", "right", {}) is None
     assert mon.check_live("hard_end.first", "up", {}) is not None
     assert mon.check_live("hard_end.block_trials", 0, {}) is not None
+    assert mon.check_live("hard_end.block_trials", 2.5, {}) is not None      # a whole number of trials
+    assert mon.check_live("hard_end.block_trials", 5.0, {}) is None
     assert mon.check_live("hard_end.block_trials", 5, {}) is None
 
 
