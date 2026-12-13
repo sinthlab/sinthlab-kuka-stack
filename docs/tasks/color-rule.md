@@ -92,7 +92,7 @@ Do these without a monkey, from `kuka test`:
 
 - [ ] **Park and the first move.** With the task selected, *Before you start* lists **Park pose** elbow positive, and the SmartPad app (the version with the per-task park) takes the arm there; after **Start** the first move is short. Started with the elbow-negative park chosen by hand instead, the run shows **First move refused** and does not move.
 - [ ] **SmartPad profile.** On the Per-run tab the stiffness dropdown lists only "Z lock 2500, X/Y 1000, rot 120".
-- [ ] Red and blue are clearly different from where the monkey sits, with three ring quarters lit (quarter 3 is dark on the current ring, a hardware fault).
+- [ ] Red and blue are clearly different from where the monkey sits, with the whole ring lit (all four quarters).
 - [ ] **Outcome cues.** A correct end plays the 800 Hz tone with the white ring; a wrong end plays the 400 Hz tone with the ring dark; a time-out plays nothing. Each tone lasts 800 ms.
 - [ ] **Snatch.** After a correct end, a wrong end or a time-out, the arm holds 0.5 s, then parks whether or not the apple is held, and is not violent against a firm grip.
 - [ ] A reversal leaves no trace he could perceive: the same go cue, the same tones for a correct and a wrong end, the same arm feel. Only which end pays changes.

@@ -50,7 +50,7 @@ One experiment, four tabs (`chain.mode`, live: a click applies from the next tri
 | **Felt T, one choice** (`felt_t`) | The same T | The same | `reach_wrong`: no juice, the trial ends | A real choice, as Cued Reaches' **Cued, one choice** |
 | **Free** (`free`) | The plane facing him, in the box: no rail | The second cue lights once leg 1 has gone `chain.leg_m` inside its cone | Either leg outside `chain.cone_deg`: `reach_wrong` | Both legs from the cues alone, with no felt guide |
 
-The ring quarters are Cued Reaches' (0 up, 1 right, 2 down, 3 left at the start pose; [The rails and the ring](cued-reaches.md#the-rails-and-the-ring)). Quarter 3 (left) does not light on the current ring, so a left cue shows dark until the ring is fixed: drop `left` from `chain.first` meanwhile if that matters, though a left second leg can still be cued.
+The ring quarters are Cued Reaches' (0 up, 1 right, 2 down, 3 left at the start pose; [The rails and the ring](cued-reaches.md#the-rails-and-the-ring)).
 
 ## Settings to know
 

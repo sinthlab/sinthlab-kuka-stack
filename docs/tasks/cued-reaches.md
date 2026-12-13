@@ -68,7 +68,7 @@ The rail ends come from the monkey's profile (**Left**, **Right**, **Down**, **U
 | **Cued, can correct** (`retry`) | Cued end's quarter | Open | `wrong_end`, nothing else; he can go on to the cued end | The first step with both directions open |
 | **Cued, one choice** (`cued`) | Cued end's quarter | Open | `reach_wrong`: no juice, parks at once | A real choice |
 
-The ends are named by where they are, seen from the front of the arm: left / right on the horizontal rail, down / up on the vertical one. The ring quarters face up (0), right (1), down (2) and left (3) at the start poses; quarter 3 does not light on the current ring, so the left end's cue shows dark ([The rails and the ring](#the-rails-and-the-ring)).
+The ends are named by where they are, seen from the front of the arm: left / right on the horizontal rail, down / up on the vertical one. The ring quarters face up (0), right (1), down (2) and left (3) at the start poses ([The rails and the ring](#the-rails-and-the-ring)).
 
 ### The rails and the ring
 
