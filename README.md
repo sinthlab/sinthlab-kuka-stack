@@ -164,7 +164,7 @@ With an NSP recording, export aligns the robot data to the NSP clock using the t
    - **From a terminal**, Ctrl-C reaches every process at once, so nothing parks first. To park, call
      `ros2 service call /lbr/<orchestrator>/stop std_srvs/srv/Trigger` and Ctrl-C once the log says it
      is holding.
-   - **⇤ Park now** is the emergency park, for an arm that a monkey has hold of or that is not doing what it should. It ends the trial at once and parks at retreat speed, even while Stop or Pause is already parking; the run then holds at park, paused (event `park_now`), until Resume, or ends if Stop was pressed. It asks nothing first. Rewards already earned are delivered, as with Pause. If the orchestrator does not answer, the dashboard ends the launch instead, so the SmartPad app takes the arm: choose **Move to park** on the SmartPad (`<ns>/<orchestrator>/park_now`, std_srvs/Trigger, from a terminal).
+   - **⇤ Park now** is the emergency park, for an arm that a monkey has hold of or that is not doing what it should. It ends the trial at once and parks at retreat speed, even while Stop or Pause is already parking; the run then holds at park, paused (event `park_now`), until Resume, or ends if Stop was pressed. It asks nothing first. Unlike Pause it also stops the reward: any pulse not yet sent (the rest of a burst) is cancelled, as at Stop, and recorded as cut in the trial's sidecar; after Resume, rewards are paid as usual. If the orchestrator does not answer, the dashboard ends the launch instead, so the SmartPad app takes the arm: choose **Move to park** on the SmartPad (`<ns>/<orchestrator>/park_now`, std_srvs/Trigger, from a terminal).
    - <a id="arm-lost"></a>**Arm lost.** If the arm stops following ROS's commands for 0.5 s (10° on a joint during a move, 5 cm from the admittance's equilibrium), the orchestrator ends the trial and the run (event `arm_lost`, an aborted trial), and the dashboard ends the launch at once, so the SmartPad app takes the arm and holds it in position control. The run pill reads *Arm lost*. Clear the space around the arm, choose **Move to park** on the SmartPad, then Start again. The cause seen on 2026-12-11 is lbr_fri_ros2's command guard: one joint sample faster than the joint's velocity limit (a monkey yanking the apple, say) made it replace every later command with the measured pose, so the impedance spring had nothing to pull toward and the arm went limp until ROS restarted. The [patched guard](#lbr-guard-patch) rejects only that one command; the watch remains for anything else (FRI not commanding, a controller not active). Look in the log for `Velocity not in limits` or `Overriding invalid command`.
 8. **Validate recording** checks this run's data folder
    (`analysis/validate_recording.py --folder …`) and prints the result in the log. To plot the
@@ -1652,8 +1652,8 @@ amount on top of its width, and the line may not recover between drops, so a bur
 pulses. The fit is then microlitres per reward against each pulse's width, and `ms` says which
 `count`, `gap_ms` and `pulse_ms` to set. Keep each burst setting in its own sweep file. `trials.csv`
 counts every opening commanded (`reward_pulses`), the total valve time, and each reward as pulses
-commanded/scheduled (`reward_bursts`: Stop cancels a burst's pulses not yet sent, so a cut burst reads `1/3`;
-Pause lets an earned burst finish). Commanded is not proof the valve opened: the NSP's SYNC line is.
+commanded/scheduled (`reward_bursts`: Stop and Park now cancel a burst's pulses not yet sent, so a cut burst
+reads `1/3`; Pause lets an earned burst finish). Commanded is not proof the valve opened: the NSP's SYNC line is.
 
 **The calibration the dashboard uses.** Commit each calibration's files (the sweep CSVs, plans and the
 `fit --model interp` profiles, one per burst setting) to `analysis/reward_calibrations/<date>_<setup>/`, with
