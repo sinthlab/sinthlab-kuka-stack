@@ -25,7 +25,8 @@ from typing import List, Optional, Tuple
 
 PACKAGE = "sinthlab_bringup"
 LBR_PACKAGE = "lbr_fri_ros2"
-GUARD_MARK = b"sinthlab no-latch guard"     # in the patched library's error message (patches/lbr_fri_ros2/)
+GUARD_MARK = b"sinthlab no-latch guard"
+ALLOW_UNPATCHED = "SINTHLAB_ALLOW_UNPATCHED_LBR"   # =1: Start without the fix (lbr_guard_problem)     # in the patched library's error message (patches/lbr_fri_ros2/)
 
 
 def installed_prefix(package: str = PACKAGE) -> Optional[Path]:
@@ -38,7 +39,11 @@ def installed_prefix(package: str = PACKAGE) -> Optional[Path]:
 
 def lbr_guard_problem() -> Optional[str]:
     """None if the lbr_fri_ros2 library the launch would load has this repo's command-guard fix (module doc), or
-    if there is no lbr_fri_ros2 on AMENT_PREFIX_PATH to check (no ROS here); else why not, and what to do."""
+    if there is no lbr_fri_ros2 on AMENT_PREFIX_PATH to check (no ROS here), or if SINTHLAB_ALLOW_UNPATCHED_LBR=1
+    (the way back if the patch itself causes trouble: tools/apply_lbr_patches.sh <ws> --revert, then start the
+    dashboard with it set); else why not, and what to do."""
+    if os.environ.get(ALLOW_UNPATCHED) == "1":
+        return None
     prefix = installed_prefix(LBR_PACKAGE)
     if prefix is None:
         return None
@@ -53,7 +58,7 @@ def lbr_guard_problem() -> Optional[str]:
     ws = prefix.parent.parent if prefix.parent.name == "install" else prefix.parent
     return (f"the lbr_fri_ros2 in {prefix} lacks this repo's command-guard fix: without it a fast tug on the apple "
             f"can leave the arm limp, out of ROS's control, until the run restarts (README, Building the Stack, step 4). "
-            f"Apply it and rebuild: tools/apply_lbr_patches.sh {ws}, then restart the dashboard")
+            f"Apply it and rebuild: tools/apply_lbr_patches.sh {ws}, then press Start again")
 
 
 def _site_package(prefix: Path) -> Optional[Path]:

@@ -209,6 +209,7 @@ def lbr_install(tmp_path, monkeypatch, content: bytes):
     (prefix / "lib").mkdir()
     (prefix / "lib" / "liblbr_fri_ros2.so").write_bytes(content)
     monkeypatch.setenv("AMENT_PREFIX_PATH", str(prefix))
+    monkeypatch.delenv(install_check.ALLOW_UNPATCHED, raising=False)
     return prefix
 
 
@@ -221,6 +222,14 @@ def test_start_needs_the_patched_command_guard(tmp_path, monkeypatch, patched):
         assert problem is None
     else:
         assert "command-guard fix" in problem and f"tools/apply_lbr_patches.sh {tmp_path / 'ws'}" in problem
+
+
+def test_the_way_back_starts_without_the_fix(tmp_path, monkeypatch):
+    """After tools/apply_lbr_patches.sh --revert: SINTHLAB_ALLOW_UNPATCHED_LBR=1 lets Start run the upstream guard."""
+    lbr_install(tmp_path, monkeypatch, b"\x7fELF upstream")
+    assert install_check.lbr_guard_problem() is not None
+    monkeypatch.setenv(install_check.ALLOW_UNPATCHED, "1")
+    assert install_check.lbr_guard_problem() is None
 
 
 def test_no_lbr_install_is_not_checked(monkeypatch):
