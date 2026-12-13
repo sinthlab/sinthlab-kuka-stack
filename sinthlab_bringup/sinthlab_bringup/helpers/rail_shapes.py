@@ -10,7 +10,7 @@ the shape set by free_move.rail_axis:
     rays        an ASTERISK of straight rails from the start, in the frontal plane, free_move.ray_length_m
                 long: free_move.ray_layout of them (2-8), EVENLY SPACED, so no two choices are closer than
                 any others (layout_degs below); free_move.ray_rotated turns them by half a step, 180/n deg
-                (live: both orientations are checked at start-up). The N-choice task.
+                (per run). The N-choice task.
 
 Offsets here are from the start (the anchor), in the base frame, in metres.
 """
@@ -52,9 +52,12 @@ def layout_degs(n, rotated=False) -> list:
     return [round((first + k * 360.0 / n) % 360.0, 6) for k in range(n)]
 
 
-def both_orientations(n) -> list:
-    """Every direction either orientation can use: what start-up checks, so ray_rotated can change live."""
-    return layout_degs(n) + layout_degs(n, True)
+def _rotated(get: Callable[[str], object], prefix: str = "free_move.") -> bool:
+    """free_move.ray_rotated through get(full name); False when it is not set (KeyError or the node's ValueError)."""
+    try:
+        return is_rotated(get(prefix + "ray_rotated"))
+    except (KeyError, ValueError):
+        return False
 
 
 def frontal_dir(deg: float) -> np.ndarray:
@@ -101,7 +104,7 @@ def shape_problem(get: Callable[[str], object], grid, start_deg, prefix: str = "
         x | y | z               the rail, from rail_min_m to rail_max_m
         switch                  both rails rails.axis can pick, horizontal and vertical (helpers/switch_rails.py)
         none | frontal | chain  the box (helpers/free_move_box.py)
-        rays                    every ray of the asterisk, in both orientations (rays_problem; ray_rotated is live)
+        rays                    every ray of the asterisk, in the orientation ray_rotated picks (rays_problem)
         maze                    the maze's whole area, as a box (maze.left_m / right_m / depth_m)
 
     The node runs it at start-up (actions/admittance_move.py); the dashboard at Start and on an edit
@@ -128,13 +131,11 @@ def shape_problem(get: Callable[[str], object], grid, start_deg, prefix: str = "
                             f"pose: {problem}. Pick a smaller one ({prefix}box.preset, or custom and its x/y/z_min_m / "
                             f"_max_m).")
     if axis == "rays":
-        # Both orientations, once, so free_move.ray_rotated can turn the asterisk between trials (as rails.axis
-        # switches the switchable rails) without solving the posture again.
-        problem = rays_problem(grid, start_deg, both_orientations(get(prefix + "ray_layout")),
+        problem = rays_problem(grid, start_deg, layout_degs(get(prefix + "ray_layout"), _rotated(get, prefix)),
                                float(get(prefix + "ray_length_m")))
-        return problem and (f"The N-choice asterisk is not safe at this start pose, in one of its two orientations "
-                            f"({prefix}ray_rotated can turn it between trials): {problem}. Use fewer or shorter "
-                            f"rails ({prefix}ray_layout, {prefix}ray_length_m).")
+        return problem and (f"The N-choice asterisk is not safe at this start pose: {problem}. Use fewer or shorter "
+                            f"rails ({prefix}ray_layout, {prefix}ray_length_m), or the other orientation "
+                            f"({prefix}ray_rotated).")
     if axis == "maze":
         area_min = [0.0, -float(get("maze.left_m")), -float(get("maze.depth_m"))]
         area_max = [0.0, float(get("maze.right_m")), 0.0]

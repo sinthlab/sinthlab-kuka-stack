@@ -30,9 +30,9 @@ TASKS = [
         task_settings=("free_move.ray_layout", "n_choice.p_max", "n_choice.p_min", "n_choice.deplete",
                        "n_choice.recover", "n_choice.start", "n_choice.end_tol_m", "free_move.ray_rotated",
                        "free_move.ray_length_m") + ELASTIC,
-        # The asterisk (free_move.rail_axis, ray_layout, ray_length_m) is per-run. Its orientation is live: both are
-        # checked at start-up (helpers/rail_shapes.shape_problem), and turning it restarts the probabilities.
-        live=("n_choice.*", "free_move.ray_rotated"),
+        # The asterisk (free_move.rail_axis, ray_layout, ray_rotated, ray_length_m) is per-run (Zach, 2026-12-13): Start
+        # checks the orientation chosen (helpers/rail_shapes.shape_problem).
+        live=("n_choice.*",),
         outcomes=("choice", "choice_unrewarded"), steps=("choice",), plan="n_choice", plan_fields=("p",),
         live_view="rays",
         correct=Fraction("right", "Chose best", "A direction with the highest reward probability, of the choices he "
