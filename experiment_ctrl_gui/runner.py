@@ -21,6 +21,9 @@ _ANSI = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 _LEVEL = re.compile(r"\[(DEBUG|INFO|WARN|WARNING|ERROR|FATAL)\]")
 
 SIGINT_GRACE_SEC = 20.0
+# A launch that ends with one of these ended cleanly: finished, or Ctrl-C from Stop (-2 as a signal, 130 as the shell
+# reports it). Any other code is a failure, in the log and on the dashboard's run lamp.
+CLEAN_EXIT_CODES = (0, -2, 130)
 # Command-line fragments of the processes a launch starts; any still running blocks the next launch.
 LEFTOVER_MARKERS = ("ros2_control_node", "robot_state_publisher", "controller_manager/spawner",
                     "lib/controller_manager/spawner", "_orchestrator.py", "launch sinthlab_bringup")
@@ -51,6 +54,8 @@ class LaunchRunner:
         self.command: Optional[List[str]] = None
         self.params_file: Optional[str] = None
         self.exit_code: Optional[int] = None
+        # The last signal Stop had to escalate to (SIGTERM, SIGKILL) for the last launch; None if Ctrl-C was enough.
+        self.forced: Optional[str] = None
         # When the last launch ended (set with state "idle") and when what it left behind was ended
         # (reap_group): its nodes can still publish in between (ours_until).
         self.ended_at: Optional[float] = None
@@ -140,7 +145,7 @@ class LaunchRunner:
             self.log_path = LOG_DIR / f"{experiment}_{time.strftime('%Y%m%d_%H%M%S')}.log"
             self._log_fh = open(self.log_path, "w", buffering=1)
             self.experiment, self.command, self.params_file = experiment, command, params_file
-            self.started_at, self.exit_code = time.time(), None
+            self.started_at, self.exit_code, self.forced = time.time(), None, None
             self.ended_at = self.reaped_at = None
             self.emit(f"$ {' '.join(command)}", "cmd")
             # Own process group, so one signal reaches ros2 launch AND every node it spawned.
@@ -182,6 +187,7 @@ class LaunchRunner:
                 break
             except subprocess.TimeoutExpired:
                 self.emit(f"Launch still running after {grace:.0f} s; sending {sig.name}.", "warn")
+                self.forced = sig.name
                 self._signal(proc, sig)
         self.reap_group(proc.pid)        # its nodes may outlive ros2 launch itself
 
@@ -214,7 +220,7 @@ class LaunchRunner:
                 self.state = "idle"
                 self.ended_at = time.time()
             try:
-                self.emit(f"Launch exited with code {code}.", "gui" if code in (0, -2, 130) else "error")
+                self.emit(f"Launch exited with code {code}.", "gui" if code in CLEAN_EXIT_CODES else "error")
             finally:
                 if self._log_fh:
                     self._log_fh.close()

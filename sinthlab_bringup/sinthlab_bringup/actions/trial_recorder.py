@@ -13,6 +13,10 @@ Used by the free-move orchestrator (every task). What it guarantees:
   * EVENTS LIVE IN THE FILE. The go, the reach, the cues -- in the CSV and, precisely
     timed, in the sidecar.
   * WRITES INCREMENTALLY, so a crash or Ctrl-C loses at most the last fraction of a second.
+  * NEVER OVERWRITES. Each trial's files are named by the time and the trial number,
+    robot_trajectory_<YYYYMMDD_HHMMSS>_<trial>.csv (+ .meta.json), and created exclusively: a name already
+    taken gets _2, _3, ... rather than replacing an earlier trial. The sidecar is written to a temporary file
+    and swapped in, so a kill mid-write leaves the previous version, never half a JSON file.
 
 It is a class the orchestrator owns, not a separate node: events are direct calls with no topic hop or
 serialisation to mis-time, and `robot_description` does not have to be plumbed to a second process.
@@ -47,21 +51,13 @@ from rclpy.node import Node as rclpyNode
 
 from lbr_fri_idl.msg import LBRState
 from sinthlab_bringup.helpers import outcome_tables, run_identity
+from sinthlab_bringup.helpers.recording_schema import CORE as CORE_HEADER, SCHEMA_VERSION  # noqa: F401
 from sinthlab_bringup.helpers.node_utils import get_launch_param
 from sinthlab_bringup.helpers.smartpad_link import SmartPadLink
 
-# Core schema, in file order. Experiment columns are appended after these -- never substituted, so
-# one loader reads every experiment. See README.md section 7, Data Collected §4 and §11.
-CORE_HEADER = (
-    ["t", "t_wall", "t_ros", "fri_s", "fri_ns"]
-    + ["x", "y", "z", "qx", "qy", "qz", "qw"]
-    + [f"meas_A{i}" for i in range(1, 8)]
-    + [f"cmd_A{i}" for i in range(1, 8)]
-    + [f"ext_A{i}" for i in range(1, 8)]
-    + ["tracking", "session", "quality", "safety", "drive", "control"]
-    + ["event", "event_arg"]
-)
-SCHEMA_VERSION = 1
+# The core columns (CORE_HEADER) and the schema version are in helpers/recording_schema.py, with every other column
+# of the trial file. Experiment columns are appended after the core ones -- never substituted, so one loader reads
+# every experiment. See README.md section 7, Data Collected §4 and §11.
 
 
 def _git_describe(start: str) -> dict:
@@ -73,6 +69,34 @@ def _git_describe(start: str) -> dict:
         return {"sha": sha or None, "dirty": dirty}
     except Exception:
         return {"sha": None, "dirty": None}
+
+
+def write_json(path: str, obj) -> None:
+    """Write a JSON file whole or not at all: to a hidden temporary file beside it, then swapped in (an atomic
+    rename), so a kill mid-write leaves the previous version instead of a truncated file that no loader reads."""
+    folder, name = os.path.split(path)
+    tmp = os.path.join(folder, f".{name}.{os.getpid()}.tmp")
+    try:
+        with open(tmp, "w") as f:
+            json.dump(obj, f, indent=2, default=str)
+        os.replace(tmp, path)
+    finally:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+
+
+def _create_trial_file(folder: str, stamp: str, trial_index: int):
+    """(path, open file) for a new trial's CSV: robot_trajectory_<stamp>_<trial>.csv, created exclusively ("x"),
+    so no earlier trial is ever replaced. Two starts in one second for the same trial number (a restart) get
+    _2, _3, ...; the sidecar takes the same stem. "_" sorts after "." so the restart lists after the original."""
+    base = f"robot_trajectory_{stamp}_{int(trial_index):03d}"
+    for n in range(1, 1000):
+        path = os.path.join(folder, f"{base}{'' if n == 1 else f'_{n}'}.csv")
+        try:
+            return path, open(path, "x", newline="")
+        except FileExistsError:
+            continue
+    raise FileExistsError(f"{base}.csv and 998 alternatives already exist in {folder}")
 
 
 def _quat_from_matrix(m: np.ndarray) -> tuple:
@@ -165,9 +189,7 @@ class TrialRecorder:
                                          "closing the previous trial first")
             self.stop_and_save()
         os.makedirs(self._save_dir, exist_ok=True)
-        stamp = time.strftime("%Y%m%d_%H%M%S")
-        self._path = os.path.join(self._save_dir, f"robot_trajectory_{stamp}.csv")
-        self._fh = open(self._path, "w", newline="")
+        self._path, self._fh = _create_trial_file(self._save_dir, time.strftime("%Y%m%d_%H%M%S"), trial_index)
         self._writer = csv.writer(self._fh)
         self._writer.writerow(CORE_HEADER + self._extra_header + self._ee_header)
         self._t0 = None
@@ -237,19 +259,20 @@ class TrialRecorder:
             return None
         reward = None
         entry = None
+        now = time.time()        # read once, before on_event: it sends the sync pulse and schedules the reward
         if self._on_event is not None:
             try:
                 reward = self._on_event(event, arg)   # sync pulse first: nothing above should delay it
             except Exception as exc:
                 self._node.get_logger().warn(f"TrialRecorder sync hook failed on '{event}': {exc}")
         if isinstance(reward, dict):            # the event sent the reward pulse: keep what was scheduled
-            entry = {**reward, "event": event, "row": self._rows, "t_wall": time.time()}
+            entry = {**reward, "event": event, "row": self._rows, "t_wall": now}
             self._sidecar.setdefault("rewards", []).append(entry)
         m = self._last_msg
         self._events.append({
             "event": event, "arg": arg, "row": self._rows,
-            "t": (time.time() - self._t0) if self._t0 is not None else 0.0,
-            "t_wall": time.time(),
+            "t": (now - self._t0) if self._t0 is not None else 0.0,
+            "t_wall": now,
             "t_ros": self._node.get_clock().now().nanoseconds * 1e-9,
             "fri_s": int(m.time_stamp_sec) if m else None,
             "fri_ns": int(m.time_stamp_nano_sec) if m else None,
@@ -282,14 +305,7 @@ class TrialRecorder:
             if not apply(meta):
                 continue
             try:
-                tmp = f"{path}.{os.getpid()}.tmp"           # then swapped in: a kill mid-write keeps the old record
-                try:
-                    with open(tmp, "w") as f:
-                        json.dump(meta, f, indent=2, default=str)
-                    os.replace(tmp, path)
-                finally:
-                    if os.path.exists(tmp):
-                        os.remove(tmp)
+                write_json(path, meta)
                 if not outcome_tables.replace_trial(self._save_dir, meta):
                     raise RuntimeError("its trials.csv row was not found")
             except Exception as exc:
@@ -396,8 +412,7 @@ class TrialRecorder:
             return
         try:
             self._sidecar["events"] = self._events
-            with open(self._path[:-4] + ".meta.json", "w") as f:
-                json.dump(self._sidecar, f, indent=2, default=str)
+            write_json(self._path[:-4] + ".meta.json", self._sidecar)
         except Exception as exc:
             self._node.get_logger().warn(f"TrialRecorder: sidecar write failed: {exc}")
 
@@ -425,9 +440,8 @@ class TrialRecorder:
     def _write_experiment_start(self, rec: dict) -> None:
         try:
             os.makedirs(self._save_dir, exist_ok=True)
-            with open(os.path.join(self._save_dir, "experiment_start.json"), "w") as f:
-                json.dump({"experiment": self._experiment, "session_id": self._session_id, **rec}, f, indent=2,
-                          default=str)
+            write_json(os.path.join(self._save_dir, "experiment_start.json"),
+                       {"experiment": self._experiment, "session_id": self._session_id, **rec})
         except OSError as exc:
             self._node.get_logger().warn(f"TrialRecorder: could not write experiment_start.json: {exc}")
 

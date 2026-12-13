@@ -115,13 +115,13 @@ def test_used_by_lists_are_kept_up_to_date(tree):
 def test_mistakes_in_the_sources_are_reported(tree):
     source, config = tree
     t = source / "forage.yaml"
-    t.write_text(t.read_text().replace("    # @shared nsp_sync\n", "    # @shared nsp_sink\n"))
+    t.write_text(t.read_text().replace("    # @shared visual_cue\n", "    # @shared nsp_sink\n"))
     assert "no shared section nsp_sink" in build.check(source, config)[0]
-    t.write_text(t.read_text().replace("    # @shared nsp_sink\n", "      # @shared nsp_sync\n"))
+    t.write_text(t.read_text().replace("    # @shared nsp_sink\n", "      # @shared visual_cue\n"))
     assert "indented 6 spaces, its keys 4" in build.check(source, config)[0]
     s = source / build.SHARED
     s.write_text(s.read_text() + "\n# @section unused_one\n    unused: 1  # nothing\n# @end\n")
-    t.write_text(t.read_text().replace("      # @shared nsp_sync\n", "    # @shared nsp_sync\n"))
+    t.write_text(t.read_text().replace("      # @shared visual_cue\n", "    # @shared visual_cue\n"))
     assert "no task uses section(s) unused_one" in build.check(source, config)[0]
     with pytest.raises(build.BuildError, match="no # @end"):
         build.read_shared("# @section a\n    a: 1\n")

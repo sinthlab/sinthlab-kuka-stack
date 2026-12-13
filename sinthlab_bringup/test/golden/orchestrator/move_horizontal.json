@@ -96,7 +96,7 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/segments?factor=4&colors=0,255,0,0.0,255,0,0.0,255,0,0.0,255,0,0"],
+   [4.56, "go_1_preview", "/segments?factor=4&colors=0,0,0,0.0,255,0,0.0,0,0,0.0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [5.01, "ring_off", "/off"],
    [5.35, "haptic", "on"],
@@ -211,7 +211,7 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/segments?factor=4&colors=0,255,0,0.0,255,0,0.0,255,0,0.0,255,0,0"],
+   [4.56, "go_1_preview", "/segments?factor=4&colors=0,0,0,0.0,255,0,0.0,0,0,0.0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [34.87, "ring_off", "/off"],
    [35.37, "ring_off", "/off"]
@@ -423,7 +423,7 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/segments?factor=4&colors=0,255,0,0.0,255,0,0.0,255,0,0.0,255,0,0"],
+   [4.56, "go_1_preview", "/segments?factor=4&colors=0,0,0,0.0,255,0,0.0,0,0,0.0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [4.97, "ring_off", "/off"]
   ],
@@ -496,7 +496,7 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/segments?factor=4&colors=0,255,0,0.0,255,0,0.0,255,0,0.0,255,0,0"],
+   [4.56, "go_1_preview", "/segments?factor=4&colors=0,0,0,0.0,255,0,0.0,0,0,0.0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [4.97, "ring_off", "/off"]
   ],
@@ -652,11 +652,11 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/segments?factor=4&colors=0,255,0,0.0,255,0,0.0,255,0,0.0,255,0,0"],
+   [4.56, "go_1_preview", "/segments?factor=4&colors=0,0,0,0.0,255,0,0.0,0,0,0.0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [4.97, "ring_off", "/off"],
    [10.02, "ring_off", "/off"],
-   [11.58, "go_2_preview", "/segments?factor=4&colors=0,255,0,0.0,255,0,0.0,255,0,0.0,255,0,0"],
+   [11.58, "go_2_preview", "/segments?factor=4&colors=0,0,0,0.0,255,0,0.0,0,0,0.0,255,0,0"],
    [11.885, "tone", "audio_cue_play"],
    [12.03, "ring_off", "/off"],
    [12.4, "haptic", "on"],

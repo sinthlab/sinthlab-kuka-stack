@@ -73,15 +73,16 @@ def test_outcome_by_mode():
 def test_either_keeps_the_whole_rail_and_rewards_both():
     node, arm, mon = horizontal(target="either")
     assert mon.pick_target() == "either"
-    assert mon.quarters() == [0, 1, 2, 3]          # the whole ring: no direction cued
+    assert mon.quarters() == [1, 3]                # left and right: both directions allowed, neither favoured
     assert mon.open_span() is None
     assert run_to(node, arm, mon, 0.15) == ("right", True)
 
 
-def test_the_cue_lights_the_goal_quarter_or_the_whole_ring():
+def test_the_cue_lights_the_goal_quarter_or_both_ends():
     node, arm, mon = horizontal(target="either")
     mon.pick_target()
-    assert mon.quarters() == [0, 1, 2, 3]
+    assert mon.quarters() == sorted([mon.quarter_of("left"), mon.quarter_of("right")])
+    assert mon.ring_cue() == ("go", [1, 3])
     node, arm, mon = horizontal(target="cued")
     goal = mon.pick_target()
     assert mon.quarters() == [mon.quarter_of(goal)]

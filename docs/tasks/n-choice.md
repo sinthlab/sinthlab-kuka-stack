@@ -9,7 +9,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 - **What it measures:** choosing among several directions whose payoffs change with his own choices. Each direction pays with a probability that falls each time he takes it and recovers while he leaves it alone. Nothing on the ring or in the tones says which direction is best; only his rewards tell him.
 - **One trial:** after the go cue he pushes the apple out along one rail of an asterisk, in the plane facing him, to its end. One choice per trial.
 - **Juice:** the chosen direction pays with its current probability. A paid choice gets the reward pulse and the reward cue (the 800 Hz reward tone and the whole ring white); an unpaid one gets the wrong-choice cue (the 400 Hz tone, the ring dark).
-- **Variants:** the number of rails, 2 to 8 (the tabs **2 choices**, **3**, ... **8**), chosen per run and always evenly spaced. Start with 2 and add choices over sessions.
+- **Variants:** the number of rails, 2 to 8 (**Number of choices**, a Task setting on the front page), chosen per run and always evenly spaced. Start with 2 and add choices over sessions.
 - **Where it sits:** under Choices in the task menu. He should already handle the arm in Free Move and make reaches along a rail (Cued Reaches, Horizontal or Vertical).
 - **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start), held to the asterisk. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard offers for this task, and checked before every go cue), damping 0.7, elbow 30, park elbow positive. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
 - **Watch out:** the probabilities change only with choices, never with time, and they carry over from trial to trial for the whole run. A **Stop** and a new **Start** begin again from `n_choice.start`. The arm never waits for him to let go: 0.5 s after every outcome it takes the apple back to park.
@@ -38,21 +38,21 @@ Reward probability drops for the chosen rail and recovers for the others.
 
 Both kinds of choice count as success in `trials.csv`: the task has no wrong answer, only better and worse directions. Whether a choice paid is the `rewarded` column; whether it was a best direction is `chose_best`.
 
-Every tone lasts 800 ms, and the cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). After a choice or a time-out the arm holds 0.5 s, then snatches the apple back to park; after an early touch or an abort it parks at once. With `reward_pulse.enabled` false, a draw that pays is still recorded as `choice` (`rewarded` 1), but nothing is given: no pulse, no tone, and the ring stays dark.
+Every tone lasts 800 ms, and the cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). After a choice or a time-out the arm holds 0.5 s, then snatches the apple back to park; after an early touch or an abort it parks at once.
 
 ## Variants
 
-| Tab | Rails | Directions (as recorded) |
+| Number of choices | Rails | Directions (as recorded) |
 |---|---|---|
-| **2 choices** (default) | 2 | `right`, `left` |
+| **2** (default) | 2 | `right`, `left` |
 | **3** | 3, starting straight down | `down`, `30deg`, `150deg` |
 | **4** | 4, the cross | `right`, `up`, `left`, `down` |
 | **5**, **6**, **7** | 5 and 7 start straight down, 6 at right | a compass name where a rail falls on one, else the angle (`60deg`; 0 = right, 90 = up) |
 | **8** | 8, every compass direction | `right`, `up-right`, `up`, `up-left`, `left`, `down-left`, `down`, `down-right` |
 
-The tab sets `free_move.ray_layout`, per-run: chosen before **Start**. The rails are always 360/n degrees apart, so no two choices are closer than any others, and mirror-symmetric left to right. Every rail is `free_move.ray_length_m` long (0.07 m), also per-run.
+**Number of choices** is `free_move.ray_layout`, per-run: chosen before **Start**. The rails are always 360/n degrees apart, so no two choices are closer than any others, and mirror-symmetric left to right. Every rail is `free_move.ray_length_m` long (0.07 m), also per-run.
 
-Work up from **2 choices** over sessions. Each layout is checked against the arm's posture from the start pose, on the dashboard and at start-up (below).
+Work up from 2 choices over sessions. Each layout is checked against the arm's posture from the start pose, on the dashboard and at start-up (below).
 
 ## Settings to know
 
@@ -64,7 +64,7 @@ Work up from **2 choices** over sessions. Each layout is checked against the arm
 
 **Between sessions, as he learns**
 
-- The tab: one more choice once he samples every direction and his choices follow the rewards.
+- **Number of choices**: one more once he samples every direction and his choices follow the rewards.
 - `n_choice.deplete` and `n_choice.recover`: how fast a direction wears out and comes back. A larger `deplete` makes staying on one direction cost more; a smaller `recover` makes a left direction take longer to come back.
 
 **Live, during a run**
@@ -72,7 +72,7 @@ Work up from **2 choices** over sessions. Each layout is checked against the arm
 - All the `n_choice.*` settings apply from the next trial. The probabilities are kept, clipped to a new `p_min`-`p_max` range. A change that would put `p_min` above `p_max` is refused with the reason, by the dashboard and by the node, checked against the values in force and any change already waiting for the next trial (`p_max` 0.2, then `p_min` 0.7: the second is refused). A set of both bounds that would invert the range is refused as a whole. Saved live edits that invert it cannot start a run: **Start** refuses them with the reason, and selecting the monkey warns; change or reset them under **All settings**.
 - `force_release.snatch_after_sec` (0.5 s): how long the arm holds after the outcome before it takes the apple back to park. The 0.8 s reward tone plays on as the arm leaves.
 
-The tab and the rail length are not live.
+The number of choices and the rail length are not live.
 
 ## Training
 
@@ -80,7 +80,7 @@ Suggested; not yet tried with a monkey.
 
 1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then reaches along a rail in Cued Reaches. N-Choice starts where Move Vertical does, so rails can go up as well as down.
 2. **First sessions, 2 choices,** with the defaults (`full` start, `deplete` 0.3, `recover` 0.1).
-3. **More choices,** one tab at a time, once he takes every direction and switches after unpaid choices. Follow `reward_rate`, `pct_right` (chose best), `pct_switch` and `choice_counts` in `sessions.csv` across days.
+3. **More choices,** one at a time, once he takes every direction and switches after unpaid choices. Follow `reward_rate`, `pct_right` (chose best), `pct_switch` and `choice_counts` in `sessions.csv` across days.
 
 If he keeps to one direction whatever it pays, `choice_counts` shows it; a larger `deplete` or a lower `p_min` makes that direction pay less, sooner. With the defaults, taking the directions in a fixed order always picks a best direction (see Open questions), so read `pct_right` together with the order of his choices.
 
@@ -89,7 +89,7 @@ If he keeps to one direction whatever it pays, `choice_counts` shows it; a large
 Do these without a monkey, from `kuka test`:
 
 - [ ] With N-Choice selected on the dashboard, the SmartPad app's dialog shows **Park pose** "Elbow positive", and the app puts the arm at that park. At **Start** the log says "First move: the arm is on this task's side of the elbow", and the first move is short. The **Per-run** tab's stiffness list offers only the Z-lock profile.
-- [ ] With **2 choices** and **4**, Start passes the start-up posture check: the log lists the directions and the rail length, and no "not safe at this start pose" error. Then with **8**, for the diagonal rails.
+- [ ] With 2 choices and 4, Start passes the start-up posture check: the log lists the directions and the rail length, and no "not safe at this start pose" error. Then with 8, for the diagonal rails.
 - [ ] Pushing out along each rail: the junction at the start is smooth, with no snag when committing to a rail, and once out on a rail a sideways push only slides it back toward the start.
 - [ ] Reaching each rail's end registers the choice with the right direction in the log. A paid choice plays the reward tone (800 Hz) and lights the white ring; an unpaid one plays the low wrong-choice tone (400 Hz) with the ring dark. Every tone lasts 800 ms.
 - [ ] After a paid choice, an unpaid one and a time-out, the arm holds 0.5 s, then parks at the quick-retreat speed, whether or not the apple is held.
@@ -128,6 +128,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-11 (Zach): every success pays; `reward_pulse.enabled` is gone from every task. This settles the open question of what a paid draw should show with the pulse off (no cue at all, while an unpaid one still played the wrong-choice tone).
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 ([#28](https://github.com/sinthlab/sinthlab-kuka-stack/pull/28)): `p_min` <= `p_max` is checked against changes waiting for the next trial, by the dashboard and by the node, and a set that inverts the range is refused as a whole. **Start** refuses saved edits that invert it, with the reason, and selecting the monkey warns. With fewer than two choices, the session summary's **Switched** shows "–".
@@ -142,7 +143,6 @@ No problems recorded yet; this task has not been run on the rig.
 - 2026-11-23: built (Zach chose an asterisk over a fan of rails in the lower half, starting at Move Vertical's start so rails can go up). The same day: the number of choices became the card's tabs, 2 to 8, always evenly spaced, to work up from 2 over sessions (Zach expects no more than 4 or 5); and a layout the arm cannot reach is refused at start-up and on the dashboard.
 - Open: with the defaults, the probabilities depend only on the order of his choices, and taking the directions in a fixed order (left, right, left, ...) always picks a best direction (checked by simulation for 2, 3 and 4 choices from a `full` start). Is `pct_right` then a measure of tracking, or should the schedule differ between directions or carry some noise?
 - Open: recovery is applied after each choice, not each trial (a time-out or early touch changes nothing); `n_choice.recover`'s help and dashboard label now say so (#36). Should a missed trial let the directions recover too?
-- Open: with `reward_pulse.enabled` false, a draw that pays gives no cue at all (no tone, ring dark), while an unpaid one still plays the wrong-choice tone. Is that what we want when the pulse is off?
 
 ## Settings reference
 
@@ -154,19 +154,19 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | | |
 |---|---|
 | Dashboard | Choices › N-Choice |
-| Tabs | **2 choices** · 3 · 4 · 5 · 6 · 7 · 8 (default in bold). They set `free_move.ray_layout`, per-run: chosen before Start. |
 | Parameter file | [`n_choice.yaml`](../../sinthlab_bringup/config/n_choice.yaml) |
 | Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=n_choice` |
 | Orchestrator node | `free_move_orchestrator` |
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 53 live, 62 per-run |
+| Settings | 52 live, 63 per-run |
 
 #### On the front page (Task tab)
 
 | Setting | Name | Default | Range | When | Description |
 |---|---|---|---|---|---|
+| Number of choices | `free_move.ray_layout` | `"2"` | `2` · `3` · `4` · `5` · `6` · `7` · `8` | Per-run | how many choices (Number of choices, a Task setting), 2-8, evenly spaced: even numbers start at right, odd ones straight down (helpers/rail_shapes.layout_degs). Quoted: a string. Per-run |
 | Highest reward probability | `n_choice.p_max` | `0.9` | 0 – 1 | Live | the highest reward probability a direction recovers to |
 | Lowest reward probability | `n_choice.p_min` | `0.1` | 0 – 1 | Live | the lowest it depletes to |
 | Depletion per choice | `n_choice.deplete` | `0.3` | 0 – 1 | Live | 0-1: how much of the way to p_min the chosen direction falls, per choice |
@@ -198,7 +198,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (53)</summary>
+<summary>All live settings (52)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -245,7 +245,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
 | `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
-| `reward_pulse.enabled` | `true` |  | send the reward pulse when the chosen direction pays (event choice); an unpaid choice, no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
 | `reward_pulse.count` | `1` | 1 – 10 | Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses. |
@@ -259,7 +258,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (62)</summary>
+<summary>All per-run settings (63)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -302,6 +301,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.leash_m` | `0.03` |  | the equilibrium never runs more than this ahead of the arm (force &lt;= K \* leash) [m] |
 | `free_move.smartpad_stiffness_n_per_m` | `1000.0` |  | X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m] |
 | `free_move.rail_axis` | `"rays"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | the asterisk: straight rails from the start in the frontal plane (helpers/rail_shapes.py). Per-run |
+| `free_move.ray_layout` | `"2"` | `2` · `3` · `4` · `5` · `6` · `7` · `8` | how many choices (Number of choices, a Task setting), 2-8, evenly spaced: even numbers start at right, odd ones straight down (helpers/rail_shapes.layout_degs). Quoted: a string. Per-run |
 | `free_move.ray_length_m` | `0.07` | 0.02 – 0.15 | every rail's length from the start [m]: the lowest end keeps the apple bottom at 0.90 m. Per-run |
 | `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
 | `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |

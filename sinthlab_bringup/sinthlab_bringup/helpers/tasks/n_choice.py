@@ -23,11 +23,12 @@ TASKS = [
     TaskSpec(
         key="n_choice", label="N-Choice", group="choices", docs="n-choice",
         summary="Reward probability drops for the chosen rail and recovers for the others.",
-        # How many choices (free_move.ray_layout, per run), evenly spaced: work up from 2 over sessions.
+        # How many choices (free_move.ray_layout, per run), evenly spaced: work up from 2 over sessions. A Task
+        # setting, not tabs (rig results 2026-12-07, follow-up 4).
         paradigms=(("2", "2 choices"), ("3", "3"), ("4", "4"), ("5", "5"), ("6", "6"), ("7", "7"), ("8", "8")),
-        paradigm_param="free_move.ray_layout",
-        task_settings=("n_choice.p_max", "n_choice.p_min", "n_choice.deplete", "n_choice.recover", "n_choice.start",
-                       "n_choice.end_tol_m", "free_move.ray_length_m"),
+        paradigm_param="free_move.ray_layout", paradigm_tabs=False,
+        task_settings=("free_move.ray_layout", "n_choice.p_max", "n_choice.p_min", "n_choice.deplete",
+                       "n_choice.recover", "n_choice.start", "n_choice.end_tol_m", "free_move.ray_length_m"),
         # The asterisk (free_move.rail_axis, ray_layout, ray_length_m) is per-run.
         live=("n_choice.*",),
         outcomes=("choice", "choice_unrewarded"), steps=("choice",), plan="n_choice", plan_fields=("p",),
@@ -54,7 +55,7 @@ LABELS = {
     "n_choice.start": "Initial reward probabilities",
     "n_choice.end_tol_m": "End tolerance [m]",
     "free_move.ray_length_m": "Rail length [m]",
-    "free_move.ray_layout": "Number of choices (tab)",
+    "free_move.ray_layout": "Number of choices",
 }
 
 LIMITS = {

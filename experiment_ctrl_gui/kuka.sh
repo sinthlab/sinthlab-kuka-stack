@@ -17,8 +17,8 @@
 # GitHub (no uncommitted edits, no local commits), with or without --no-pull. The target's port is always passed first, so options after -- keep it unless they set
 # their own --port (the server takes the last one).
 #
-# ADDING A TARGET: one line in the case below -- workspace, default branch, port, data folder (empty = the
-# real one), and whether its branch is fixed. Workspaces can be moved with KUKA_<TARGET>_WS.
+# ADDING A TARGET: one line in the case below -- workspace, default branch, port, data folder (set for every
+# target, so the dashboard never falls back to a guess: helpers/outcome_tables.data_dir), and whether its branch is fixed. Workspaces can be moved with KUKA_<TARGET>_WS.
 #
 # Everything runs inside kuka(), so bash has read the whole script before a pull can replace this file.
 
@@ -31,8 +31,8 @@ kuka() {
 
   local ws branch port data fixed
   case "$target" in
-    #     workspace                                     default branch ("" = the one checked out)  port  data folder ("" = real)  branch fixed
-    main) ws="${KUKA_MAIN_WS:-$HOME/lbr-stack}";      branch=main;           port=8080; data="";                       fixed=1 ;;
+    #     workspace                                     default branch ("" = the one checked out)  port  data folder               branch fixed
+    main) ws="${KUKA_MAIN_WS:-$HOME/lbr-stack}";      branch=main;           port=8080; data="$ws/src/sinthlab-kuka-stack/analysis"; fixed=1 ;;
     test) ws="${KUKA_TEST_WS:-$HOME/lbr-test-full}";  branch="";             port=8081; data="$ws/test-recordings";    fixed=0 ;;
     *) echo "kuka: unknown target '$target' (main | test). kuka --help for the options." >&2; return 1 ;;
   esac
@@ -125,12 +125,8 @@ kuka() {
   fi
 
   echo "kuka $target: dashboard ($(git -C "$repo" rev-parse --abbrev-ref HEAD) $(git -C "$repo" log -1 --format='%h %s'))"
-  if [[ -n "$data" ]]; then
-    mkdir -p "$data"
-    export SINTHLAB_DATA_DIR="$data"
-  else
-    unset SINTHLAB_DATA_DIR             # the real data folder, whatever this terminal had set
-  fi
+  mkdir -p "$data"
+  export SINTHLAB_DATA_DIR="$data"       # whatever this terminal had set
   LBR_WS="$ws" exec bash "$repo/experiment_ctrl_gui/run_gui.sh" "${extra[@]}"
 }
 kuka "$@"

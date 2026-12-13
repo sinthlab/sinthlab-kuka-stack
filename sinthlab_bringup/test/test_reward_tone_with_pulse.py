@@ -198,7 +198,7 @@ def test_a_burst_plays_one_tone_with_its_first_pulse(monkeypatch):
 
 # ---------------------------------------------------------------- a reward not given plays no tone
 def test_no_reward_no_tone():
-    c, tone, tl = wired(None)                              # reward_pulse.enabled false
+    c, tone, tl = wired(None)                              # a node with no reward_pulse block (an archived task)
     assert c.on_event("reach", "left") is None and tl.names() == []
 
 

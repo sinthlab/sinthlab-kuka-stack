@@ -28,7 +28,7 @@ This guide describes the dashboard’s architecture, ROS interfaces, and paramet
 
 ```mermaid
 flowchart LR
-    B["Browser<br/>static/index.html · app.js"]
+    B["Browser<br/>static/index.html · app.js …"]
     subgraph S["server.py (this folder)"]
         API["HTTP API + SSE<br/>log · state"]
         RUN["runner.py<br/>one ros2 launch"]
@@ -66,6 +66,7 @@ flowchart LR
 |---|---|
 | `server.py` | `ThreadingHTTPServer`: static files, the JSON API, and a Server-Sent Events stream of log lines and state (state is re-sent every second). Owns start / stop |
 | `session_history.py` | Combines `sessions.csv` with summaries of copied recordings in the active data folder |
+| `trial_text.py` | the words for a trial's steps, phases and outcomes on the status card and the Run view's outcome strip, served at `/api/trial_text`; checked against the task declarations and `run_stats` |
 | `runner.py` | runs one `ros2 launch` in its own process group, pumps its output into the log ring buffer (5000 lines) and `logs/`, and stops it: SIGINT → 20 s → SIGTERM → 5 s → SIGKILL |
 | `ros_bridge.py` | `RosBridge`: an rclpy node on a background executor that subscribes to `experiment_status`, `lbr_state` and the CLIK's `target_frame` (the live view's pull point) and calls `set_parameters_atomically` / `stop`. `UnavailableBridge` when ROS is not sourced. `DemoBridge` for `--demo` |
 | `kinematics.py` | solves the start pose from a requested height: 6-D IK straight up or down from the current start, checked against reach, joint limits, the elbow and the floor. Builds the iiwa7 URDF with xacro, so it needs ROS sourced; without it the field says why |
@@ -78,7 +79,7 @@ flowchart LR
 | `valve.py` | one user of the juice valve at a time: a run (from Start's first check to the end of its launch), a calibration job (until the last drop has drained) or a Diagnostics pulse; the second is refused with the first one's name |
 | `reward_volume.py` | mL per reward from the newest calibration set with a fitted profile (a set with only a sweep in progress is passed over) |
 | `postprocess.py` | exports a session to NWB (`analysis/nwb_export.py`) and uploads it to the server. Runs one job at a time and reports progress through the event stream. |
-| `static/` | the pages: `index.html` + `app.js` (+ `juice.js`, the juice estimate), `diagnostics.html` + `diag.js` + `ttl.js`, `postprocess.html` + `post.js`, `calibration.html` + `calib.js`, `live.html` + `live_view.js`, and `style.css`. No external libraries or fonts |
+| `static/` | the pages: `index.html` (the dashboard: one script per part of the page, `state.js`, `task_picker.js`, `status.js`, `params.js`, `profile.js`, `session.js`, `run_view.js`, ..., then `app.js`, which holds the state stream and start-up; plus `juice.js`, the juice estimate), `diagnostics.html` + `diag.js` + `ttl.js`, `postprocess.html` + `post.js`, `calibration.html` + `calib.js`, `live.html` + `live_view.js`, and `style.css`. Every page loads `common.js` first (`api`, `esc`, `toast`). No external libraries or fonts |
 | `demo_launch.py` | stands in for `ros2 launch` in demo mode |
 | `check_param_docs.py` | fails if any key in `sinthlab_bringup/config/*.yaml` has no one-line description |
 | `run_gui.sh` | sources ROS 2 and the workspace, then runs `server.py` |
@@ -392,7 +393,7 @@ re-read would be accepted and silently ignored, which is the failure the gate ex
 tab), an entry in
 `LIVE_PARAMS`, and create an `ExperimentControl` in its orchestrator. The orchestrator must end each
 trial with `control.begin_trial(...)` and pass `on_event=self.control.on_event` to its `TrialRecorder`.
-Add its step list to `STEPS` in `static/app.js` for the status card. Then run
+Its steps come from its declaration in `helpers/tasks/`; give any new step, phase or outcome its words in `trial_text.py` (the status card and the Run view; `test_trial_text.py` fails without them). Then run
 `python3 experiment_ctrl_gui/task_docs.py`: it starts the task's page in `docs/tasks/` with its settings
 reference, and you write the rest ([docs/tasks/README.md](../docs/tasks/README.md)). CI fails until the
 page exists.

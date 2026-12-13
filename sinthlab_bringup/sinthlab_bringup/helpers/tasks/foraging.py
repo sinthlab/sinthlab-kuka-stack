@@ -26,7 +26,8 @@ TASKS = [
         paradigms=(("frontal", "Plane"), ("none", "3-D")), paradigm_param="free_move.rail_axis",
         task_settings=("forage.n_zones", "forage.zone_radius_m", "free_move.box.shape", "forage.dwell_sec",
                        "warm.mode", "warm.start_factor", "warm.shrink_trials", "warm.fade_trials",
-                       "probe.probability", "forage.time_limit_sec", "forage.seed"),
+                       "probe.probability", "probe.after_trial", "forage.probe_sec", "forage.time_limit_sec",
+                       "forage.seed"),
         # The dwell, the warm-zone cue and probes are live. The environment (the arena, its shape and today's zones)
         # is per-run: it must not change within the session.
         live=("forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.*", "probe.*"),
@@ -66,6 +67,8 @@ LABELS = {
     "warm.shrink_trials": "Trials to shrink",
     "warm.fade_trials": "Trials to fade",
     "probe.probability": "Probe trials [fraction]",
+    "probe.after_trial": "Probes from trial",
+    "forage.probe_sec": "Probe length [s]",
 }
 
 # Whether the zones fit the arena is checked in helpers/forage.py.

@@ -1,11 +1,12 @@
 """The dashboard's juice estimate (experiment_ctrl_gui/static/juice.js) and where it shows: the Juice tile and
-the copied session notes (app.js renderRunSummary / renderMonitor), run under Node with a stand-in page.
+the copied session notes (run_view.js renderRunSummary / renderMonitor), run under Node with a stand-in page.
 Rows come from sidecars through trials.csv, as the dashboard reads them. Skipped where Node is not installed.
 
     python3 -m pytest sinthlab_bringup/test
 """
 import json
 import os
+import re
 import shutil
 import subprocess
 from pathlib import Path
@@ -20,8 +21,8 @@ STATIC = ROOT / "experiment_ctrl_gui" / "static"
 NODE = shutil.which("node")
 pytestmark = pytest.mark.skipif(NODE is None, reason="Node is not installed")
 
-# Loads juice.js and app.js into one context with a stand-in page (every element accepts anything; nothing
-# loads from the server), then runs each case: {fn: "juice", d, cal} or {fn: "summary"/"monitor", d, key, cal}.
+# Loads the dashboard's scripts, in index.html's order, into one context with a stand-in page (every element accepts
+# anything; nothing loads from the server; the trial text is trial_text.py's), then runs each case: {fn: "juice", d, cal} or {fn: "summary"/"monitor", d, key, cal}.
 HARNESS = r"""
 const fs = require("fs"), vm = require("vm");
 process.on("unhandledRejection", () => {});
@@ -46,7 +47,8 @@ const ctx = {
 };
 ctx.window = ctx; ctx.window.isSecureContext = false; ctx.window.addEventListener = () => {};
 vm.createContext(ctx);
-for (const f of ["juice.js", "app.js"]) vm.runInContext(fs.readFileSync(process.env.JUICE_STATIC + "/" + f, "utf8"), ctx, { filename: f });
+for (const f of JSON.parse(process.env.JUICE_SCRIPTS)) vm.runInContext(fs.readFileSync(process.env.JUICE_STATIC + "/" + f, "utf8"), ctx, { filename: f });
+vm.runInContext(`S.text = ${process.env.JUICE_TEXT};`, ctx);
 const cases = JSON.parse(fs.readFileSync(0, "utf8"));
 const out = cases.map((c) => {
   ctx.__c = c;
@@ -66,9 +68,16 @@ process.stdout.write(JSON.stringify(out));
 """
 
 
+def page_scripts():
+    """The dashboard's scripts, in the order index.html loads them."""
+    return re.findall(r'<script src="([^"]+)"></script>', (STATIC / "index.html").read_text())
+
+
 def run(cases):
+    import trial_text
     got = subprocess.run([NODE, "-e", HARNESS], input=json.dumps(cases), capture_output=True, text=True, timeout=60,
-                         env={**os.environ, "JUICE_STATIC": str(STATIC)})
+                         env={**os.environ, "JUICE_STATIC": str(STATIC), "JUICE_SCRIPTS": json.dumps(page_scripts()),
+                              "JUICE_TEXT": json.dumps(trial_text.served())})
     assert got.returncode == 0, got.stderr
     return json.loads(got.stdout)
 

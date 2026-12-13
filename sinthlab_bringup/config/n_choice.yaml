@@ -51,7 +51,7 @@
       max_sec: 2.0  # never longer than this [s]
 
     # N-CHOICE WITH DEPLETING REWARDS. An ASTERISK of straight rails from the start, in the plane facing the
-    # monkey, HOW MANY picked per run on the card (free_move.ray_layout, 2-8), always EVENLY SPACED (360/n
+    # monkey, HOW MANY picked per run in the Task settings (free_move.ray_layout, 2-8), always EVENLY SPACED (360/n
     # apart) so no two choices are closer than any others: 2 = left, right; 3 = down and two at 30 deg above
     # level (recorded as down, 30deg, 150deg); 4 = the cross; 8 = every compass direction. Start with 2 and
     # add choices over sessions. ONE CHOICE PER TRIAL: at the go cue the whole ring flashes green for about
@@ -178,7 +178,7 @@
       leash_m: 0.03  # the equilibrium never runs more than this ahead of the arm (force <= K * leash) [m]
       smartpad_stiffness_n_per_m: 1000.0  # X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m]
       rail_axis: "rays"  # the asterisk: straight rails from the start in the frontal plane (helpers/rail_shapes.py). Per-run
-      ray_layout: "2"  # how many choices (the card's tabs), 2-8, evenly spaced: even numbers start at right, odd ones straight down (helpers/rail_shapes.layout_degs). Quoted: a string. Per-run
+      ray_layout: "2"  # how many choices (Number of choices, a Task setting), 2-8, evenly spaced: even numbers start at right, odd ones straight down (helpers/rail_shapes.layout_degs). Quoted: a string. Per-run
       ray_length_m: 0.07  # every rail's length from the start [m]: the lowest end keeps the apple bottom at 0.90 m. Per-run
       debug_log_enabled: false  # print force, speed and position twice a second while moving
       debug_log_rate_hz: 2.0  # how often that line prints [Hz]
@@ -235,7 +235,6 @@
       pulse_width_ms: 500  # how long each pulse stays high [ms], 10-5000
 
     reward_pulse:  # Reward pulse on the Beckhoff output connected to the reward box’s NSP jack
-      enabled: true  # send the reward pulse when the chosen direction pays (event choice); an unpaid choice, no response, early touch, safety trip and Stop get none
       output: 4  # EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs
       pulse_ms: 500  # Valve open time per pulse [ms], from 10 to 5000
       count: 1  # Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses.

@@ -17,11 +17,12 @@ Both carry the same things -- a cue, a cue in a colour, and the ring states Ring
 both report each cue's acknowledgement (the board answers only once the ring is lit). They differ in
 timing: the serial link answers in a few ms, every time; the Wi-Fi delay varies from cue to cue.
 
-WHAT THE CUE LOOKS LIKE is set on the board -- brightness, pattern, segments, duration and the
-default colour -- over its own Wi-Fi access point; see end_effector_metro_code/README.md. Set from here:
+WHAT THE CUE LOOKS LIKE is set on the board -- pattern, segments, duration and the default colour -- from
+the dashboard's Diagnostics (over serial or Wi-Fi); see end_effector_metro_code/README.md. Set from here:
 an optional colour per cue site, and the ring's BRIGHTNESS (visual_cue.brightness, live), sent at the
 start of every run and on every change (apply_brightness), so it is the task's setting and in its record
-rather than whatever the board was last left at. It goes into the board's RAM only (never saved).
+rather than whatever the board was last left at. It goes into the board's RAM only (never saved). The
+board's saved brightness applies only when visual_cue.brightness is 0.
 """
 from __future__ import annotations
 
