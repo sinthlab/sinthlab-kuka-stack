@@ -952,7 +952,7 @@ class NChoiceTables(TaskTables):
     paradigm_param = "free_move.ray_layout"
     trial_columns = {
         "n_options": "how many directions there were to choose from",
-        "rotated": "1 = the rails were turned by half a step (free_move.ray_rotated, live), 0 = not, blank = not recorded",
+        "rotated": "1 = the rails were turned by half a step (free_move.ray_rotated, per run), 0 = not, blank = not recorded",
         "choice": "the direction chosen (the rail whose end was reached), blank if none",
         "rewarded": "1 = the choice paid, 0 = it did not, blank = no choice",
         "p_chosen": "the chosen direction's reward probability, before the choice",

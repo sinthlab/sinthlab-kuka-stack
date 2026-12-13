@@ -85,15 +85,11 @@ def test_every_layout_stays_mirror_symmetric_left_to_right(n, rotated):
     assert len({rs.direction_name(a) for a in degs}) == n             # names stay distinct (they key the choices)
 
 
-def test_the_admittance_turns_the_asterisk_between_trials(monkeypatch):
-    adm = _admittance(monkeypatch, "n_choice", **{"free_move.ray_layout": "2"})
+def test_the_admittance_holds_the_orientation_chosen(monkeypatch):
+    adm = _admittance(monkeypatch, "n_choice", **{"free_move.ray_layout": "2", "free_move.ray_rotated": True})
     a = adm._anchor[0:3, 3]
-    assert adm.rays() == ([0, 180], 0.07)
-    assert np.allclose(adm._on_rail(a + [0, 0, 0.2]), a)             # straight up: no rail there
-    adm._node.params["free_move.ray_rotated"] = True                # a live edit, accepted between trials
-    adm.reload()                                                      # the trial boundary
     assert adm.rays() == ([90, 270], 0.07)
-    assert np.allclose(adm._on_rail(a + [0, 0, 0.2]), a + [0, 0, 0.07])
+    assert np.allclose(adm._on_rail(a + [0, 0, 0.2]), a + [0, 0, 0.07])     # straight up: the up rail's end
 
 
 # ---------------------------------------------------------------- the floor check before the asterisk starts
@@ -112,10 +108,10 @@ def test_floor_check_covers_the_asterisks_lowest_end():
     params["free_move.ray_length_m"] = 0.2
     problem = floor.setup_problem(params, fk)                              # ...at 0.80 m: below the floor
     assert problem and "the lowest rail's end" in problem
-    params["free_move.ray_layout"] = "2"                                    # left / right, but turned (live): down
-    assert "the lowest rail's end" in floor.setup_problem(params, fk)
-    params["free_move.ray_length_m"] = 0.07
+    params["free_move.ray_layout"] = "2"                                    # left / right: nothing goes down
     assert floor.setup_problem(params, fk) is None
+    params["free_move.ray_rotated"] = True                                  # up / down (per run): checked when chosen
+    assert "the lowest rail's end" in floor.setup_problem(params, fk)
 
 
 def test_no_rail_is_the_frontal_plane_inside_the_box(monkeypatch):
@@ -167,8 +163,10 @@ def test_dashboard_check_refuses_an_unreachable_asterisk():
               "free_move.ray_layout": "3", "free_move.ray_length_m": 0.07}
     problem = floor.setup_problem(params, fk, FakeGrid(up_limit=0.02))      # 3 = down, 30 deg, 150 deg: up 3.5 cm
     assert problem and problem.startswith("The N-choice asterisk is not safe") and "30deg" in problem
-    problem = floor.setup_problem(params, fk, FakeGrid(up_limit=0.05))      # turned (an upside-down Y): straight up
-    assert problem and "in one of its two orientations" in problem and "up: out of reach" in problem
+    assert floor.setup_problem(params, fk, FakeGrid(up_limit=0.05)) is None
+    params["free_move.ray_rotated"] = True                                  # an upside-down Y: a rail straight up
+    problem = floor.setup_problem(params, fk, FakeGrid(up_limit=0.05))
+    assert problem and "up: out of reach" in problem and "free_move.ray_rotated" in problem
     assert floor.setup_problem(params, fk, FakeGrid(up_limit=0.08)) is None
 
 
@@ -204,7 +202,9 @@ BOX = {"free_move.box.preset": "custom", "free_move.box.x_min_m": -0.01, "free_m
      [("rail", "y", -0.1, 0.12), ("rail", "z", -0.05, 0.04)]),
     ({"free_move.rail_axis": "chain", **BOX}, [("box", [-0.01, -0.1, -0.05], [0.01, 0.1, 0.0])]),
     ({"free_move.rail_axis": "rays", "free_move.ray_layout": "2", "free_move.ray_length_m": 0.07},
-     [("ray", "right", 0.07), ("ray", "left", 0.07), ("ray", "up", 0.07), ("ray", "down", 0.07)]),   # both orientations
+     [("ray", "right", 0.07), ("ray", "left", 0.07)]),
+    ({"free_move.rail_axis": "rays", "free_move.ray_layout": "2", "free_move.ray_rotated": True,
+      "free_move.ray_length_m": 0.07}, [("ray", "up", 0.07), ("ray", "down", 0.07)]),    # only the orientation chosen
     ({"free_move.rail_axis": "maze", "maze.left_m": 0.02, "maze.right_m": 0.1, "maze.depth_m": 0.08},
      [("box", [0.0, -0.02, -0.08], [0.0, 0.1, 0.0])]),
 ])
