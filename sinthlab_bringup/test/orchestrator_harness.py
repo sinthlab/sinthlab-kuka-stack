@@ -36,7 +36,7 @@ import numpy as np
 
 import experiments as ex
 from params import ExperimentParams
-from sinthlab_bringup.actions import (admittance_move, chain_reach, forage as forage_action, free_reach,
+from sinthlab_bringup.actions import (admittance_move, chain_reach, command_watch, forage as forage_action, free_reach,
                                       go_cue, haptic_guidance, long_move, maze_monitor, n_choice, quiet_gate,
                                       ring_state_cue)
 from sinthlab_bringup.helpers import (end_effector, experiment_control, forage as forage_helper, maze_gen,
@@ -54,8 +54,8 @@ START_XYZ = np.array([0.60, 0.0, 1.25])           # the start pose's flange posi
 TOOL_R = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])   # tool axis toward the monkey (+x)
 HARDWARE = ("move_to_position_joint_space", "park_move", "switch_controller", "safety_stop_monitor", "audio_cue",
             "visual_cue", "trial_recorder")
-TIMED = (admittance_move, chain_reach, forage_action, free_reach, go_cue, haptic_guidance, long_move, maze_monitor,
-         n_choice, quiet_gate, ring_state_cue, experiment_control)
+TIMED = (admittance_move, chain_reach, command_watch, forage_action, free_reach, go_cue, haptic_guidance, long_move,
+         maze_monitor, n_choice, quiet_gate, ring_state_cue, experiment_control)
 
 
 # ---------------------------------------------------------------- the clock and ROS
@@ -77,6 +77,9 @@ class Sim:
         self.arm = self.fk_xyz(np.radians(np.asarray(params["move_to_park.target_joint_position"], dtype=float)))
         self.target = None                   # the CLIK's commanded position
         self.hand = None                     # callable(run) -> goal offset from the start [m] or None
+        # The limp arm (lbr's command guard latched): no spring, so the arm goes where the hand takes it, whatever ROS
+        # commands, and the cabinet reports the measured pose as commanded (actions/command_watch.py).
+        self.limp = False
         self.run = None
         self.current_timer = None
         self._stamp = 0
@@ -131,10 +134,16 @@ class Sim:
 
     # -- the arm and the hand
     def _robot_state(self):
-        if self.controller == "clik" and self.target is not None:
-            self.arm = self.arm + (1.0 - math.exp(-STEP_SEC / ARM_TAU_SEC)) * (self.target - self.arm)
+        if self.limp:                        # no spring: the arm goes where the hand takes it
+            goal = self.hand(self.run) if self.hand is not None else None
+            if goal is not None:
+                self.arm = self.arm + (1.0 - math.exp(-STEP_SEC / ARM_TAU_SEC)) * (
+                    START_XYZ + np.asarray(goal, dtype=float) - self.arm)
+        else:
+            if self.controller == "clik" and self.target is not None:
+                self.arm = self.arm + (1.0 - math.exp(-STEP_SEC / ARM_TAU_SEC)) * (self.target - self.arm)
+            goal = self.hand(self.run) if self.hand is not None else None   # after the move: some hands read it
         force = np.zeros(3)
-        goal = self.hand(self.run) if self.hand is not None else None
         if goal is not None:
             pull = HAND_K * (START_XYZ + np.asarray(goal, dtype=float) - self.arm)
             n = float(np.linalg.norm(pull))
@@ -402,6 +411,17 @@ def hardware(sim):
     class MoveToPositionJointSpace:
         def __init__(self, node, *, param_prefix="move_to_start", on_complete=None, **kw):
             self._node, self._prefix, self._on_complete, self._timer = node, param_prefix, on_complete, None
+            self._setpoints = None
+
+        def report_setpoints_to(self, fn):
+            self._setpoints = fn
+
+        def hold_commanded(self):
+            """Before the switch back to the joint controller: the arm's commanded pose as its first command."""
+            sim.primed = getattr(sim, "primed", 0) + 1
+            if self._setpoints is not None:
+                self._setpoints(sim.q_of(sim.arm))
+            return True
 
         def _target_q(self):
             return np.radians(np.asarray(self._node.get_parameter(f"{self._prefix}.target_joint_position").value,
@@ -418,8 +438,11 @@ def hardware(sim):
                 if box.get("cancelled"):
                     return
                 self._timer = None
-                sim.arm = sim.fk_xyz(self._target_q())
+                if not sim.limp:
+                    sim.arm = sim.fk_xyz(self._target_q())
                 sim.target = None
+                if self._setpoints is not None:     # its last setpoint: the watch compares it with the cabinet's
+                    self._setpoints(self._target_q())
                 then()
             self._timer = box
             sim.at(MOVE_SEC, arrive)
@@ -492,13 +515,15 @@ def hardware(sim):
             return None
 
     class SwitchControllerAction:
-        def __init__(self, node, *, activate, deactivate, on_complete, name="switch", **kw):
+        def __init__(self, node, *, activate, deactivate, on_complete, name="switch", before=None, **kw):
             self._to = "clik" if any("clik" in c for c in activate) else "joint"
-            self._on_complete, self._busy = on_complete, False
+            self._on_complete, self._busy, self._before = on_complete, False, before
 
         def start(self):
             call("switch", self._to)
             self._busy = True
+            if self._before is not None:
+                self._before()
 
             def done():
                 self._busy = False
@@ -716,6 +741,7 @@ class Run:
         for mod in (admittance_move, quiet_gate):
             monkeypatch.setattr(mod, "optas", fake_optas(sim))
             monkeypatch.setattr(mod, "HandForce", FakeHandForce)
+        monkeypatch.setattr(command_watch, "optas", fake_optas(sim))
         monkeypatch.setattr(admittance_move, "StartGrid", FakeStartGrid)
         fakes = hardware(sim)
         for mod in (go_cue, ring_state_cue):              # bound when they were imported: the stand-ins instead
@@ -806,6 +832,9 @@ class Run:
 
     def resume(self):
         return self.node.call("~/resume")
+
+    def park_now(self):
+        return self.node.call("~/park_now")
 
     def trip(self, reason="test trip"):
         self.sim.safety.trip(reason)

@@ -37,7 +37,7 @@ OPERATOR = ("stop_requested", "paused")
 # archived tasks' outcomes, archive/legacy_tasks/: old runs still list them.)
 COMPLETE = ("snap", "goal", "reach", "reach_wrong", "choice", "choice_unrewarded", "forage_done", "session_end")
 NO_RESPONSE = ("response_timeout", "timeout")
-ABORTED = ("go_cue_failed", "safety_trip", "smartpad_mismatch")
+ABORTED = ("go_cue_failed", "safety_trip", "smartpad_mismatch", "arm_lost")
 LIVE_TRIALS = 20                   # the Run view's window for the rewarded trials
 LIVE_LATENCY = 10                  # and for the time to outcome
 MIN_FOR_THIRDS = 12
@@ -47,7 +47,7 @@ SESSION_NUMBERS = {
                        "by Stop or Pause after its go cue, as completed)",
     "n_stops": "trials ended by Stop or Pause (in a session task, also counted as his once the session had begun)",
     "n_probes": "Foraging probe trials",
-    "n_aborted": "trials aborted: go cue failed, safety trip or SmartPad mismatch (probes included)",
+    "n_aborted": "trials aborted: go cue failed, safety trip, SmartPad mismatch or the arm lost (probes included)",
     "n_completed": "his trials that ended in a response, right or wrong",
     "pct_completed": "n_completed over his trials that were not aborted [%]",
     "n_scored": "completed trials scored for a right answer (where the task has one and he can be wrong)",

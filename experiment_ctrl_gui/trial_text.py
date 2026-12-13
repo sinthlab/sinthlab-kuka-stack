@@ -44,6 +44,8 @@ PHASE_TEXT: Dict[str, Optional[str]] = {
     "early_touch": "Early touch. Trial unrewarded. Parking before the penalty wait",
     "response_timeout": "Response timed out. Trial unrewarded. Moving to park",
     "stopped": "Stopped. Holding at park", "cue_audio_end": None,
+    "park_now": "Park now. Ending the trial and moving to park",
+    "arm_lost": "ROS lost the arm. Launch ending: choose Move to park on the SmartPad",
     "paused": "Pausing. Ending the trial and moving to park", "paused_held": "Paused at park. Press Resume to continue",
     # The pre-task calibration (tare_calibration): at Start, before the monkey is in.
     "tare_calibration": "Calibrating at the start pose. Keep clear of the apple",

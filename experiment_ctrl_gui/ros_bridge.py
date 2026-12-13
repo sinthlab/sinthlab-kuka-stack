@@ -163,6 +163,10 @@ class RosBridge:
     def resume(self, exp: ex.Experiment) -> Tuple[bool, str]:
         return self._trigger(exp, "resume")
 
+    def park_now(self, exp: ex.Experiment) -> Tuple[bool, str]:
+        """Park now: end the trial and park at once, quickly, even during Stop's park; then hold, paused."""
+        return self._trigger(exp, "park_now")
+
     def _trigger(self, exp: ex.Experiment, service: str) -> Tuple[bool, str]:
         from std_srvs.srv import Trigger
         ok, res = self._call(Trigger, f"{self._ns}/{exp.node}/{service}", Trigger.Request())
@@ -195,6 +199,9 @@ class UnavailableBridge:
         return {"q": None, "q_t": 0.0, "pull": None, "pull_t": 0.0}
 
     def set_params(self, exp, values):
+        return False, f"ROS is not available here: {self.reason}"
+
+    def park_now(self, exp):
         return False, f"ROS is not available here: {self.reason}"
 
     def shutdown(self) -> None:
@@ -900,6 +907,20 @@ class DemoBridge:
         self._log("PAUSE requested: ending the trial now and parking; then holding until Resume.", "WARN")
         self._publish()
         return True, "pausing: the trial ends now, the arm parks, then holds until Resume"
+
+    def park_now(self, exp: ex.Experiment) -> Tuple[bool, str]:
+        if self._status is None:
+            return False, "no experiment is running"
+        with self._lock:
+            if self._held:
+                return True, "already holding at park"
+            if not self._stopped:
+                self._paused, self._pause_note = True, None
+            self._stop_now = True
+            stopped = self._stopped
+        self._log("PARK NOW requested: ending the trial and moving to park at once; then holding.", "WARN")
+        self._publish()
+        return True, ("parking now; the run then ends" if stopped else "parking now; then holding at park until Resume")
 
     def resume(self, exp: ex.Experiment) -> Tuple[bool, str]:
         if self._status is None:

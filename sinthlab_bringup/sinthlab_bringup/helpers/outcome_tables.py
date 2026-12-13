@@ -186,11 +186,13 @@ SESSIONS_CSV = "sessions.csv"
 # How each trial ended. The first of these in a trial is its outcome.
 OUTCOMES = ("snap", "goal", "timeout", "reach", "reach_wrong", "choice", "choice_unrewarded", "forage_done", "probe_end", "session_end",
             "response_timeout", "early_touch", "safety_trip", "smartpad_mismatch", "go_cue_failed", "stop_requested",
-            "paused")
+            "paused", "arm_lost")
 # A choice in N-choice completes the trial whether or not it paid (the reward is its own column).
 SUCCESS = ("snap", "goal", "reach", "choice", "choice_unrewarded", "forage_done", "session_end")
 FAILURE = ("timeout", "reach_wrong", "response_timeout", "early_touch")
-# safety_trip, smartpad_mismatch, go_cue_failed, stop_requested, paused: aborted -- neither (success left blank).
+# safety_trip, smartpad_mismatch, go_cue_failed, stop_requested, paused, arm_lost: aborted -- neither (success left
+# blank). arm_lost: ROS lost control of the arm and the run ended (actions/command_watch.py); it is the outcome only
+# when it came before any other (usually it comes during the park move, after the trial's own outcome).
 # probe_end (Foraging's probe trial, no rewards): neither too; response_timeout in Foraging may follow found zones.
 # A probe is neither whatever it ended with (probe = 1): before the probe had its own clock, the search limit
 # could end one as response_timeout. Its outcome stays as recorded; only success is left blank.

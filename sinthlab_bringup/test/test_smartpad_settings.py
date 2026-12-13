@@ -236,6 +236,7 @@ def app(tmp_path, monkeypatch):
     monkeypatch.setattr(server.ex, "DATA", tmp_path)
     monkeypatch.setattr(params, "RUNS_DIR", tmp_path / "runs")
     monkeypatch.setattr(server.install_check, "problem", lambda *_: None)
+    monkeypatch.setattr(server.install_check, "lbr_guard_problem", lambda: None)
     monkeypatch.setattr(server.App, "_ticker", lambda *_: None)
     monkeypatch.setattr(server.App, "_live_ticker", lambda *_: None)
     monkeypatch.setattr(server.smartpad_sender, "SmartPadSender", Mock())

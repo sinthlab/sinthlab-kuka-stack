@@ -158,7 +158,7 @@ def test_snatch_parks_after_the_outcome_cue_without_waiting_for_release(monkeypa
     from unittest.mock import call
     cls = _free_move_node_class(monkeypatch)
     node = kit.node_of(cls)
-    node._trial_ending = node._stopping = node._ended = False
+    node._trial_ending = node._stopping = node._ended = node._lost = False
     node._snatch_sec = 0.5
     node._wrong_timeout = 0.0
     node.trial_count = 4
@@ -191,7 +191,7 @@ def test_choice_deadline_holds_then_snatches(task, monkeypatch):
     from unittest.mock import call
     cls = _free_move_node_class(monkeypatch)
     node = kit.node_of(cls)
-    node._trial_ending = node._stopping = node._ended = False
+    node._trial_ending = node._stopping = node._ended = node._lost = False
     node._snatch_sec = 0.5                   # the snatch: the hold, then park (no release wait any more)
     node._wrong_timeout = 0.0
     node.trial_count = 2
@@ -239,7 +239,7 @@ def _trial_node(monkeypatch, config="move_horizontal.yaml", task="centre_out", m
         setattr(node, name, getattr(cls, name).__get__(node))
     node._read_trial_end()                                # the shipped snatch: on, 0.5 s
     node._read_trial_limits()                             # the shipped time limits, as at a trial boundary
-    node._trial_ending = node._stopping = node._ended = node._calibrating = False
+    node._trial_ending = node._stopping = node._ended = node._calibrating = node._lost = False
     node.trial_count = 7
     node.task = _runner(node, None if task == "none" else task, mode)
     node.response_timeout.duration_sec.return_value = params.get("response_timeout_sec", 30.0)
@@ -438,7 +438,7 @@ def test_trial_guard_still_checks_the_cabinet_report(monkeypatch):
 
 def _outcome_node(cls, *, mode="either", n_choice=False, paid=False):
     node = kit.node_of(cls)
-    node._trial_ending = node._stopping = node._ended = False
+    node._trial_ending = node._stopping = node._ended = node._lost = False
     node._snatch_sec = 0.5
     node._wrong_timeout = 0.0
     node.trial_count = 3

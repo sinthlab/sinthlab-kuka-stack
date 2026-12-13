@@ -33,6 +33,8 @@ function renderControls() {
   $("#btn-pause").disabled = !s || stopping;
   $("#btn-pause").textContent = paused ? "▶ Resume" : "⏸ Pause";
   $("#btn-pause").classList.toggle("primary", paused);
+  $("#btn-park").classList.toggle("hidden", !mine);
+  $("#btn-park").disabled = !s || !!s.held;
   const showStatus = !!(s || r.state !== "idle");
   if (showStatus === $("#status-card").classList.contains("hidden")) {
     $("#status-card").classList.toggle("hidden", !showStatus);
@@ -56,6 +58,7 @@ function renderControls() {
   const pl = $("#pill-run");
   pl.title = pending ? pending.message : "Experiment state";
   if (stopping) { pl.className = "pill warn"; pl.textContent = "Stopping…"; }
+  else if (s && s.phase === "arm_lost") { pl.className = "pill err"; pl.textContent = `Arm lost · ${expLabel(s.experiment)}`; }
   else if (s && s.phase === "park_mismatch") { pl.className = "pill warn"; pl.textContent = `Refused · ${expLabel(s.experiment)}`; }
   else if (s && s.held && s.paused && s.pause_note === "calibrated") { pl.className = "pill pause"; pl.textContent = `Calibrated, waiting · ${expLabel(s.experiment)}`; }
   else if (s && s.held && s.paused) { pl.className = "pill pause"; pl.textContent = `Paused · ${expLabel(s.experiment)}`; }
@@ -69,7 +72,7 @@ function renderControls() {
   }
   else { pl.className = "pill"; pl.textContent = r.exit_code != null ? `Idle (last exit ${r.exit_code})` : "Idle"; }
   const fault = (!a.ros.available && !a.ros.demo) || pl.classList.contains("err")
-    || (s && (s.phase === "safety_trip" || s.phase === "park_mismatch"));
+    || (s && ["safety_trip", "park_mismatch", "arm_lost"].includes(s.phase));
   // The SmartPad app's own move (start-up, settling, a park) waits for Start on the SmartPad (server.py _smartpad_app).
   const sp = a.smartpad_app, spPaused = !!(sp && sp.alive && sp.paused);
   const pausedText = spPaused ? `SmartPad: motion paused${sp.mode && sp.mode !== "unknown" ? ` (${sp.mode})` : ""}. `
@@ -90,6 +93,7 @@ function renderControls() {
   if (s && s.held && s.paused && s.pause_note === "calibration_failed") { msg = "Calibration failed: the force reading at the start pose was not steady, or not valid throughout the hold (someone touched the apple, the arm had not settled, or the robot state dropped out). Keep clear of it and press Resume to try again. The log has the reason."; }
   if (s && s.phase === "tare_calibration" && !s.held) { msg = "Calibrating: the arm goes to the start pose and holds still for a few seconds. Keep clear of the apple."; }
   if (s && s.phase === "park_mismatch") { msg = `First move refused: ${s.phase_arg}.`; }
+  if (s && s.phase === "arm_lost") { msg = `ROS lost control of the arm (${s.phase_arg}). The launch is ending so the SmartPad app holds the arm. Clear the space around it, then choose Move to park on the SmartPad.`; }
   if (s && s.phase === "go_cue_failed") {
     const why = goCueReason(s.phase_arg);
     msg = `Go cue not confirmed${why.short ? `: ${why.short}` : ""}.${why.hint ? ` ${why.hint}.` : ""} Press Stop to end the run.`;
@@ -133,7 +137,7 @@ function renderStatus() {
   renderRunStats();
   const s = statusLive();
   $("#st-trial").textContent = s ? s.trial || "–" : "–";
-  const phaseName = s ? (s.held && !["park_mismatch", "tare_saved", "tare_not_saved"].includes(s.phase) ? (s.paused ? (s.pause_note ? `paused_${s.pause_note}` : "paused_held") : "stopped") : s.phase) : null;
+  const phaseName = s ? (s.held && !["park_mismatch", "tare_saved", "tare_not_saved", "arm_lost"].includes(s.phase) ? (s.paused ? (s.pause_note ? `paused_${s.pause_note}` : "paused_held") : "stopped") : s.phase) : null;
   const text = s ? ((S.text.phases_by_task[s.experiment] || {})[phaseName] ?? S.text.phases[phaseName] ?? phaseName) : "Not running";
   const goFail = s && phaseName === "go_cue_failed" && s.phase_arg ? goCueReason(s.phase_arg) : null;
   $("#st-phase").textContent = goFail ? `Go cue not confirmed: ${goFail.short}` : text;
