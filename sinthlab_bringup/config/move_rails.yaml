@@ -108,6 +108,17 @@
       down_m: 0.07  # the vertical rail's lower end, from the start [m] (per-run; apple bottom 0.90 m)
       up_m: 0.07  # the vertical rail's upper end, from the start [m] (per-run): the arm's reach ends just above
 
+    # THE HARD END (helpers/hard_end.py): one end of the rail stiffer than the other, swapped between blocks with
+    # nothing to tell the animal. The elastic (free_move.spring) pulls the apple back toward the start with this
+    # stiffness on the hard end's side, and with its own stiffness (or none, when it is off) on the easy end's.
+    # Either end: an easy and a hard reach to choose between; a cued end: a reach that is easy or hard.
+    hard_end:  # one end of the rail harder to reach than the other
+      enabled: false  # on = one end hard, from the next trial (turning it on starts block 1)
+      stiffness_n_per_m: 100.0  # the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out
+      block_trials: 20  # the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run
+      first: "random"  # the hard end in block 1: random | left / right on the horizontal rail, down / up on the vertical one (left = down, right = up)
+      cue: false  # on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only
+
     move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
       update_rate: 200  # Action loop rate [Hz]
       # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
@@ -287,3 +298,4 @@
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # free to move -- green
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)
+        hard: [255, 0, 255, 0]  # the hard end's quarter at the go cue, with hard_end.cue on -- magenta

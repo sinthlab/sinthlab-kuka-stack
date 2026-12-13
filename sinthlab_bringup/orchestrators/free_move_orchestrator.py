@@ -350,7 +350,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             return
         # The task draws this trial (its marks and sidecar fields) and says what the go cue shows.
         go = self.task.prepare(self.trial_count)
-        self.go.start(lambda label: self.ring.show(go.state, go.quarters, label=label),
+        self.go.start(lambda label: self.ring.show(go.state, go.quarters, label=label, accent=go.accent),
                       visual_enabled=self.ring.enabled(), preview_sec=go.preview_sec,
                       keep_lit=self._keep_lit() if go.keep_lit else False)
 

@@ -52,11 +52,13 @@ Emit = Callable[..., None]
 @dataclass
 class Go:
     """What the go cue shows: the ring state on these quarters (None: ring_cue.quarters), after preview_sec (None:
-    the go cue's own preview), kept lit by ring_cue.off_at when keep_lit."""
+    the go cue's own preview), kept lit by ring_cue.off_at when keep_lit; accent (a state, its quarters): those
+    quarters in that state's colour instead (Cued Reaches' hard end)."""
     state: str = "go"
     quarters: Optional[List[int]] = None
     preview_sec: Optional[float] = None
     keep_lit: bool = True
+    accent: Optional[Tuple[str, List[int]]] = None
 
 
 class TaskRunner:
@@ -191,9 +193,16 @@ class CentreOutRunner(TaskRunner):
             if mapping is not None:
                 rec.mark("reversal", mapping)
             rec.mark("cue_colour", co.cue_colour())
+        # The hard end (hard_end.*): this trial's stiffness on each side, before the arm may move; its block in the
+        # trial's record. Nothing marks a swap: it is not signalled.
+        co.next_trial()
+        easy = self._adm.easy_stiffness()
+        self._adm.set_spring_ends(co.spring_ends(easy))
+        if co.hard_on():
+            rec.annotate(hard_end=co.hard_end_state(easy))
         rec.mark("target", target)
         state, quarters = co.ring_cue()
-        return Go(state, quarters)
+        return Go(state, quarters, accent=co.ring_accent())
 
     def start(self, emit):
         if not self.choice:
