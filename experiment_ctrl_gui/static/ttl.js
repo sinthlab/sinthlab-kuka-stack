@@ -1,7 +1,7 @@
 "use strict";
 // Diagnostics page, TTL sync tab, and the page's device tabs. Every command goes through the dashboard
 // server (POST /api/diag/ttl), which sends it to the cabinet's UDP 30002 -- see experiment_ctrl_gui/ttl.py.
-// Uses $ and esc from diag.js.
+// Uses $, esc and request from common.js.
 
 const T = { run: 0, busy: false };
 const ADDR_KEY = "diag.ttl.addr";
@@ -19,12 +19,7 @@ function tlog(text, kind = "") {
 async function ttl(cmd) {
   const addr = $("#ttl-addr").value.trim();
   try { localStorage.setItem(ADDR_KEY, addr); } catch (e) { /* storage blocked */ }
-  const r = await fetch("/api/diag/ttl", {
-    method: "POST", headers: { "Content-Type": "application/json", "X-Experiment-Ctrl": "1" },
-    body: JSON.stringify({ addr, cmd }),
-  });
-  const j = await r.json();
-  if (j.error) throw new Error(j.error);
+  const j = await request("/api/diag/ttl", { addr, cmd });
   const good = j.ok && j.text.startsWith("OK");
   tlog(`${cmd}  →  ${j.text}  (${j.ms} ms)`, good ? "" : "err");
   return { ...j, good };

@@ -126,8 +126,8 @@ def test_complete_is_success_plus_a_wrong_end():
 
 
 def test_the_run_view_computes_no_number_of_its_own():
-    """app.js lays out what the server sends (d.live, d.summary); it used to keep a third copy of the numbers."""
-    js = (ROOT / "experiment_ctrl_gui" / "static" / "app.js").read_text()
+    """run_view.js lays out what the server sends (d.live, d.summary); it used to keep a third copy of the numbers."""
+    js = (ROOT / "experiment_ctrl_gui" / "static" / "run_view.js").read_text()
     monitor = js[js.index("function renderMonitor()"):js.index("const monitorTiles")]
     for computed in ("first_correct", "chose_best", "n_movements", ".slice(-", "median(", "reduce("):
         assert computed not in monitor, computed

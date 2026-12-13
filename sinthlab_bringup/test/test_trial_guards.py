@@ -135,6 +135,8 @@ def _runner(node, task, mode="either", monitor=None):
     setattr(r, attr, monitor)
     if task == "centre_out":
         r.haptic = None
+    if task == "forage" and node.has_parameter("forage.time_limit_sec") is True:     # (a Mock node: none)
+        r._time_limit = float(node.get_parameter("forage.time_limit_sec").value)   # as its constructor reads it
     return r
 
 
@@ -214,7 +216,7 @@ def test_choice_deadline_holds_then_snatches(task, monkeypatch):
 # ---------------------------------------------------------------- missed choice with the shipped snatch on
 CUED_CONFIGS = ("move_horizontal.yaml", "move_vertical.yaml", "move_rails.yaml",
                 "move_free.yaml")
-TRIAL_END = ("_choice_on", "_on_task", "_end_trial", "_trial_over", "_mark_end", "_read_trial_end",
+TRIAL_END = ("_choice_on", "_on_task", "_end_trial", "_trial_over", "_mark_end", "_read_trial_end", "_read_trial_limits",
              "on_response_timeout", "on_snatch", "on_switched_to_joint", "on_park_complete", "_stop_now",
              "on_session_over", "_play_outcome_tone")
 
@@ -234,6 +236,7 @@ def _trial_node(monkeypatch, config="move_horizontal.yaml", task="centre_out", m
     for name in TRIAL_END:
         setattr(node, name, getattr(cls, name).__get__(node))
     node._read_trial_end()                                # the shipped snatch: on, 0.5 s
+    node._read_trial_limits()                             # the shipped time limits, as at a trial boundary
     node._trial_ending = node._stopping = node._ended = node._calibrating = False
     node.trial_count = 7
     node.task = _runner(node, None if task == "none" else task, mode)

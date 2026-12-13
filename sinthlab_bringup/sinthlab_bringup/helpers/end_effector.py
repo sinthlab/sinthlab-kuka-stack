@@ -14,7 +14,9 @@ lbr_state, ~100 Hz):
     fsr_age_ms     how long before this row the sample arrived here [ms]
     haptic_pct     the haptic strength driven AT that sample [%] -- to mask motor leakage offline
 
-Blank (NaN) until the first sample, and when the stream stops (fsr_age_ms grows).
+Blank (NaN) until the first sample, and when the stream stops: once the latest sample is older than
+STALE_PERIODS sample periods (never less than STALE_MIN_SEC), fsr_raw, fsr_t_ms and haptic_pct are blank and only
+fsr_age_ms is written, growing, so a gap in the stream is never read as a steady force.
 """
 from __future__ import annotations
 
@@ -22,9 +24,29 @@ import math
 import time
 from typing import Callable, List, Optional, Tuple
 
+from sinthlab_bringup.helpers import recording_schema
 from sinthlab_bringup.helpers.node_utils import get_required_param
 
-RECORD_HEADER = ["fsr_raw", "fsr_t_ms", "fsr_age_ms", "haptic_pct"]
+RECORD_HEADER = recording_schema.FSR       # the columns, defined with the rest of the trial file's
+STALE_PERIODS = 5          # a sample this many periods old means the stream has stopped...
+STALE_MIN_SEC = 0.1        # ...but never less than this (serial jitter at high rates)
+
+
+def stale_after(rate_hz: float) -> float:
+    """How old [s] the latest sample may be before the row is written blank."""
+    return max(STALE_PERIODS / rate_hz, STALE_MIN_SEC) if rate_hz > 0 else STALE_MIN_SEC
+
+
+def record_row(sample, now: float, rate_hz: float) -> list:
+    """One row's FSR cells from the link's latest sample (t_ms, raw, haptic, received at [monotonic s]) or None:
+    blank before the first sample; blank except its age once the sample is stale (module doc)."""
+    if sample is None:
+        return [math.nan] * 4
+    t_ms, raw, hap, rx = sample
+    age_ms = round((now - rx) * 1000.0, 1)
+    if now - rx > stale_after(rate_hz):
+        return [math.nan, math.nan, age_ms, math.nan]
+    return [raw, t_ms, age_ms, hap]
 
 
 def link(node):
@@ -54,12 +76,9 @@ def record_columns(node) -> Optional[Tuple[List[str], Callable[[], list]]]:
     lk = start_sensor(node)
     if lk is None:
         return None
+    rate = fsr_rate(node)
 
     def row() -> list:
-        s = lk.latest()
-        if s is None:
-            return [math.nan] * 4
-        t_ms, raw, hap, rx = s
-        return [raw, t_ms, round((time.monotonic() - rx) * 1000.0, 1), hap]
+        return record_row(lk.latest(), time.monotonic(), rate)
 
     return list(RECORD_HEADER), row

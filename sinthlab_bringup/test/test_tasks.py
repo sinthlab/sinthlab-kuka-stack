@@ -110,8 +110,8 @@ def test_the_step_strip_and_the_validator_read_the_declarations():
         assert t.key in vr.ADMITTANCE_TASKS
         assert set(t.outcomes) <= set(ot.OUTCOMES), t.key            # trials.csv knows how it ended
         assert set(t.outcomes) & set(t.steps), t.key                  # the strip shows the outcome
-    app = (ROOT / "experiment_ctrl_gui" / "static" / "app.js").read_text()
-    assert "STEPS." not in app                                        # no list of its own
+    for js in (ROOT / "experiment_ctrl_gui" / "static").glob("*.js"):
+        assert "STEPS." not in js.read_text(), js.name                # no list of its own
 
 
 def test_the_validator_checks_a_task_by_its_declaration():
@@ -146,8 +146,11 @@ def test_the_validator_expects_the_header_the_recorder_writes():
     import validate_recording as vr
     from sinthlab_bringup.actions import admittance_move, trial_recorder
     from sinthlab_bringup.helpers import end_effector
-    assert vr.CORE == trial_recorder.CORE_HEADER
-    assert vr.FSR == end_effector.RECORD_HEADER
+    from sinthlab_bringup.helpers import recording_schema as schema
+    # One definition, imported by all of them (duplication backlog item 1): not equal copies, the same lists.
+    assert vr.CORE is trial_recorder.CORE_HEADER is schema.CORE
+    assert vr.FSR is end_effector.RECORD_HEADER is schema.FSR
+    assert vr.TRACK is schema.TRACK and vr.EXTRA[tasks.TASKS[0].key] is schema.ADMITTANCE
     for t in tasks.TASKS:
         params = dict(ExperimentParams(ex.BY_KEY[t.key]).defaults)
         assert params["end_effector.fsr_rate_hz"] > 0, t.key

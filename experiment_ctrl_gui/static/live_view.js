@@ -30,7 +30,13 @@ class LiveView {
     setInterval(() => this.draw(), 500);
   }
 
-  setGeometry(g) { this.geom = g; this.fit = g ? this.computeFit(g) : null; this.draw(); }
+  setGeometry(g) {
+    this.geom = g; this.fit = g ? this.computeFit(g) : null;
+    // The floor is named in the legend, not on the drawing, where it ran over the box's edge (rig results follow-up 9).
+    const floor = g && g.shapes.find((s) => s.kind === "zline" && s.role === "floor");
+    document.querySelectorAll("[data-floor-label]").forEach((el) => { el.textContent = floor ? floor.label : "floor"; });
+    this.draw();
+  }
 
   setLive(l) {
     if (!l) return;
@@ -112,6 +118,11 @@ class LiveView {
     ctx.beginPath(); ctx.moveTo(w - 12 - 0.05 * k, h - 12); ctx.lineTo(w - 12, h - 12); ctx.stroke();
     ctx.fillStyle = css("--muted"); ctx.fillText("5 cm", w - 12 - 0.05 * k, h - 18);
 
+    // Routes (Chained Reaches): once the trial's target is known, its route (start, corner, goal) is drawn in full and
+    // labelled, the others faint and unlabelled; before that, none is labelled. Route labels only in the front view.
+    const route = this.target && this.target !== "either" ? this.target : null;
+    const offRoute = (s) => !!s.route && !!route && s.route !== route && !route.startsWith(s.route + "-");
+    const routeLabel = (s) => !s.route || (!!route && !offRoute(s) && view.v === 2);
     const colour = { rail: css("--info"), wall: css("--warn"), floor: css("--err"),
       trip: css("--err"), start: css("--muted"), option: css("--muted"),
       guide: css("--muted"), goal: css("--ok"), end: css("--ok") };
@@ -127,13 +138,14 @@ class LiveView {
 
     for (const s of g.shapes) {
       ctx.beginPath();
+      ctx.globalAlpha = offRoute(s) ? 0.25 : 1;
       if (s.kind === "zline") {
         if (view.v !== 2) continue;
         stroke(s, s.role === "floor" ? 2 : 1, s.role === "floor" ? [8, 5] : [2, 4]);
         ctx.moveTo(0, yAt(s.z)); ctx.lineTo(w, yAt(s.z)); ctx.stroke();
-        if (s.role === "floor") label(s.label, 2, yAt(s.z));
       } else if (s.kind === "seg") {
-        stroke(s, s.role === "rail" ? 3 : 1, s.role === "guide" ? [4, 4] : []);
+        const full = s.route && route && !offRoute(s);          // this trial's route: a solid line
+        stroke(s, s.role === "rail" ? 3 : full ? 2 : 1, s.role === "guide" && !full ? [4, 4] : []);
         ctx.moveTo(X(s.a), Y(s.a)); ctx.lineTo(X(s.b), Y(s.b)); ctx.stroke();
       } else if (s.kind === "poly") {
         stroke(s, 3);
@@ -170,11 +182,12 @@ class LiveView {
         }
         stroke(s, 2, s.role === "option" ? [2, 3] : []);
         ctx.arc(x, y, r, 0, 2 * Math.PI);
-        if (fill) { ctx.fillStyle = fill; ctx.globalAlpha = 0.45; ctx.fill(); ctx.globalAlpha = 1; }
+        if (fill) { const al = ctx.globalAlpha; ctx.fillStyle = fill; ctx.globalAlpha = 0.45 * al; ctx.fill(); ctx.globalAlpha = al; }
         ctx.stroke();
-        if (s.role !== "start" || view.v === 2) label(s.label, x + r * 0.5, y - r * 0.5);
+        if ((s.role !== "start" || view.v === 2) && routeLabel(s)) label(s.label, x + r * 0.5, y - r * 0.5);
       }
     }
+    ctx.globalAlpha = 1;
 
     // the arm: its trail, the pull point, the end effector
     const l = this.live, fresh = l && performance.now() / 1000 - this.rxAt < STALE_SEC;
