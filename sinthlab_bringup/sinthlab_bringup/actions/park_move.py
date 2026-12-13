@@ -52,8 +52,8 @@ class ParkMove(MoveToPositionJointSpace):
         self._penalty = 0.0             # extra wait at park before the next trial (early touch)
         self._retreat = False           # the next park move is an early touch's: early_touch_speed_scale
         self._scale_after: Optional[float] = None   # speed_scale to restore once that move is done
-        self._hold = WaitAction(node, duration_sec=float(get_required_param(node, "move_to_park.hold_sec")),
-                                on_complete=self._held_done, name="park_hold")
+        self._hold_sec = float(get_required_param(node, "move_to_park.hold_sec"))   # live: from the next trial
+        self._hold = WaitAction(node, duration_sec=self._hold_sec, on_complete=self._held_done, name="park_hold")
         start = get_required_param(node, "move_to_start.target_joint_position")
         park = get_required_param(node, "move_to_park.target_joint_position")
         problem = check_same_elbow(start, park)
@@ -83,7 +83,8 @@ class ParkMove(MoveToPositionJointSpace):
 
     def reload(self) -> None:
         super().reload()
-        self._hold.set_duration(float(get_required_param(self._node, "move_to_park.hold_sec")))
+        self._hold_sec = float(get_required_param(self._node, "move_to_park.hold_sec"))
+        self._hold.set_duration(self._hold_sec)
 
     def penalize(self, sec: float) -> None:
         """An early touch: add a time-out of `sec` to the NEXT wait at park, and make the next park move a
@@ -112,8 +113,7 @@ class ParkMove(MoveToPositionJointSpace):
     def wait_then(self, fn: Callable[[], None]) -> None:
         """Wait hold_sec at park -- plus any time-out from penalize() -- then call fn (the next trial)."""
         self._then = fn
-        hold = float(get_required_param(self._node, "move_to_park.hold_sec"))
-        self._hold.set_duration(hold + self._penalty)
+        self._hold.set_duration(self._hold_sec + self._penalty)
         if self._penalty > 0.0:
             self._node.get_logger().info(f"Time-out: {self._penalty:g} s at park before the next trial.")
         self._penalty = 0.0

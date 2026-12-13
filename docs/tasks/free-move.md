@@ -77,7 +77,7 @@ With `tare_calibration.enabled: false`, each session's quiet window measures the
 | `go_cue_failed` | The ring or the speaker did not confirm the go cue | No | The arm stays at the start; press **Stop** | Aborted |
 | `safety_trip`, `stop_requested`, `paused`, `arm_lost` | A safety limit, **Stop**, **Pause** or [the arm lost](../../README.md#arm-lost) | No (**Stop** also cancels pulses not yet sent) | | Aborted |
 
-On **Long moves** the rewards come during the session: the event `long_move` (its length) with the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s. A movement pays if it is at least `long_move.min_m` long, at least `long_move.min_straightness` straight (0 = not checked) and at least `long_move.min_gap_sec` (1 s) after the last reward. The tone and the white ring come only with a reward that is given: with `reward_pulse.enabled` off, a long move is logged but shows no cue. `n_rewards` in `trials.csv` counts them; `success` counts only how the session ended.
+On **Long moves** the rewards come during the session: the event `long_move` (its length) with the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s. A movement pays if it is at least `long_move.min_m` long, at least `long_move.min_straightness` straight (0 = not checked) and at least `long_move.min_gap_sec` (1 s) after the last reward. `n_rewards` in `trials.csv` counts them; `success` counts only how the session ended.
 
 ## Variants
 
@@ -253,7 +253,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Uniform 1000; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 54 live, 68 per-run |
+| Settings | 53 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -287,7 +287,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (54)</summary>
+<summary>All live settings (53)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -335,7 +335,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
 | `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
-| `reward_pulse.enabled` | `true` |  | send the reward pulse when a session runs its full session_sec (needs session_sec > 0), or with long_move.reward each_move for every long movement; no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
 | `reward_pulse.count` | `1` | 1 – 10 | Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses. |

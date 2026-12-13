@@ -3,18 +3,12 @@
 // which relays it to the cue board over its own Wi-Fi or over the serial link (`GET /<cmd>` runs the
 // same board function) -- see experiment_ctrl_gui/board.py. The controls are the same on both paths.
 
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+// $, esc and request: common.js.
 const D = { path: "wifi" };
 
 // show = false keeps the reply panel on the previous command (the status refresh after a change).
 async function board(cmd, params = {}, show = true) {
-  const r = await fetch("/api/diag/board", {
-    method: "POST", headers: { "Content-Type": "application/json", "X-Experiment-Ctrl": "1" },
-    body: JSON.stringify({ addr: $("#addr").value.trim(), port: $("#port").value.trim(), path: D.path, cmd, params }),
-  });
-  const j = await r.json();
-  if (j.error) throw new Error(j.error);
+  const j = await request("/api/diag/board", { addr: $("#addr").value.trim(), port: $("#port").value.trim(), path: D.path, cmd, params });
   if (show) $("#reply").textContent = `${cmd} over ${D.path === "serial" ? "serial" : "Wi-Fi"} (${j.ms} ms)\n${j.text}`;
   return j;
 }

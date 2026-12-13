@@ -33,7 +33,8 @@ def test_volumes_at_the_calibrated_widths(cal):
 def test_outside_the_widths_is_extrapolated_and_flagged(cal):
     got = rv.volume_ml(cal, 500, 1)
     assert got["status"] == "extrapolated" and "100-400" in got["note"]
-    assert got["ml"] == pytest.approx((3.0414 * 500 + 464.5) / 1000, abs=0.01)
+    # From the calibrated end (400 ms, 1693.3 uL) along the fit's slope (3.0414 uL/ms): continuous, never falling.
+    assert got["ml"] == pytest.approx((1693.33 + 3.0414 * 100) / 1000, abs=0.001)
     assert rv.volume_ml(cal, 300, 4)["status"] == "none"                  # no 4-pulse calibration
     assert "100 ms gap" in rv.volume_ml(cal, 50, 2, 300)["note"]           # the YAMLs' 300 ms gap
 

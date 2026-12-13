@@ -27,7 +27,7 @@ A trial is one session. A "trial" row in `trials.csv` is one session; with `sess
    - **Long moves:** a movement of at least `long_move.min_m` pays as it ends (`long_move`).
    - **New best:** a movement pays when its farthest point from the start beats its direction's best this run by `reach_map.margin_m` (1 cm), and is at least `reach_map.min_m` (3 cm) from the start (`new_best`, argument `deg=..;reach=..;prev=..`). The plane is split into `reach_map.sectors` directions (12, every 30°).
 
-   Either reward is the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s, at least `long_move.min_gap_sec` (1 s) apart. The tone and the ring come only with a reward that is given (not with `reward_pulse.enabled` off). The bests last the whole run (a new session keeps them), so on **New best** the rewards thin out as the edges stop moving.
+   Either reward is the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s, at least `long_move.min_gap_sec` (1 s) apart. The bests last the whole run (a new session keeps them), so on **New best** the rewards thin out as the edges stop moving.
 5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, in silence, and the arm parks at once, with no hold.
 6. **The end.** **Stop** or **Pause** ends the session at once and parks; **Stop** also cancels reward pulses not yet sent, **Pause** lets them finish. With `session_sec` above 0, the session ends as `session_end` (no juice in this task, so no tone and the ring dark): the arm holds `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then parks at the quick-retreat speed, taking the apple from his hand (`snatch`), and the next session starts.
 
@@ -158,7 +158,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 58 live, 68 per-run |
+| Settings | 57 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -193,7 +193,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (58)</summary>
+<summary>All live settings (57)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -245,7 +245,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `nsp_sync.trial_start_output` | `1` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) pulsed at trial start |
 | `nsp_sync.trial_end_output` | `2` | `1` · `2` · `3` · `4` | EL2124 output (1-4) pulsed at trial end |
 | `nsp_sync.pulse_width_ms` | `500` | 10 – 5000 | how long each pulse stays high [ms], 10-5000 |
-| `reward_pulse.enabled` | `true` |  | send the reward pulse for every rewarded movement (Long moves or New best); no response, early touch, safety trip and Stop get none |
 | `reward_pulse.output` | `4` | `1` · `2` · `3` · `4` | EL2124 output (1-4, front jack SYNC 1-4) cabled to the reward box's NSP jack; must differ from the nsp_sync outputs |
 | `reward_pulse.pulse_ms` | `500` | 10 – 5000 | Valve open time per pulse [ms], from 10 to 5000 |
 | `reward_pulse.count` | `1` | 1 – 10 | Pulses per reward. Each pulse lasts pulse_ms. Use analysis/reward_calibration.py --burst to calibrate multiple pulses. |

@@ -169,11 +169,66 @@ def test_recording_folders_use_subject_task_and_start_time(tmp_path):
     assert no_subject.name == "20261124_unknown_move-horizontal_143052"
 
 
+HELPER = Path("sinthlab_bringup", "sinthlab_bringup", "helpers", "outcome_tables.py")
+INSTALLED = Path("install", "sinthlab_bringup", "lib", "python3.12", "site-packages", "sinthlab_bringup", "helpers",
+                 "outcome_tables.py")
+
+
 def test_data_dir_follows_the_environment(monkeypatch, tmp_path):
     monkeypatch.setenv(ot.DATA_DIR_ENV, str(tmp_path))
     assert ot.data_dir() == tmp_path
-    monkeypatch.delenv(ot.DATA_DIR_ENV)
-    assert str(ot.data_dir()).endswith("lbr-stack/src/sinthlab-kuka-stack/analysis")
+    assert ot.data_dir(Path("/anywhere") / HELPER) == tmp_path
+
+
+@pytest.fixture
+def rig_home(monkeypatch, tmp_path):
+    """A home with production's workspace (~/lbr-stack), a test workspace and a plain checkout, and no
+    SINTHLAB_DATA_DIR: what a terminal `ros2 launch` sees."""
+    monkeypatch.delenv(ot.DATA_DIR_ENV, raising=False)
+    monkeypatch.delenv(ot.PRODUCTION_WS_ENV, raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path))
+    for ws in ("lbr-stack", "lbr-test-full"):
+        (tmp_path / ws / "src" / "sinthlab-kuka-stack").mkdir(parents=True)
+    (tmp_path / "Developer" / "sinthlab-kuka-stack").mkdir(parents=True)
+    return tmp_path
+
+
+def test_without_the_variable_production_records_into_its_own_analysis_folder(rig_home):
+    repo = rig_home / "lbr-stack" / "src" / "sinthlab-kuka-stack"
+    assert ot.data_dir(repo / HELPER) == repo / "analysis"                       # the dashboard: the source
+    assert ot.data_dir(rig_home / "lbr-stack" / INSTALLED) == repo / "analysis"   # the node: the installed copy
+
+
+def test_without_the_variable_a_test_workspace_never_records_into_production(rig_home):
+    """Review B9: a terminal launch in ~/lbr-test-full used to record into ~/lbr-stack's analysis folder. It now
+    records where kuka test's dashboard looks."""
+    ws = rig_home / "lbr-test-full"
+    assert ot.data_dir(ws / "src" / "sinthlab-kuka-stack" / HELPER) == ws / "test-recordings"
+    assert ot.data_dir(ws / INSTALLED) == ws / "test-recordings"
+
+
+def test_an_installed_symlink_into_production_source_is_still_its_own_workspace(rig_home):
+    """Installed from another workspace as a symlink into production's source: the workspace it runs from wins."""
+    ws = rig_home / "lbr-test-full"
+    link = ws / INSTALLED
+    link.parent.mkdir(parents=True)
+    link.symlink_to(rig_home / "lbr-stack" / "src" / "sinthlab-kuka-stack" / HELPER)
+    assert ot.data_dir(link) == ws / "test-recordings"
+
+
+def test_production_moved_with_kuka_main_ws_is_still_production(rig_home, monkeypatch):
+    """kuka.sh honours KUKA_MAIN_WS; a terminal launch in that workspace must record where kuka main looks,
+    and ~/lbr-stack is then just another workspace."""
+    moved = rig_home / "data" / "lbr"
+    (moved / "src" / "sinthlab-kuka-stack").mkdir(parents=True)
+    monkeypatch.setenv(ot.PRODUCTION_WS_ENV, str(moved))
+    assert ot.data_dir(moved / INSTALLED) == moved / "src" / "sinthlab-kuka-stack" / "analysis"
+    assert ot.data_dir(rig_home / "lbr-stack" / INSTALLED) == rig_home / "lbr-stack" / "test-recordings"
+
+
+def test_without_the_variable_a_plain_checkout_uses_its_own_analysis_folder(rig_home):
+    repo = rig_home / "Developer" / "sinthlab-kuka-stack"
+    assert ot.data_dir(repo / HELPER) == repo / "analysis"
 
 
 # ---------------------------------------------------------------- the recorder

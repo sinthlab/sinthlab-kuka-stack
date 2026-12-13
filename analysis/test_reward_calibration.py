@@ -140,6 +140,27 @@ def test_interp_refuses_means_that_do_not_rise():
         rc.fit_profile(rows, density=1.0, model="interp")
 
 
+def test_a_line_that_does_not_rise_is_refused():
+    """A flat valve (or a sweep too narrow to see the slope) gives no width for a volume: refused at the fit,
+    not a ZeroDivisionError when a width is asked for."""
+    for model in ("linear", "interp"):
+        with pytest.raises(ValueError, match="does not rise"):
+            rc.fit_profile(rows_from(lambda w: 30.0, [40, 60, 100]), density=1.0, model=model)
+
+
+def test_an_old_flat_profile_refuses_a_width_instead_of_dividing_by_zero():
+    p = {"model": "linear", "valid_width_ms": [50, 200], "slope_ul_per_ms": 0.0, "intercept_ul": 300.0,
+         "valid_volume_ul": [300.0, 300.0], "points": [[50, 300.0], [200, 300.0]]}
+    with pytest.raises(ValueError, match="does not rise"):
+        rc.width_for(p, 400.0, allow_outside=True)
+    assert rc.volume_for(p, 100) == 300.0 and rc.volume_for(p, 0) == 0.0
+
+
+def test_no_pulse_is_no_juice():
+    p = rc.fit_profile(rows_from(LINE, WIDTHS), density=1.0)
+    assert rc.volume_for(p, 0) == 0.0 and rc.volume_for(p, -1) == 0.0
+
+
 # ---------------------------------------------------------------- the CSV round trip
 def test_csv_round_trip(tmp_path):
     out = tmp_path / "sweep.csv"
