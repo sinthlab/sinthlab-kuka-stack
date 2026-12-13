@@ -217,11 +217,19 @@ function renderParams(force = false) {
 // usual redraw waits while a field has focus, and that may be the field the refused value was typed in, or the
 // next one the user moved to; focus goes back to it. Text already typed in that next field is carried over, and
 // commits as usual on Enter or leaving the field (the browser fires no change for a value set by script).
+// Focus can also sit on a part with no aria-label (a row's name, which shows its tip): find it again by its row's
+// setting and its place among the row's focusable parts.
+const ROW_FOCUSABLE = "input, select, button, textarea, [tabindex]";
 function putBackRefused(name) {
   const el = document.activeElement, at = el?.getAttribute("aria-label");
+  const row = el?.closest?.("#params .param[data-param]");
+  const spot = row && { param: row.dataset.param, i: [...row.querySelectorAll(ROW_FOCUSABLE)].indexOf(el) };
   const typed = at && at !== name && el.tagName === "INPUT" && /^(text|number)$/.test(el.type) ? el.value : null;
   renderParams(true);
-  const now = at && $("#params").querySelector(`[aria-label="${CSS.escape(at)}"]`); if (!now) return;
+  const again = spot && $("#params").querySelector(`.param[data-param="${CSS.escape(spot.param)}"]`);
+  const now = (at && $("#params").querySelector(`[aria-label="${CSS.escape(at)}"]`))
+    || (again && spot.i >= 0 && again.querySelectorAll(ROW_FOCUSABLE)[spot.i]);
+  if (!now) return;
   now.focus();
   if (typed === null || typed === now.value || now.disabled) return;
   const shown = now.value; let sent = false;
@@ -232,7 +240,7 @@ function putBackRefused(name) {
   now.addEventListener("keydown", (e) => { if (e.key === "Enter") send(); });
 }
 function paramRow(p, mode, liveVals, pending, groups = {}) {
-  const row = document.createElement("div"); row.className = "param";
+  const row = document.createElement("div"); row.className = "param"; row.dataset.param = p.name;
   const isLiveRunning = p.tier === "live" && mode === "running";
   const locked = (p.tier === "run" && mode === "running") || mode === "waiting" || !!p.read_only;   // read_only: never edited here
   if (locked) row.classList.add("locked");
