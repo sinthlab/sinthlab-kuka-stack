@@ -116,7 +116,7 @@
       # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
       # +X toward the subject.
       # The CLIK's redundancy posture is built from it at launch.
-      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
+      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 120.0]  # start pose, joint angles A1..A7 [deg]; A7 120 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, 2026-12-14)
       joint_move_tolerance: 0.03  # Maximum joint error at the target [rad]
       wait_for_physical_arrival: true  # Wait for the measured arm position to reach the target
       cartesian_move_tolerance: 0.03  # EE within this of the target counts as physically arrived [m]
@@ -291,7 +291,7 @@
     ring_cue:  # which arcs of the ring light, and in what colour
       off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       lit: ["all"]  # the whole ring; all, or directions (up, right, down, left)
-      led0_deg: 135.0  # the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring")
+      led0_deg: 268.0  # the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +118 with A7 to 120
       clockwise: true  # the ring map: true when the pixel numbers run clockwise as he sees the ring
       arc_deg: 90.0  # the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright

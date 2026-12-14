@@ -146,7 +146,7 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/arcs?arcs=15,15,0,255,0,0"],
+   [4.56, "go_1_preview", "/arcs?arcs=37,15,0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [4.975, "ring_off", "/off"],
    [5.15, "tone", "audio_cue_reward"],
@@ -310,7 +310,7 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/arcs?arcs=15,15,0,255,0,0"],
+   [4.56, "go_1_preview", "/arcs?arcs=37,15,0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [4.975, "ring_off", "/off"],
    [5.15, "ring_off", "/off"],

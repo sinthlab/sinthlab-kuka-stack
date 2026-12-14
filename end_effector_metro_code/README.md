@@ -571,14 +571,14 @@ sit anywhere on the ring, whatever A7 is at the start pose.
 
 Pixels are numbered in data order from the ring's `DIN`: pixel index **0–59** in the code and the
 commands, **LED 1–60** counting from 1 (LED *n* = pixel *n* − 1). The ring is four strips of 15 pixels,
-with 5 V injected at their joins. On the arm, at the experiments' start poses (A7 at 2°), seen from the front:
+with 5 V injected at their joins. On the arm, at the experiments' start poses, seen from the front:
 
-| Pixels | LEDs | Faces |
+| Faces | Pixels at A7 120° (since 2026-12-14) | Pixels at A7 2° (before) |
 |---|---|---|
-| 0–14 | 1–15 | up |
-| 15–29 | 16–30 | right |
-| 30–44 | 31–45 | down |
-| 45–59 | 46–60 | left |
+| up | 22–36 | 0–14 |
+| right | 37–51 | 15–29 |
+| down | 52–59 and 0–6 | 30–44 |
+| left | 7–21 | 45–59 |
 
 The ring turns with A7, so at another A7 the directions turn with it, and a direction can fall across a
 join. The tasks light each direction wherever the ring map puts it (`ring_cue.led0_deg`, see

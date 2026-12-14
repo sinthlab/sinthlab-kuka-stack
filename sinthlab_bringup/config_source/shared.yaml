@@ -222,7 +222,7 @@
 # @end
 
 # @section ring_cue.led0_deg..arc_deg  (used by every task)
-      led0_deg: 135.0  # the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring")
+      led0_deg: 268.0  # the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +118 with A7 to 120
       clockwise: true  # the ring map: true when the pixel numbers run clockwise as he sees the ring
       arc_deg: 90.0  # the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180)
 # @end

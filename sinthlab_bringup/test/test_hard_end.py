@@ -180,7 +180,7 @@ def test_the_validator_refuses_another_rail_s_end():
 # ---------------------------------------------------------------- the ring
 def ring():
     from sinthlab_bringup.actions.ring_state_cue import RingStateCue
-    p = kit.task_params("move_horizontal")
+    p = kit.task_params("move_horizontal", **{"ring_cue.led0_deg": 135.0})   # the ring map before the A7 turn
     return RingStateCue(kit.FakeNode({k: v for k, v in p.items() if k.startswith(("ring_cue.", "visual_cue."))}))
 
 

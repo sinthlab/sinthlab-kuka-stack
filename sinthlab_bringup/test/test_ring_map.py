@@ -22,6 +22,9 @@ from test_free_reach import FakeArm as FreeArm
 QUARTERS = {"up": list(range(0, 15)), "right": list(range(15, 30)), "down": list(range(30, 45)),
             "left": list(range(45, 60))}
 DEFAULT = {"ring_cue.led0_deg": 135.0, "ring_cue.clockwise": True, "ring_cue.arc_deg": 90.0}
+# The map in the tasks: pixel 0 at 150 deg at A7 2 (Zach's photo, up lit from 10 to 1 o'clock), turned +118 deg with A7
+# to 120 at the start (2026-12-14), counter-clockwise as he sees it.
+TASKS = {**DEFAULT, "ring_cue.led0_deg": 268.0}
 
 
 def _tasks():
@@ -51,7 +54,7 @@ def test_every_task_with_a_ring_has_the_one_map_and_no_quarter_setting():
     assert len(tasks) == 11
     for task in tasks:
         params = kit.task_params(task)
-        assert {n: params.get(n) for n in ring_map.NAMES} == DEFAULT, task
+        assert {n: params.get(n) for n in ring_map.NAMES} == TASKS, task
         assert not [n for n in params if "quarter" in n], task
         assert ring_map.arc_problem(params["ring_cue.lit"]) is None, task
 
@@ -189,3 +192,14 @@ def test_ring_cue_lit_is_checked_as_a_live_edit():
     assert "unknown ring arc" in live_params.check_value("ring_cue.lit", [1, 3])
     assert not live_params.is_live("move_horizontal", "ring_cue.led0_deg")          # the map is per-run
     assert "6.0, 180.0" in live_params.check_value("ring_cue.arc_deg", 200.0)
+
+
+def test_after_the_a7_turn_each_direction_is_on_its_side():
+    """A7 120 at the start: pixel 0 (by the wires, which now hang at 6 o'clock) is at the bottom, and each direction's
+    arc crosses a join between the ring's strips of 15."""
+    geo = ring_map.geometry(kit.task_params("move_horizontal").get)
+    assert geo.led0_deg == 268.0 and geo.pixels("down") == (52, 15)          # 52-59 and 0-6: around pixel 0
+    assert geo.pixels("up") == (22, 15) and geo.pixels("right") == (37, 15) and geo.pixels("left") == (7, 15)
+    for task in _tasks():
+        start = kit.task_params(task)["move_to_start.target_joint_position"]
+        assert start[6] == 120.0, task
