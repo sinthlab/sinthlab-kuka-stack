@@ -41,7 +41,7 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
 | `response_timeout` | No reach within `response_timeout_sec` of `armed` | No | No tone; ring dark; holds 0.5 s, then snatches | Failure |
 | `early_touch` | Hand on the apple in the quiet window or during the cue | No | Early-touch tone (220 Hz, 800 ms); two yellow flashes; quick park, then `quiet_gate.penalty_sec` (5 s) | Failure |
 | `smartpad_mismatch` | The cabinet reports another stiffness profile (checked before the go) | No | No go cue; the arm parks and the run holds at park until **Stop** | Aborted |
-| `go_cue_failed` | The ring or the tone was not confirmed in time | No | The arm stays at the start; press **Stop** | Aborted |
+| `go_cue_failed` | The ring or the tone was not confirmed in time (the log says which, at which stage) | No | The arm stays at the start; press **Stop** | Aborted |
 | `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | Ring dark; the arm parks | Aborted |
 
 `wrong_end` (**Cued, can correct**) is not an outcome: the trial goes on, with no tone and no change to the ring. In **Restricted cued** the wrong end is closed, so the trial ends in `reach` or `response_timeout`. In **Either end** and **Any direction** every reach pays. With a burst reward (`reward_pulse.count` above 1), **Stop** cancels the pulses not yet sent; **Pause** lets an earned burst finish while the arm parks. The trial's `success` in `trials.csv` follows the last column; Pause, Stop and the time-out are described in the root README ([Running an experiment](../../README.md#running-an-experiment), [The response time-out](../../README.md#the-response-time-out--no-response-no-reward)).
