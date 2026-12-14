@@ -250,6 +250,25 @@ public class KeepAliveHarness {
         check("false".equals(field(report(), "paused")) && "T1".equals(field(report(), "mode")), "not paused after the move");
         call("watchMove");
         check("false".equals(field(report(), "paused")), "nor between moves, however still the arm");
+        // The run's hold: paused while it has not reached COMMANDING_ACTIVE HOLD_PAUSE_MS after it was issued.
+        set("fri_state_", "COMMANDING_WAIT");
+        set("hold_active_", false);
+        set("hold_since_", System.currentTimeMillis() - 1000);
+        call("watchMove");
+        check("false".equals(field(report(), "paused")), "a hold just issued is not paused");
+        set("hold_since_", System.currentTimeMillis() - 6000);
+        call("watchMove");
+        check("true".equals(field(report(), "paused")), "a hold still not commanding after 6 s is paused");
+        set("fri_state_", "COMMANDING_ACTIVE");
+        call("watchMove");
+        check("false".equals(field(report(), "paused")), "not once ROS commands");
+        set("fri_state_", "MONITORING_WAIT");
+        call("watchMove");
+        check("false".equals(field(report(), "paused")), "nor when the session drops at the run's end");
+        set("hold_since_", 0L);
+        set("hold_active_", false);
+        call("watchMove");
+        check("false".equals(field(report(), "paused")), "nor with no hold");
 
         // 11. Cancel start on the dashboard while the Use dialog is open: a later Use applies nothing.
         System.out.println("11. Use tapped after Cancel start");

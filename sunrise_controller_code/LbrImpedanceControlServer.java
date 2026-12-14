@@ -111,8 +111,9 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * run end on the rig, while ROS had commanded the park itself). The dashboard's line can ask for a settling PTP
  * after every run ("settle=ptp", KUKA_SMARTPAD_SETTLE on the dashboard), in case the next run's hold turns out to
  * need the exact park. Each run end logs how far the arm is from the park. Any move of the app's own that stands
- * still for PAUSE_AFTER_MS is reported as paused ("paused"), with the operating mode ("mode"), so the dashboard
- * can say to press Start.
+ * still for PAUSE_AFTER_MS, and a run's hold that has not started HOLD_PAUSE_MS after it was issued (FRI never
+ * COMMANDING_ACTIVE), is reported as paused ("paused"), with the operating mode ("mode"), so the dashboard can
+ * say to press Start.
  *
  * CANCEL: every set-up question has a "Cancel" choice, which ends the app before anything moves. Once
  * running, between runs too, the app is ended with the SmartPAD's own stop (or End app in a dialog).
@@ -302,6 +303,12 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     private volatile long move_since_ = 0;                // a PTP of the app's own under way since (ms), else 0
     private volatile boolean paused_ = false;             // for the report: that PTP stands still
     private double[] last_q_deg_ = null;                  // the measured joints one report period ago (watchMove)
+    // The run's hold counts as paused when it has not reached COMMANDING_ACTIVE (the overlay running, ROS commanding)
+    // this long after it was issued: most likely the cabinet waits for Start before it starts the hold.
+    private static final long HOLD_PAUSE_MS = 5000;
+    private volatile long hold_since_ = 0;                // the run's hold issued at (ms), else 0
+    private volatile boolean hold_active_ = false;        // ...and it has reached COMMANDING_ACTIVE
+    private volatile boolean hold_paused_ = false;        // for the report: that hold has not started
 
     // Damping ratio. The cabinet damps the flange's actual velocity, so along a rail it is felt as drag
     // that grows with speed; lower = lighter to move, but walls and returns may ring. 0.1 is Sunrise's
@@ -655,7 +662,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
 
     /**
      * Once per report period (SETTLE): "paused" while a PTP of the app's own has run PAUSE_AFTER_MS and the arm
-     * stood still since the last call. Said once in the log per pause.
+     * stood still since the last call, or while the run's hold has not reached COMMANDING_ACTIVE HOLD_PAUSE_MS after
+     * it was issued. Said once in the log per pause.
      */
     private void watchMove() {
         double[] q = degrees(lbr_.getCurrentJointPosition());
@@ -670,6 +678,23 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                              + " on the SmartPad.");
         }
         paused_ = p && move_since_ > 0;
+
+        // The run's hold (item 27, 2026-12-14: three Starts to get back to running after a paused PTP; whether the
+        // hold itself waits for Start is unknown). Only before it first reaches COMMANDING_ACTIVE: at a run end
+        // the session drops first and the hold ends a moment later, which is not a pause.
+        long hold = hold_since_;
+        if (hold > 0 && "COMMANDING_ACTIVE".equals(fri_state_)) {
+            hold_active_ = true;
+        }
+        boolean h = hold > 0 && !hold_active_ && System.currentTimeMillis() - hold >= HOLD_PAUSE_MS;
+        if (h && !hold_paused_) {
+            String mode = operationMode();
+            getLogger().warn("Run " + runs_ + ": the hold has not started after " + (HOLD_PAUSE_MS / 1000) + " s (FRI "
+                             + fri_state_ + "), so it is probably paused (" + mode + "): "
+                             + ("AUT".equals(mode) ? "press Start" : "hold the enabling switch and press Start")
+                             + " on the SmartPad.");
+        }
+        hold_paused_ = h && hold_since_ > 0;
     }
 
     /** The operating mode (T1, T2, AUT, CRR) as the cabinet names it, or "unknown". */
@@ -752,7 +777,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             + "\"answer\": \"%s\"}",
             profile_name_, K[0], K[1], K[2], K[3], K[4], K[5], D[0], ns_stiffness, ns_damping_used_,
             send_period_, client_name_, EE_TOOL_TEMPLATE, park_token_, settings_source_, jsonText(settings_task_),
-            hearsDashboard(), state_, jsonText(operationMode()), paused_, runs_, jsonText(answer[0]), answer[1]);
+            hearsDashboard(), state_, jsonText(operationMode()), paused_ || hold_paused_, runs_, jsonText(answer[0]), answer[1]);
     }
 
     /**
@@ -924,6 +949,9 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             @Override
             public void onFRISessionStateChanged(FRIChannelInformation info) {
                 fri_state_ = String.valueOf(info.getFRISessionState());
+                if (hold_since_ > 0 && "COMMANDING_ACTIVE".equals(fri_state_)) {
+                    hold_active_ = true;                // the run's hold has started (watchMove)
+                }
                 if ("running".equals(state_)) {       // not every second while waiting
                     getLogger().info("Session State change " + info.getFRISessionState().toString());
                 }
@@ -1250,6 +1278,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             runs_++;
             state_ = "running";
             getLogger().info("Run " + runs_ + " of this app session: ROS has taken over at the " + park_token_ + " park.");
+            hold_active_ = false;
+            hold_since_ = System.currentTimeMillis();
             try {
                 // Hold, with the overlay: ROS 2 moves the equilibrium. Ends when ROS goes away.
                 lbr_.getFlange().move(
@@ -1259,6 +1289,8 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             } catch (CommandInvalidException e) {
                 getLogger().info("Run " + runs_ + " ended: the FRI client went away (" + e.getMessage() + ").");
             } finally {
+                hold_since_ = 0;
+                hold_paused_ = false;
                 closeFri();
             }
             idle_since_ = System.currentTimeMillis();
