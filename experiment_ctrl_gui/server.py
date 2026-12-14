@@ -31,7 +31,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
 import experiments as ex  # noqa: E402
-from params import RETIRED_SETTINGS, ExperimentParams, read_fixed_config  # noqa: E402
+from params import RETIRED_SETTINGS, ExperimentParams, read_fixed_config, renamed  # noqa: E402
 from ros_bridge import DemoBridge, make_bridge  # noqa: E402
 import board as cue_board  # noqa: E402
 import run_summary  # noqa: E402
@@ -403,11 +403,14 @@ class App:
                 if getattr(p, "discarded_edits", None):
                     self.runner.emit(f"Discarded {subject}'s saved {', '.join(p.discarded_edits)} for {p.exp.label}: "
                                      "the go and reward cues are the same in every task (standard_cues.py)", "warn")
+                for old, new in getattr(p, "renamed_edits", []):
+                    self.runner.emit(f"Carried {subject}'s saved {old} ({p.live_edits.get(new)!r}) over to its new "
+                                     f"name, {new}, for {p.exp.label}.", "gui")
                 retired = getattr(p, "retired_edits", [])
                 for name in retired:
                     self.runner.emit(f"Dropped {subject}'s saved {name} for {p.exp.label}: "
                                      f"{RETIRED_SETTINGS[name]}", "warn")
-                if retired or getattr(p, "discarded_edits", None):
+                if retired or getattr(p, "discarded_edits", None) or getattr(p, "renamed_edits", None):
                     try:
                         p.save_live_edits(subject)      # once: the warning does not come back on the next select
                     except OSError as exc:
@@ -1070,6 +1073,8 @@ class App:
         described = {d["name"]: d for d in p.describe()}
         rows = self.session_rows()
         sessions = ex.outcome_tables.history(key, subject, rows=rows)
+        for sess in sessions:                       # an older session's value of a renamed setting, under its new name
+            sess["settings_dict"] = renamed(sess["settings_dict"])
         settings = []
         for name in ex.outcome_tables.settings_for(key):
             if name not in current:

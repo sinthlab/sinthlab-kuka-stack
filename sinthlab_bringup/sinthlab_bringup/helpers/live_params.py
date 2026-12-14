@@ -60,7 +60,7 @@ _SPEED = ["*.speed_scale"]
 
 # The quarter-ring colours.
 _RING = ["ring_cue.quarters", "ring_cue.colours.*",
-         "ring_cue.off_at"]            # when the go cue's light goes out: go | move | end (free-move tasks)
+         "ring_cue.off_at"]            # when the go light goes out: fixed at move, a standard cue (helpers/standard_cues.py)
 
 # Haptic guidance (actions/haptic_guidance.py): the rails' centre-out reach.
 _HAPTIC = ["haptic.*"]
@@ -69,6 +69,7 @@ _HAPTIC = ["haptic.*"]
 FREE_MOVE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     "session_sec",
     "response_timeout_sec",        # not moved in time -> the session ends, park
+    "wrong_timeout_sec",           # a choice task's time-out at park after a wrong choice (and its snatch)
     # After the outcome the arm holds this long, then parks, taking the apple from the hand (the snatch).
     "force_release.snatch_after_sec",
     # The feel of the admittance -- see free_move.yaml.
@@ -103,6 +104,7 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "quiet_gate.flash_sec": (0.05, 1.0),
     "move_to_park.early_touch_speed_scale": (0.25, 2.0),
     "response_timeout_sec": (2.0, 600.0),
+    "wrong_timeout_sec": (0.0, 60.0),
     "visual_cue.colours.*": (0, 255),
     # The ring's brightness: 0 = leave the board's own. Capped at 0.3, where colour cues start to exceed the
     # end effector's 5 V converter (end_effector_metro_code/code.py, POWER); Diagnostics can go higher.

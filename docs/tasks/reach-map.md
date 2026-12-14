@@ -22,12 +22,12 @@ A trial is one session. A "trial" row in `trials.csv` is one session; with `sess
 
 1. **Once per run:** the first move to park. The tare comes from the last **Calibrate** at this task's start pose ([the tare calibration](free-move.md#the-pre-task-calibration)), so the monkey can already be in. The SmartPad app hands over at this task's park (elbow positive, the **Park pose** dialog); if the arm's elbow bends the other way or is near straight, the first move is refused (**First move refused**): **Stop**, restart the app with Reach Map selected, **Start** ([Free Move, The trial](free-move.md#the-trial)).
 2. **Park, then the start** (`trial_start`, `at_start`, `fixture_active`), and the guarded quiet window (`quiet_window_sec`, 0.5 s; root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the session as `early_touch` (the early-touch tone, 220 Hz, and yellow flashes). The window needs valid readings and can stall, as in [Free Move](free-move.md#the-trial).
-3. **The go cue:** the whole ring green for 0.3 s (`cue_preview`), dark with the go tone (1500 Hz, 0.8 s; `cue_go`), then `armed`.
+3. **The go cue:** the whole ring green (`cue_preview`), the go tone (1500 Hz, 0.8 s; `cue_go`), then `armed`; the green stays lit until the arm has moved 1 cm (`cue_off`; `ring_cue.off_at: move`, as in every task but Foraging).
 4. **The session.** He moves the arm in the frontal plane, inside the box. Each movement (rest to rest, counted once it has gone `long_move.confirm_m`, 2 cm) is logged: `move_start`, `move_end`.
    - **Long moves:** a movement of at least `long_move.min_m` pays as it ends (`long_move`).
    - **New best:** a movement pays when its farthest point from the start beats its direction's best this run by `reach_map.margin_m` (1 cm), and is at least `reach_map.min_m` (3 cm) from the start (`new_best`, argument `deg=..;reach=..;prev=..`). The plane is split into `reach_map.sectors` directions (12, every 30°).
 
-   Either reward is the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s, at least `long_move.min_gap_sec` (1 s) apart. The tone and the ring come only with a reward that is given (not with `reward_pulse.enabled` off). The bests last the whole run (a new session keeps them), so on **New best** the rewards thin out as the edges stop moving.
+   Either reward is the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s, at least `long_move.min_gap_sec` (1 s) apart. The bests last the whole run (a new session keeps them), so on **New best** the rewards thin out as the edges stop moving.
 5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, in silence, and the arm parks at once, with no hold.
 6. **The end.** **Stop** or **Pause** ends the session at once and parks; **Stop** also cancels reward pulses not yet sent, **Pause** lets them finish. With `session_sec` above 0, the session ends as `session_end` (no juice in this task, so no tone and the ring dark): the arm holds `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then parks at the quick-retreat speed, taking the apple from his hand (`snatch`), and the next session starts.
 
@@ -41,9 +41,10 @@ The rewards come during the session (events `long_move` or `new_best`); the sess
 | `response_timeout` | Arm not moved more than `quiet_gate.move_m` within `response_timeout_sec` of the go | No | Silent; ring dark; parks at once, no hold | Failure |
 | `early_touch` | Hand on the apple in the quiet window | No | Early-touch tone (220 Hz); yellow flashes; quick park | Failure |
 | `smartpad_mismatch`, `go_cue_failed` | As in [Free Move](free-move.md#outcomes-and-reward), with "Z lock 2500, X/Y 1000, rot 120" | No | | Aborted |
-| `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | | Aborted |
+| `safety_trip` | A safety limit | No | | Aborted |
+| `stop_requested`, `paused` | **Stop** or **Pause** | No | | Completed once the session had its go cue; before it, the operator's |
 
-A run that ends with **Stop** is usually one session marked `stop_requested`: aborted in `trials.csv`, but its movements and rewards are all recorded.
+A run that ends with **Stop** is usually one session marked `stop_requested`. Since that is how a session with `session_sec` 0 ends, it counts as a completed session (Zach, 2026-12-07): its reaches and rewards are in the end-of-run summary, `sessions.csv` and the Run view. In `trials.csv` its outcome stays `stop_requested`.
 
 ## Variants
 
@@ -126,6 +127,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-11 (Zach, 2026-12-07): the go cue stays lit until the reach starts, in every task but Foraging (`ring_cue.off_at: move`, now a standard cue: fixed, and checked by CI in every task YAML), so a monkey who looked away still sees it and green comes to mean go. It used to go dark at the go tone here.
 - 2026-12-05 (Zach): the top bar reads as the steps of a session (Monkey, Set-up, Task, Reward), and the Reach Map moves from the task menu into the monkey's profile (**Profile…**): it is run once or twice per animal, not every day.
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
@@ -158,7 +160,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 57 live, 68 per-run |
+| Settings | 56 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -193,7 +195,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (57)</summary>
+<summary>All live settings (56)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -252,7 +254,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"go"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | all four quarters (ring quarters 0-3 = pixels 0-14, 15-29, 30-44, 45-59) |
 
 </details>
