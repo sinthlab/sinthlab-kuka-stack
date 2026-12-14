@@ -220,12 +220,13 @@ def test_the_settle_mode_goes_on_every_line(monkeypatch, env, sent):
     assert log.called == (env not in smartpad_sender.SETTLE_MODES)
 
 
-def test_the_app_settles_only_when_ros_did_not_leave_the_arm_commanded_at_the_park():
-    """SETTLE: the settling PTP depends on the commanded pose, which the app logs against the measured one; the
-    line's settle=ptp brings it back after every run. The harness (test_smartpad_app_sim) runs it."""
+def test_the_app_settles_after_a_run_only_when_the_dashboard_asks():
+    """SETTLE: after a run that ended at a park nothing moves; only the line's settle=ptp brings back the settling
+    PTP. The cabinet's commanded pose is not used: it follows the measured one once the session ends. The harness
+    (test_smartpad_app_sim) runs it."""
     end = JAVA[JAVA.index("String at = parkAt();"):JAVA.index("String park = nextTaskPark();")]
-    assert "if (!settledByRos(at)) {" in end and end.index("settledByRos") < end.index("ptpDeg(targetPark(at));")
-    assert "lbr_.getCommandedJointPosition()" in JAVA and "SETTLE_SKIP_DEG = 1.0;" in JAVA
+    assert "if (!holdWhereRunEnded(at)) {" in end and end.index("holdWhereRunEnded") < end.index("ptpDeg(targetPark(at));")
+    assert "getCommandedJointPosition" not in JAVA and "SETTLE_SKIP_DEG" not in JAVA
     assert f'SETTLE_PTP = "{smartpad_sender.SETTLE_MODES[1]}";' in JAVA
     assert 'settingsFields(line).get("settle")' in JAVA
 

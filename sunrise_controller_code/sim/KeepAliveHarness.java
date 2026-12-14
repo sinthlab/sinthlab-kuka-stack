@@ -129,7 +129,7 @@ public class KeepAliveHarness {
         try { app.run(); } catch (IllegalStateException e) { /* the harness's end */ }
         System.out.println("     " + snaps);
         List<String> ptps = ptps();
-        check(ptps.size() == 1, "only the start-up PTP: ROS left the arm commanded at the park it ended at (SETTLE)");
+        check(ptps.size() == 1, "only the start-up PTP: nothing moves after a run that ended at a park (SETTLE)");
         check(last("ptp") < first("hold"), "nothing moves after the run");
         check(first("dialog") < 0, "no dialog");
         check("elbow_neg".equals(field(report(), "park")), "the report says elbow_neg");
@@ -179,42 +179,48 @@ public class KeepAliveHarness {
         set("listening_", false);
         call("closeListenSocket");
 
-        // 6. SETTLE: ROS's last command was the park, the arm sagged off it. No move after the run.
+        // 6. SETTLE: the run ends with the arm sagged off the park. No move after the run.
         final double[] SAG = { 0.0, 3.0, 0.0, -2.0, 0.0, 1.0, 0.0 };
-        System.out.println("6. Run ends with ROS's command at the park and the arm sagged 3 deg off it");
+        System.out.println("6. Run ends with the arm sagged 3 deg off the park");
         fresh(1);
-        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, SAG)); Sim.commandedRad = rad(plus(POS, new double[] { 0.3, 0, 0, -0.4, 0, 0, 0 })); });
+        oneRun(POS, () -> Sim.jointsRad = rad(plus(POS, SAG)));
         System.out.println("     " + snaps);
-        check(ptps().size() == 1 && last("ptp") < first("hold"), "no settling PTP (it would stop: the arm is off its commanded pose)");
+        check(ptps().size() == 1 && last("ptp") < first("hold"), "no settling PTP (it could stop for Start)");
         boolean parked = false; for (int i = first("hold"); i < snaps.size(); i++) parked |= snaps.get(i).contains("| parking");
         check(!parked, "the report never says parking after the run");
         check(first("dialog") < 0, "no dialog");
         check("waiting".equals(field(report(), "state")) || "running".equals(field(report(), "state")), "back to waiting for ROS");
+        check("elbow_pos".equals(field(report(), "park")), "still holding the elbow-positive park");
 
-        // 7. ROS stopped short of the park (its command 2 deg off on A1): one settling PTP onto the park, as before.
-        System.out.println("7. Run ends with ROS's command 2 deg off the park");
+        // 7. ROS stopped short of the park (4 deg on A1, the commanded pose equal to the measured one, as on the
+        // cabinet once the session ends): no move either; ROS's first move of the next run parks it.
+        System.out.println("7. Run ends 4 deg off the park, commanded = measured");
         fresh(1);
-        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, SAG)); Sim.commandedRad = rad(plus(POS, new double[] { 2.0, 0, 0, 0, 0, 0, 0 })); });
-        check(ptps().size() == 2 && last("ptp") > first("hold") && ptps().get(1).startsWith("ptp [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]"),
-              "one settling PTP onto the elbow-positive park");
-        check(snaps.get(last("ptp")).endsWith("parking elbow_pos"), "parking during it");
+        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, new double[] { 4.0, 0, 0, 0, 0, 0, 0 })); Sim.commandedRad = Sim.jointsRad; });
+        check(ptps().size() == 1 && first("dialog") < 0, "no settling PTP, no dialog");
 
         // 8. The dashboard asks for the settling PTP every time (settle=ptp, KUKA_SMARTPAD_SETTLE).
         System.out.println("8. settle=ptp on the dashboard's line");
         fresh(1);
         line(";park=elbow_pos;settle=ptp");
-        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, SAG)); Sim.commandedRad = rad(POS); });
-        check(ptps().size() == 2 && last("ptp") > first("hold"), "a settling PTP although ROS left the arm commanded at the park");
+        oneRun(POS, () -> Sim.jointsRad = rad(plus(POS, SAG)));
+        check(ptps().size() == 2 && last("ptp") > first("hold") && ptps().get(1).startsWith("ptp [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]"),
+              "one settling PTP onto the elbow-positive park");
+        check(snaps.get(last("ptp")).endsWith("parking elbow_pos"), "parking during it");
         fresh(1);
         line(";park=elbow_pos;settle=skip");
-        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, SAG)); Sim.commandedRad = rad(POS); });
+        oneRun(POS, () -> Sim.jointsRad = rad(plus(POS, SAG)));
         check(ptps().size() == 1, "settle=skip: none");
 
-        // 9. The commanded pose cannot be read: settle with a PTP, as before.
-        System.out.println("9. Commanded pose unreadable");
+        // 9. PARK_TOL_DEG is the edge: just inside, hold; just outside, away from park (ask, nothing moves first).
+        System.out.println("9. Run ends 4.9 / 5.1 deg off the park");
         fresh(1);
-        oneRun(POS, () -> { Sim.jointsRad = rad(plus(POS, SAG)); Sim.commandedFails = true; });
-        check(ptps().size() == 2 && last("ptp") > first("hold"), "one settling PTP");
+        oneRun(POS, () -> Sim.jointsRad = rad(plus(POS, new double[] { 0, 0, 0, 0, 0, 0, 4.9 })));
+        check(ptps().size() == 1 && first("dialog") < 0, "4.9 deg: held, nothing moves");
+        fresh(1);
+        answers.add(1);                                     // End app
+        oneRun(POS, () -> Sim.jointsRad = rad(plus(POS, new double[] { 0, 0, 0, 0, 0, 0, 5.1 })));
+        check(ptps().size() == 1 && dialogs.size() == 1 && dialogs.get(0).contains("away from park"), "5.1 deg: asked, nothing moved");
 
         // 10. A PTP that stands still (the cabinet waits for Start) is reported as paused, with the mode.
         System.out.println("10. Paused move in the report");

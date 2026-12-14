@@ -61,7 +61,7 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  *      straight elbow (A4 = 0).
  *   3. Hold the pose in Cartesian impedance with the FRI overlay; ROS moves the equilibrium.
  *   4. When the run ends (ROS goes away: the dashboard's Stop parks the arm first, then ends the launch)
- *      with the arm at a park, hold that park and wait for the next run (SETTLE below: usually no move).
+ *      with the arm at a park, hold that park and wait for the next run (SETTLE below: no move).
  *      Started ONCE PER SESSION on the SmartPad; each dashboard Start just reconnects.
  *
  * KEPT ALIVE ACROSS RUNS (see KEEP_ALIVE below). Between runs the arm holds the park the run ended at, out of
@@ -101,19 +101,18 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * in either order. The dashboard's values live in each task's YAML (smartpad.*; the park follows the sign
  * of A4 in move_to_park.target_joint_position).
  *
- * SETTLE. During a run the arm sits where the impedance spring balances it, a little off the pose ROS commands
- * (the sag: gravity-compensation residual, the elbow's null-space spring). The cabinet plans the next motion
- * from the COMMANDED pose, and a position-controlled motion that starts with the arm off it stops with "Motion
- * Paused, One or more robots are not on the planned path" until Start is pressed (and the enabling switch held,
- * in T1/T2), then puts the arm back on the commanded pose first (KUKA: "always repositioned to the command
- * position"). Seen on the rig 2026-12-07 and 12-11 in AUT after every kind of run, so a PTP onto the park after
- * each run stopped every time. So when ROS's last command was the park (every joint within SETTLE_SKIP_DEG), the
- * app moves nothing: the next run's hold starts from that same commanded park. Otherwise (ROS stopped elsewhere,
- * or the commanded pose cannot be read) it settles with one short PTP onto the park, as before. The dashboard's
- * line can ask for that PTP every time ("settle=ptp", KUKA_SMARTPAD_SETTLE on the dashboard), in case the
- * cabinet also stops the next run's hold. Each run end logs the largest gap between the commanded and measured
- * joints. Any move of the app's own that stands still for PAUSE_AFTER_MS is reported as paused ("paused"), with
- * the operating mode ("mode"), so the dashboard can say to press Start.
+ * SETTLE. After a run that ends within PARK_TOL_DEG of the park, the app moves nothing: the arm stays where the
+ * run left it (the impedance sag, a degree or so), and the next run's first move (ROS's, to the park from wherever
+ * the arm is) puts it back on the park exactly. Any position-controlled PTP right after a run could stop with
+ * "Motion Paused, One or more robots are not on the planned path" until Start is pressed (and the enabling switch
+ * held, in T1/T2): on the rig in AUT (2026-12-07, 12-11, 12-14) a settling PTP of 1 to 4 deg paused after most
+ * runs, even a 1.1 deg one, so the only way round it is not to move. The cabinet's commanded pose says nothing
+ * about where ROS left the arm: once the FRI session ends it follows the measured pose (within 0.06 deg at every
+ * run end on the rig, while ROS had commanded the park itself). The dashboard's line can ask for a settling PTP
+ * after every run ("settle=ptp", KUKA_SMARTPAD_SETTLE on the dashboard), in case the next run's hold turns out to
+ * need the exact park. Each run end logs how far the arm is from the park. Any move of the app's own that stands
+ * still for PAUSE_AFTER_MS is reported as paused ("paused"), with the operating mode ("mode"), so the dashboard
+ * can say to press Start.
  *
  * CANCEL: every set-up question has a "Cancel" choice, which ends the app before anything moves. Once
  * running, between runs too, the app is ended with the SmartPAD's own stop (or End app in a dialog).
@@ -294,8 +293,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     private static final double[] ZERO_POSE_DEG = { 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0 };
     private static final double STARTUP_VEL_REL = 0.2;   // PTP speed, fraction of the joint limits
 
-    // SETTLE (class doc). ROS's last command this close to the park on every joint [deg]: no settling move.
-    private static final double SETTLE_SKIP_DEG = 1.0;
+    // SETTLE (class doc).
     private static final String SETTLE_PTP = "ptp";        // the dashboard's "settle=ptp": settle with a PTP every time
     // A move of the app's own that has run this long and moved less than STILL_DEG on every joint over the last
     // report period is reported as paused. A PTP at STARTUP_VEL_REL moves tens of degrees a second.
@@ -683,16 +681,6 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         }
     }
 
-    /** The commanded joint position (degrees): where the cabinet plans the next motion from; null if unreadable. */
-    private double[] commandedDeg() {
-        try {
-            return degrees(lbr_.getCommandedJointPosition());
-        } catch (Exception e) {
-            getLogger().warn("Cannot read the commanded joint position (" + e + ").");
-            return null;
-        }
-    }
-
     private static double[] degrees(JointPosition q) {
         double[] d = new double[7];
         for (int i = 0; i < d.length; i++) {
@@ -735,31 +723,19 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     }
 
     /**
-     * After a run that ended at the `park` park (SETTLE): true if no settling move is needed, because ROS's last
-     * command was that park. Logs the gap between the commanded and measured joints either way.
+     * After a run that ended at the `park` park, within PARK_TOL_DEG (SETTLE): true to hold the arm where the run left
+     * it, false for a settling PTP (only when the dashboard's line says settle=ptp). Logs how far the arm is from it.
      */
-    private boolean settledByRos(String park) {
-        double[] cmd = commandedDeg();
+    private boolean holdWhereRunEnded(String park) {
         double[] now = degrees(lbr_.getCurrentJointPosition());
         double[] pose = targetPark(park);
-        if (cmd == null) {
-            getLogger().info("Run " + runs_ + " ended at the " + park + " park; the commanded pose is unknown, so one "
-                             + "settling PTP.");
-            return false;
-        }
-        double off = maxGapDeg(cmd, pose);
-        getLogger().info(String.format(Locale.ROOT, "Run %d ended at the %s park: measured %.2f deg from the commanded "
-                         + "pose (A%d), commanded %.2f deg from the park (A%d).", runs_, park, maxGapDeg(now, cmd),
-                         maxGapJoint(now, cmd), off, maxGapJoint(cmd, pose)));
+        getLogger().info(String.format(Locale.ROOT, "Run %d ended %.2f deg from the %s park (A%d).", runs_,
+                         maxGapDeg(now, pose), park, maxGapJoint(now, pose)));
         if (SETTLE_PTP.equals(settleMode())) {
             getLogger().info("The dashboard asks for a settling PTP after every run (settle=ptp).");
             return false;
         }
-        if (off > SETTLE_SKIP_DEG) {
-            getLogger().info("ROS did not leave the arm commanded at the park: one settling PTP.");
-            return false;
-        }
-        getLogger().info("ROS left the arm commanded at the park: no settling move.");
+        getLogger().info("Holding the arm where the run left it: no settling move (ROS's first move parks it).");
         return true;
     }
 
@@ -1290,14 +1266,14 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             if (at != null) {
                 // Hold the park the run ended at (KEEP_ALIVE), never cross to the other one without a person: if
                 // that is not the app's park (a run from a terminal, a YAML with the other park), the app takes
-                // it as its park, and a Start for the other park asks first (Use). At most one short PTP onto the
-                // same park runs here, with no prompt, and none if ROS left it commanded there (SETTLE).
+                // it as its park, and a Start for the other park asks first (Use). Nothing moves here, unless the
+                // dashboard asks for a settling PTP onto the same park (settle=ptp; SETTLE).
                 if (!at.equals(park_token_)) {
                     getLogger().info("Run " + runs_ + " ended at the " + at + " park, not the app's " + park_token_
                                      + ": holding it. A Start for the other park asks on the SmartPad first.");
                     setPark(at);
                 }
-                if (!settledByRos(at)) {
+                if (!holdWhereRunEnded(at)) {
                     state_ = "parking";
                     ptpDeg(targetPark(at));
                 }
