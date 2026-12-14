@@ -27,7 +27,7 @@ A trial is one session. A "trial" row in `trials.csv` is one session; with `sess
    - **Long moves:** a movement of at least `long_move.min_m` pays as it ends (`long_move`).
    - **New best:** a movement pays when its farthest point from the start beats its direction's best this run by `reach_map.margin_m` (1 cm), and is at least `reach_map.min_m` (3 cm) from the start (`new_best`, argument `deg=..;reach=..;prev=..`). The plane is split into `reach_map.sectors` directions (12, every 30°).
 
-   Either reward is the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s, at least `long_move.min_gap_sec` (1 s) apart. The tone and the ring come only with a reward that is given (not with `reward_pulse.enabled` off). The bests last the whole run (a new session keeps them), so on **New best** the rewards thin out as the edges stop moving.
+   Either reward is the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s, at least `long_move.min_gap_sec` (1 s) apart. The bests last the whole run (a new session keeps them), so on **New best** the rewards thin out as the edges stop moving.
 5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, in silence, and the arm parks at once, with no hold.
 6. **The end.** **Stop** or **Pause** ends the session at once and parks; **Stop** also cancels reward pulses not yet sent, **Pause** lets them finish. With `session_sec` above 0, the session ends as `session_end` (no juice in this task, so no tone and the ring dark): the arm holds `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then parks at the quick-retreat speed, taking the apple from his hand (`snatch`), and the next session starts.
 
@@ -41,9 +41,10 @@ The rewards come during the session (events `long_move` or `new_best`); the sess
 | `response_timeout` | Arm not moved more than `quiet_gate.move_m` within `response_timeout_sec` of the go | No | Silent; ring dark; parks at once, no hold | Failure |
 | `early_touch` | Hand on the apple in the quiet window | No | Early-touch tone (220 Hz); yellow flashes; quick park | Failure |
 | `smartpad_mismatch`, `go_cue_failed` | As in [Free Move](free-move.md#outcomes-and-reward), with "Z lock 2500, X/Y 1000, rot 120" | No | | Aborted |
-| `safety_trip`, `stop_requested`, `paused` | A safety limit, **Stop** or **Pause** | No | | Aborted |
+| `safety_trip` | A safety limit | No | | Aborted |
+| `stop_requested`, `paused` | **Stop** or **Pause** | No | | Completed once the session had its go cue; before it, the operator's |
 
-A run that ends with **Stop** is usually one session marked `stop_requested`: aborted in `trials.csv`, but its movements and rewards are all recorded.
+A run that ends with **Stop** is usually one session marked `stop_requested`. Since that is how a session with `session_sec` 0 ends, it counts as a completed session (Zach, 2026-12-07): its reaches and rewards are in the end-of-run summary, `sessions.csv` and the Run view. In `trials.csv` its outcome stays `stop_requested`.
 
 ## Variants
 
