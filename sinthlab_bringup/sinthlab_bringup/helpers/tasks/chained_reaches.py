@@ -1,7 +1,7 @@
 """Chained Reaches: two cued reaches per trial, linked at a right angle, the second cue lit at the corner
 (helpers/chain_reach.py). The step between Cued Reaches and the Maze: the tabs go from a felt L, through a felt T (the
 maze's T junction, cued), to free in the plane. It starts where Cued Reaches Free does."""
-from sinthlab_bringup.helpers.tasks.base import Average, Fraction, TaskSpec, scored, yes
+from sinthlab_bringup.helpers.tasks.base import Average, ELASTIC, Fraction, TaskSpec, scored, yes
 
 
 def _check(values, subject):
@@ -16,7 +16,7 @@ TASKS = [
         paradigms=(("felt_l", "Felt L"), ("felt_t_retry", "Felt T, can correct"), ("felt_t", "Felt T, one choice"),
                    ("free", "Free")), paradigm_param="chain.mode",
         task_settings=("chain.first", "chain.leg_m", "chain.corner_radius_m", "chain.end_tol_m", "chain.cone_deg",
-                       "ring_cue.off_at", "force_release.snatch_after_sec"),
+                       "ring_cue.off_at", "force_release.snatch_after_sec") + ELASTIC,
         # The track (felt L, felt T, free), the directions and the legs are all live (actions/chain_reach.py checks
         # every change against the box); rail_axis and the box are per-run.
         live=("chain.*",),

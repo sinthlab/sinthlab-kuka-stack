@@ -68,7 +68,7 @@ The rail ends come from the monkey's profile (**Left**, **Right**, **Down**, **U
 | **Cued, can correct** (`retry`) | Cued end's quarter | Open | `wrong_end`, nothing else; he can go on to the cued end | The first step with both directions open |
 | **Cued, one choice** (`cued`) | Cued end's quarter | Open | `reach_wrong`: no juice, parks at once | A real choice |
 
-The ends are named by where they are, seen from the front of the arm: left / right on the horizontal rail, down / up on the vertical one. The ring quarters face up (0), right (1), down (2) and left (3) at the start poses ([The rails and the ring](#the-rails-and-the-ring)).
+The ends are named by where they are, seen from the front of the arm: left / right on the horizontal rail, down / up on the vertical one. The ring quarters face up (0), right (1), down (2) and left (3) at the start poses ([The rails and the ring](#the-rails-and-the-ring)); all four light on the current ring.
 
 ### The rails and the ring
 
@@ -84,6 +84,16 @@ The ends are named by where they are, seen from the front of the arm: left / rig
 | 3 | 45 to 59 (46 to 60) | Left | Horizontal's left end (`rail_min_m`, −Y) | `ring_cue.quarter_of.left: 3` |
 
 The ring turns with A7, so the map holds for the start poses' A7 (2 deg). Every task that lights a direction (the rails, Free, Chained Reaches and the Color Rule) reads this one map, `ring_cue.quarter_of` (per-run, `helpers/ring_map.py`). It is written once in `sinthlab_bringup/config_source/shared.yaml`: if the ring is remounted, change it there and run `build.py`, and every task's cue moves with it. The quarter cues go out on whichever path `visual_cue.trigger` selects: `/segments` over Wi-Fi, or `SEG` over the serial link.
+
+### The hard end
+
+On a rail, one end can be harder to reach than the other (`hard_end.*`, Horizontal, Vertical and Rails; off by default, live from the next trial). The elastic ([The elastic](free-move.md#the-elastic)) then pulls the apple back toward the start with a stiffness per side of the rail: `hard_end.stiffness_n_per_m` (100 N/m: holding the apple 13 cm out takes 13 N) on the hard end's side, and on the easy end's side the elastic's own stiffness (`free_move.spring.stiffness_n_per_m` when the elastic is on, else nothing). With **Either end** it is a choice between an easy and a hard reach; on the cued tabs, a cued reach that is easy or hard. It only resists: with the elastic off, a let-go apple stays where it is, and with it on it comes back at the elastic's `return_speed_mps` at most.
+
+- **Blocks.** The hard end moves to the other end every `hard_end.block_trials` (20) trials, with nothing to tell the animal. A very long block (up to 10000) keeps it at one end for the whole run. `hard_end.first` (YAML, `random` by default, or an end's name) sets the end of block 1; turning the hard end on starts block 1 again. A trial counts toward its block when its go cue is drawn, whatever its outcome.
+- **Felt or cued.** `hard_end.cue` off (default): the ring is as without it, so the hard end is felt only. On: at the go cue the hard end's quarter lights in `ring_cue.colours.hard` (magenta) instead of green, and the easy end's stays green. With **Either end** both quarters light, so the colour shows which end is hard; on a cued tab only the cued end lights, so it is magenta when the cued reach is the hard one. Not with the Color Rule, whose ring is all one colour.
+- **Switchable rails.** The ends are kept by side (left = down, right = up), so a `rails.axis` change keeps the block going.
+
+`hard_end` in the sidecar records each trial's hard end, block, trial in the block, both stiffnesses and whether it was cued; `spring` records the stiffness on each side (`ends_n_per_m`). Nothing is marked when the hard end moves.
 
 ### Rails (switchable)
 
@@ -123,6 +133,8 @@ A jump comes before he holds the apple, so it drives the admittance's equilibriu
 - `response_timeout_sec` (30 s): the Free YAML suggests shortening it over training, toward 1 s.
 - `ring_cue.off_at`: `move` keeps the cue in view for a monkey slow to start; `end` keeps it lit until the outcome, useful in **Cued, can correct**, where the cue still matters after a wrong end.
 - **Free:** `free_reach.distance_m`, `cone_deg` (15°, narrower is harder), `directions`, the cue delay, and `perturb.kind` / `probability`. A lower profile damping makes the same bump move the apple further.
+- **Elastic** (`free_move.spring.enabled`, `stiffness_n_per_m`, off): harder to push the farther the apple is from the start, along the rail (Free: in the box, toward where a jump put it); see [The elastic](free-move.md#the-elastic).
+- **Hard end** (rails: `hard_end.enabled`, `stiffness_n_per_m`, `block_trials`, `cue`, off): one end of the rail stiffer than the other, swapped between blocks, felt only or cued by the ring; see [The hard end](#the-hard-end).
 
 **Live, during a run**
 
@@ -183,7 +195,7 @@ Seen so far (the first session with a monkey, by 2026-11-25): the arm crept alon
 
 **Per sample:** the free-move tasks' six columns (`eq_dx`..`eq_dz`, the equilibrium from the start; `f_adm_x`..`f_adm_z`, the force that moved it). Every variant also records the apple's force sensor (`fsr_raw`, `fsr_t_ms`, `fsr_age_ms`, `haptic_pct`; `end_effector.fsr_rate_hz`).
 
-**Sidecar:** `tare` (the trial's quiet-window reading and the calibration it was checked against) and `moves` in every variant; in Free, `free_reach` (cue, direction, perturbation, angle, depth rule, block, cue delay) and `free_reach_result` (whether it was delivered, the force, the depth part and its basis, the crossing angle and error).
+**Sidecar:** `tare` (the trial's quiet-window reading and the calibration it was checked against) and `moves` in every variant; on the rails with the hard end on, `hard_end` ([The hard end](#the-hard-end)); in Free, `free_reach` (cue, direction, perturbation, angle, depth rule, block, cue delay) and `free_reach_result` (whether it was delivered, the force, the depth part and its basis, the crossing angle and error).
 
 **Learning measures:** rails, `first_correct` per trial and `pct_right` per session (on the cued tabs, the first end reached was the goal, before any correction); `chosen_end` and `rail` for side bias (`pct_left`, `pct_up`). Free, `correct`, and per session (Cued tab) `pct_right_standard` against `pct_right_perturbed`, and `median_grip_s`. The columns are listed in the reference below.
 
@@ -235,7 +247,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 55 live, 67 per-run |
+| Settings | 64 live, 67 per-run |
 
 #### On the front page (Task tab)
 
@@ -246,6 +258,12 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Time-out after a wrong choice [s] | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | Live | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
 | Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
+| Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
+| Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
+| Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
+| Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 
 #### From the monkey's profile
 
@@ -272,7 +290,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Right (`reach.right_m`) | `free_move.rail_max_m` | `0.15` | Per-run |
 
 <details>
-<summary>All live settings (55)</summary>
+<summary>All live settings (64)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -293,6 +311,11 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.max_repeats` | `3` | 0 – 20 | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
+| `hard_end.enabled` | `false` |  | on = one end hard, from the next trial (turning it on starts block 1) |
+| `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
+| `hard_end.block_trials` | `20` | 1 – 10000 | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
+| `hard_end.first` | `"random"` | `random` · `left` · `right` · `down` · `up` | the hard end in block 1: random \| left / right |
+| `hard_end.cue` | `false` |  | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -308,6 +331,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
+| `free_move.spring.enabled` | `false` |  | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand; in plain rail sessions this is the initial movement deadline |
@@ -331,6 +357,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
 | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[1, 3]` | 0 – 3 | the right and left quarters, 0-3 |
+| `ring_cue.colours.hard` | `[255, 0, 255, 0]` | 0 – 255 | the hard end's quarter at the go cue, with hard_end.cue on -- magenta |
 
 </details>
 
@@ -441,7 +468,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 55 live, 67 per-run |
+| Settings | 64 live, 67 per-run |
 
 #### On the front page (Task tab)
 
@@ -452,6 +479,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Time-out after a wrong choice [s] | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | Live | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
 | Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
+| Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
+| Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
+| Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
+| Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 
 #### From the monkey's profile
 
@@ -478,7 +511,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Up (`reach.up_m`) | `free_move.rail_max_m` | `0.07` | Per-run |
 
 <details>
-<summary>All live settings (55)</summary>
+<summary>All live settings (64)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -499,6 +532,11 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.max_repeats` | `3` | 0 – 20 | restricted / cued: at most this many trials in a row to the same end (0 = no cap) *Only in: Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
+| `hard_end.enabled` | `false` |  | on = one end hard, from the next trial (turning it on starts block 1) |
+| `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
+| `hard_end.block_trials` | `20` | 1 – 10000 | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
+| `hard_end.first` | `"random"` | `random` · `left` · `right` · `down` · `up` | the hard end in block 1: random \| down / up |
+| `hard_end.cue` | `false` |  | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -514,6 +552,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
+| `free_move.spring.enabled` | `false` |  | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand; in plain rail sessions this is the initial movement deadline |
@@ -537,6 +578,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
 | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 2]` | 0 – 3 | the up and down quarters, 0-3 |
+| `ring_cue.colours.hard` | `[255, 0, 255, 0]` | 0 – 255 | the hard end's quarter at the go cue, with hard_end.cue on -- magenta |
 
 </details>
 
@@ -647,7 +689,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 56 live, 69 per-run |
+| Settings | 65 live, 69 per-run |
 
 #### On the front page (Task tab)
 
@@ -659,6 +701,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Time-out after a wrong choice [s] | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | Live | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
 | Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
+| Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
+| Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
+| Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
+| Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 
 #### From the monkey's profile
 
@@ -687,7 +735,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Up (`reach.up_m`) | `rails.up_m` | `0.07` | Per-run |
 
 <details>
-<summary>All live settings (56)</summary>
+<summary>All live settings (65)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -709,6 +757,11 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
 | `centre_out.wrong_timeout_sec` | `0.0` | 0 – 60 | cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s] *Only in: Cued, one choice.* |
 | `rails.axis` | `"horizontal"` | `horizontal` · `vertical` | horizontal \| vertical: the rail in force (live, from the next trial; no restart) |
+| `hard_end.enabled` | `false` |  | on = one end hard, from the next trial (turning it on starts block 1) |
+| `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
+| `hard_end.block_trials` | `20` | 1 – 10000 | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
+| `hard_end.first` | `"random"` | `random` · `left` · `right` · `down` · `up` | the hard end in block 1: random \| left / right on the horizontal rail, down / up on the vertical one (left = down, right = up) |
+| `hard_end.cue` | `false` |  | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -724,6 +777,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
+| `free_move.spring.enabled` | `false` |  | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand; in plain rail sessions this is the initial movement deadline |
@@ -747,6 +803,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
 | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | every quarter (the centre-out cue lights only the cued end's), 0-3 |
+| `ring_cue.colours.hard` | `[255, 0, 255, 0]` | 0 – 255 | the hard end's quarter at the go cue, with hard_end.cue on -- magenta |
 
 </details>
 
@@ -860,7 +917,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 70 live, 72 per-run |
+| Settings | 73 live, 72 per-run |
 
 #### On the front page (Task tab)
 
@@ -885,6 +942,8 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Bump depth vs his movement | `perturb.bump_depth_rules` | `["against", "with"]` |  | Live | against \| with (his depth movement at the onset) \| toward \| away (fixed) *Only in: Cued.* |
 | Go cue light goes out at | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | Live | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
+| Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
 
 #### From the monkey's profile
 
@@ -909,7 +968,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (70)</summary>
+<summary>All live settings (73)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -965,6 +1024,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
+| `free_move.spring.enabled` | `false` |  | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | longest time from the go to the end of the reach [s]; shorten over training, toward 1 s |

@@ -10,9 +10,12 @@
                          facing him scored, with jump and bump perturbations (actions/free_reach.py). It starts where
                          N-Choice and Vertical do.
 
+The rails' hard end (hard_end.*, helpers/hard_end.py): one end of the rail stiffer than the other (the elastic, per
+side), swapped between blocks with no signal, felt only or cued by the ring.
+
 This file also owns the centre-out reach's settings (centre_out.*), which the Color Rule reuses.
 """
-from sinthlab_bringup.helpers.tasks.base import Average, Card, Fraction, TaskSpec, scored, yes
+from sinthlab_bringup.helpers.tasks.base import Average, Card, ELASTIC, Fraction, TaskSpec, scored, yes
 
 CARD = Card("cued_reach", "Cued Reaches", "One reach per trial: along a rail, or free in 3-D with jumps and bumps.",
             docs="cued-reaches")
@@ -23,7 +26,9 @@ CARD = Card("cued_reach", "Cued Reaches", "One reach per trial: along a rail, or
 _CENTRE_OUT = (("either", "Either end"), ("restricted", "Restricted cued"), ("retry", "Cued, can correct"),
                ("cued", "Cued, one choice"))
 _CUED_TASK = ("centre_out.max_repeats", "centre_out.end_tol_m", "centre_out.wrong_timeout_sec",
-              "ring_cue.off_at", "force_release.snatch_after_sec")
+              "ring_cue.off_at", "force_release.snatch_after_sec") + ELASTIC
+# The rails' hard end (helpers/hard_end.py); hard_end.first stays in the YAML (random by default).
+_HARD_END = ("hard_end.enabled", "hard_end.stiffness_n_per_m", "hard_end.block_trials", "hard_end.cue")
 
 
 def _free_check(values, subject):
@@ -52,7 +57,7 @@ def _rail(key, variant, rails, extra_settings=(), extra_live=()):
     own = len(rails) == 1
     return TaskSpec(key=key, label=f"Cued Reaches · {variant}", group="cued_reaching", summary=CARD.summary,
                     card=CARD.key, variant=variant, paradigms=_CENTRE_OUT, paradigm_param="centre_out.target",
-                    task_settings=extra_settings + _CUED_TASK, live=("centre_out.*",) + extra_live,
+                    task_settings=extra_settings + _CUED_TASK + _HARD_END, live=("centre_out.*", "hard_end.*") + extra_live,
                     correct=_RAIL_CORRECT, outcomes=("reach", "reach_wrong"), steps=("reach",), live_view="rail",
                     stats=tuple(_side_bias(rail, {"horizontal": "left", "vertical": "up"}[rail], own) for rail in rails))
 
@@ -79,7 +84,7 @@ TASKS = [
                        "perturb.probability", "perturb.jump_m", "perturb.jump_angles_deg",
                        "perturb.jump_delay_min_sec", "perturb.jump_delay_max_sec", "perturb.bump_force_n",
                        "perturb.bump_sec", "perturb.bump_angles_deg", "perturb.bump_at_m", "perturb.bump_depth_force_n",
-                       "perturb.bump_depth_rules", "ring_cue.off_at", "force_release.snatch_after_sec"),
+                       "perturb.bump_depth_rules", "ring_cue.off_at", "force_release.snatch_after_sec") + ELASTIC,
         # The cue, the reach, the perturbations and the grip are all live (actions/free_reach.py checks every change
         # against the box); rail_axis and the box are per-run.
         live=("free_reach.*", "perturb.*", "grip.*"),
@@ -107,7 +112,7 @@ TASKS = [
     ),
 ]
 
-OWNS = ("centre_out.*", "rails.*", "free_reach.*", "perturb.*", "grip.*")
+OWNS = ("centre_out.*", "rails.*", "hard_end.*", "free_reach.*", "perturb.*", "grip.*")
 
 LABELS = {
     "centre_out.max_repeats": "Max repeats at the same end",
@@ -115,6 +120,11 @@ LABELS = {
     "centre_out.wrong_timeout_sec": "Time-out after a wrong choice [s]",
     "centre_out.free_reach_m": "No-rail choice distance [m]",
     "centre_out.target": "Goal end (tab)",
+    "hard_end.enabled": "Hard end: one end stiffer",
+    "hard_end.stiffness_n_per_m": "Hard end stiffness [N/m]",
+    "hard_end.block_trials": "Hard end swaps every [trials]",
+    "hard_end.first": "Hard end in block 1",
+    "hard_end.cue": "Cue the hard end (ring colour)",
     "rails.axis": "Rail",
     "rails.left_m": "Horizontal rail, left end [m]",
     "rails.right_m": "Horizontal rail, right end [m]",
@@ -149,6 +159,9 @@ LIMITS = {
     # Cued: at most this many trials in a row to the same end (0 = no cap).
     "centre_out.max_repeats": (0, 20),
     "centre_out.wrong_timeout_sec": (0.0, 60.0),
+    # The hard end's side of the rail: the elastic's range (admittance_step.SPRING_MAX_N_PER_M); its block, in trials.
+    "hard_end.stiffness_n_per_m": (0.0, 400.0),
+    "hard_end.block_trials": (1, 10000),
     # The switchable rails' ends, from the start (the vertical one is limited upward by reach).
     "rails.left_m": (0.02, 0.30),
     "rails.right_m": (0.02, 0.30),
@@ -181,12 +194,15 @@ CHOICES = {
     # helpers/reach_targets.modes_for: either | cued | an end's name. The node refuses an end its rail
     # does not have (left / right on the vertical rail, down / up on the horizontal one).
     "centre_out.target": ["either", "restricted", "retry", "cued", "rule"],   # helpers/reach_targets.modes_for
+    "hard_end.first": ["random", "left", "right", "down", "up"],   # helpers/hard_end.FIRST; the node refuses another rail's
     "free_reach.cue": ["either", "cued"],                     # helpers/free_reach.CUES
     "perturb.kind": ["none", "jump", "bump"],                 # helpers/free_reach.PERTURBS
 }
 
 STEPS = {
     "centre_out.max_repeats": 1,
+    "hard_end.stiffness_n_per_m": 10,
+    "hard_end.block_trials": 1,
 }
 
 PARADIGM_ONLY = {
