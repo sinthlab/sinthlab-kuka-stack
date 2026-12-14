@@ -418,3 +418,22 @@ def test_pause_while_forage_rewards_drain_keeps_one_trial_loop(monkeypatch, then
         run.run_until(lambda: run.trial() >= paused_in + 2, 200)
         run.run_for(3.0)
     _check_one_trial_loop(run)
+
+
+def test_n_choice_reports_each_ends_probability_for_the_live_view(monkeypatch):
+    """Rig results 2026-12-14: the live view labels each ray's end with its reward probability. The node's status
+    carries the bandit's probabilities now (reward_p): through a trial's go, those its choice is drawn with (the
+    sidecar's n_choice.p); from the choice on, the next trial's. A task without probabilities reports none."""
+    run = Run(monkeypatch, "n_choice")
+    run.sim.hand = reach_hand("n_choice")
+    p = lambda k: {d: round(v, 3) for d, v in run.meta(k)["n_choice"]["p"].items()}   # noqa: E731
+    run.until_marked("armed", trial=1)
+    assert run.status()["reward_p"] == p(1)
+    run.run_until(lambda: run.marked("choice", 1) or run.marked("choice_unrewarded", 1), 60)
+    after = run.status()["reward_p"]
+    assert after != p(1)                            # the choice depleted its end at once
+    run.until_marked("armed", trial=2)
+    assert run.status()["reward_p"] == p(2) == after
+    other = Run(monkeypatch, "move_rails")
+    other.until_marked("armed", trial=1)
+    assert other.status()["reward_p"] is None

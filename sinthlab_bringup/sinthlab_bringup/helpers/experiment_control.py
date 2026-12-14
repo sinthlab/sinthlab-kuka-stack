@@ -151,6 +151,7 @@ class ExperimentControl:
         self._nsp = NspPulser(self._log)
         self._read_nsp()
         self._smartpad = SmartPadLink.get(self._log)    # what the SmartPad app reports it runs with
+        self._reward_p_fn: Optional[Callable[[], Optional[dict]]] = None   # set_reward_p_source
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                              reliability=ReliabilityPolicy.RELIABLE)
@@ -163,6 +164,12 @@ class ExperimentControl:
         self._publish()
 
     # ------------------------------------------------------------------ orchestrator API
+
+    def set_reward_p_source(self, fn: Callable[[], Optional[dict]]) -> None:
+        """Where the status' reward_p comes from: each option's reward probability now (N-Choice: direction -> p),
+        or None. Read at every publish. Status only: the dashboard's live view labels the ends with it; nothing
+        reaches the subject."""
+        self._reward_p_fn = fn
 
     def set_reward_events(self, tokens, *, sequence: bool = False) -> None:
         """Select reward events. Sequence them when several can occur in one trial."""
@@ -480,8 +487,13 @@ class ExperimentControl:
             "live": self._effective,
             "nsp_sync": self._nsp_enabled,
             "smartpad": self._smartpad.snapshot(),
+            "reward_p": self._reward_p(),
         }
         self._pub.publish(String(data=json.dumps(status, default=str)))
+
+    def _reward_p(self) -> Optional[dict]:
+        p = self._reward_p_fn() if self._reward_p_fn is not None else None
+        return None if p is None else {str(k): round(float(v), 3) for k, v in p.items()}
 
     def _apply_pending(self) -> None:
         if not self._pending:
