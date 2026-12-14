@@ -148,6 +148,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         # watches the response, how the trial can end, what its sidecar records. One task block per YAML.
         self.task = make_runner(self, self.admittance, self.recorder, self.ring)
         self.control.add_validator(self.task.check_live)
+        self.control.set_reward_p_source(self.task.reward_p)   # the live view's end labels (N-Choice), operator only
         # A reward during the response (a long movement): the reward cue for REWARD_FLASH_SEC.
         self.reward_flash = WaitAction(self, duration_sec=REWARD_FLASH_SEC, on_complete=self._end_reward_flash,
                                        name="reward_flash")

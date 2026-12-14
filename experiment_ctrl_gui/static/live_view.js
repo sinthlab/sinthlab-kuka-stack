@@ -26,6 +26,7 @@ class LiveView {
     this.trialSeen = null;
     this.target = null;                // centre-out: this trial's goal end ("either" or a name)
     this.reached = null;               // the end reached this trial
+    this.rewardP = null;               // N-Choice: each end's reward probability now {direction: p}
     for (const cv of Object.values(canvases)) new ResizeObserver(() => this.draw()).observe(cv);
     setInterval(() => this.draw(), 500);
   }
@@ -42,7 +43,7 @@ class LiveView {
     if (!l) return;
     if (l.trial !== this.trialSeen) { this.trialSeen = l.trial; this.trail = []; }
     // the trial so far, as the server followed it (live_view.py)
-    this.target = l.target ?? null; this.reached = l.reached ?? null;
+    this.target = l.target ?? null; this.reached = l.reached ?? null; this.rewardP = l.reward_p ?? null;
     const now = performance.now() / 1000;
     if (l.ee) {
       this.trail.push([l.ee, now]);
@@ -184,7 +185,10 @@ class LiveView {
         ctx.arc(x, y, r, 0, 2 * Math.PI);
         if (fill) { const al = ctx.globalAlpha; ctx.fillStyle = fill; ctx.globalAlpha = 0.45 * al; ctx.fill(); ctx.globalAlpha = al; }
         ctx.stroke();
-        if ((s.role !== "start" || view.v === 2) && routeLabel(s)) label(s.label, x + r * 0.5, y - r * 0.5);
+        // N-Choice: in the front view, each end carries its reward probability now instead of its name.
+        const p = s.role === "end" && view.v === 2 && this.rewardP ? this.rewardP[s.id.split(":")[1]] : undefined;
+        if (p !== undefined) label(`p ${Number(p).toFixed(2)}`, x + r * 0.5, y - r * 0.5);
+        else if ((s.role !== "start" || view.v === 2) && routeLabel(s)) label(s.label, x + r * 0.5, y - r * 0.5);
       }
     }
     ctx.globalAlpha = 1;

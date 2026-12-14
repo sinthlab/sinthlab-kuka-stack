@@ -178,7 +178,9 @@ class LiveView:
                 "trial": status.get("trial") if status else None,
                 "phase": status.get("phase") if status else None,
                 "phase_arg": status.get("phase_arg") if status else None,
-                "target": self._target, "reached": self._reached}
+                "target": self._target, "reached": self._reached,
+                # N-Choice: each end's reward probability now (the node's status), for the end labels
+                "reward_p": status.get("reward_p") if status else None}
 
 
 # ---------------------------------------------------------------------- each task's drawing (TaskSpec.live_view)

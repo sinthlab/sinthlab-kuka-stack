@@ -165,6 +165,8 @@ class ExperimentControl:
         self._nsp = NspPulser(self._log)
         self._read_nsp()
         self._smartpad = SmartPadLink.get(self._log)    # what the SmartPad app reports it runs with
+        self._reward_p_fn: Optional[Callable[[], Optional[dict]]] = None   # set_reward_p_source
+        self._reward_p_failed = False                   # its failure is logged once
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                              reliability=ReliabilityPolicy.RELIABLE)
@@ -178,6 +180,12 @@ class ExperimentControl:
         self._publish()
 
     # ------------------------------------------------------------------ orchestrator API
+
+    def set_reward_p_source(self, fn: Callable[[], Optional[dict]]) -> None:
+        """Where the status' reward_p comes from: each option's reward probability now (N-Choice: direction -> p),
+        or None. Read at every publish. Status only: the dashboard's live view labels the ends with it; nothing
+        reaches the subject."""
+        self._reward_p_fn = fn
 
     def set_reward_events(self, tokens, *, sequence: bool = False) -> None:
         """Select reward events. Sequence them when several can occur in one trial."""
@@ -517,8 +525,23 @@ class ExperimentControl:
             "info": self._info,
             "nsp_sync": self._nsp_enabled,
             "smartpad": self._smartpad.snapshot(),
+            "reward_p": self._reward_p(),
         }
         self._pub.publish(String(data=json.dumps(status, default=str)))
+
+    def _reward_p(self) -> Optional[dict]:
+        """The status' reward_p. A label for the live view: a source that fails gives None (logged once), never a
+        status publish that fails."""
+        if self._reward_p_fn is None:
+            return None
+        try:
+            p = self._reward_p_fn()
+            return None if p is None else {str(k): round(float(v), 3) for k, v in p.items()}
+        except Exception as exc:                          # noqa: BLE001 -- any failure: no labels, the status goes on
+            if not self._reward_p_failed:
+                self._reward_p_failed = True
+                self._log.warn(f"Live view: the reward probabilities are not shown ({exc!r}); the run goes on.")
+            return None
 
     def _apply_pending(self) -> None:
         if not self._pending:
