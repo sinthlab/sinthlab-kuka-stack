@@ -35,6 +35,9 @@ CONFIGS = {
     "move_horizontal": ("move_horizontal", {}, EVERY),
     "move_horizontal.cued": ("move_horizontal", {"centre_out.target": "cued"}, ("reach", "wrong")),
     "move_horizontal.retry": ("move_horizontal", {"centre_out.target": "retry"}, ("reach", "wrong")),
+    # A wrong choice holds and snatches like any outcome, then waits wrong_timeout_sec at park (here 3 s).
+    "move_horizontal.wrong_timeout": ("move_horizontal", {"centre_out.target": "cued", "wrong_timeout_sec": 3.0},
+                                      ("wrong",)),
     "move_horizontal.restricted": ("move_horizontal", {"centre_out.target": "restricted"}, ("reach",)),
     "move_vertical": ("move_vertical", {}, EVERY),
     "move_rails": ("move_rails", {}, EVERY),
