@@ -18,7 +18,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose, the centre of the asterisk.
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch cue (the 220 Hz tone, yellow flashes), no juice, the arm parks quickly, and a penalty wait follows.
-3. **The go cue.** The whole ring lights green for about 300 ms (`cue_preview`), then goes dark as the go tone (1500 Hz, 800 ms) plays (`cue_go`; `ring_cue.off_at: go`). The cue is the same on every trial and points nowhere. Every direction's probability, as it stands before the choice, goes into the trial's sidecar. The response clock starts at `armed`.
+3. **The go cue.** The whole ring lights green (`cue_preview`), then the go tone (1500 Hz, 800 ms) plays (`cue_go`); the green stays lit until the arm has moved 1 cm (`cue_off`; `ring_cue.off_at: move`, as in every task but Foraging). The cue is the same on every trial and points nowhere. Every direction's probability, as it stands before the choice, goes into the trial's sidecar. The response clock starts at `armed`.
 4. **The choice.** He pushes the apple along a rail. Near the start a push slides it out along the rail closest to the push's direction; once out on a rail it stays on it, and a sideways push only slides it back toward the start. Nothing moves toward or away from him. Reaching within `n_choice.end_tol_m` (1.5 cm) of a rail's end is the choice. That direction pays with its current probability:
    - **paid:** `choice` with the direction. The reward pulse and the reward cue: the reward tone (800 Hz, 800 ms) and the whole ring white until the arm leaves.
    - **not paid:** `choice_unrewarded` with the direction. The wrong-choice cue: the 400 Hz tone (800 ms); the ring stays dark.
@@ -31,7 +31,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
 | `choice` | He reaches a rail's end and that direction's draw pays | Yes | Reward tone (800 Hz); whole ring white until the arm leaves | Success |
-| `choice_unrewarded` | He reaches a rail's end and the draw does not pay | No | Wrong-choice tone (400 Hz); ring dark | Success (a completed choice; `rewarded` is 0) |
+| `choice_unrewarded` | He reaches a rail's end and the draw does not pay | No | Wrong-choice tone (400 Hz); ring dark; the hold and the snatch; then `wrong_timeout_sec` at park (0 s by default) | Success (a completed choice; `rewarded` is 0) |
 | `response_timeout` | No rail end within `response_timeout_sec` | No | Silent; ring dark | Failure |
 | `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz); yellow flashes | Failure |
 | `safety_trip`, `smartpad_mismatch`, `go_cue_failed`, `stop_requested`, `paused` | A safety limit, the wrong SmartPad profile, an unconfirmed go cue, **Stop** or **Pause** | No | | Aborted |
@@ -142,6 +142,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-11 (Zach, 2026-12-07): the go cue stays lit until the reach starts, in every task but Foraging (`ring_cue.off_at: move`, now a standard cue: fixed, and checked by CI in every task YAML), so a monkey who looked away still sees it and green comes to mean go. It used to go dark at the go tone here.
 - 2026-12-11 (Zach's 2026-12-07 rig check, follow-up 4): `free_move.ray_rotated`, one setting that turns the asterisk by 180/n degrees (2 horizontal or vertical, 3 a Y or an upside-down Y, 4 a + or an X). Per run (Zach, 2026-12-13, chosen over a live setting that would have had Start check both orientations): Start checks only the orientation chosen.
 - 2026-12-11 (Zach): every success pays; `reward_pulse.enabled` is gone from every task. This settles the open question of what a paid draw should show with the pulse off (no cue at all, while an unpaid one still played the wrong-choice tone).
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
@@ -255,6 +256,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand |
+| `wrong_timeout_sec` | `0.0` | 0 – 60 | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: 2 choices, 3, 4, 5, 6, 7, 8.* |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
@@ -268,7 +270,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"go"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | the whole ring, 0-3 |
 
 </details>

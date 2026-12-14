@@ -13,7 +13,7 @@ rail_min_m end. centre_out.target picks the trial's goal:
                 (event wrong_end) and he may go on to the cued end    directions open)
     cued        CUED, ONE CHOICE: drawn the same way, the whole rail (the cued end's quarter lit; a real
                 OPEN: only the cued end pays; the other end is        choice)
-                reach_wrong, which ends the trial and parks at once
+                reach_wrong, which ends the trial (then the snatch)
     rule        the colour rule: a red or blue ring means one end or (helpers/rule_schedule.py; the whole
                 the other, and the mapping reverses unsignaled         rail stays open, it is a choice)
 

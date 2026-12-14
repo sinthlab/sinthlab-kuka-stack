@@ -21,8 +21,6 @@ monitor watches after the go, how a trial can end, and what the sidecar records.
     timeout_outcome()   what a time-out is instead of `response_timeout` (a Foraging probe's end), or None
     reward_shown(reason)  the reward cue shows at this outcome although the outcome itself does not pay (Foraging:
                         the last zone paid)
-    quick_retreat(reason)  park at once, with this time-out at park, instead of the snatch hold (a wrong end under
-                        cued, one choice), or None
     holds_ring()        the task shows its own cue now (Chained Reaches' second leg): ring_cue.off_at move leaves it
     reload(), check_live(name, value, context)   live settings, as every action
 
@@ -104,9 +102,6 @@ class TaskRunner:
 
     def reward_shown(self, reason: str) -> bool:
         return False
-
-    def quick_retreat(self, reason: str) -> Optional[float]:
-        return None
 
     def holds_ring(self) -> bool:
         return False
@@ -208,15 +203,6 @@ class CentreOutRunner(TaskRunner):
         self.centre_out.stop()
         if self.haptic is not None:
             self.haptic.stop()
-
-    def quick_retreat(self, reason):
-        # A wrong choice under cued, one choice ends the trial at once: no hold, the quick retreat to park (as
-        # after an early touch) and centre_out.wrong_timeout_sec there.
-        if reason != "reach_wrong" or self.centre_out.mode() != "cued":
-            return None
-        n = self._node
-        return float(get_required_param(n, "centre_out.wrong_timeout_sec")) if n.has_parameter(
-            "centre_out.wrong_timeout_sec") else 0.0
 
 
 class NChoiceRunner(TaskRunner):
