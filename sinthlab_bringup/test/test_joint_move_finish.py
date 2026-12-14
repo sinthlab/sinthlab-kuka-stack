@@ -48,7 +48,7 @@ def move(tol=0.15, sag_m=0.0, timeout=None):
     m._trajectory_generation = Decelerating()
     m._trajectory_gen_in = SimpleNamespace(current_position=START.tolist(), target_position=PARK.tolist())
     m._trajectory_gen_out = SimpleNamespace()
-    m._target_resolved, m._move_reported = True, True
+    m._target_resolved, m._move_reported, m._setpoint_log = True, True, None
     m._ready, m._moving, m._shutdown_requested = True, True, False
     m._q_cmd_completion, m._q_meas_completion = START.copy(), START.copy()
     m.published, m.completed = [], 0
