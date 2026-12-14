@@ -13,8 +13,9 @@ has the why of each part, in its module doc).
 THE ELASTIC (Spring). A virtual spring toward the trial's start: v = (F - k x) / damping, with x how far the
 equilibrium is from the start along the shape (along the rail, in the plane or the box, along the maze's path back to
 its start) and k the stiffness. Holding the apple still x from the start takes k x; pushing it on takes more. It only
-ever resists: the spring's own speed back toward the start is capped at return_speed (0: never moves it back, so a
-let-go apple stays where it is), and it never moves it past the start. The cap bounds the spring's speed, not its
+ever resists: while a hand holds the apple the spring never moves it back toward the start faster than the hand
+itself does (it only slows the hand), and after a let-go it takes the apple back at most return_speed (0: never, so a
+let-go apple stays where it is); it never moves it past the start. The cap bounds the spring's speed, not its
 force, so a hand holding the apple out feels the whole k x however low the cap is. It acts on the equilibrium the node
 integrates, not on the measured arm, so it adds no delay to the loop through the hand.
 
@@ -322,9 +323,12 @@ class Step:
     def _with_spring(self, v_hand: np.ndarray, eq: np.ndarray, centre, shape: Free, damping: float,
                      dt: float) -> np.ndarray:
         """The hand's velocity with the spring's added: v = (F - k x) / damping. Back toward the start it is capped at
-        return_speed, or at the hand's own speed that way if faster (a hand bringing the apple back is not slowed,
-        and not sped up either): the spring resists in full but moves the apple back only that slowly. Only while the
-        hand's force counts (f_used): with none, the spring waits for the let-go's glide to end (_relax)."""
+        the hand's own speed that way (0 for a hand pushing out or holding still): a hand holding the apple against
+        the spring holds it still even if it gives a little less than k x, and a hand bringing it back is neither
+        slowed nor sped up. The spring resists in full but never pulls the apple back out of a holding hand: that
+        made a hand holding still against it bounce (rig, 2026-12-14). return_speed applies only with no hand on the
+        apple (_relax). Only while the hand's force counts (f_used): with none, the spring waits for the let-go's
+        glide to end (_relax)."""
         pull, u = self._spring_pull(eq, centre, shape, damping, dt)
         if pull <= 0.0:
             return v_hand
@@ -334,7 +338,7 @@ class Step:
             # and the return (_relax) starts only after that.
             return v_hand
         v = v_hand + pull * u
-        over = float(v @ u) - max(self.spring.return_speed, float(v_hand @ u))
+        over = float(v @ u) - max(0.0, float(v_hand @ u))
         return v - over * u if over > 0.0 else v
 
     def _relax(self, eq: np.ndarray, p_meas: np.ndarray, centre, shape: Free, bound: Callable[..., np.ndarray],

@@ -142,6 +142,7 @@ class ExperimentControl:
         self._resume_fn: Optional[Callable[[], None]] = None  # the next trial, kept while paused
         self._pause_note: Optional[str] = None              # why the node paused itself (pause_at_park)
         self._pending: Dict[str, object] = {}               # accepted, applies at the next trial
+        self._info: Dict[str, object] = {}                  # set_info: what the dashboard shows the operator
         self._reloaders: List[Callable[[], None]] = []
         self._stop_hooks: List[Callable[[], None]] = []
         self._park_hooks: List[Callable[[], None]] = []
@@ -476,6 +477,18 @@ class ExperimentControl:
             return
         self._log.info(f"Quiet-window staircase: {why}, from the next trial.")
 
+    def set_info(self, name: str, value) -> None:
+        """Something the dashboard shows the operator about the run as it goes (never the animal), published in the
+        status as info[name] until set again; None removes it. E.g. Cued Reaches' hard end, for the live view."""
+        if value is None:
+            if self._info.pop(name, None) is None:
+                return
+        elif self._info.get(name) == value:
+            return
+        else:
+            self._info[name] = value
+        self._publish()
+
     # ------------------------------------------------------------------ internals
 
     def _set_phase(self, phase: str, arg=None) -> None:
@@ -496,6 +509,7 @@ class ExperimentControl:
             "pause_note": self._pause_note if self._paused else None,
             "pending": self._pending,
             "live": self._effective,
+            "info": self._info,
             "nsp_sync": self._nsp_enabled,
             "smartpad": self._smartpad.snapshot(),
         }
