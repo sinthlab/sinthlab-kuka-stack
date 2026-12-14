@@ -181,7 +181,6 @@ CHOICES = {
     # helpers/reach_targets.modes_for: either | cued | an end's name. The node refuses an end its rail
     # does not have (left / right on the vertical rail, down / up on the horizontal one).
     "centre_out.target": ["either", "restricted", "retry", "cued", "rule"],   # helpers/reach_targets.modes_for
-    "centre_out.quarter_*": ["0", "1", "2", "3"],             # the ring's quarters
     "free_reach.cue": ["either", "cued"],                     # helpers/free_reach.CUES
     "perturb.kind": ["none", "jump", "bump"],                 # helpers/free_reach.PERTURBS
 }

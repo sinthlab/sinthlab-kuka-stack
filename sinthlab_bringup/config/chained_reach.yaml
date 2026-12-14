@@ -267,7 +267,12 @@
     # ring white (the reward cue, the same in every task) until the arm leaves for park.
     ring_cue:  # which quarters light, and in what colour
       off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
-      quarters: [0, 1, 2, 3]  # unused here: the trial's cue sets the quarters (0 up, 1 right, 2 down, 3 left)
+      quarters: [0, 1, 2, 3]  # unused here: the trial's cue sets the quarters (quarter_of, below)
+      quarter_of:  # the ring quarter (0-3) each direction lights, the same in every task that cues one (helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring")
+        up: 0  # the quarter facing up (+Z) at the start pose
+        right: 1  # the quarter facing right (+Y)
+        down: 2  # the quarter facing down (-Z)
+        left: 3  # the quarter facing left (-Y)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # both cues -- green
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)
