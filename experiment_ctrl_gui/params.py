@@ -28,8 +28,14 @@ RUNS_DIR = Path(__file__).resolve().parent / "runs"
 # not left to block Start. Name -> why it went.
 RETIRED_SETTINGS = {
     "force_release.snatch": "the snatch is the standard in every task (no release option)",
-    **{f"centre_out.quarter_{d}": f"the ring's direction map is ring_cue.quarter_of.{d}, one map for every task "
-       "that cues a direction" for d in ("left", "right", "down", "up")},
+    # The ring's quarters became arcs anywhere on the ring (2026-12-14): each direction lights the arc centred on it,
+    # placed by the ring map every task shares (ring_cue.led0_deg, clockwise, arc_deg; helpers/ring_map.py).
+    **{f"centre_out.quarter_{d}": "each direction lights its own arc, placed by the ring map ring_cue.led0_deg "
+       "(one map for every task)" for d in ("left", "right", "down", "up")},
+    **{f"ring_cue.quarter_of.{d}": "each direction lights its own arc, placed by the ring map ring_cue.led0_deg "
+       "(one map for every task)" for d in ("left", "right", "down", "up")},
+    "ring_cue.quarters": "the arcs the go cue lights are ring_cue.lit (all, or directions such as left and right); "
+                         "the task's default applies",
     "reward_pulse.enabled": "every successful outcome pays; only Stop prevents a reward (2026-12-11)",
 }
 

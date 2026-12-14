@@ -270,7 +270,7 @@ def test_monitor_felt_trial():
     node, arm, mon = monitor()
     plan = mon.pick()
     assert arm.track is not None and arm.track.route_len_m > 0.09            # the L, handed to the admittance
-    assert mon.first_quarters() == [{"up": 0, "right": 1, "down": 2, "left": 3}[plan.first]]
+    assert mon.first_arcs() == [plan.first]
     rec = mon.record()
     assert rec["first"] == plan.first and rec["mode"] == "felt_l" and rec["route_len_m"] > 0
     got = []
@@ -282,7 +282,7 @@ def test_monitor_felt_trial():
     arm.path = (0, 0.031)
     tick(node)
     assert got == [("corner", plan.second)] and mon.past_corner()
-    assert mon.second_quarters() == [{"up": 0, "right": 1, "down": 2, "left": 3}[plan.second]]
+    assert mon.second_arcs() == [plan.second]
     arm.path = (0, arm.track.route_len_m)
     tick(node)
     tick(node)
@@ -341,13 +341,13 @@ def test_corner_lights_the_second_cue_and_the_goal_pays(monkeypatch):
     cls = _free_move_node_class(monkeypatch)
     node.task = _runner(node, "chain")
     chain = node.task.chain
-    chain.second_quarters.return_value = [1]
+    chain.second_arcs.return_value = ["right"]
     chain.result.return_value = {"corner": 1}
     node.task.start(node._on_task)                        # the runner's callbacks into the orchestrator
     on_corner, on_wrong_end, on_outcome = chain.start.call_args.args
     setattr(node, "_cue_out", cls._cue_out.__get__(node))
     on_corner("right")
-    node.ring.show.assert_called_with("go", [1])
+    node.ring.show.assert_called_with("go", ["right"])
     node._session_live = True
     chain.past_corner.return_value = True
     node._off_at = "move"

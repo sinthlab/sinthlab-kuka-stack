@@ -6,9 +6,9 @@ modes -- on this trial's L or T track, which this action builds at the trial's p
 (AdmittanceMoveAction.set_track). The trial:
 
     pick        at the end of the quiet window: the pair (first, second) from the schedule; `target` first-second
-    go cue      the first direction's quarter lights with it
+    go cue      the first direction's arc lights with it
     corner      leg 1 done (felt: CUE2_LEAD_M before the corner's junction; free: chain.leg_m from the start, inside
-                chain.cone_deg of the first direction) -> on_corner(second): `corner`, the second quarter lights
+                chain.cone_deg of the first direction) -> on_corner(second): `corner`, the second arc lights
     wrong_end   felt T, can correct: the other arm's end, reached -> on_wrong_end(side); the trial goes on
     outcome     the goal -> on_outcome(True, second): `reach`, the reward. Felt T, one choice: the other arm's end;
                 free: a leg outside its cone -> on_outcome(False, where it went): `reach_wrong`. No outcome within
@@ -31,7 +31,6 @@ from rclpy.node import Node as rclpyNode
 from sinthlab_bringup.helpers import chain_reach as cr
 from sinthlab_bringup.helpers.free_reach import frontal
 from sinthlab_bringup.helpers.node_utils import get_required_param
-from sinthlab_bringup.helpers.ring_map import quarter_map
 from sinthlab_bringup.helpers.task_settings import TaskSettings
 
 RATE_HZ = 100.0
@@ -51,7 +50,6 @@ class ChainReachMonitor:
         self._judge: Optional[cr.ChainJudge] = None
         self._callbacks = None
         self._times = {}
-        self._quarter = quarter_map(lambda name: get_required_param(node, name))   # per-run, shared by every task
         self.reload()
         node.create_timer(1.0 / RATE_HZ, self._tick)
 
@@ -94,11 +92,13 @@ class ChainReachMonitor:
     def target(self) -> str:
         return self.plan.name()
 
-    def first_quarters(self) -> List[int]:
-        return [self._quarter[self.plan.first]]
+    def first_arcs(self) -> List[str]:
+        """The ring arc lit with the go cue: the first direction's (helpers/ring_map.py)."""
+        return [self.plan.first]
 
-    def second_quarters(self) -> List[int]:
-        return [self._quarter[self.plan.second]]
+    def second_arcs(self) -> List[str]:
+        """The ring arc lit at the corner: the second direction's."""
+        return [self.plan.second]
 
     def past_corner(self) -> bool:
         """The second cue is lit (this trial's leg 1 is done)."""

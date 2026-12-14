@@ -4,7 +4,7 @@ The step between Cued Reaches (one cued reach per trial) and the Maze (a felt ro
 cues): actions/chain_reach.py on the free-move node, free_move.rail_axis chain. In the plane facing the monkey,
 from the start:
 
-    cue 1   one quarter of the ring lights the FIRST direction (right, left, down or up) with the go cue
+    cue 1   one arc of the ring lights the FIRST direction (right, left, down or up) with the go cue
     leg 1   he pushes the apple chain.leg_m that way, to the corner
     cue 2   at the corner the ring lights the SECOND direction, a quarter turn from the first (either side)
     leg 2   he pushes the apple chain.leg_m that way: the goal, ONE reward (`reach`)

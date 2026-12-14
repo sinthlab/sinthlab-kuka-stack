@@ -10,6 +10,7 @@ reads it (end_effector_metro_code/README.md, "The serial link"):
     fire(label)                      CUE              -> ACK CUE <n>
     fire(label, (r, g, b, w))        CUE r g b w      -> ACK CUE <n>
     show("/segments?factor=f&colors=c")  SEG f c      -> ACK SEG
+    show("/arcs?arcs=a.b")           ARC a b          -> ACK ARC   (any arcs: helpers/ring_map.py)
     show("/off")                     OFF              -> ACK OFF
     set_brightness(b)                GET /config?brightness=b  -> OK ...   (firmware with GET)
     check()                          PING             -> PONG
@@ -85,12 +86,15 @@ def command_for(path: str) -> Optional[str]:
         q = urllib.parse.parse_qs(parsed.query)
         factor, colours = q.get("factor", ["1"])[0], q.get("colors", [""])[0]
         return f"SEG {factor} {colours}" if colours else "OFF"
+    if parsed.path == "/arcs":
+        arcs = urllib.parse.parse_qs(parsed.query).get("arcs", [""])[0]
+        return "ARC " + " ".join(arcs.split(".")) if arcs else "OFF"
     if parsed.path == "/cue":
         return "CUE"
     return None
 
 
-_WORDS = ("CUE", "SEG", "OFF", "PING", "GET", "HAP", "FSR")
+_WORDS = ("CUE", "SEG", "ARC", "OFF", "PING", "GET", "HAP", "FSR")
 
 
 def reply_owner(reply: str) -> Optional[str]:
@@ -178,7 +182,7 @@ class SerialCueTrigger:
         self._jobs.put((f"GET /config?brightness={value:g}", "brightness", time.monotonic(), False))
 
     def show(self, path: str, label: str) -> None:
-        """Send a STATE change -- the same /segments or /off request the Wi-Fi trigger sends. Never
+        """Send a STATE change -- the same /arcs, /segments or /off request the Wi-Fi trigger sends. Never
         dropped as stale: a late state is still the right state (ring_state_cue.py)."""
         cmd = command_for(path)
         if cmd is None:

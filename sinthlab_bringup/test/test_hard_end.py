@@ -138,11 +138,11 @@ def test_the_monitor_gives_each_trial_s_ends_and_record():
     assert ("info", "Hard end: block 1, the right end (3 trials).") in node.log.lines    # for the operator only
 
 
-def test_with_the_cue_the_hard_end_s_quarter_is_accented_when_it_is_lit():
+def test_with_the_cue_the_hard_end_s_arc_is_accented_when_it_is_lit():
     node, arm, mon = horizontal(**{"hard_end.first": "right", "hard_end.cue": True})
     mon.pick_target()
     mon.next_trial()
-    assert mon.ring_cue() == ("go", [1, 3]) and mon.ring_accent() == ("hard", [1])   # either: right (1) is hard
+    assert mon.ring_cue() == ("go", ["left", "right"]) and mon.ring_accent() == ("hard", ["right"])   # either
     random.seed(1)
     node, arm, mon = horizontal("cued", **{"hard_end.first": "right", "hard_end.cue": True,
                                            "hard_end.block_trials": 1000})
@@ -151,7 +151,7 @@ def test_with_the_cue_the_hard_end_s_quarter_is_accented_when_it_is_lit():
         goal = mon.pick_target()
         mon.next_trial()
         seen.add(goal)
-        assert mon.ring_accent() == (("hard", [1]) if goal == "right" else None)    # the easy goal: green only
+        assert mon.ring_accent() == (("hard", ["right"]) if goal == "right" else None)   # the easy goal: green only
     assert seen == {"left", "right"}
 
 
@@ -184,13 +184,14 @@ def ring():
     return RingStateCue(kit.FakeNode({k: v for k, v in p.items() if k.startswith(("ring_cue.", "visual_cue."))}))
 
 
-def test_the_ring_shows_the_hard_quarter_in_its_own_colour():
+def test_the_ring_shows_the_hard_arc_in_its_own_colour():
     r = ring()
-    green, magenta, dark = "0,255,0,0", "255,0,255,0", "0,0,0,0"
-    assert r.path_for("go", [1, 3], accent=("hard", [1])) == f"/segments?factor=4&colors={dark}.{magenta}.{dark}.{green}"
-    assert r.path_for("go", [3], accent=("hard", [1])) == f"/segments?factor=4&colors={dark}.{dark}.{dark}.{green}"
-    assert r.path_for("go", [1, 3]) == f"/segments?factor=4&colors={dark}.{green}.{dark}.{green}"
-    assert r.path_for("go", [1, 3], accent=("nocolour", [1])) == r.path_for("go", [1, 3])
+    green, magenta = "0,255,0,0", "255,0,255,0"
+    left, right = "45,15", "15,15"
+    assert r.path_for("go", ["left", "right"], accent=("hard", ["right"])) == f"/arcs?arcs={left},{green}.{right},{magenta}"
+    assert r.path_for("go", ["left"], accent=("hard", ["right"])) == f"/arcs?arcs={left},{green}"
+    assert r.path_for("go", ["left", "right"]) == f"/arcs?arcs={left},{green}.{right},{green}"
+    assert r.path_for("go", ["left", "right"], accent=("nocolour", ["right"])) == r.path_for("go", ["left", "right"])
 
 
 # ---------------------------------------------------------------- the node

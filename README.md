@@ -228,7 +228,7 @@ from the page; stop it with Ctrl-C in its own terminal.
 
 | Experiment | Extra live parameters |
 |---|---|
-| Free Move | `session_sec` (0 = until Stop), `response_timeout_sec`, `force_release.snatch_after_sec` (the hold before the snatch, 0.5 s; every free-move task has it); the ring `ring_cue.quarters`, `ring_cue.colours.*`; the feel `free_move.damping_ns_per_m` (3–200, lower = lighter), `free_move.deadband_n` (0–15, default 2.5), `free_move.max_speed_mps` (≤ 0.5), `free_move.accel_limit_mps2`, `free_move.force_filter_tau_sec`, `free_move.tare_sec`, `free_move.trail_m` (0–0.03), `free_move.low_force_n` (0–30), `free_move.low_force_damping_ns_per_m` (40–300); the elastic `free_move.spring.*` (off; stiffness 0–400 N/m, return speed 0–0.1 m/s) |
+| Free Move | `session_sec` (0 = until Stop), `response_timeout_sec`, `force_release.snatch_after_sec` (the hold before the snatch, 0.5 s; every free-move task has it); the ring `ring_cue.lit`, `ring_cue.colours.*`; the feel `free_move.damping_ns_per_m` (3–200, lower = lighter), `free_move.deadband_n` (0–15, default 2.5), `free_move.max_speed_mps` (≤ 0.5), `free_move.accel_limit_mps2`, `free_move.force_filter_tau_sec`, `free_move.tare_sec`, `free_move.trail_m` (0–0.03), `free_move.low_force_n` (0–30), `free_move.low_force_damping_ns_per_m` (40–300); the elastic `free_move.spring.*` (off; stiffness 0–400 N/m, return speed 0–0.1 m/s) |
 | Move Vertical / Move Horizontal | the same as Free Move (`session_sec`, the ring, the feel `free_move.*`), and the [centre-out reach](docs/tasks/cued-reaches.md#the-trial) `centre_out.*`, and the [hard end](docs/tasks/cued-reaches.md#the-hard-end) `hard_end.*`; the rail itself (`free_move.rail_axis`, `rail_min_m`, `rail_max_m`) is per-run |
 
 The other tasks' live settings are in each task's settings reference in [docs/tasks](docs/tasks/README.md).
@@ -880,7 +880,7 @@ flowchart LR
   | `AdmittanceMoveAction` | Free Move: moves the equilibrium at force ÷ damping, leashed to the arm; within a box around the start, or on one rail (Move Vertical / Horizontal) |
   | `SafetyStopMonitor` | runaway backstop: too far or too fast → abort to park (every task). Free Move's distance trip is 0.32 m, past its box. In every experiment it also trips when the robot state (`lbr_state`) stops arriving for `state_timeout_sec` (0.5 s) |
   | `AudioCue` / `VisualCue` / `WaitAction` | tone cue / NeoPixel ring cue / one‑shot delay |
-  | `RingStateCue` | the free-move tasks: holds a ring state (cue quarters, the reward cue's whole white ring, dark) via the board's `/segments` |
+  | `RingStateCue` | the free-move tasks: holds a ring state (a direction's arc, placed by the ring map in `helpers/ring_map.py`; the reward cue's whole white ring; dark) via the board's `/arcs` |
   | `TrialRecorder` (helper) | one CSV + JSON sidecar per trial ([§7](#7-data-collected)) |
   | `ExperimentControl` (helper) | outside control: `<ns>/experiment_status` (JSON, latched), `<ns>/<orchestrator>/stop` (end the trial now, park, hold), the live-parameter gate, and the NSP event hook |
 
@@ -1222,7 +1222,7 @@ ring_cue:
 | Needs | the StarTech attached to WSL (automatic with `run_gui.sh`; by hand `usbipd attach --wsl --busid <id>`) | this computer joined to the board's **`KUKA_NEOPIXEL`** network (its Ethernet link to the robot is separate) |
 | Check it | Diagnostics → Visual cue, path **Serial**: **Check board** | Diagnostics, path **Wi-Fi**: **Check board**, or `curl http://192.168.4.1/status` |
 | A cue | `CUE` or `CUE r g b w` | `GET /cue`, after `/config?r=..&g=..&b=..&w=..` for a colour |
-| A ring state | `SEG f colors` / `OFF` | `/segments?factor=f&colors=…` / `/off` |
+| A ring state | `ARC s,n,r,g,b,w …` / `OFF` (`SEG f colors` for equal arcs) | `/arcs?arcs=s,n,r,g,b,w.…` / `/off` (`/segments?factor=f&colors=…`) |
 | Delivery time | a few ms, every cue | varies from cue to cue |
 | Code | [`visual_cue_serial.py`](sinthlab_bringup/sinthlab_bringup/actions/visual_cue_serial.py) | [`visual_cue_remote.py`](sinthlab_bringup/sinthlab_bringup/actions/visual_cue_remote.py) |
 

@@ -31,11 +31,15 @@ def test_every_free_move_task_has_the_white_reward_and_no_cue_is_white():
 
 def test_the_reward_cue_is_the_whole_ring():
     p = params("colour_rule")
-    flat = {"visual_cue.enabled": True, "ring_cue.quarters": [1, 3]}
+    flat = {"visual_cue.enabled": True, "ring_cue.lit": ["left", "right"], "ring_cue.led0_deg": 135.0,
+            "ring_cue.clockwise": True, "ring_cue.arc_deg": 90.0}
     flat.update({f"ring_cue.colours.{k}": v for k, v in p["ring_cue"]["colours"].items()})
     node = kit.FakeNode(flat)
     ring = RingStateCue(node)
-    assert ring.path_for("reward", [0, 1, 2, 3]) == "/segments?factor=4&colors=" + ".".join(["0,0,0,255"] * 4)
+    assert ring.path_for("reward", ["all"]) == "/arcs?arcs=0,60,0,0,0,255"
+    node.params["ring_cue.led0_deg"] = 7.5                  # the ring turned: the whole ring is still all of it
+    ring.reload()
+    assert ring.path_for("reward", ["all"]) == "/arcs?arcs=0,60,0,0,0,255"
 
 
 # ---------------------------------------------------------------- the ring's brightness, a task setting

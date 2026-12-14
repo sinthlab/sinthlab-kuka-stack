@@ -281,8 +281,11 @@
     # The go cue: the whole ring green, a brief flash; it
     # goes dark at the go. During the search the warm-zone cue lights the whole ring amber near an unfound zone; each zone's
     # reward lights it white for 1 s, and the last one until the arm leaves for park (the reward cue, the same in every task).
-    ring_cue:  # which quarters light, and in what colour
-      quarters: [0, 1, 2, 3]  # the whole ring, for the go cue
+    ring_cue:  # which arcs of the ring light, and in what colour
+      lit: ["all"]  # the whole ring; all, or directions (up, right, down, left)
+      led0_deg: 135.0  # the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring")
+      clockwise: true  # the ring map: true when the pixel numbers run clockwise as he sees the ring
+      arc_deg: 90.0  # the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # the cue -- green
         warm: [255, 96, 0, 0]  # the warm-zone cue -- amber, dimmed by the trial's brightness; no other cue uses it

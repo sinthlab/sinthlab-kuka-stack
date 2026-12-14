@@ -102,10 +102,10 @@
     # @shared visual_cue
     # At the go cue the WHOLE ring lights the cue colour (rule_red / rule_blue). A correct choice lights the whole ring
     # white (the reward cue, the same in every task, and no cue's colour); a wrong one leaves it dark.
-    ring_cue:  # which quarters light, and in what colour
+    ring_cue:  # which arcs of the ring light, and in what colour
       off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
-      quarters: [1, 3]  # the right and left quarters, 0-3
-      # @shared ring_cue.quarter_of
+      lit: ["left", "right"]  # the left and right arcs, with the rule off and no choice; all, or directions (up, right, down, left)
+      # @shared ring_cue.led0_deg..arc_deg
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # free to move -- green
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

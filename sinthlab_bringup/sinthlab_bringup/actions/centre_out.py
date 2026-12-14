@@ -13,11 +13,11 @@ the arm reaches:
                     rule's wrong choice snatches, as a reach
     neither within response_timeout_sec -> `response_timeout`, as in every experiment
 
-    centre_out.target  either -- both ends are goals; BOTH ends' quarters light green at the go cue
+    centre_out.target  either -- both ends are goals; BOTH ends' arcs light green at the go cue
                                  (left and right, or down and up): either way is allowed, and nothing
                                  says which one to take
                        restricted -- RESTRICTED CUED: one end drawn at random per trial (never more than
-                                 max_repeats of the same end in a row); only its quarter lights green, and
+                                 max_repeats of the same end in a row); only its arc lights green, and
                                  the other half of the rail is CLOSED, so the arm can only move toward the
                                  cue -- the step before cued
                        retry  -- CUED, CAN CORRECT: drawn the same way, the whole rail OPEN; the other end
@@ -48,13 +48,13 @@ Parameters (all live, read at the next trial):
                                      (0 = no cap)
     centre_out.end_tol_m      float  this close to an end counts as reaching it [m]
 
-The ring quarter each end lights comes from the direction map every task shares (helpers/ring_map.py,
-ring_cue.quarter_of.<end>, per-run): the ends are named as its directions (left, right, down, up).
+The ends are named as the ring's directions (left, right, down, up), and each lights its direction's arc of the
+ring (helpers/ring_map.py, the map every task shares).
 
 THE HARD END (hard_end.*, helpers/hard_end.py; the rail tasks' YAMLs): one end of the rail stiffer than the other,
 swapped between blocks of trials with no signal. Each trial's go cue (next_trial) counts it toward the block and
 gives the elastic's stiffness on each side (spring_ends, for AdmittanceMoveAction.set_spring_ends); with hard_end.cue
-the hard end's quarter (the same map, ring_cue.quarter_of) lights in ring_cue.colours.hard instead of green
+the hard end's arc lights in ring_cue.colours.hard instead of green
 (ring_accent). Not with no rail.
 """
 from __future__ import annotations
@@ -64,8 +64,8 @@ from typing import Callable, List, Optional, Tuple
 from rclpy.node import Node as rclpyNode
 
 from sinthlab_bringup.helpers import hard_end
+from sinthlab_bringup.helpers.ring_map import ALL
 from sinthlab_bringup.helpers.node_utils import get_required_param, get_launch_param
-from sinthlab_bringup.helpers.ring_map import quarter_map
 from sinthlab_bringup.helpers.reach_targets import (CUED_MODES, RESTRICTED, RETRY, RULE, TargetPicker, check_mode,
                                                     end_thresholds, open_span as rail_open_span, outcome)
 from sinthlab_bringup.helpers.rule_schedule import ReversalSchedule
@@ -152,8 +152,6 @@ class CentreOutMonitor:
             elif was_on and not hs.enabled:
                 n.get_logger().info("Hard end: off.")
         self._end_tol = float(get_required_param(n, p + "end_tol_m"))
-        quarter = quarter_map(lambda name: get_required_param(n, name))
-        self._quarter = {end: quarter[end] for end in self._ends}
         if self.enabled:
             lo, hi = self._ends_m()
             mode = self._picker.mode
@@ -222,20 +220,20 @@ class CentreOutMonitor:
         """The new mapping, once, on the first trial after a reversal; else None."""
         return self._rule.mapping() if self.rule_on() and self._rule.take_reversal() else None
 
-    def ring_cue(self) -> Tuple[str, List[int]]:
-        """What the ring shows at the go cue: (ring state, quarters). The colour rule lights the whole ring
-        in the cue colour (ring_cue.colours.rule_red / rule_blue); otherwise quarters(), green."""
+    def ring_cue(self) -> Tuple[str, List[str]]:
+        """What the ring shows at the go cue: (ring state, arcs). The colour rule lights the whole ring
+        in the cue colour (ring_cue.colours.rule_red / rule_blue); otherwise arcs(), green."""
         if self.rule_on() and self._colour:
-            return f"rule_{self._colour}", [0, 1, 2, 3]
-        return "go", self.quarters()
+            return f"rule_{self._colour}", [ALL]
+        return "go", self.arcs()
 
-    def ring_accent(self) -> Optional[Tuple[str, List[int]]]:
-        """The hard end's cue (hard_end.cue): ("hard", [its quarter]) when that quarter is lit at the go cue, so it
+    def ring_accent(self) -> Optional[Tuple[str, List[str]]]:
+        """The hard end's cue (hard_end.cue): ("hard", [its end]) when that end's arc is lit at the go cue, so it
         shows in ring_cue.colours.hard instead of green; else None. Not under the colour rule (its whole ring)."""
         if self._hard is None or not self._hard.settings.cue or self._hard_trial is None or self.rule_on():
             return None
-        q = self._quarter.get(self._ends[self._hard_trial])
-        return ("hard", [q]) if q is not None and q in self.quarters() else None
+        end = self._ends[self._hard_trial]
+        return ("hard", [end]) if end in self.arcs() else None
 
     # ------------------------------------------------------------------ the hard end
     def _hard_names(self) -> Tuple[str, ...]:
@@ -285,17 +283,13 @@ class CentreOutMonitor:
             self._target = self._picker.pick()
         return self._target
 
-    def quarter_of(self, end: str) -> Optional[int]:
-        """The ring quarter of one end of the rail, or None for an unknown name."""
-        return self._quarter.get(end)
-
-    def quarters(self) -> List[int]:
-        """The ring quarters to light green for this trial: the goal end's quarter when one end is the goal
-        (restricted cued, cued end); both ends' quarters for either end, which shows the two allowed
+    def arcs(self) -> List[str]:
+        """The ring arcs to light green for this trial, named by their ends: the goal end's when one end is the goal
+        (restricted cued, cued end); both ends' for either end, which shows the two allowed
         directions without favouring one."""
         if self._target in self._ends:
-            return [self._quarter[self._target]]
-        return sorted({self._quarter[end] for end in self._ends})
+            return [self._target]
+        return list(self._ends)
 
     def start(self, on_end: Callable[[str, bool], None], on_wrong: Optional[Callable[[str], None]] = None) -> None:
         """At the go cue: watch until the arm reaches an end, then call on_end(end, rewarded) once. Cued, can

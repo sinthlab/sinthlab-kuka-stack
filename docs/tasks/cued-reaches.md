@@ -7,7 +7,7 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
 ## At a glance
 
 - **What it trains:** reaching from the centre to a goal the ring shows, then choosing between goals. In the Free (3-D) variant, correcting a reach after the apple is moved by a jump or a bump.
-- **One trial:** the ring lights the goal (one quarter) or the whole ring, the go tone plays, and he pushes the apple from the start to an end of the rail (or 5 cm in the plane facing him, in Free). One reach ends the trial.
+- **One trial:** the ring lights the goal (its arc of the ring) or the whole ring, the go tone plays, and he pushes the apple from the start to an end of the rail (or 5 cm in the plane facing him, in Free). One reach ends the trial.
 - **Juice:** for a reach to a goal: either end in **Either end**, the lit end in the cued tabs, any direction in **Any direction**, the lit direction (within 15°) in **Cued**. The reward cue is the 800 Hz tone and the whole ring white; a wrong reach that ends the trial gets the 400 Hz wrong-choice tone and a dark ring. These are the [standard cues](../../README.md#the-cues-the-same-in-every-task), the same in every task.
 - **Variants:** **Horizontal** (left / right rail), **Vertical** (down / up rail), **Rails (switchable)** (either rail, switched live between trials) and **Free (3-D)** (no rail, jumps and bumps). Each rail variant has four tabs: **Either end**, **Restricted cued**, **Cued, can correct**, **Cued, one choice**; Free has **Any direction** and **Cued**. The tabs are live.
 - **Where it sits:** under Cued reaching in the task menu, after Free Move, and before the Color Rule (which assumes reliable cued left / right reaches) and the Maze.
@@ -19,9 +19,9 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
 1. **Park, then the start.** The trial starts at park (`trial_start`). The arm waits `move_to_park.hold_sec` (2 s), moves to the start pose (`at_start`) and hands over to the admittance (`fixture_active`).
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s), guarded (see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`. The guard stays on through the cue in step 3, so moving during the cue is an early touch too. The window counts only fresh, valid force readings: if the robot state stalls, it waits (`quiet_state_wait`, "No valid robot state" on the dashboard) until readings return.
 3. **The cue.** The goal is drawn now (`target`), and the ring shows it in green (`cue_preview`):
-   - **Either end:** both ends' quarters (left and right on Horizontal, down and up on Vertical), showing that either way pays; `target` is `either`.
-   - **Restricted cued**, **Cued, can correct**, **Cued, one choice:** one end at random (never more than `centre_out.max_repeats` of the same end in a row); only that end's quarter lights (`ring_cue.quarter_of`). **Restricted cued** also closes the other half of the rail (`closed_end`, marked first), so the arm can only move toward the cue.
-   - **Free, Any direction:** the whole ring; `target` is `any`. **Free, Cued:** one direction (right, left, down, up) from shuffled blocks; its quarter lights.
+   - **Either end:** both ends' arcs (left and right on Horizontal, down and up on Vertical), showing that either way pays; `target` is `either`.
+   - **Restricted cued**, **Cued, can correct**, **Cued, one choice:** one end at random (never more than `centre_out.max_repeats` of the same end in a row); only that end's arc lights ([The rails and the ring](#the-rails-and-the-ring)). **Restricted cued** also closes the other half of the rail (`closed_end`, marked first), so the arm can only move toward the cue.
+   - **Free, Any direction:** the whole ring; `target` is `any`. **Free, Cued:** one direction (right, left, down, up) from shuffled blocks; its arc lights.
 
    On the rails the cue shows for 0.3 s before the go. In Free it shows for a time drawn per trial between `free_reach.cue_delay_min_sec` and `cue_delay_max_sec` (0.3 s each by default; longer gives an instructed delay).
 4. **The go.** The go tone (`cue_go`; 1500 Hz, 800 ms), then `armed`: the arm now follows his hand and the response clock starts. With `ring_cue.off_at: move` (the default) the cue stays lit until the arm has moved 1 cm (`cue_off`); `go` puts it out with the tone, `end` keeps it lit until the outcome. On Horizontal and Vertical the apple buzzes harder as it nears the goal end (`haptic.*`; the nearer end with **Either end**), silent around the centre.
@@ -63,34 +63,35 @@ The rail ends come from the monkey's profile (**Left**, **Right**, **Down**, **U
 
 | Tab (`centre_out.target`) | Cue | Rail | Wrong end | Use it |
 |---|---|---|---|---|
-| **Either end** (`either`, default) | Both ends' quarters | Open | Both ends pay | Free choice: both directions shown, neither favoured |
-| **Restricted cued** (`restricted`) | Cued end's quarter | The other half closed | Cannot be reached | Following the cue with only one way to go |
-| **Cued, can correct** (`retry`) | Cued end's quarter | Open | `wrong_end`, nothing else; he can go on to the cued end | The first step with both directions open |
-| **Cued, one choice** (`cued`) | Cued end's quarter | Open | `reach_wrong`: no juice, parks at once | A real choice |
+| **Either end** (`either`, default) | Both ends' arcs | Open | Both ends pay | Free choice: both directions shown, neither favoured |
+| **Restricted cued** (`restricted`) | Cued end's arc | The other half closed | Cannot be reached | Following the cue with only one way to go |
+| **Cued, can correct** (`retry`) | Cued end's arc | Open | `wrong_end`, nothing else; he can go on to the cued end | The first step with both directions open |
+| **Cued, one choice** (`cued`) | Cued end's arc | Open | `reach_wrong`: no juice, parks at once | A real choice |
 
-The ends are named by where they are, seen from the front of the arm: left / right on the horizontal rail, down / up on the vertical one. The ring quarters face up (0), right (1), down (2) and left (3) at the start poses ([The rails and the ring](#the-rails-and-the-ring)); all four light on the current ring.
+The ends are named by where they are, seen from the front of the arm: left / right on the horizontal rail, down / up on the vertical one. Each end lights the ring's arc on its side, as seen from the chair ([The rails and the ring](#the-rails-and-the-ring)).
 
 ### The rails and the ring
 
 **Reach.** Holding the tool's orientation from the maze start, sideways to ±0.15 m and down to −0.12 m are fine (every joint at least 17 deg from its limit; at −0.12 m the apple bottom is at 0.90 m, above the 0.88 m floor). Up is the limit: the arm nears a singular pose above +0.02 m, and +0.08 m is out of reach. So the vertical span is −0.12 to +0.02 m, and **Vertical** starts in its middle, 5 cm below the maze start (A1 to A7 `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]`; the CLIK posture is built from it at launch). Its rail is ±0.07 m: the apple bottom at 0.90 to 1.04 m, every 1 cm of it solved with every joint 17 to 31 deg from its limit. **Horizontal** starts at the maze start, the CLIK posture likewise built from it.
 
-**The ring.** The 60 LEDs are addressed in data order from the ring's `DIN`, so quarter q is pixels 15q to 15q + 14 (the board's `/segments`, or `SEG` with `factor=4`; [ring addressing](../../end_effector_metro_code/README.md#ring-addressing-on-the-arm)). At the start poses, seen from the front of the arm:
+**The ring.** The 60 LEDs are addressed in data order from the ring's `DIN`, pixels 0 to 59 ([ring addressing](../../end_effector_metro_code/README.md#ring-addressing-on-the-arm)). Each direction lights an arc of the ring centred on that direction, as seen from the chair at the start pose, `ring_cue.arc_deg` wide (90 deg, 15 pixels). Which pixels those are is the ring map, three per-run settings that every task with a ring shares (`helpers/ring_map.py`, written once in `sinthlab_bringup/config_source/shared.yaml`):
 
-| Quarter | Pixels (LEDs) | Faces | Rail end | Setting |
-|---|---|---|---|---|
-| 0 | 0 to 14 (1 to 15) | Up | Vertical's up end (`rail_max_m`, +Z) | `ring_cue.quarter_of.up: 0` |
-| 1 | 15 to 29 (16 to 30) | Right | Horizontal's right end (`rail_max_m`, +Y) | `ring_cue.quarter_of.right: 1` |
-| 2 | 30 to 44 (31 to 45) | Down | Vertical's down end (`rail_min_m`, −Z) | `ring_cue.quarter_of.down: 2` |
-| 3 | 45 to 59 (46 to 60) | Left | Horizontal's left end (`rail_min_m`, −Y) | `ring_cue.quarter_of.left: 3` |
+| Setting | Default | What it is |
+|---|---|---|
+| `ring_cue.led0_deg` | `135.0` | Where pixel 0's leading edge is, as an angle from his right (0 = right, 90 = up, 180 = left, 270 = down) |
+| `ring_cue.clockwise` | `true` | The pixel numbers run clockwise as he sees the ring |
+| `ring_cue.arc_deg` | `90.0` | How wide a direction's arc is (6 to 180 deg) |
 
-The ring turns with A7, so the map holds for the start poses' A7 (2 deg). Every task that lights a direction (the rails, Free, Chained Reaches and the Color Rule) reads this one map, `ring_cue.quarter_of` (per-run, `helpers/ring_map.py`). It is written once in `sinthlab_bringup/config_source/shared.yaml`: if the ring is remounted, change it there and run `build.py`, and every task's cue moves with it. The quarter cues go out on whichever path `visual_cue.trigger` selects: `/segments` over Wi-Fi, or `SEG` over the serial link.
+With the defaults, the arcs are the ring's four arcs of 15 as they were before the map: up is pixels 0 to 14 (Vertical's up end, +Z), right 15 to 29 (Horizontal's right end, +Y), down 30 to 44 (Vertical's down end, −Z) and left 45 to 59 (Horizontal's left end, −Y). The ring turns with A7, so the map holds for the start poses' A7 (2 deg). If A7 at the start changes, or the ring is remounted, change `ring_cue.led0_deg` in `shared.yaml` and run `build.py`: every task's cue moves with it, and an arc can cross the joins between the ring's four strips. To read it, light pixel 0 alone (Diagnostics › Visual cue › LED-by-LED test, From 0 To 0, Loop) and note its angle from the chair; Diagnostics › **Light an arc** lights any arc.
+
+The arcs go out on whichever path `visual_cue.trigger` selects: `/arcs` over Wi-Fi, or `ARC` over the serial link (each arc a first pixel, a length and a colour; [the board's API](../../end_effector_metro_code/README.md#http-api)). `ring_cue.lit` (live) is what the go cue lights when the task does not say: `all`, or directions such as `["left", "right"]`.
 
 ### The hard end
 
 On a rail, one end can be harder to reach than the other (`hard_end.*`, Horizontal, Vertical and Rails; off by default, live from the next trial). The elastic ([The elastic](free-move.md#the-elastic)) then pulls the apple back toward the start with a stiffness per side of the rail: `hard_end.stiffness_n_per_m` (100 N/m: holding the apple 13 cm out takes 13 N) on the hard end's side, and on the easy end's side the elastic's own stiffness (`free_move.spring.stiffness_n_per_m` when the elastic is on, else nothing). With **Either end** it is a choice between an easy and a hard reach; on the cued tabs, a cued reach that is easy or hard. It only resists: with the elastic off, a let-go apple stays where it is, and with it on it comes back at the elastic's `return_speed_mps` at most.
 
 - **Blocks.** The hard end moves to the other end every `hard_end.block_trials` (20) trials, with nothing to tell the animal. A very long block (up to 10000) keeps it at one end for the whole run. `hard_end.first` (YAML, `random` by default, or an end's name) sets the end of block 1; turning the hard end on starts block 1 again. A trial counts toward its block when its go cue is drawn, whatever its outcome.
-- **Felt or cued.** `hard_end.cue` off (default): the ring is as without it, so the hard end is felt only. On: at the go cue the hard end's quarter lights in `ring_cue.colours.hard` (magenta) instead of green, and the easy end's stays green. With **Either end** both quarters light, so the colour shows which end is hard; on a cued tab only the cued end lights, so it is magenta when the cued reach is the hard one. Not with the Color Rule, whose ring is all one colour.
+- **Felt or cued.** `hard_end.cue` off (default): the ring is as without it, so the hard end is felt only. On: at the go cue the hard end's arc lights in `ring_cue.colours.hard` (magenta) instead of green, and the easy end's stays green. With **Either end** both arcs light, so the colour shows which end is hard; on a cued tab only the cued end lights, so it is magenta when the cued reach is the hard one. Not with the Color Rule, whose ring is all one colour.
 - **Switchable rails.** The ends are kept by side (left = down, right = up), so a `rails.axis` change keeps the block going.
 
 `hard_end` in the sidecar records each trial's hard end, block, trial in the block, both stiffnesses and whether it was cued; `spring` records the stiffness on each side (`ends_n_per_m`). Nothing is marked when the hard end moves.
@@ -101,7 +102,7 @@ The two fixed rails start from different poses, and the CLIK reads its posture o
 
 ### Free (3-D)
 
-The apple is free inside a box around the start (`free_move.box.*`: 3 cm toward him, 5 cm away, ±15 cm sideways, 7 cm down, 6 cm up). Tabs (`free_reach.cue`): **Any direction** (`either`: whole ring, every reach pays) and **Cued** (`cued`: one quarter, `free_reach.directions`). The perturbation is a separate live setting, `perturb.kind`, and acts only in **Cued**:
+The apple is free inside a box around the start (`free_move.box.*`: 3 cm toward him, 5 cm away, ±15 cm sideways, 7 cm down, 6 cm up). Tabs (`free_reach.cue`): **Any direction** (`either`: whole ring, every reach pays) and **Cued** (`cued`: one direction's arc, `free_reach.directions`). The perturbation is a separate live setting, `perturb.kind`, and acts only in **Cued**:
 
 - `none`: standard cued reaches.
 - `jump`: `perturb.jump_delay_min_sec`..`max_sec` (0.1 to 0.3 s) after the go, if he has not gripped yet, the apple jumps `perturb.jump_m` (1.5 cm) in `perturb.jump_sec` (0.1 s); the reach is then measured from where it landed (`jump`, `jump_end`). If he grips first there is no jump (`jump_skipped`).
@@ -164,7 +165,7 @@ Do these without a monkey, from `kuka test`, hand on the E-stop. First do Free M
 - [ ] **Tare calibration.** At **Start** the arm goes to the start pose, holds about 4 s and parks; the dashboard says it is calibrated and waits, and **Resume** starts trial 1. Touching the apple during the hold fails it and pauses; **Resume** redoes it. If an untouched arm fails repeatedly, the log line "Pre-task calibration done: tare ... (steady within X N)" gives the real spread for `tare_calibration.steady_n`.
 - [ ] **Vertical, hold.** Let go at a few heights on the rail: the arm stays where it is let go.
 - [ ] **No creep.** Untouched on either rail, the arm does not drift. If it does, turn on `free_move.debug_log_enabled` (Per-run), push the arm to a few points along the rail, let go and read the force at rest: a reading that changes with position is the cause.
-- [ ] **Ring.** From the chair, the cued quarter is on the side of its end (Diagnostics › Visual cue, **Quarter 0** to **3**, with the arm at the start pose). If `down` / `left` lights the wrong end, swap it with `up` / `right` in `ring_cue.quarter_of` (in `config_source/shared.yaml`, then `build.py`): Free and Chained Reaches follow.
+- [ ] **Ring.** From the chair, with the arm at the start pose, each cued end's arc is on the side of its end. If not, light pixel 0 alone (Diagnostics › Visual cue › LED-by-LED test) and set `ring_cue.led0_deg` to its angle (in `config_source/shared.yaml`, then `build.py`): every task follows.
 - [ ] **Go cue light.** With `off_at: move` the cue stays lit after the go tone until the arm moves, then goes out; with `end` it stays until the outcome.
 - [ ] **Restricted cued.** Pushed toward the closed end, the arm stops at the centre (a soft wall).
 - [ ] **Cued, can correct.** The wrong end does nothing (`wrong_end` in the log); going on to the cued end pays.
@@ -247,7 +248,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 64 live, 67 per-run |
+| Settings | 64 live, 66 per-run |
 
 #### On the front page (Task tab)
 
@@ -263,7 +264,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
 | Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
 | Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
-| Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
+| Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's arc lights in ring_cue.colours.hard instead of green; off = felt only |
 
 #### From the monkey's profile
 
@@ -315,7 +316,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
 | `hard_end.block_trials` | `20` | 1 – 10000 | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
 | `hard_end.first` | `"random"` | `random` · `left` · `right` · `down` · `up` | the hard end in block 1: random \| left / right |
-| `hard_end.cue` | `false` |  | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
+| `hard_end.cue` | `false` |  | on = at the go cue the hard end's arc lights in ring_cue.colours.hard instead of green; off = felt only |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -356,13 +357,13 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
 | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
-| `ring_cue.quarters` | `[1, 3]` | 0 – 3 | the right and left quarters, 0-3 |
-| `ring_cue.colours.hard` | `[255, 0, 255, 0]` | 0 – 255 | the hard end's quarter at the go cue, with hard_end.cue on -- magenta |
+| `ring_cue.lit` | `["left", "right"]` |  | the left and right arcs, with no choice; all, or directions (up, right, down, left) |
+| `ring_cue.colours.hard` | `[255, 0, 255, 0]` | 0 – 255 | the hard end's arc at the go cue, with hard_end.cue on -- magenta |
 
 </details>
 
 <details>
-<summary>All per-run settings (67)</summary>
+<summary>All per-run settings (66)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -429,10 +430,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
-| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
-| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
-| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
-| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
+| `ring_cue.led0_deg` | `135.0` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring") |
+| `ring_cue.clockwise` | `true` |  | the ring map: true when the pixel numbers run clockwise as he sees the ring |
+| `ring_cue.arc_deg` | `90.0` | 6 – 180 | the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180) |
 
 </details>
 
@@ -468,7 +468,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 64 live, 67 per-run |
+| Settings | 64 live, 66 per-run |
 
 #### On the front page (Task tab)
 
@@ -484,7 +484,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
 | Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
 | Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
-| Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
+| Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's arc lights in ring_cue.colours.hard instead of green; off = felt only |
 
 #### From the monkey's profile
 
@@ -536,7 +536,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
 | `hard_end.block_trials` | `20` | 1 – 10000 | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
 | `hard_end.first` | `"random"` | `random` · `left` · `right` · `down` · `up` | the hard end in block 1: random \| down / up |
-| `hard_end.cue` | `false` |  | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
+| `hard_end.cue` | `false` |  | on = at the go cue the hard end's arc lights in ring_cue.colours.hard instead of green; off = felt only |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -577,13 +577,13 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
 | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
-| `ring_cue.quarters` | `[0, 2]` | 0 – 3 | the up and down quarters, 0-3 |
-| `ring_cue.colours.hard` | `[255, 0, 255, 0]` | 0 – 255 | the hard end's quarter at the go cue, with hard_end.cue on -- magenta |
+| `ring_cue.lit` | `["down", "up"]` |  | the down and up arcs, with no choice; all, or directions (up, right, down, left) |
+| `ring_cue.colours.hard` | `[255, 0, 255, 0]` | 0 – 255 | the hard end's arc at the go cue, with hard_end.cue on -- magenta |
 
 </details>
 
 <details>
-<summary>All per-run settings (67)</summary>
+<summary>All per-run settings (66)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -650,10 +650,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
-| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
-| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
-| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
-| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
+| `ring_cue.led0_deg` | `135.0` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring") |
+| `ring_cue.clockwise` | `true` |  | the ring map: true when the pixel numbers run clockwise as he sees the ring |
+| `ring_cue.arc_deg` | `90.0` | 6 – 180 | the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180) |
 
 </details>
 
@@ -689,7 +688,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 65 live, 69 per-run |
+| Settings | 65 live, 68 per-run |
 
 #### On the front page (Task tab)
 
@@ -706,7 +705,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
 | Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
 | Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
-| Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
+| Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's arc lights in ring_cue.colours.hard instead of green; off = felt only |
 
 #### From the monkey's profile
 
@@ -761,7 +760,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
 | `hard_end.block_trials` | `20` | 1 – 10000 | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
 | `hard_end.first` | `"random"` | `random` · `left` · `right` · `down` · `up` | the hard end in block 1: random \| left / right on the horizontal rail, down / up on the vertical one (left = down, right = up) |
-| `hard_end.cue` | `false` |  | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
+| `hard_end.cue` | `false` |  | on = at the go cue the hard end's arc lights in ring_cue.colours.hard instead of green; off = felt only |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
 | `move_to_park.speed_scale` | `1.0` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -802,13 +801,13 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
 | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
-| `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | every quarter (the centre-out cue lights only the cued end's), 0-3 |
-| `ring_cue.colours.hard` | `[255, 0, 255, 0]` | 0 – 255 | the hard end's quarter at the go cue, with hard_end.cue on -- magenta |
+| `ring_cue.lit` | `["all"]` |  | the whole ring, with no choice (a choice lights the cued end's arc); all, or directions (up, right, down, left) |
+| `ring_cue.colours.hard` | `[255, 0, 255, 0]` | 0 – 255 | the hard end's arc at the go cue, with hard_end.cue on -- magenta |
 
 </details>
 
 <details>
-<summary>All per-run settings (69)</summary>
+<summary>All per-run settings (68)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -877,10 +876,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
-| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
-| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
-| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
-| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
+| `ring_cue.led0_deg` | `135.0` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring") |
+| `ring_cue.clockwise` | `true` |  | the ring map: true when the pixel numbers run clockwise as he sees the ring |
+| `ring_cue.arc_deg` | `90.0` | 6 – 180 | the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180) |
 
 </details>
 
@@ -917,7 +915,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 73 live, 72 per-run |
+| Settings | 73 live, 71 per-run |
 
 #### On the front page (Task tab)
 
@@ -925,7 +923,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 |---|---|---|---|---|---|
 | Reach length [m] | `free_reach.distance_m` | `0.05` | 0.02 – 0.15 | Live | a reach ends when the apple has gone this far, in the plane facing him, from where it started [m] |
 | Target cone [deg] | `free_reach.cone_deg` | `15.0` | 1 – 44 | Live | cued: the reach is correct if it ends within this angle of the cued direction [deg] *Only in: Cued.* |
-| Cued directions | `free_reach.directions` | `["right", "left", "down", "up"]` |  | Live | cued directions, from the monkey's side (right, left, down, up); each lights its ring quarter *Only in: Cued.* |
+| Cued directions | `free_reach.directions` | `["right", "left", "down", "up"]` |  | Live | cued directions, from the monkey's side (right, left, down, up); each lights its arc of the ring *Only in: Cued.* |
 | Cue before go, min [s] | `free_reach.cue_delay_min_sec` | `0.3` | 0 – 5 | Live | the cue shows at least this long before the go tone [s]; 0.3 = the standard flash (ring_cue.off_at sets when its light goes out) |
 | Cue before go, max [s] | `free_reach.cue_delay_max_sec` | `0.3` | 0 – 5 | Live | ... and at most this long, drawn per trial: an instructed delay [s] |
 | Perturbation | `perturb.kind` | `"none"` | `none` · `jump` · `bump` | Live | none \| jump (before the grip) \| bump (once he has started, across the cue and in depth) *Only in: Cued.* |
@@ -985,7 +983,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `quiet_ramp.min_sec` | `0.3` | 0 – 60 | never shorter than this [s] |
 | `quiet_ramp.max_sec` | `2.0` | 0.1 – 60 | never longer than this [s] |
 | `session_sec` | `0.0` | 0 – 3600 | Session length [s]. Unused: every trial is one reach |
-| `free_reach.directions` | `["right", "left", "down", "up"]` |  | cued directions, from the monkey's side (right, left, down, up); each lights its ring quarter *Only in: Cued.* |
+| `free_reach.directions` | `["right", "left", "down", "up"]` |  | cued directions, from the monkey's side (right, left, down, up); each lights its arc of the ring *Only in: Cued.* |
 | `free_reach.distance_m` | `0.05` | 0.02 – 0.15 | a reach ends when the apple has gone this far, in the plane facing him, from where it started [m] |
 | `free_reach.cone_deg` | `15.0` | 1 – 44 | cued: the reach is correct if it ends within this angle of the cued direction [deg] *Only in: Cued.* |
 | `free_reach.block_trials` | `6` | 1 – 50 | trials per direction in each shuffled block *Only in: Cued.* |
@@ -1044,12 +1042,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
 | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
-| `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | unused here: the trial's cue sets the quarters (quarter_of, below) |
+| `ring_cue.lit` | `["all"]` |  | with no cue, the whole ring; a cued trial lights its direction's arc |
 
 </details>
 
 <details>
-<summary>All per-run settings (72)</summary>
+<summary>All per-run settings (71)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -1121,10 +1119,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
-| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
-| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
-| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
-| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
+| `ring_cue.led0_deg` | `135.0` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring") |
+| `ring_cue.clockwise` | `true` |  | the ring map: true when the pixel numbers run clockwise as he sees the ring |
+| `ring_cue.arc_deg` | `90.0` | 6 – 180 | the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180) |
 
 </details>
 

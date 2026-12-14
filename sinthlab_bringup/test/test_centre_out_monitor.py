@@ -17,7 +17,7 @@ def test_restricted_cued_lights_the_cue_and_closes_the_other_half(seed):
     node, arm, mon = horizontal(target="restricted")
     goal = mon.pick_target()
     assert goal in ("left", "right")
-    assert mon.quarters() == [3 if goal == "left" else 1]
+    assert mon.arcs() == [goal]
     assert mon.open_span() == ((-0.15, 0.0) if goal == "left" else (0.0, 0.15))
     assert mon.closed_end() == ("right" if goal == "left" else "left")
     assert run_to(node, arm, mon, -0.14 if goal == "left" else 0.14) == (goal, True)
@@ -28,7 +28,7 @@ def test_cued_end_leaves_the_rail_open_and_pays_only_the_cue(seed):
     random.seed(seed)
     node, arm, mon = horizontal(target="cued")
     goal = mon.pick_target()
-    assert mon.quarters() == [3 if goal == "left" else 1]
+    assert mon.arcs() == [goal]
     assert mon.open_span() is None and mon.closed_end() is None
     wrong = "right" if goal == "left" else "left"
     assert run_to(node, arm, mon, 0.14 if wrong == "right" else -0.14) == (wrong, False)
@@ -39,7 +39,7 @@ def test_can_correct_lets_him_go_on_to_the_cued_end(seed):
     random.seed(seed)
     node, arm, mon = horizontal(target="retry")
     goal = mon.pick_target()
-    assert mon.quarters() == [3 if goal == "left" else 1]
+    assert mon.arcs() == [goal]
     assert mon.open_span() is None and mon.closed_end() is None         # both directions open
     wrong_x, goal_x = (0.14, -0.14) if goal == "left" else (-0.14, 0.14)
     ends, wrongs = [], []
@@ -73,19 +73,19 @@ def test_outcome_by_mode():
 def test_either_keeps_the_whole_rail_and_rewards_both():
     node, arm, mon = horizontal(target="either")
     assert mon.pick_target() == "either"
-    assert mon.quarters() == [1, 3]                # left and right: both directions allowed, neither favoured
+    assert mon.arcs() == ["left", "right"]   # left and right: both directions allowed, neither favoured
     assert mon.open_span() is None
     assert run_to(node, arm, mon, 0.15) == ("right", True)
 
 
-def test_the_cue_lights_the_goal_quarter_or_both_ends():
+def test_the_cue_lights_the_goal_arc_or_both_ends():
     node, arm, mon = horizontal(target="either")
     mon.pick_target()
-    assert mon.quarters() == sorted([mon.quarter_of("left"), mon.quarter_of("right")])
-    assert mon.ring_cue() == ("go", [1, 3])
+    assert mon.arcs() == ["left", "right"]
+    assert mon.ring_cue() == ("go", ["left", "right"])
     node, arm, mon = horizontal(target="cued")
     goal = mon.pick_target()
-    assert mon.quarters() == [mon.quarter_of(goal)]
+    assert mon.arcs() == [goal]
 
 def test_no_outcome_short_of_an_end():
     node, arm, mon = horizontal(target="cued")

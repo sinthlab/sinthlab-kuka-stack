@@ -96,13 +96,13 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/segments?factor=4&colors=0,0,0,0.0,0,0,0.0,0,0,0.0,255,0,0"],
+   [4.56, "go_1_preview", "/arcs?arcs=45,15,0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [4.975, "ring_off", "/off"],
    [5.15, "haptic", "on"],
    [5.48, "tone", "audio_cue_reward"],
    [5.48, "haptic", "off"],
-   [5.48, "ring_reward", "/segments?factor=4&colors=0,0,0,255.0,0,0,255.0,0,0,255.0,0,0,255"],
+   [5.48, "ring_reward", "/arcs?arcs=0,60,0,0,0,255"],
    [5.98, "ring_off", "/off"]
   ],
   "pulses": [
@@ -213,13 +213,13 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/segments?factor=4&colors=0,0,0,0.0,0,0,0.0,0,0,0.0,255,0,0"],
+   [4.56, "go_1_preview", "/arcs?arcs=45,15,0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [4.975, "ring_off", "/off"],
    [6.4, "haptic", "on"],
    [6.74, "tone", "audio_cue_reward"],
    [6.74, "haptic", "off"],
-   [6.74, "ring_reward", "/segments?factor=4&colors=0,0,0,255.0,0,0,255.0,0,0,255.0,0,0,255"],
+   [6.74, "ring_reward", "/arcs?arcs=0,60,0,0,0,255"],
    [7.24, "ring_off", "/off"]
   ],
   "pulses": [

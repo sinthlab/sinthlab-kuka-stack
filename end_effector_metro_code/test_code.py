@@ -865,6 +865,7 @@ def test_serial_get_matches_wifi():
              "r=0&g=255&b=0&w=0&pattern=segment&duration=1.2"),
             ("/set_color", {"r": 10, "g": 20, "b": 30, "w": 40}, "r=10&g=20&b=30&w=40"),
             ("/segments", {"factor": 4, "colors": "0,255,0,0.0,0,0,0"}, "factor=4&colors=0%2C255%2C0%2C0.0%2C0%2C0%2C0"),
+            ("/arcs", {"arcs": "52,15,0,255,0,0.20,5,255,0,255"}, "arcs=52%2C15%2C0%2C255%2C0%2C0.20%2C5%2C255%2C0%2C255"),
             ("/off", {}, ""),
             ("/cue", {}, ""),
             ("/led_test", {"from": 3, "to": 5, "step": 0.5}, "from=3&to=5&step=0.5")):
@@ -968,11 +969,56 @@ def test_haptics_and_fsr():
     check("and the cue link works", serial(fw, b"CUE\n") == b"ACK CUE 1\n")
 
 
+def test_arcs():
+    section("Arcs anywhere on the ring (/arcs, ARC)")
+    fw = load()
+
+    def ring(f):
+        return [f.pixels[i] for i in range(60)]
+
+    green, magenta = (0, 255, 0, 0), (255, 0, 255, 0)
+    check("/arcs answers", call(fw, "/arcs", arcs="52,15,0,255,0,0") == "Arcs updated\n")
+    lit = [i for i, c in enumerate(ring(fw)) if c != (0, 0, 0, 0)]
+    check("an arc across pixel 59 wraps to pixel 0", lit == list(range(0, 7)) + list(range(52, 60)), lit)
+    check("in its colour", all(fw.pixels[i] == green for i in lit))
+
+    call(fw, "/arcs", arcs="0,30,0,255,0,0.10,5,255,0,255")
+    check("a later arc paints over an earlier one", fw.pixels[9] == green and fw.pixels[10] == magenta
+          and fw.pixels[14] == magenta and fw.pixels[15] == green and fw.pixels[30] == (0, 0, 0, 0))
+    call(fw, "/arcs", arcs="7,1,1,2,3")
+    check("RGB is padded to RGBW, and the rest of the ring goes dark",
+          fw.pixels[7] == (1, 2, 3, 0) and sum(c != (0, 0, 0, 0) for c in ring(fw)) == 1)
+    call(fw, "/arcs", arcs="0,60,0,0,0,9")
+    check("one arc of 60 is the whole ring", all(c == (0, 0, 0, 9) for c in ring(fw)))
+    call(fw, "/arcs")
+    check("no arcs: the ring is dark", all(c == (0, 0, 0, 0) for c in ring(fw)))
+
+    before = ring(fw)
+    for bad in ("60,5,1,1,1", "0,0,1,1,1", "0,61,1,1,1", "0,5,256,0,0", "0,5,1,1", "0,5,a,1,1",
+                "0,5,1,1,1.70,1,1,1,1"):
+        reply = call(fw, "/arcs", arcs=bad)
+        check(f"/arcs refuses {bad!r}, and the ring is unchanged", reply.startswith("ERR") and ring(fw) == before,
+              reply)
+
+    a, b = load(), load()
+    call(a, "/arcs", arcs="52,15,0,255,0,0.20,5,255,0,255,0")
+    check("ARC answers", serial(b, b"ARC 52,15,0,255,0,0 20,5,255,0,255,0\n") == b"ACK ARC\n")
+    check("and draws exactly what /arcs draws", ring(a) == ring(b))
+    serial(b, b"CUE\n")
+    serial(b, b"ARC 0,15,0,0,255,0\n")
+    check("ARC stops a running cue", not b.cue_active() and b.pixels[0] == (0, 0, 255, 0))
+    reply = serial(b, b"ARC 0,99,1,1,1\n")
+    check("a refused ARC names its command", reply.startswith(b"ERR ARC "), reply)
+    check("a four-arc ARC fits in a line",
+          len(b"ARC " + b" ".join(b"45,15,255,255,255,255" for _ in range(4))) < b.SERIAL_MAX_LINE)
+    check("SEG still works after ARC", serial(b, b"SEG 4 0,0,0,7\n") == b"ACK SEG\n" and b.pixels[0] == (0, 0, 0, 7))
+
+
 def test_surface_is_the_documented_one():
     section("The API surface is the documented one")
     fw = load()
     check("routes", sorted(fw.server.routes) ==
-          ["/config", "/cue", "/fs", "/fs/get", "/led_test", "/off", "/segments", "/set_color",
+          ["/arcs", "/config", "/cue", "/fs", "/fs/get", "/led_test", "/off", "/segments", "/set_color",
            "/status"],
           sorted(fw.server.routes))
     body = call(fw, "/status")
@@ -1008,6 +1054,7 @@ def main():
         test_led_test,
         test_serial_link,
         test_serial_get_matches_wifi,
+        test_arcs,
         test_haptics_and_fsr,
         test_surface_is_the_documented_one,
     ):

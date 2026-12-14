@@ -44,7 +44,7 @@ from sinthlab_bringup.helpers.standard_cues import REWARD_FLASH_SEC   # a zone's
 from sinthlab_bringup.helpers.task_settings import TaskSettings
 
 RATE_HZ = 100.0
-ALL = [0, 1, 2, 3]
+ALL = ["all"]                   # the whole ring (helpers/ring_map.py)
 LIVE = ("forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.mode", "warm.start_factor", "warm.shrink_trials",
         "warm.fade_trials", "probe.probability", "probe.after_trial")
 

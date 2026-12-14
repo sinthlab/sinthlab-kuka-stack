@@ -197,7 +197,7 @@ def run_trial(node, arm, mon, clock, plan):
 def test_no_cue_rewards_any_reach(monkeypatch):
     node, arm, mon, marks, clock = monitor(monkeypatch)
     got = run_trial(node, arm, mon, clock, pt.TrialPlan("either", None))
-    assert mon.quarters() == [0, 1, 2, 3] and mon.target() == "any"
+    assert mon.arcs() == ["all"] and mon.target() == "any"
     arm.pos = np.array([0.0, -0.03, -0.045])                  # down-left, 5.4 cm
     tick(node)
     assert got == [(True, pytest.approx(236.3, abs=0.1))]
@@ -208,7 +208,7 @@ def test_a_bump_comes_after_the_grip_and_the_target_stays(monkeypatch):
     node, arm, mon, marks, clock = monitor(monkeypatch, **{"free_reach.cue": "cued", "perturb.kind": "bump"})
     plan = pt.TrialPlan("cued", "right", "bump", 90.0, force_n=5.0)
     got = run_trial(node, arm, mon, clock, plan)
-    assert mon.quarters() == [1]
+    assert mon.arcs() == ["right"]
     arm.force = 5.0
     tick(node)
     clock.t += 0.05

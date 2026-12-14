@@ -19,9 +19,9 @@ Two cued reaches per trial at a right angle: the second cue lights at the corner
 1. **Park, then the start.** As every free-move task: `trial_start`, the move to the start pose (`at_start`), the admittance (`fixture_active`).
 2. **The quiet window**, guarded, as in every task ([The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch is `early_touch`.
 3. **The pair.** The first direction and the second (a quarter turn either way) are drawn from the schedule: `target`, e.g. `up-right`. In a felt tab the trial's L or T is built now and the apple is held to it from the go.
-4. **The go.** The first direction's quarter lights green with the go tone (`cue_go`, then `armed`). With `ring_cue.off_at: move` (the default) it stays lit until the arm has moved 1 cm (`cue_off`).
+4. **The go.** The first direction's arc lights green with the go tone (`cue_go`, then `armed`). With `ring_cue.off_at: move` (the default) it stays lit until the arm has moved 1 cm (`cue_off`).
 5. **Leg 1.** Felt: he pushes along the rail. Free: the apple goes `chain.leg_m` (5 cm) from the start; inside `chain.cone_deg` (20°) of the first direction it counts, outside it the trial ends as `reach_wrong`.
-6. **The corner.** The second direction's quarter lights green (`corner`, its name), and stays lit until the outcome. Felt: this comes 5 mm before the end of leg 1's straight, so in a T he has the cue before he reaches the head. Free: this comes as leg 1 ends.
+6. **The corner.** The second direction's arc lights green (`corner`, its name), and stays lit until the outcome. Felt: this comes 5 mm before the end of leg 1's straight, so in a T he has the cue before he reaches the head. Free: this comes as leg 1 ends.
 7. **Leg 2.** Felt L: round the rounded corner and along to the goal. Felt T: the head of the T is open both ways (the Maze's T with its room); he pushes into one arm. Free: leg 2 is measured from the ideal corner (`chain.leg_m` along the first direction), not from where leg 1 ended, so the goal is the same point whatever leg 1's error and always inside the box.
 8. **The outcome.** The goal (felt: within `chain.end_tol_m`, 1 cm, of the rail's end; free: leg 2 inside its cone) is `reach`: the reward pulse, the reward tone and the whole ring white. **Felt T, one choice:** the other arm's end is `reach_wrong`. **Felt T, can correct:** the other arm's end is `wrong_end` and nothing else; he can come back along the T's bar and go on to the goal.
 9. **Back to park.** The snatch, as every free-move task: the arm holds `force_release.snatch_after_sec` (0.5 s), then parks.
@@ -50,7 +50,7 @@ One experiment, four tabs (`chain.mode`, live: a click applies from the next tri
 | **Felt T, one choice** (`felt_t`) | The same T | The same | `reach_wrong`: no juice, the trial ends | A real choice, as Cued Reaches' **Cued, one choice** |
 | **Free** (`free`) | The plane facing him, in the box: no rail | The second cue lights once leg 1 has gone `chain.leg_m` inside its cone | Either leg outside `chain.cone_deg`: `reach_wrong` | Both legs from the cues alone, with no felt guide |
 
-The ring quarters are Cued Reaches' (0 up, 1 right, 2 down, 3 left at the start pose; [The rails and the ring](cued-reaches.md#the-rails-and-the-ring)).
+Each direction lights its arc of the ring, placed by the ring map every task shares ([The rails and the ring](cued-reaches.md#the-rails-and-the-ring)).
 
 ## Settings to know
 
@@ -72,7 +72,7 @@ The ring quarters are Cued Reaches' (0 up, 1 right, 2 down, 3 left at the start 
 
 Suggested, not yet tried with a monkey.
 
-1. **Before this task:** Cued Reaches, through **Cued, one choice** on both rails (so he follows a lit quarter up, down, left and right), or Free with **Cued**.
+1. **Before this task:** Cued Reaches, through **Cued, one choice** on both rails (so he follows a lit arc up, down, left and right), or Free with **Cued**.
 2. **Felt L**, until he goes round the corner without stopping for long (the **Corner reached** and **Goal** tiles, and `end_s` in trials.csv).
 3. **Felt T, can correct**, then **Felt T, one choice**: the second cue now decides the arm.
 4. **Free**, to drop the felt guide. From here the [Maze](maze.md) (felt routes, no cues) or longer chains (not built).
@@ -84,14 +84,14 @@ No criterion is set in the code. The measure in the T tabs is **Goal · last 20*
 Do these without a monkey, from `kuka test`, hand on the E-stop, after Cued Reaches Free's checks ([cued-reaches.md](cued-reaches.md#before-the-first-session)): this task uses its start, box and park.
 
 - [ ] **Felt L.** Push the apple along leg 1 for each first direction (Diagnostics, or a few trials with `chain.first` set to one direction): it follows the rail, turns at the corner and stops at the goal. Up then sideways is the hardest posture; the arm must not sag off the rail.
-- [ ] **Second cue.** The second quarter lights just before the corner, from the chair, on the side the second leg goes.
+- [ ] **Second cue.** The second arc lights just before the corner, from the chair, on the side the second leg goes.
 - [ ] **Felt T.** Pushing straight into the head of the T holds the apple there; pushing into either side takes it into that arm; backing out of the wrong arm carries it along the bar to the goal side.
 - [ ] **Free.** The apple is held to the plane (no depth), and the box stops it at its walls.
 - [ ] **Recording.** One trial of each tab passes `python3 analysis/validate_recording.py` on the test recordings.
 
 ## Running a session
 
-The Run pane shows **Corner reached · last 20** and **Goal · last 20**, over the current tab's trials only (Felt L cannot fail, so it would inflate them after a switch). A felt trial where he stops at the corner and does not go on, trial after trial, may mean the second cue is not seen (check the quarter from the chair) or comes too late (a larger `chain.corner_radius_m` lights it earlier). Use Pause, not Stop, to change tabs or settings: everything in `chain.*` is live.
+The Run pane shows **Corner reached · last 20** and **Goal · last 20**, over the current tab's trials only (Felt L cannot fail, so it would inflate them after a switch). A felt trial where he stops at the corner and does not go on, trial after trial, may mean the second cue is not seen (check the arc from the chair) or comes too late (a larger `chain.corner_radius_m` lights it earlier). Use Pause, not Stop, to change tabs or settings: everything in `chain.*` is live.
 
 ## Data
 
@@ -128,7 +128,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 54 live, 72 per-run |
+| Settings | 54 live, 71 per-run |
 
 #### On the front page (Task tab)
 
@@ -224,12 +224,12 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
 | `ring_cue.off_at` | `"move"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
-| `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | unused here: the trial's cue sets the quarters (quarter_of, below) |
+| `ring_cue.lit` | `["all"]` |  | unused here: the trial's cue lights its direction's arc |
 
 </details>
 
 <details>
-<summary>All per-run settings (72)</summary>
+<summary>All per-run settings (71)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -301,10 +301,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
-| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
-| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
-| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
-| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
+| `ring_cue.led0_deg` | `135.0` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring") |
+| `ring_cue.clockwise` | `true` |  | the ring map: true when the pixel numbers run clockwise as he sees the ring |
+| `ring_cue.arc_deg` | `90.0` | 6 – 180 | the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180) |
 
 </details>
 
