@@ -80,7 +80,7 @@ All the `rule.*` settings are live. They apply from the next choice, and the blo
 
 Suggested; not yet tried with a monkey.
 
-1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then Cued Reaches, Horizontal, up to **Cued, one choice** with green quarter cues. The ring then tells him where to go; here the whole ring lights, and only its color says which end. The reward and wrong-choice tones are the same as in Cued Reaches, so he arrives knowing what they mean.
+1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then Cued Reaches, Horizontal, up to **Cued, one choice** with green arc cues. The ring then tells him where to go; here the whole ring lights, and only its color says which end. The reward and wrong-choice tones are the same as in Cued Reaches, so he arrives knowing what they mean.
 2. **First sessions, Rail,** with the default criterion.
 3. **Reversals:** follow `choices_to_criterion` in `sessions.csv` across days. It should fall as he learns that the rule flips.
 4. **No rail,** once reversals on the rail are routine.
@@ -93,7 +93,7 @@ Do these without a monkey, from `kuka test`:
 
 - [ ] **Park and the first move.** With the task selected, *Before you start* lists **Park pose** elbow positive, and the SmartPad app (the version with the per-task park) takes the arm there; after **Start** the first move is short. Started with the elbow-negative park chosen by hand instead, the run shows **First move refused** and does not move.
 - [ ] **SmartPad profile.** On the Per-run tab the stiffness dropdown lists only "Z lock 2500, X/Y 1000, rot 120".
-- [ ] Red and blue are clearly different from where the monkey sits, with the whole ring lit (all four quarters).
+- [ ] Red and blue are clearly different from where the monkey sits, with the whole ring lit.
 - [ ] **Outcome cues.** A correct end plays the 800 Hz tone with the white ring; a wrong end plays the 400 Hz tone with the ring dark; a time-out plays nothing. Each tone lasts 800 ms.
 - [ ] **Snatch.** After a correct end, a wrong end or a time-out, the arm holds 0.5 s, then parks whether or not the apple is held, and is not violent against a firm grip.
 - [ ] A reversal leaves no trace he could perceive: the same go cue, the same tones for a correct and a wrong end, the same arm feel. Only which end pays changes.
@@ -155,7 +155,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 58 live, 73 per-run |
+| Settings | 58 live, 72 per-run |
 
 #### On the front page (Task tab)
 
@@ -255,14 +255,14 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.quarters` | `[1, 3]` | 0 – 3 | the right and left quarters, 0-3 |
+| `ring_cue.lit` | `["left", "right"]` |  | the left and right arcs, with the rule off and no choice; all, or directions (up, right, down, left) |
 | `ring_cue.colours.rule_red` | `[255, 0, 0, 0]` | 0 – 255 | colour rule: the red cue, the whole ring |
 | `ring_cue.colours.rule_blue` | `[0, 0, 255, 0]` | 0 – 255 | colour rule: the blue cue, the whole ring |
 
 </details>
 
 <details>
-<summary>All per-run settings (73)</summary>
+<summary>All per-run settings (72)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -279,7 +279,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
 | `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
-| `move_to_start.target_joint_position` | `[1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 2.0]` |  | start pose, joint angles A1..A7 [deg] |
+| `move_to_start.target_joint_position` | `[1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 120.0]` |  | start pose, joint angles A1..A7 [deg]; A7 120 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, 2026-12-14) |
 | `move_to_start.joint_move_tolerance` | `0.03` |  | Maximum joint error at the target [rad] |
 | `move_to_start.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_start.cartesian_move_tolerance` | `0.03` |  | EE within this of the target counts as physically arrived [m] |
@@ -335,10 +335,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
-| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
-| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
-| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
-| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
+| `ring_cue.led0_deg` | `268.0` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +118 with A7 to 120 |
+| `ring_cue.clockwise` | `true` |  | the ring map: true when the pixel numbers run clockwise as he sees the ring |
+| `ring_cue.arc_deg` | `90.0` | 6 – 180 | the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180) |
 
 </details>
 

@@ -12,8 +12,8 @@ N-Choice and Cued Reaches Free also use -- so only the rail changes:
     rails.down_m, rails.up_m        the vertical rail's (per-run)
 
 Both rails are checked against the arm's posture limits at start-up, so a switch never asks for one that
-was not. The ends are named as on the fixed rails (left / right, down / up), and the ring quarters come
-from the shared direction map (helpers/ring_map.py) for all four.
+was not. The ends are named as on the fixed rails (left / right, down / up), and each lights its direction's arc
+of the ring (the shared map, helpers/ring_map.py).
 """
 from __future__ import annotations
 

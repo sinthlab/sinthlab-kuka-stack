@@ -7,7 +7,7 @@ reach ENDS when that part has gone free_reach.distance_m from where it started (
 
 The cue (free_reach.cue, the card's tabs, live):
     either    any direction: every reach is rewarded (the whole ring lights)
-    cued      one quarter of the ring lights, the direction to go; a reach within free_reach.cone_deg of it
+    cued      the direction's arc of the ring lights, the direction to go; a reach within free_reach.cone_deg of it
               is correct, one outside it is not. The cone is checked at the crossing only, so a path may
               curve -- the correction after a bump is the point.
 The perturbation (perturb.kind, live; cued only), on perturb.probability of trials:
@@ -45,7 +45,7 @@ SHAPES = ("none", "frontal")      # free_move.rail_axis: free in 3-D (the defaul
 # against it, with it, or a fixed toward / away. In 3-D only (none with the frontal plane).
 DEPTH_RULES = ("against", "with", "toward", "away")
 DEPTH_MOVED_M = 0.005     # moving slower than bump_depth_still_mps: his depth movement so far must be this much to count
-# Frontal-plane unit vectors (base Y, base Z). The ring quarter each lights: helpers/ring_map.py, shared by every task.
+# Frontal-plane unit vectors (base Y, base Z). The ring arc each lights: helpers/ring_map.py, shared by every task.
 DIRECTIONS: Dict[str, Tuple[float, float]] = {"right": (1.0, 0.0), "up": (0.0, 1.0),
                                               "left": (-1.0, 0.0), "down": (0.0, -1.0)}
 BOX_MARGIN_M = 0.005      # every point a trial can need stays this far inside the box

@@ -21,7 +21,7 @@ NeoPixel ring** (Adafruit 2874, Ø157) seated in the cover as a **visual cue** f
 
 **A cue is on and off with a timer.** The ROS computer sends a cue; the board runs its configured cue
 for its configured duration, then stops, and answers once the ring is lit. A cue can carry a colour,
-and the pre-training tasks also hold quarter-ring states. That is the entire behaviour.
+and the tasks also hold ring states (arcs of the ring, `/arcs`). That is the entire behaviour.
 
 **It arrives on either of two paths, and the experiment is the same on both.** `visual_cue.trigger`
 in the experiment's YAML picks one:
@@ -30,7 +30,7 @@ in the experiment's YAML picks one:
 |---|---|---|
 | Path | StarTech → X76 → flange → tool pins 9/10, 12/13 → MikroE → UART `D0`/`D8` | the ROS computer joined to `KUKA_NEOPIXEL` → `http://192.168.4.1` |
 | A cue | `CUE`, `CUE r g b w` → `ACK CUE <n>` | `/cue`, after `/config?r=..` for a colour |
-| A ring state | `SEG f colors`, `OFF` | `/segments?factor=f&colors=…`, `/off` |
+| A ring state | `ARC s,n,r,g,b,w …` (or `SEG f colors`), `OFF` | `/arcs?arcs=s,n,r,g,b,w.…` (or `/segments?factor=f&colors=…`), `/off` |
 | Delivery time | a few ms, every cue | varies from cue to cue |
 
 **What the cue looks like is a setting, changed over the board's own Wi-Fi.** Join the board's
@@ -461,7 +461,8 @@ copies to prune.
 | **`/status`** | — | Everything `/config` shows, plus the **live trigger-pin state**, fire counts (`wire_fired`, `serial_fired`), the serial link's state (`serial`), uptime and `connections_reclaimed` (leaked HTTP connections it closed). First stop when debugging. |
 | `/off` | — | Clear the ring and cancel a running cue. |
 | `/set_color` | `r` `g` `b` `w` | Hold a solid colour (not a cue — it does not time out). |
-| `/segments` | `factor`, `colors` | Static arcs. For a *timed* segmented cue use `pattern=segment`. |
+| `/segments` | `factor`, `colors` | Static equal arcs. For a *timed* segmented cue use `pattern=segment`. |
+| `/arcs` | `arcs` | Static arcs anywhere: each `first,length,r,g,b[,w[,k]]` ([format](#arcs-format)). What the tasks send. |
 | `/led_test` | `from`, `to` (pixel 0–59), `step` (seconds per colour, 0.05–5, default 0.25), `loop=1` | **Diagnostics.** Lights one LED at a time in red, green, blue, then white, walking the ring. `/status` shows `led_test_pixel` while it runs; `/off` stops it. |
 | `/fs` | — | List what is on the board, with sizes. |
 | `/fs/get` | `path` | Read a text file back (`code.py`, `*.txt`, `*.json`). **Read-only** — see [below](#changing-the-firmware-without-usb). |
@@ -548,22 +549,45 @@ segment is skipped with a message on the serial console rather than failing the 
 > the remaining pixels **dark** — e.g. `factor=7` lights 7 × 8 = 56 LEDs and leaves 4 off. Clean
 > divisors of 60: **2, 3, 4, 5, 6, 10, 12, 15, 20, 30**.
 
+### `/arcs` format
+
+`arcs` is a **`.`-separated list of arcs**, each a **`,`-separated** `first,length,R,G,B[,W[,K]]` group: `length`
+pixels (1–60) from pixel `first` (0–59), counting up in data order and **wrapping past pixel 59 to pixel 0**.
+`K` (1 to `length`, default all of them) lights only K of the arc's pixels, spread evenly, each in the full colour:
+how a cue fades and keeps its hue. At `brightness` 0.02 a colour has only a few whole steps per channel, so amber
+(255, 96, 0) dimmed by intensity turns red and then dark; with K it stays amber (Foraging's warm-zone cue).
+
+```
+arcs = 52,15,0,255,0,0 . 20,5,255,0,255,0
+       └ pixels 52-59 and 0-6 green ┘  └ pixels 20-24 magenta ┘
+```
+
+The rest of the ring is dark; where two arcs overlap, the later one shows. A 5-value arc is padded with
+`W=0`. Unlike `/segments`, a malformed arc refuses the whole request (`ERR arc '…': …`) and the ring is left as
+it was. Over the serial link it is `ARC`, the arcs separated by spaces instead of `.`.
+
+The board knows pixels only. Which pixels face which direction is worked out on the ROS computer from the
+ring map (`sinthlab_bringup/helpers/ring_map.py`: `ring_cue.led0_deg`, `clockwise`, `arc_deg`), so an arc can
+sit anywhere on the ring, whatever A7 is at the start pose.
+
 ### Ring addressing on the arm
 
 Pixels are numbered in data order from the ring's `DIN`: pixel index **0–59** in the code and the
-commands, **LED 1–60** counting from 1 (LED *n* = pixel *n* − 1). With `factor=4` each segment is one
-quarter-arc of 15 pixels. On the arm, at the experiments' start poses (A7 at 2°), seen from the front:
+commands, **LED 1–60** counting from 1 (LED *n* = pixel *n* − 1). The ring is four strips of 15 pixels,
+with 5 V injected at their joins. On the arm, at the experiments' start poses, seen from the front:
 
-| Segment (`factor=4`) | Pixels | LEDs | Faces |
-|---|---|---|---|
-| 0 | 0–14 | 1–15 | up |
-| 1 | 15–29 | 16–30 | right |
-| 2 | 30–44 | 31–45 | down |
-| 3 | 45–59 | 46–60 | left — does not light on the current ring |
+| Faces | Pixels at A7 120° (since 2026-12-14) | Pixels at A7 2° (before) |
+|---|---|---|
+| up | 22–36 | 0–14 |
+| right | 37–51 | 15–29 |
+| down | 52–59 and 0–6 | 30–44 |
+| left | 7–21 | 45–59 |
 
-The ring turns with A7, so at another A7 the directions turn with it. The dashboard's Diagnostics →
-Visual cue → **Quarter 0**–**3** lights one segment alone to check it. The pre-training experiments'
-use of the quarters is on the [Cued Reaches page](../docs/tasks/cued-reaches.md#the-rails-and-the-ring).
+The ring turns with A7, so at another A7 the directions turn with it, and a direction can fall across a
+join. The tasks light each direction wherever the ring map puts it (`ring_cue.led0_deg`, see
+[`/arcs` format](#arcs-format)). The dashboard's Diagnostics → Visual cue → **Quarter 0**–**3** lights one strip
+alone, and **Light an arc** lights any arc. The tasks' use of the ring is on the
+[Cued Reaches page](../docs/tasks/cued-reaches.md#the-rails-and-the-ring).
 
 ---
 
@@ -805,7 +829,8 @@ troubleshooting — is in [`in_electric_flange_data_path/`](../in_electric_flang
 | `CUE` | run the configured cue, exactly as `/cue` does | `ACK CUE <n>` |
 | `CUE r g b w` | run it in this colour (each 0–255); the saved settings are not changed | `ACK CUE <n>` |
 | `OFF` | stop any cue or LED test, ring dark | `ACK OFF` |
-| `SEG f colors` | static arcs, exactly as `/segments?factor=f&colors=colors` (the pre-training ring states) | `ACK SEG` |
+| `SEG f colors` | static equal arcs, exactly as `/segments?factor=f&colors=colors` | `ACK SEG` |
+| `ARC a b …` | static arcs anywhere, one argument each (`first,length,r,g,b[,w[,k]]`), exactly as `/arcs?arcs=a.b.…` (the tasks' ring states) | `ACK ARC`, or `ERR ARC <reason>` |
 | `PING` | link check | `PONG` |
 | `HAP pct` | haptic strength 0–100 %, held for 0.5 s (see below) | `ACK HAP <pct>` |
 | `FSR rate` | stream force samples at `rate` per second, 0–200; `0` stops | `ACK FSR <rate>`, then `S` lines |

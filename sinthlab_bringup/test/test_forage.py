@@ -202,7 +202,7 @@ class FakeRing:
     def __init__(self):
         self.shown, self._state = [], None
 
-    def show(self, state, quarters=None, *, label=None, scale=1.0):
+    def show(self, state, arcs=None, *, label=None, scale=1.0):
         self._state = state
         self.shown.append((state, round(scale, 3)))
 

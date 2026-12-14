@@ -106,8 +106,6 @@ def rule_params():
     def make(**over):
         params = {"centre_out.enabled": True, "centre_out.target": "either", "centre_out.block_other_end": True,
                   "centre_out.max_repeats": 3, "centre_out.end_tol_m": 0.02,
-                  "ring_cue.quarter_of.up": 0, "ring_cue.quarter_of.right": 1,
-                  "ring_cue.quarter_of.down": 2, "ring_cue.quarter_of.left": 3,
                   "rule.red_end": "right", "rule.window": 4, "rule.criterion_pct": 75.0,
                   "rule.min_trials": 4, "rule.max_repeats": 3}
         params.update({"centre_out." + k: v for k, v in over.items()})
@@ -121,8 +119,8 @@ def test_rule_mode_lights_the_cue_and_keeps_the_rail_open(rule_params):
     target = mon.pick_target()
     colour = mon.cue_colour()
     assert target == ("right" if colour == "red" else "left")
-    state, quarters = mon.ring_cue()
-    assert state == f"rule_{colour}" and quarters == [0, 1, 2, 3]
+    state, arcs = mon.ring_cue()
+    assert state == f"rule_{colour}" and arcs == ["all"]
     assert mon.open_span() is None and mon.closed_end() is None
     assert mon.rule_state()["mapping"] == "red=right,blue=left"
 

@@ -72,7 +72,7 @@
       # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
       # +X toward the subject.
       # The CLIK's redundancy posture is built from it at launch.
-      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
+      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 120.0]  # start pose, joint angles A1..A7 [deg]; A7 120 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, 2026-12-14)
       # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
     # @shared move_to_park
 
@@ -111,9 +111,10 @@
     # @shared visual_cue
     # The ring lights GREEN for the go cue and, with off_at move (as in every task but Foraging), stays lit until the arm
     # has moved 1 cm, then goes dark. A reward lights the whole ring white (the reward cue, the same in every task).
-    ring_cue:  # which quarters light, and in what colour
+    ring_cue:  # which arcs of the ring light, and in what colour
       off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
-      quarters: [0, 1, 2, 3]  # all four quarters (ring quarters 0-3 = pixels 0-14, 15-29, 30-44, 45-59)
+      lit: ["all"]  # the whole ring; all, or directions (up, right, down, left)
+      # @shared ring_cue.led0_deg..arc_deg
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # free to move -- green
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

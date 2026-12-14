@@ -83,6 +83,18 @@
         </div>
       </div>
       <div class="card">
+        <h2>Light an arc</h2>
+        <p class="note">Lights any run of pixels green, the rest dark: the board's <code>/arcs</code> (<code>ARC</code> over
+          serial), which the tasks use to light each direction wherever the ring map puts it
+          (<code>ring_cue.led0_deg</code>). The arc counts up from the first pixel and wraps past pixel 59 to pixel 0.
+          Board firmware older than <code>/arcs</code> refuses it: flash the current <code>code.py</code>.</p>
+        <div class="diag-row">
+          <label>First pixel <input type="number" id="arc-first" min="0" max="59" value="0"></label>
+          <label>Pixels <input type="number" id="arc-count" min="1" max="60" value="15"></label>
+          <button class="btn" id="btn-arc">Light arc</button>
+        </div>
+      </div>
+      <div class="card">
         <h2>LED-by-LED test</h2>
         <p class="note">The test lights each LED in red, green, blue, and white. If an LED stays dark, note the pixel
           number below. The ring has four sections of 15 LEDs (0–14, 15–29, 30–44, and 45–59).</p>
