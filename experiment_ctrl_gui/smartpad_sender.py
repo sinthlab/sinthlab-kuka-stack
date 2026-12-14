@@ -27,9 +27,9 @@ after Keep current it does not. Between runs the app holds the last run's park. 
 (an older app, or none heard) the dashboard launches at once, and the app itself refuses a connection
 whose start=<id> names other settings than its own, then asks.
 
-After a run the app moves the arm onto its park only if ROS did not leave it commanded there: a move from a
-sagged arm stops with "Motion Paused, One or more robots are not on the planned path" until Start is pressed
-(SETTLE in the Java). `settle` is SETTLE below; "ptp" asks for that move after every run, as the app did before.
+After a run that ended at the park the app moves nothing: a move right after a run can stop with "Motion Paused,
+One or more robots are not on the planned path" until Start is pressed (SETTLE in the Java). `settle` is SETTLE
+below; "ptp" asks for a settling move after every run, as the app did before.
 The app's report says when one of its moves stands still waiting for Start ("paused"), with the operating mode
 ("mode"); the page then shows a banner.
 
@@ -60,9 +60,9 @@ MAGIC = "SINTHLAB_SETTINGS v1"
 # sends ROS on smartpad_link.SETTINGS_PORT). Sent once a second, so an older report means the app is gone.
 STATUS_PORT = 30004
 REPORT_FRESH_SEC = 3.0
-# The app's settling move after a run (SETTLE in LbrImpedanceControlServer.java): "skip" (none when ROS left the
-# arm commanded at the park) or "ptp" (one after every run, as before 2026-12). A property of the cabinet, not of
-# a task, so set for the whole dashboard: KUKA_SMARTPAD_SETTLE=ptp if the cabinet also stops the next run's hold.
+# The app's settling move after a run (SETTLE in LbrImpedanceControlServer.java): "skip" (none: the arm stays where
+# the run left it, at the park) or "ptp" (one after every run, as before 2026-12). A property of the cabinet, not of
+# a task, so set for the whole dashboard: KUKA_SMARTPAD_SETTLE=ptp if the next run's hold needs the exact park.
 SETTLE_MODES = ("skip", "ptp")
 SETTLE = os.environ.get("KUKA_SMARTPAD_SETTLE", "skip")
 
