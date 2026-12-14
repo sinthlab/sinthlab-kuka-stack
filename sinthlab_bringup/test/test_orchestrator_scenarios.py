@@ -437,3 +437,19 @@ def test_n_choice_reports_each_ends_probability_for_the_live_view(monkeypatch):
     other = Run(monkeypatch, "move_rails")
     other.until_marked("armed", trial=1)
     assert other.status()["reward_p"] is None
+
+
+def test_a_failing_reward_probability_source_never_stops_the_status(monkeypatch):
+    """Review of #114: the status reads the task's reward_p at every publish. A source that raises gives no labels
+    (reward_p null), logged once; the status, and the run, go on."""
+    run = Run(monkeypatch, "n_choice")
+    run.sim.hand = reach_hand("n_choice")
+
+    def boom():
+        raise RuntimeError("bandit broke")
+    run.node.control.set_reward_p_source(boom)
+    run.run_until(lambda: run.trial() >= 3, 200)
+    status = run.status()
+    assert status["trial"] == 3 and status["reward_p"] is None
+    warned = [m for _, level, m in run.sim.log if "reward probabilities are not shown" in m]
+    assert len(warned) == 1 and "bandit broke" in warned[0], warned

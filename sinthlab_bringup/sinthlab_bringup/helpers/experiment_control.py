@@ -152,6 +152,7 @@ class ExperimentControl:
         self._read_nsp()
         self._smartpad = SmartPadLink.get(self._log)    # what the SmartPad app reports it runs with
         self._reward_p_fn: Optional[Callable[[], Optional[dict]]] = None   # set_reward_p_source
+        self._reward_p_failed = False                   # its failure is logged once
 
         latched = QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL,
                              reliability=ReliabilityPolicy.RELIABLE)
@@ -492,8 +493,18 @@ class ExperimentControl:
         self._pub.publish(String(data=json.dumps(status, default=str)))
 
     def _reward_p(self) -> Optional[dict]:
-        p = self._reward_p_fn() if self._reward_p_fn is not None else None
-        return None if p is None else {str(k): round(float(v), 3) for k, v in p.items()}
+        """The status' reward_p. A label for the live view: a source that fails gives None (logged once), never a
+        status publish that fails."""
+        if self._reward_p_fn is None:
+            return None
+        try:
+            p = self._reward_p_fn()
+            return None if p is None else {str(k): round(float(v), 3) for k, v in p.items()}
+        except Exception as exc:                          # noqa: BLE001 -- any failure: no labels, the status goes on
+            if not self._reward_p_failed:
+                self._reward_p_failed = True
+                self._log.warn(f"Live view: the reward probabilities are not shown ({exc!r}); the run goes on.")
+            return None
 
     def _apply_pending(self) -> None:
         if not self._pending:
