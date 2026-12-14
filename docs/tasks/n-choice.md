@@ -9,7 +9,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 - **What it measures:** choosing among several directions whose payoffs change with his own choices. Each direction pays with a probability that falls each time he takes it and recovers while he leaves it alone. Nothing on the ring or in the tones says which direction is best; only his rewards tell him.
 - **One trial:** after the go cue he pushes the apple out along one rail of an asterisk, in the plane facing him, to its end. One choice per trial.
 - **Juice:** the chosen direction pays with its current probability. A paid choice gets the reward pulse and the reward cue (the 800 Hz reward tone and the whole ring white); an unpaid one gets the wrong-choice cue (the 400 Hz tone, the ring dark).
-- **Variants:** the number of rails, 2 to 8 (the tabs **2 choices**, **3**, ... **8**), chosen per run and always evenly spaced. Start with 2 and add choices over sessions.
+- **Variants:** the number of rails, 2 to 8 (**Number of choices**, a Task setting on the front page), chosen per run and always evenly spaced. Start with 2 and add choices over sessions.
 - **Where it sits:** under Choices in the task menu. He should already handle the arm in Free Move and make reaches along a rail (Cued Reaches, Horizontal or Vertical).
 - **Arm:** the free-move node at Move Vertical's start (5 cm below the maze start), held to the asterisk. SmartPad "Z lock 2500, X/Y 1000, rot 120" (the only profile the dashboard offers for this task, and checked before every go cue), damping 0.7, elbow 30, park elbow positive. The feel comes from the monkey's profile (see [Free Move](free-move.md)).
 - **Watch out:** the probabilities change only with choices, never with time, and they carry over from trial to trial for the whole run. A **Stop** and a new **Start** begin again from `n_choice.start`. The arm never waits for him to let go: 0.5 s after every outcome it takes the apple back to park.
@@ -18,7 +18,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose, the centre of the asterisk.
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch cue (the 220 Hz tone, yellow flashes), no juice, the arm parks quickly, and a penalty wait follows.
-3. **The go cue.** The whole ring lights green for about 300 ms (`cue_preview`), then goes dark as the go tone (1500 Hz, 800 ms) plays (`cue_go`; `ring_cue.off_at: go`). The cue is the same on every trial and points nowhere. Every direction's probability, as it stands before the choice, goes into the trial's sidecar. The response clock starts at `armed`.
+3. **The go cue.** The whole ring lights green (`cue_preview`), then the go tone (1500 Hz, 800 ms) plays (`cue_go`); the green stays lit until the arm has moved 1 cm (`cue_off`; `ring_cue.off_at: move`, as in every task but Foraging). The cue is the same on every trial and points nowhere. Every direction's probability, as it stands before the choice, goes into the trial's sidecar. The response clock starts at `armed`.
 4. **The choice.** He pushes the apple along a rail. Near the start a push slides it out along the rail closest to the push's direction; once out on a rail it stays on it, and a sideways push only slides it back toward the start. Nothing moves toward or away from him. Reaching within `n_choice.end_tol_m` (1.5 cm) of a rail's end is the choice. That direction pays with its current probability:
    - **paid:** `choice` with the direction. The reward pulse and the reward cue: the reward tone (800 Hz, 800 ms) and the whole ring white until the arm leaves.
    - **not paid:** `choice_unrewarded` with the direction. The wrong-choice cue: the 400 Hz tone (800 ms); the ring stays dark.
@@ -31,28 +31,28 @@ Reward probability drops for the chosen rail and recovers for the others.
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
 | `choice` | He reaches a rail's end and that direction's draw pays | Yes | Reward tone (800 Hz); whole ring white until the arm leaves | Success |
-| `choice_unrewarded` | He reaches a rail's end and the draw does not pay | No | Wrong-choice tone (400 Hz); ring dark | Success (a completed choice; `rewarded` is 0) |
+| `choice_unrewarded` | He reaches a rail's end and the draw does not pay | No | Wrong-choice tone (400 Hz); ring dark; the hold and the snatch; then `wrong_timeout_sec` at park (0 s by default) | Success (a completed choice; `rewarded` is 0) |
 | `response_timeout` | No rail end within `response_timeout_sec` | No | Silent; ring dark | Failure |
 | `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz); yellow flashes | Failure |
 | `safety_trip`, `smartpad_mismatch`, `go_cue_failed`, `stop_requested`, `paused` | A safety limit, the wrong SmartPad profile, an unconfirmed go cue, **Stop** or **Pause** | No | | Aborted |
 
 Both kinds of choice count as success in `trials.csv`: the task has no wrong answer, only better and worse directions. Whether a choice paid is the `rewarded` column; whether it was a best direction is `chose_best`.
 
-Every tone lasts 800 ms, and the cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). After a choice or a time-out the arm holds 0.5 s, then snatches the apple back to park; after an early touch or an abort it parks at once. With `reward_pulse.enabled` false, a draw that pays is still recorded as `choice` (`rewarded` 1), but nothing is given: no pulse, no tone, and the ring stays dark.
+Every tone lasts 800 ms, and the cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). After a choice or a time-out the arm holds 0.5 s, then snatches the apple back to park; after an early touch or an abort it parks at once.
 
 ## Variants
 
-| Tab | Rails | Directions (as recorded) |
+| Number of choices | Rails | Directions (as recorded) |
 |---|---|---|
-| **2 choices** (default) | 2 | `right`, `left` |
+| **2** (default) | 2 | `right`, `left` |
 | **3** | 3, starting straight down | `down`, `30deg`, `150deg` |
 | **4** | 4, the cross | `right`, `up`, `left`, `down` |
 | **5**, **6**, **7** | 5 and 7 start straight down, 6 at right | a compass name where a rail falls on one, else the angle (`60deg`; 0 = right, 90 = up) |
 | **8** | 8, every compass direction | `right`, `up-right`, `up`, `up-left`, `left`, `down-left`, `down`, `down-right` |
 
-The tab sets `free_move.ray_layout`, per-run: chosen before **Start**. The rails are always 360/n degrees apart, so no two choices are closer than any others, and mirror-symmetric left to right. Every rail is `free_move.ray_length_m` long (0.07 m), also per-run.
+**Number of choices** is `free_move.ray_layout`, per-run: chosen before **Start**. The rails are always 360/n degrees apart, so no two choices are closer than any others, and mirror-symmetric left to right. Every rail is `free_move.ray_length_m` long (0.07 m), also per-run.
 
-Work up from **2 choices** over sessions. Each layout is checked against the arm's posture from the start pose, on the dashboard and at start-up (below).
+Work up from 2 choices over sessions. Each layout is checked against the arm's posture from the start pose, on the dashboard and at start-up (below).
 
 ## Settings to know
 
@@ -64,7 +64,7 @@ Work up from **2 choices** over sessions. Each layout is checked against the arm
 
 **Between sessions, as he learns**
 
-- The tab: one more choice once he samples every direction and his choices follow the rewards.
+- **Number of choices**: one more once he samples every direction and his choices follow the rewards.
 - `n_choice.deplete` and `n_choice.recover`: how fast a direction wears out and comes back. A larger `deplete` makes staying on one direction cost more; a smaller `recover` makes a left direction take longer to come back.
 
 **Live, during a run**
@@ -72,7 +72,7 @@ Work up from **2 choices** over sessions. Each layout is checked against the arm
 - All the `n_choice.*` settings apply from the next trial. The probabilities are kept, clipped to a new `p_min`-`p_max` range. A change that would put `p_min` above `p_max` is refused with the reason, by the dashboard and by the node, checked against the values in force and any change already waiting for the next trial (`p_max` 0.2, then `p_min` 0.7: the second is refused). A set of both bounds that would invert the range is refused as a whole. Saved live edits that invert it cannot start a run: **Start** refuses them with the reason, and selecting the monkey warns; change or reset them under **All settings**.
 - `force_release.snatch_after_sec` (0.5 s): how long the arm holds after the outcome before it takes the apple back to park. The 0.8 s reward tone plays on as the arm leaves.
 
-The tab and the rail length are not live.
+The number of choices and the rail length are not live.
 
 ## Training
 
@@ -80,7 +80,7 @@ Suggested; not yet tried with a monkey.
 
 1. **Before this task:** Free Move (handling, feel tuned and saved to the profile), then reaches along a rail in Cued Reaches. N-Choice starts where Move Vertical does, so rails can go up as well as down.
 2. **First sessions, 2 choices,** with the defaults (`full` start, `deplete` 0.3, `recover` 0.1).
-3. **More choices,** one tab at a time, once he takes every direction and switches after unpaid choices. Follow `reward_rate`, `pct_right` (chose best), `pct_switch` and `choice_counts` in `sessions.csv` across days.
+3. **More choices,** one at a time, once he takes every direction and switches after unpaid choices. Follow `reward_rate`, `pct_right` (chose best), `pct_switch` and `choice_counts` in `sessions.csv` across days.
 
 If he keeps to one direction whatever it pays, `choice_counts` shows it; a larger `deplete` or a lower `p_min` makes that direction pay less, sooner. With the defaults, taking the directions in a fixed order always picks a best direction (see Open questions), so read `pct_right` together with the order of his choices.
 
@@ -89,7 +89,7 @@ If he keeps to one direction whatever it pays, `choice_counts` shows it; a large
 Do these without a monkey, from `kuka test`:
 
 - [ ] With N-Choice selected on the dashboard, the SmartPad app's dialog shows **Park pose** "Elbow positive", and the app puts the arm at that park. At **Start** the log says "First move: the arm is on this task's side of the elbow", and the first move is short. The **Per-run** tab's stiffness list offers only the Z-lock profile.
-- [ ] With **2 choices** and **4**, Start passes the start-up posture check: the log lists the directions and the rail length, and no "not safe at this start pose" error. Then with **8**, for the diagonal rails.
+- [ ] With 2 choices and 4, Start passes the start-up posture check: the log lists the directions and the rail length, and no "not safe at this start pose" error. Then with 8, for the diagonal rails.
 - [ ] Pushing out along each rail: the junction at the start is smooth, with no snag when committing to a rail, and once out on a rail a sideways push only slides it back toward the start.
 - [ ] Reaching each rail's end registers the choice with the right direction in the log. A paid choice plays the reward tone (800 Hz) and lights the white ring; an unpaid one plays the low wrong-choice tone (400 Hz) with the ring dark. Every tone lasts 800 ms.
 - [ ] After a paid choice, an unpaid one and a time-out, the arm holds 0.5 s, then parks at the quick-retreat speed, whether or not the apple is held.
@@ -128,6 +128,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-11 (Zach, 2026-12-07): the go cue stays lit until the reach starts, in every task but Foraging (`ring_cue.off_at: move`, now a standard cue: fixed, and checked by CI in every task YAML), so a monkey who looked away still sees it and green comes to mean go. It used to go dark at the go tone here.
 - 2026-12-11 (Zach): every success pays; `reward_pulse.enabled` is gone from every task. This settles the open question of what a paid draw should show with the pulse off (no cue at all, while an unpaid one still played the wrong-choice tone).
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
@@ -154,7 +155,6 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | | |
 |---|---|
 | Dashboard | Choices › N-Choice |
-| Tabs | **2 choices** · 3 · 4 · 5 · 6 · 7 · 8 (default in bold). They set `free_move.ray_layout`, per-run: chosen before Start. |
 | Parameter file | [`n_choice.yaml`](../../sinthlab_bringup/config/n_choice.yaml) |
 | Launch | [`free_move.launch.py`](../../sinthlab_bringup/launch/free_move.launch.py) `task:=n_choice` |
 | Orchestrator node | `free_move_orchestrator` |
@@ -240,6 +240,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand |
+| `wrong_timeout_sec` | `0.0` | 0 – 60 | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: 2 choices, 3, 4, 5, 6, 7, 8.* |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
@@ -253,7 +254,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"go"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | the whole ring, 0-3 |
 
 </details>

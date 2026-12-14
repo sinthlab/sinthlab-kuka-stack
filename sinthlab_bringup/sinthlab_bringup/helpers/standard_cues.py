@@ -3,8 +3,10 @@
 A monkey moves between tasks over training (Cued Reaches, Colour Rule, N-Choice, the maze, ...). Each cue
 must mean the same thing in all of them, so its sound and its light are the same in every task:
 
-    go            the 1500 Hz tone (800 ms) and the ring green (it goes out at the go, or later with
-                  ring_cue.off_at)
+    go            the 1500 Hz tone (800 ms) and the ring green, lit until he starts: it goes out once the arm
+                  has moved 1 cm (ring_cue.off_at: move; Zach, 2026-12-07), so a monkey who looked away still
+                  sees it and green comes to mean go. Foraging is the exception: its ring shows the warm cue
+                  after the go, so it has no ring_cue.off_at and its go light goes out at the go tone
     reward        the 800 Hz tone (800 ms) and the whole ring white, solid, with every reward that is given:
                   until the arm leaves at a trial's end, else for REWARD_FLASH_SEC (a reward mid-session).
                   Every task sends the ring's pattern itself (RingStateCue.reward), never the board's saved
@@ -15,8 +17,8 @@ must mean the same thing in all of them, so its sound and its light are the same
                   flashes and how long, quiet_gate.flashes and flash_sec, stay task settings)
 
 A task YAML carries the tones as `audio_cue_play` (go), `audio_cue_reward` and, for a task with choices,
-`audio_cue_wrong`, and no other `audio_cue_<name>` tone. The values, and the go, reward and early-touch
-colours, must equal the ones here: CI checks every task YAML in sinthlab_bringup/config
+`audio_cue_wrong`, and no other `audio_cue_<name>` tone. The values, the go, reward and early-touch
+colours, and when the go light goes out (`ring_cue.off_at`), must equal the ones here: CI checks every task YAML in sinthlab_bringup/config
 (test/test_standard_cues.py), and the dashboard shows them read-only (Fixed), refuses an edit of them and
 drops a value saved for a monkey. To change a standard cue, change it here and in every YAML in one commit.
 
@@ -42,6 +44,11 @@ EARLY_TOUCH_COLOUR = "quiet_gate.flash_colour"     # how many flashes and how lo
 # sites, archive/legacy_tasks/, set them per site.)
 GO_COLOURS = ("ring_cue.colours.go",)
 REWARD_COLOURS = ("ring_cue.colours.reward",)
+
+# When the go cue's light goes out: once the arm has moved 1 cm, in every task but Foraging (FORAGE_BLOCK).
+GO_OFF_AT = "ring_cue.off_at"
+GO_OFF_AT_VALUE = "move"
+FORAGE_BLOCK = "forage"
 
 # A reward that does not end the trial with the arm held (a long move, a Foraging zone): the white ring
 # shows this long, then goes dark.
@@ -79,6 +86,8 @@ def standard_value(name: str):
         return WHITE
     if name == EARLY_TOUCH_COLOUR:
         return YELLOW
+    if name == GO_OFF_AT:
+        return GO_OFF_AT_VALUE
     block, _, leaf = name.rpartition(".")
     return TONES.get(block, {}).get(leaf)
 
@@ -131,6 +140,12 @@ def cue_problems(flat: Dict[str, object]) -> List[str]:
     for name in reward:
         if list(flat[name]) != WHITE:
             out.append(f"{name} is {flat[name]}; the reward cue is white {WHITE} in every task")
+    forage = any(name.split(".", 1)[0] == FORAGE_BLOCK for name in flat)
+    if forage and GO_OFF_AT in flat:
+        out.append(f"{GO_OFF_AT}: Foraging has none (its ring shows the warm cue after the go)")
+    elif not forage and flat.get(GO_OFF_AT) != GO_OFF_AT_VALUE:
+        out.append(f"{GO_OFF_AT} is {flat.get(GO_OFF_AT)!r}; the go light stays on until he moves "
+                   f"({GO_OFF_AT_VALUE!r}) in every task but Foraging")
     if EARLY_TOUCH_COLOUR not in flat:
         out.append(f"no early-touch colour ({EARLY_TOUCH_COLOUR})")
     elif list(flat[EARLY_TOUCH_COLOUR]) != YELLOW:

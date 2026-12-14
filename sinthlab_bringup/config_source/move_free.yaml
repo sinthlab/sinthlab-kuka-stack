@@ -125,6 +125,7 @@
       # @shared free_move_safety.max_speed_mps..debug_log_rate_hz
     # @shared tare_calibration..quiet_window_sec
     response_timeout_sec: 30.0  # longest time from the go to the end of the reach [s]; shorten over training, toward 1 s
+    wrong_timeout_sec: 0.0  # a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s]
     # @shared audio_cue..audio_cue_reward
     # @shared audio_cue_wrong
     # @shared nsp_sync..end_effector
@@ -135,7 +136,8 @@
     # the same in every task) until the arm leaves for park, force_release.snatch_after_sec after the outcome.
     ring_cue:  # which quarters light, and in what colour
       off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
-      quarters: [0, 1, 2, 3]  # unused here: the trial's cue sets the quarters (0 up, 1 right, 2 down, 3 left)
+      quarters: [0, 1, 2, 3]  # unused here: the trial's cue sets the quarters (quarter_of, below)
+      # @shared ring_cue.quarter_of
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # the cue -- green
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)
