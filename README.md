@@ -665,7 +665,7 @@ A monkey moves between tasks over training, so each cue means the same thing in 
 
 | Cue | Tone | Ring | When |
 |---|---|---|---|
-| **Go** | 1500 Hz, 800 ms (`audio_cue_play`) | green, out at the go (or later, `ring_cue.off_at`) | the trial's go |
+| **Go** | 1500 Hz, 800 ms (`audio_cue_play`) | green, lit until the arm has moved 1 cm (`ring_cue.off_at: move`; Foraging: out at the go, its ring shows the warm cue) | the trial's go |
 | **Reward** | 800 Hz, 800 ms (`audio_cue_reward`) | the whole ring solid white: until the arm leaves at a free-move trial's end, else 1 s (`REWARD_FLASH_SEC`) | with every reward that is given: a correct reach or choice, a paid N-Choice ray, the maze goal, a Foraging zone, a long move, a timed session's end |
 | **Wrong choice** | 400 Hz, 800 ms (`audio_cue_wrong`) | dark | a choice that was not paid: `reach_wrong` (Cued Reaches one choice, Color Rule, Cued Reaches Free) and `choice_unrewarded` (N-Choice). Only tasks with choices have it |
 | **Early touch** | 220 Hz, 800 ms | flashes yellow (`quiet_gate.flash_colour`) | the apple moved in the quiet window |

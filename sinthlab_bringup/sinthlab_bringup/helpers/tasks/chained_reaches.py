@@ -16,7 +16,7 @@ TASKS = [
         paradigms=(("felt_l", "Felt L"), ("felt_t_retry", "Felt T, can correct"), ("felt_t", "Felt T, one choice"),
                    ("free", "Free")), paradigm_param="chain.mode",
         task_settings=("chain.first", "chain.leg_m", "chain.corner_radius_m", "chain.end_tol_m", "chain.cone_deg",
-                       "ring_cue.off_at", "force_release.snatch_after_sec"),
+                       "force_release.snatch_after_sec"),
         # The track (felt L, felt T, free), the directions and the legs are all live (actions/chain_reach.py checks
         # every change against the box); rail_axis and the box are per-run.
         live=("chain.*",),

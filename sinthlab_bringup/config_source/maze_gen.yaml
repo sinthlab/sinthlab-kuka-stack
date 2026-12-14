@@ -86,10 +86,11 @@
     # @shared audio_cue..audio_cue_reward
     # @shared nsp_sync..end_effector
     # @shared visual_cue
-    # A brief green flash marks the go cue. It does not indicate a direction (felt only). The goal lights the whole
-    # ring white (the reward cue, the same in every task); a time-out leaves it dark.
+    # The whole ring lights green for the go cue (no direction: the maze is felt only) and, with off_at move, stays lit
+    # until the arm has moved 1 cm. The goal lights the whole ring white (the reward cue, the same in every task); a
+    # time-out leaves it dark.
     ring_cue:  # which quarters light, and in what colour
-      off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
+      off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       quarters: [0, 1, 2, 3]  # the whole ring, 0-3
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # free to move -- green

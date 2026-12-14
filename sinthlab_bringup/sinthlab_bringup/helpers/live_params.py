@@ -60,7 +60,7 @@ _SPEED = ["*.speed_scale"]
 
 # The quarter-ring colours.
 _RING = ["ring_cue.quarters", "ring_cue.colours.*",
-         "ring_cue.off_at"]            # when the go cue's light goes out: go | move | end (free-move tasks)
+         "ring_cue.off_at"]            # when the go light goes out: fixed at move, a standard cue (helpers/standard_cues.py)
 
 # Haptic guidance (actions/haptic_guidance.py): the rails' centre-out reach.
 _HAPTIC = ["haptic.*"]
