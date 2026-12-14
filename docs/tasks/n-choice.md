@@ -19,7 +19,7 @@ Reward probability drops for the chosen rail and recovers for the others.
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose, the centre of the asterisk.
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch cue (the 220 Hz tone, yellow flashes), no juice, the arm parks quickly, and a penalty wait follows.
 3. **The go cue.** The whole ring lights green for about 300 ms (`cue_preview`), then goes dark as the go tone (1500 Hz, 800 ms) plays (`cue_go`; `ring_cue.off_at: go`). The cue is the same on every trial and points nowhere. Every direction's probability, as it stands before the choice, goes into the trial's sidecar. The response clock starts at `armed`.
-4. **The choice.** He pushes the apple along a rail. Near the start a push slides it out along the rail closest to the push's direction; once out on a rail it stays on it, and a sideways push only slides it back toward the start. Nothing moves toward or away from him. Reaching within `n_choice.end_tol_m` (1.5 cm) of a rail's end is the choice. That direction pays with its current probability:
+4. **The choice.** He pushes the apple along a rail. Within `free_move.ray_junction_m` (1.5 cm) of the start, the **junction zone**, the apple moves freely in the plane, so he can head out toward one rail and change his mind toward another without coming back exactly to the start; a push against the zone's edge slides round it to the next rail. Past the zone the apple is held to the rail it is on, and a sideways push only slides it back toward the start. Nothing moves toward or away from him. Reaching within `n_choice.end_tol_m` (1.5 cm) of a rail's end is the choice. That direction pays with its current probability:
    - **paid:** `choice` with the direction. The reward pulse and the reward cue: the reward tone (800 Hz, 800 ms) and the whole ring white until the arm leaves.
    - **not paid:** `choice_unrewarded` with the direction. The wrong-choice cue: the 400 Hz tone (800 ms); the ring stays dark.
 5. **The update.** The chosen direction depletes, p → p − `deplete` × (p − `p_min`); every other direction recovers, p → p + `recover` × (`p_max` − p). So a direction he keeps choosing gets worse, and one he leaves alone gets better again.
@@ -70,6 +70,7 @@ Work up from 2 choices over sessions. Each layout is checked, in the orientation
 **Before the first session**
 
 - The monkey's profile sets the feel, the pacing and the reward. Tune the feel in Free Move and save it to the profile first.
+- `free_move.ray_junction_m` (**Free zone at the junction**, per-run, 0.015 m; 0 = none): the radius of the junction zone. Larger makes a change of mind easier but leaves less of each rail where he is held to it; it must end before a choice can count (it plus `n_choice.end_tol_m` must be less than the rail length), and the start-up posture and floor checks cover it.
 - `free_move.ray_length_m` (per-run, 0.07 m): how far he pushes for a choice. The dashboard notes when it is past the monkey's profile reach in any rail's direction, and refuses a layout whose rails the arm cannot reach safely, or whose lowest end would take the apple below the floor.
 - `n_choice.start`: `full` (every direction at `p_max`) or `random` (each between `p_min` and `p_max`). It is read once, at **Start**: it shows as live, but changing it during a run has no effect until the next run.
 
@@ -83,7 +84,7 @@ Work up from 2 choices over sessions. Each layout is checked, in the orientation
 - All the `n_choice.*` settings apply from the next trial. The probabilities are kept, clipped to a new `p_min`-`p_max` range. A change that would put `p_min` above `p_max` is refused with the reason, by the dashboard and by the node, checked against the values in force and any change already waiting for the next trial (`p_max` 0.2, then `p_min` 0.7: the second is refused). A set of both bounds that would invert the range is refused as a whole. Saved live edits that invert it cannot start a run: **Start** refuses them with the reason, and selecting the monkey warns; change or reset them under **All settings**.
 - `force_release.snatch_after_sec` (0.5 s): how long the arm holds after the outcome before it takes the apple back to park. The 0.8 s reward tone plays on as the arm leaves.
 
-The number of choices, the orientation (**Rotated half a step**) and the rail length are not live.
+The number of choices, the orientation (**Rotated half a step**), the junction zone and the rail length are not live.
 
 ## Training
 
@@ -102,6 +103,7 @@ Do these without a monkey, from `kuka test`:
 - [ ] With N-Choice selected on the dashboard, the SmartPad app's dialog shows **Park pose** "Elbow positive", and the app puts the arm at that park. At **Start** the log says "First move: the arm is on this task's side of the elbow", and the first move is short. The **Per-run** tab's stiffness list offers only the Z-lock profile.
 - [ ] With 2 choices and 4, Start passes the start-up posture check: the log lists the directions and the rail length, and no "not safe at this start pose" error. Then with 8, for the diagonal rails.
 - [ ] Pushing out along each rail: the junction at the start is smooth, with no snag when committing to a rail, and once out on a rail a sideways push only slides it back toward the start.
+- [ ] The junction zone (**4** choices, `free_move.ray_junction_m` 0.015): push about 1 cm out toward one rail, then toward a neighbouring one: the apple follows into the other rail without a return to the start, and the Arm view's dashed circle shows the zone. Past about 2 cm out, a sideways push does not leave the rail, as before. With 0, the old feel: a change of mind needs the start itself.
 - [ ] Reaching each rail's end registers the choice with the right direction in the log. A paid choice plays the reward tone (800 Hz) and lights the white ring; an unpaid one plays the low wrong-choice tone (400 Hz) with the ring dark. Every tone lasts 800 ms.
 - [ ] After a paid choice, an unpaid one and a time-out, the arm holds 0.5 s, then parks at the quick-retreat speed, whether or not the apple is held.
 - [ ] During a run, set **Highest reward probability** to 0.2, then **Lowest reward probability** to 0.7 before the next trial: the second is refused with the reason, and the next trial starts normally.
@@ -142,6 +144,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-14 (Zach, rig check of #69: "It's a bit hard to change your mind on these"): the junction zone, `free_move.ray_junction_m`, 1.5 cm by default, inside which the apple moves freely in the plane. Before, the apple was held to a rail from the moment it left the start, so a change of mind meant coming back exactly to the start.
 - 2026-12-11 (Zach's 2026-12-07 rig check, follow-up 4): `free_move.ray_rotated`, one setting that turns the asterisk by 180/n degrees (2 horizontal or vertical, 3 a Y or an upside-down Y, 4 a + or an X). Per run (Zach, 2026-12-13, chosen over a live setting that would have had Start check both orientations): Start checks only the orientation chosen.
 - 2026-12-11 (Zach): every success pays; `reward_pulse.enabled` is gone from every task. This settles the open question of what a paid draw should show with the pulse off (no cue at all, while an unpaid one still played the wrong-choice tone).
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
@@ -175,7 +178,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 52 live, 64 per-run |
+| Settings | 52 live, 65 per-run |
 
 #### On the front page (Task tab)
 
@@ -190,6 +193,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | End tolerance [m] | `n_choice.end_tol_m` | `0.015` | 0.005 – 0.03 | Live | this close to a rail's end counts as choosing it [m] |
 | Rotated half a step (2 vertical, 3 upside-down Y, 4 X) | `free_move.ray_rotated` | `false` |  | Per-run | turn every rail by half a step, 180/n deg: 2 vertical, 3 an upside-down Y, 4 an X (helpers/rail_shapes.layout_degs). Per-run |
 | Rail length [m] | `free_move.ray_length_m` | `0.07` | 0.02 – 0.15 | Per-run | every rail's length from the start [m]: the lowest end keeps the apple bottom at 0.90 m. Per-run |
+| Free zone at the junction [m] | `free_move.ray_junction_m` | `0.015` | 0 – 0.04 | Per-run | the junction zone's radius [m]: within it the hand moves freely in the plane, so he can switch rails without coming back exactly to the start; beyond it he is held to one rail. 0 = none. Per-run |
 
 #### From the monkey's profile
 
@@ -274,7 +278,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (64)</summary>
+<summary>All per-run settings (65)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -319,6 +323,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.rail_axis` | `"rays"` | `none` · `x` · `y` · `z` · `frontal` · `rays` · `switch` · `maze` · `chain` | the asterisk: straight rails from the start in the frontal plane (helpers/rail_shapes.py). Per-run |
 | `free_move.ray_layout` | `"2"` | `2` · `3` · `4` · `5` · `6` · `7` · `8` | how many choices (Number of choices, a Task setting), 2-8, evenly spaced: even numbers start at right, odd ones straight down (helpers/rail_shapes.layout_degs). Quoted: a string. Per-run |
 | `free_move.ray_rotated` | `false` |  | turn every rail by half a step, 180/n deg: 2 vertical, 3 an upside-down Y, 4 an X (helpers/rail_shapes.layout_degs). Per-run |
+| `free_move.ray_junction_m` | `0.015` | 0 – 0.04 | the junction zone's radius [m]: within it the hand moves freely in the plane, so he can switch rails without coming back exactly to the start; beyond it he is held to one rail. 0 = none. Per-run |
 | `free_move.ray_length_m` | `0.07` | 0.02 – 0.15 | every rail's length from the start [m]: the lowest end keeps the apple bottom at 0.90 m. Per-run |
 | `free_move.debug_log_enabled` | `false` |  | print force, speed and position twice a second while moving |
 | `free_move.debug_log_rate_hz` | `2.0` |  | how often that line prints [Hz] |

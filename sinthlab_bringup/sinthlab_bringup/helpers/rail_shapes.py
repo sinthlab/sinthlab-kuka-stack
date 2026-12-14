@@ -10,7 +10,8 @@ the shape set by free_move.rail_axis:
     rays        an ASTERISK of straight rails from the start, in the frontal plane, free_move.ray_length_m
                 long: free_move.ray_layout of them (2-8), EVENLY SPACED, so no two choices are closer than
                 any others (layout_degs below); free_move.ray_rotated turns them by half a step, 180/n deg
-                (per run). The N-choice task.
+                (per run); within free_move.ray_junction_m of the start the hand moves freely in the plane,
+                so he can change his mind there without coming back exactly to the junction. The N-choice task.
 
 Offsets here are from the start (the anchor), in the base frame, in metres.
 """
@@ -83,17 +84,45 @@ def on_plane(offset: np.ndarray, normal: np.ndarray = FRONTAL_NORMAL) -> np.ndar
     return offset - normal * float(offset @ normal)
 
 
-def on_rays(offset: np.ndarray, dirs: np.ndarray, length: float) -> Tuple[np.ndarray, int, float]:
-    """The nearest point of the asterisk to `offset`: (that point, which ray, how far along it [m]).
-
-    Each ray is the segment from the start to `length` along its direction. Near the start every ray is
-    close, so a push in some direction moves the point along the ray closest to that direction; once out
-    along a ray, the point stays on it (a sideways push only slides it back toward the start)."""
-    offset = np.asarray(offset, dtype=float)
+def _nearest_ray(offset: np.ndarray, dirs: np.ndarray, length: float) -> Tuple[np.ndarray, int, float]:
     t = np.clip(dirs @ offset, 0.0, float(length))             # how far along each ray
     pts = dirs * t[:, None]
     i = int(np.argmin(np.linalg.norm(pts - offset, axis=1)))
     return pts[i], i, float(t[i])
+
+
+def on_rays(offset: np.ndarray, dirs: np.ndarray, length: float, zone: float = 0.0) -> Tuple[np.ndarray, int, float]:
+    """The nearest point of the asterisk to `offset` (in the plane): (that point, which ray, how far along it [m]).
+
+    Each ray is the segment from the start to `length` along its direction. Near the start every ray is
+    close, so a push in some direction moves the point along the ray closest to that direction; once out
+    along a ray, the point stays on it (a sideways push only slides it back toward the start).
+
+    zone (free_move.ray_junction_m): the JUNCTION ZONE, a disc of that radius round the start, joined to the rays.
+    Inside it the point is free in the plane, so he can move from one rail toward another without coming back
+    exactly to the start; outside it the point goes to whichever is nearer, the disc's edge or a ray, so a push
+    against the edge slides round it to the next rail. The ray and distance returned are those of the nearest ray
+    to the point (inside the disc, a short way along one: never a choice)."""
+    offset = np.asarray(offset, dtype=float)
+    p, i, t = _nearest_ray(offset, dirs, length)
+    if zone <= 0.0:
+        return p, i, t
+    r = float(np.linalg.norm(offset))
+    if r <= zone:
+        return offset, i, t
+    if r - zone < float(np.linalg.norm(p - offset)):          # the disc's edge is nearer than any ray
+        edge = offset * (zone / r)
+        _, i, t = _nearest_ray(edge, dirs, length)
+        return edge, i, t
+    return p, i, t
+
+
+def junction_m(get: Callable[[str], object], prefix: str = "free_move.") -> float:
+    """free_move.ray_junction_m through get(full name); 0 (no zone) when it is not set."""
+    try:
+        return max(0.0, float(get(prefix + "ray_junction_m")))
+    except (KeyError, ValueError):
+        return 0.0
 
 
 def shape_problem(get: Callable[[str], object], grid, start_deg, prefix: str = "free_move.") -> Optional[str]:
@@ -133,6 +162,10 @@ def shape_problem(get: Callable[[str], object], grid, start_deg, prefix: str = "
     if axis == "rays":
         problem = rays_problem(grid, start_deg, layout_degs(get(prefix + "ray_layout"), _rotated(get, prefix)),
                                float(get(prefix + "ray_length_m")))
+        zone = junction_m(get, prefix)
+        if not problem and zone > 0:           # the junction zone: the square in the plane round its disc
+            problem = grid.box_problem(start_deg, [0.0, -zone, -zone], [0.0, zone, zone])
+            problem = problem and f"the junction zone ({prefix}ray_junction_m {zone:g} m): {problem}"
         return problem and (f"The N-choice asterisk is not safe at this start pose: {problem}. Use fewer or shorter "
                             f"rails ({prefix}ray_layout, {prefix}ray_length_m), or the other orientation "
                             f"({prefix}ray_rotated).")

@@ -29,7 +29,7 @@ TASKS = [
         paradigm_param="free_move.ray_layout", paradigm_tabs=False,
         task_settings=("free_move.ray_layout", "n_choice.p_max", "n_choice.p_min", "n_choice.deplete",
                        "n_choice.recover", "n_choice.start", "n_choice.end_tol_m", "free_move.ray_rotated",
-                       "free_move.ray_length_m"),
+                       "free_move.ray_length_m", "free_move.ray_junction_m"),
         # The asterisk (free_move.rail_axis, ray_layout, ray_rotated, ray_length_m) is per-run (Zach, 2026-12-13): Start
         # checks the orientation chosen (helpers/rail_shapes.shape_problem).
         live=("n_choice.*",),
@@ -57,6 +57,7 @@ LABELS = {
     "n_choice.start": "Initial reward probabilities",
     "n_choice.end_tol_m": "End tolerance [m]",
     "free_move.ray_length_m": "Rail length [m]",
+    "free_move.ray_junction_m": "Free zone at the junction [m]",
     "free_move.ray_rotated": "Rotated half a step (2 vertical, 3 upside-down Y, 4 X)",
     "free_move.ray_layout": "Number of choices",
 }
@@ -68,6 +69,7 @@ LIMITS = {
     "n_choice.deplete": (0.0, 1.0),
     "n_choice.recover": (0.0, 1.0),
     "free_move.ray_length_m": (0.02, 0.15),
+    "free_move.ray_junction_m": (0.0, 0.04),
 }
 
 CHOICES = {

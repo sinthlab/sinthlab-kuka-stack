@@ -51,6 +51,8 @@ def test_a_rail_holds_a_point_on_it_within_its_open_part():
 def test_the_rays_hold_a_point_on_the_nearest_ray():
     rays = m.Rays(rail_shapes.FRONTAL_NORMAL, rail_shapes.ray_dirs([0, 90]), 0.1)
     assert np.allclose(rays.onto(A + [0.03, 0.05, 0.01], A), A + [0, 0.05, 0])
+    rays = m.Rays(rail_shapes.FRONTAL_NORMAL, rail_shapes.ray_dirs([0, 90]), 0.1, zone=0.015)
+    assert np.allclose(rays.onto(A + [0.03, 0.006, 0.008], A), A + [0, 0.006, 0.008])   # free in the junction zone
 
 
 def test_the_ellipse_box_is_tighter_than_its_rectangle_at_the_corner():

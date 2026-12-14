@@ -46,6 +46,31 @@ def test_the_start_is_on_every_ray():
     assert t == 0 and np.allclose(p, 0)
 
 
+# ---------------------------------------------------------------- the junction zone (free_move.ray_junction_m)
+CROSS = rs.ray_dirs([0, 90, 180, 270])
+
+
+def test_inside_the_junction_zone_the_point_is_free():
+    p, i, t = rs.on_rays([0, 0.008, 0.006], CROSS, 0.07, zone=0.015)      # 1 cm out, between right and up
+    assert np.allclose(p, [0, 0.008, 0.006]) and i == 0 and t == pytest.approx(0.008)   # never a choice there
+    p, _, _ = rs.on_rays([0, 0.008, 0.006], CROSS, 0.07)                    # without the zone: on the right rail
+    assert np.allclose(p, [0, 0.008, 0])
+
+
+def test_past_the_zone_the_nearer_of_its_edge_and_a_rail():
+    p, i, t = rs.on_rays([0, 0.012, 0.012], CROSS, 0.07, zone=0.015)      # just outside, half way round: the edge
+    assert np.linalg.norm(p) == pytest.approx(0.015) and np.allclose(p[1], p[2])
+    p, i, t = rs.on_rays([0, 0.04, 0.005], CROSS, 0.07, zone=0.015)       # out on the right rail: held to it
+    assert np.allclose(p, [0, 0.04, 0]) and i == 0 and t == pytest.approx(0.04)
+    p, i, t = rs.on_rays([0, 0.2, 0], CROSS, 0.07, zone=0.015)            # past the end: the rail's end
+    assert np.allclose(p, [0, 0.07, 0]) and t == pytest.approx(0.07)
+
+
+def test_the_junction_zone_setting_reads_as_none_when_absent():
+    assert rs.junction_m({}.__getitem__) == 0.0
+    assert rs.junction_m({"free_move.ray_junction_m": 0.02}.__getitem__) == 0.02
+
+
 def _admittance(monkeypatch, task, **over):
     """The real admittance from a task's YAML, held at its start."""
     return kit.Rig(monkeypatch, kit.task_params(task, **over)).hold()
@@ -110,6 +135,9 @@ def test_floor_check_covers_the_asterisks_lowest_end():
     assert problem and "the lowest rail's end" in problem
     params["free_move.ray_layout"] = "2"                                    # left / right: nothing goes down
     assert floor.setup_problem(params, fk) is None
+    params["free_move.ray_junction_m"] = 0.04                               # ...but the junction zone: 4 cm down
+    assert floor.setup_problem(params, fk) is None                          # (0.96 m: clear)
+    params["free_move.ray_junction_m"] = 0.0
     params["free_move.ray_rotated"] = True                                  # up / down (per run): checked when chosen
     assert "the lowest rail's end" in floor.setup_problem(params, fk)
 
@@ -205,6 +233,9 @@ BOX = {"free_move.box.preset": "custom", "free_move.box.x_min_m": -0.01, "free_m
      [("ray", "right", 0.07), ("ray", "left", 0.07)]),
     ({"free_move.rail_axis": "rays", "free_move.ray_layout": "2", "free_move.ray_rotated": True,
       "free_move.ray_length_m": 0.07}, [("ray", "up", 0.07), ("ray", "down", 0.07)]),    # only the orientation chosen
+    ({"free_move.rail_axis": "rays", "free_move.ray_layout": "2", "free_move.ray_length_m": 0.07,
+      "free_move.ray_junction_m": 0.015},                                                 # and the junction zone
+     [("ray", "right", 0.07), ("ray", "left", 0.07), ("box", [0.0, -0.015, -0.015], [0.0, 0.015, 0.015])]),
     ({"free_move.rail_axis": "maze", "maze.left_m": 0.02, "maze.right_m": 0.1, "maze.depth_m": 0.08},
      [("box", [0.0, -0.02, -0.08], [0.0, 0.1, 0.0])]),
 ])

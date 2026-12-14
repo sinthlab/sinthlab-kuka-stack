@@ -235,6 +235,9 @@ def _rays(p, a, add) -> None:
         add({"kind": "seg", "a": a.tolist(), "b": end.tolist(), "role": "rail", "label": f"{direction_name(deg)} rail"})
         add({"kind": "marker", "p": end.tolist(), "r": float(p.get("n_choice.end_tol_m", 0.015)), "role": "end",
              "id": f"end:{direction_name(deg)}", "label": f"{direction_name(deg)} end"})
+    zone = float(p.get("free_move.ray_junction_m", 0.0))
+    if zone > 0:                # the junction zone: free in the plane, so a change of mind starts here
+        add({"kind": "marker", "p": a.tolist(), "r": zone, "role": "option", "label": "free zone"})
 
 
 def _maze(p, a, add) -> None:

@@ -206,12 +206,13 @@ class AdmittanceMoveAction:
         # The frontal plane (colour rule, "No rail") and the asterisk (N-choice) both lock the arm to the
         # plane facing the monkey (helpers/rail_shapes.py).
         self._plane_n = rail_shapes.FRONTAL_NORMAL if axis in ("frontal", "rays", "maze", "chain") else None
-        self._ray_degs, self._rays, self._ray_len = [], None, 0.0
+        self._ray_degs, self._rays, self._ray_len, self._ray_zone = [], None, 0.0, 0.0
         if axis == "rays":
             self._ray_degs = rail_shapes.layout_degs(get_required_param(node, self._p + "ray_layout"),
                                                      get_required_param(node, self._p + "ray_rotated"))
             self._rays = rail_shapes.ray_dirs(self._ray_degs)
             self._ray_len = float(get_required_param(node, self._p + "ray_length_m"))
+            self._ray_zone = max(0.0, float(get_required_param(node, self._p + "ray_junction_m")))   # per run
         # The generated maze (helpers/maze_gen.py): its AREA is checked once, like Free Move's box -- the posture over
         # the whole area (above), and the floor below its lowest row (here) -- so any maze drawn inside it (the
         # layout is live: reload) is safe without solving it again.
@@ -274,7 +275,8 @@ class AdmittanceMoveAction:
         box = f"the box {self._box[0].tolist()} to {self._box[1].tolist()} m from the start" if self._box is not None else ""
         where = (f"in {box}" if axis == "none" else f"free in the frontal plane, in {box}" if axis == "frontal" else
                  f"on an asterisk of {len(self._ray_degs)} rails ({', '.join(f'{a:g}' for a in self._ray_degs)} deg), "
-                 f"{self._ray_len:.2f} m long" if axis == "rays" else
+                 f"{self._ray_len:.2f} m long, free within {self._ray_zone * 100:g} cm of the start"
+                 if axis == "rays" else
                  f"on a maze ({self.maze_summary()})" if axis == "maze" else
                  f"in the frontal plane, in {box}, on each trial's chained-reach track" if axis == "chain" else
                  f"on a {axis} rail, {self._rail[1]:+.2f} to {self._rail[2]:+.2f} m")
@@ -579,7 +581,7 @@ class AdmittanceMoveAction:
         p = self.rest_offset_from_anchor()
         if p is None or self._rays is None:
             return None
-        _, i, t = rail_shapes.on_rays(rail_shapes.on_plane(p, self._plane_n), self._rays, self._ray_len)
+        _, i, t = rail_shapes.on_rays(rail_shapes.on_plane(p, self._plane_n), self._rays, self._ray_len, self._ray_zone)
         return i, t
 
     def rest_offset_from_anchor(self) -> Optional[np.ndarray]:
@@ -726,7 +728,7 @@ class AdmittanceMoveAction:
         if self._track is not None:
             return maths.Track(self._plane_n, self._track)
         if self._rays is not None:
-            return maths.Rays(self._plane_n, self._rays, self._ray_len)
+            return maths.Rays(self._plane_n, self._rays, self._ray_len, self._ray_zone)
         return maths.Plane(self._plane_n)
 
     def _box_now(self) -> Optional[maths.Box]:
