@@ -79,9 +79,9 @@ class Clock:
         return self.t
 
 
-def build(monkeypatch, name):
+def build(monkeypatch, name, extra=None):
     task, over, setup = CONFIGS[name]
-    params = h.task_params(task, over)
+    params = h.task_params(task, {**over, **(extra or {})})
     # The floor 3 cm below the start, so the last push meets it; under the maze's lowest row, which must clear it.
     below = 0.03 if task != "maze_gen" else float(params["maze.depth_m"]) + 0.005
     params["floor.height_m"] = float(h.START_XYZ[2] - below + reference_drop(h.TOOL_R, params["floor.reference"]))
@@ -123,8 +123,9 @@ def hand(t):
     return np.zeros(3), None
 
 
-def run(monkeypatch, name):
-    adm, node, clock, setup = build(monkeypatch, name)
+def run(monkeypatch, name, script=None, until=3.5, extra=None):
+    """The scripted run (hand, with a bump at 2.0 s and a jump at 2.35 s), or `script` alone until `until`."""
+    adm, node, clock, setup = build(monkeypatch, name, extra)
     q0 = h.Sim.q_of(SimpleNamespace(q0=np.radians(np.asarray(node.params["move_to_start.target_joint_position"],
                                                              dtype=float))), h.START_XYZ)
     arm = h.START_XYZ.copy()
@@ -135,18 +136,18 @@ def run(monkeypatch, name):
     rows, stamp, moving = [], 0, False
     gaps = {round(2.50 / DT): 0.030, round(2.80 / DT): 0.070}     # uneven ticks: a late one, and one past the cap
     tick = 0
-    while clock.t < 3.5:
+    while clock.t < until:
         tick += 1
         clock.t = round(clock.t + gaps.get(tick, DT), 6)
         t = clock.t
         if not moving and t >= 0.30:
             adm.enable_motion()
             moving = True
-        if abs(t - 2.000) < 1e-9:
+        if script is None and abs(t - 2.000) < 1e-9:
             assert adm.push(5.0 * np.array([0.0, -1.0, 0.0]), 0.15)
-        if abs(t - 2.350) < 1e-9:
+        if script is None and abs(t - 2.350) < 1e-9:
             assert adm.displace([0.0, -0.02, 0.01], 0.1)
-        f, drag = hand(t)
+        f, drag = (script or hand)(t)
         if drag is not None:
             arm = arm + drag * DT
         elif node.published:
@@ -289,3 +290,36 @@ def test_a_jump_moves_the_centre_with_the_apple(monkeypatch):
     for _ in range(600):
         eq = tick()
     assert eq == pytest.approx([0.0, -0.02, 0.0], abs=1e-4)   # not pulled back to the trial's start
+
+
+# ---------------------------------------------------------------- N-Choice: changing his mind in the junction zone
+RIGHT, UP = np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0])
+
+
+def change_of_mind(t):
+    """Out along the right rail, stopping inside the junction zone (about 1 cm), then a push straight up."""
+    if t < 0.30:
+        return np.zeros(3), None
+    if t < 0.38:
+        return 8.0 * RIGHT, None
+    if t < 0.80:
+        return np.zeros(3), None
+    return 8.0 * UP, None
+
+
+@pytest.mark.parametrize("zone", [0.015, 0.0])
+def test_a_change_of_mind_inside_the_junction_zone(monkeypatch, zone):
+    """With the junction zone (free_move.ray_junction_m), he leaves along one rail, changes his mind within the zone
+    and ends on another; without it, the same pushes leave him held to the first rail."""
+    rows, lines = run(monkeypatch, "n_choice", script=change_of_mind, until=2.5,
+                      extra={"free_move.ray_layout": "4", "free_move.ray_junction_m": zone})
+    assert not [m for m in lines if "rror" in m]
+    eq = np.array([r[:3] for r in rows], dtype=float) / 1e6              # from the start [m]
+    turn = eq[round(0.80 / DT)]
+    assert 0.004 < turn[1] < 0.015 and abs(turn[2]) < 1e-4               # out on the right rail, inside the zone
+    end = eq[-1]
+    if zone:
+        assert abs(end[1]) < 1e-4 and end[2] == pytest.approx(0.07, abs=1e-4)   # at the up rail's end
+        assert np.linalg.norm(eq[:, 1:], axis=1).max() <= 0.07 + 1e-6
+    else:
+        assert end[1] == pytest.approx(turn[1], abs=1e-4) and abs(end[2]) < 1e-4   # still on the right rail

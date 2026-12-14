@@ -85,6 +85,11 @@ def test_live_view_draws_the_new_shapes():
     live_view.draw("rays", {"free_move.rail_axis": "rays", "free_move.ray_layout": "3", "free_move.ray_length_m": 0.07,
                             "free_move.ray_rotated": True}, a, shapes.append)
     assert [s["label"] for s in shapes if s["kind"] == "marker"] == ["330deg end", "up end", "210deg end"]
+    shapes = []                 # the junction zone: a dashed circle round the start
+    live_view.draw("rays", {"free_move.rail_axis": "rays", "free_move.ray_layout": "2", "free_move.ray_length_m": 0.07,
+                            "free_move.ray_junction_m": 0.015}, a, shapes.append)
+    zone = [s for s in shapes if s.get("label") == "free zone"]
+    assert len(zone) == 1 and zone[0]["r"] == 0.015 and zone[0]["role"] == "option"
     shapes = []
     live_view.draw("rule", {"free_move.rail_axis": "frontal", "centre_out.free_reach_m": 0.12}, a, shapes.append)
     assert [s["id"] for s in shapes if s["kind"] == "marker"] == ["end:left", "end:right"]

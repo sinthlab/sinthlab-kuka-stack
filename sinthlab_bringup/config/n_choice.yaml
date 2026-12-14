@@ -65,7 +65,8 @@
     #
     # HOW: the free-move admittance on the asterisk (actions/admittance_move.py, helpers/rail_shapes.py):
     # near the start a push slides the arm out along the rail closest to its direction; once out on a
-    # rail it stays on it. The choice: actions/n_choice.py. The same node as the pre-training tasks.
+    # rail it stays on it. Within free_move.ray_junction_m of the start (the junction zone) the arm moves
+    # freely in the plane, so a change of mind needs only a return to that zone, not to the start itself. The choice: actions/n_choice.py. The same node as the pre-training tasks.
     #
     # >>> SmartPad: "Z lock 2500, X/Y 1000, rot 120", damping 0.7, elbow 30 -- as Move Vertical.
     #
@@ -191,6 +192,7 @@
       rail_axis: "rays"  # the asterisk: straight rails from the start in the frontal plane (helpers/rail_shapes.py). Per-run
       ray_layout: "2"  # how many choices (Number of choices, a Task setting), 2-8, evenly spaced: even numbers start at right, odd ones straight down (helpers/rail_shapes.layout_degs). Quoted: a string. Per-run
       ray_rotated: false  # turn every rail by half a step, 180/n deg: 2 vertical, 3 an upside-down Y, 4 an X (helpers/rail_shapes.layout_degs). Per-run
+      ray_junction_m: 0.015  # the junction zone's radius [m]: within it the hand moves freely in the plane, so he can switch rails without coming back exactly to the start; beyond it he is held to one rail. 0 = none. Per-run
       ray_length_m: 0.07  # every rail's length from the start [m]: the lowest end keeps the apple bottom at 0.90 m. Per-run
       debug_log_enabled: false  # print force, speed and position twice a second while moving
       debug_log_rate_hz: 2.0  # how often that line prints [Hz]
