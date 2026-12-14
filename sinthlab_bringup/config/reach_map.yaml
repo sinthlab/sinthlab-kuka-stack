@@ -279,9 +279,10 @@
       trigger: "serial"  # serial (the RS-422 link) or wifi (the board's access point)
       serial_port: "/dev/ttyUSB0"  # the StarTech adapter's port in WSL (serial trigger only)
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
-    # The ring is GREEN while the arm is free to move, dark otherwise. A reward lights the whole ring white (the reward cue, the same in every task).
+    # The ring lights GREEN for the go cue and, with off_at move (as in every task but Foraging), stays lit until the arm
+    # has moved 1 cm, then goes dark. A reward lights the whole ring white (the reward cue, the same in every task).
     ring_cue:  # which quarters light, and in what colour
-      off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
+      off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       quarters: [0, 1, 2, 3]  # all four quarters (ring quarters 0-3 = pixels 0-14, 15-29, 30-44, 45-59)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # free to move -- green
