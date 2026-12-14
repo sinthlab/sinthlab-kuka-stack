@@ -97,7 +97,7 @@ Do these without a monkey, from `kuka test`:
 - [ ] With Foraging selected on the dashboard, the SmartPad app's dialog shows **Park pose** "Elbow positive", and the app puts the arm at that park. At **Start** the log says "First move: the arm is on this task's side of the elbow", and the first move is short. The **Per-run** tab's stiffness list offers only the Z-lock profile.
 - [ ] The arena passes the start-up posture check at this start, in **Plane** and in **3-D**.
 - [ ] The ellipse wall (`free_move.box.shape: ellipse`) feels like a wall, as the rectangle's does.
-- [ ] The amber warm cue reads clearly from where the monkey sits, and differs from the white reward, the green go and the yellow early-touch flashes. The fade dims the amber on top of `visual_cue.brightness` (0.02): check which fade trials are still visible, and that the dimmest ones keep their hue.
+- [ ] The amber warm cue reads clearly from where the monkey sits, and differs from the white reward, the green go and the yellow early-touch flashes. The fade lights fewer of the ring's pixels, each in the full amber, so it keeps its hue at `visual_cue.brightness` 0.02 (dimming the colour itself turned it red, then dark, on the rig on 2026-12-14). With `warm.fade_trials` 5 the steps are 50, 40, 30, 20 and 10 of the 60 pixels: check that every step is amber and that each looks fainter than the one before.
 - [ ] With `forage.dwell_sec` at 1 s, passing through a zone pays nothing and staying in it pays: the reward tone (800 Hz, 800 ms), the white ring for 1 s, and the pulse.
 - [ ] With two zones close together, both reward tones play, one after the other, and the log has no "Audio cue skipped because playback was delayed".
 - [ ] Finding the last zone plays its reward tone and no other tone; the ring stays white, then the arm holds 0.5 s and parks at the quick-retreat speed, whether or not the apple is held. A time-out does the same, silent and with the ring dark.
@@ -184,7 +184,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Warm-zone cue | `warm.mode` | `"schedule"` | `schedule` · `always` · `off` | Live | schedule \| always \| off |
 | Warm radius at first [x zone] | `warm.start_factor` | `2.5` | 1 – 6 | Live | the warm radius at first, as a multiple of the zone radius (>= 1) |
 | Trials to shrink | `warm.shrink_trials` | `5` | 0 – 50 | Live | trials over which the warm radius shrinks to the zone radius |
-| Trials to fade | `warm.fade_trials` | `5` | 0 – 50 | Live | then trials over which the cue's brightness falls to off |
+| Trials to fade | `warm.fade_trials` | `5` | 0 – 50 | Live | then trials over which the cue fades to off: fewer of its pixels light, each the full colour, so it stays amber |
 | Probe trials [fraction] | `probe.probability` | `0.0` | 0 – 1 | Live | chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning) |
 | Probes from trial | `probe.after_trial` | `10` | 1 – 500 | Live | probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11 |
 | Probe length [s] | `forage.probe_sec` | `20.0` | 5 – 120 | Live | LIVE: how long a probe trial lasts [s], whatever time_limit_sec is (a probe has no search limit) |
@@ -237,7 +237,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `warm.mode` | `"schedule"` | `schedule` · `always` · `off` | schedule \| always \| off |
 | `warm.start_factor` | `2.5` | 1 – 6 | the warm radius at first, as a multiple of the zone radius (>= 1) |
 | `warm.shrink_trials` | `5` | 0 – 50 | trials over which the warm radius shrinks to the zone radius |
-| `warm.fade_trials` | `5` | 0 – 50 | then trials over which the cue's brightness falls to off |
+| `warm.fade_trials` | `5` | 0 – 50 | then trials over which the cue fades to off: fewer of its pixels light, each the full colour, so it stays amber |
 | `probe.probability` | `0.0` | 0 – 1 | chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning) |
 | `probe.after_trial` | `10` | 1 – 500 | probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11 |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
@@ -275,7 +275,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
 | `ring_cue.lit` | `["all"]` |  | the whole ring; all, or directions (up, right, down, left) |
-| `ring_cue.colours.warm` | `[255, 96, 0, 0]` | 0 – 255 | the warm-zone cue -- amber, dimmed by the trial's brightness; no other cue uses it |
+| `ring_cue.colours.warm` | `[255, 96, 0, 0]` | 0 – 255 | the warm-zone cue -- amber, faded by lighting fewer pixels (the trial's brightness); no other cue uses it |
 
 </details>
 

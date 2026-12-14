@@ -90,13 +90,13 @@
 
     # THE WARM-ZONE CUE (live): the ring lights in ring_cue.colours.warm while his hand is within the warm radius of
     # a zone he has not emptied this trial. schedule: over the first shrink_trials trials the warm radius shrinks
-    # from start_factor x the zone radius to the zone radius; over the next fade_trials its brightness falls to 0;
+    # from start_factor x the zone radius to the zone radius; over the next fade_trials it fades to 0 (fewer of the ring's pixels light, each the full amber);
     # then it is off. always = start_factor, full brightness, every trial (the training version). off = never.
     warm:  # the warm-zone cue
       mode: "schedule"  # schedule | always | off
       start_factor: 2.5  # the warm radius at first, as a multiple of the zone radius (>= 1)
       shrink_trials: 5  # trials over which the warm radius shrinks to the zone radius
-      fade_trials: 5  # then trials over which the cue's brightness falls to off
+      fade_trials: 5  # then trials over which the cue fades to off: fewer of its pixels light, each the full colour, so it stays amber
 
     # PROBE TRIALS (live): no cue and no rewards; forage.probe_sec long (`probe_end`): where he searches from memory.
     probe:  # probe trials
@@ -288,5 +288,5 @@
       arc_deg: 90.0  # the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # the cue -- green
-        warm: [255, 96, 0, 0]  # the warm-zone cue -- amber, dimmed by the trial's brightness; no other cue uses it
+        warm: [255, 96, 0, 0]  # the warm-zone cue -- amber, faded by lighting fewer pixels (the trial's brightness); no other cue uses it
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

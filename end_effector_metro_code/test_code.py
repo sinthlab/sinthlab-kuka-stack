@@ -993,9 +993,20 @@ def test_arcs():
     call(fw, "/arcs")
     check("no arcs: the ring is dark", all(c == (0, 0, 0, 0) for c in ring(fw)))
 
+    amber = (5, 1, 0, 0)                        # amber at brightness 0.02: (255, 96, 0) x 0.02, whole steps
+    for k in (60, 50, 40, 30, 20, 10, 1):
+        call(fw, "/arcs", arcs="0,60,5,1,0,0,{}".format(k))
+        lit = [i for i, c in enumerate(ring(fw)) if c != (0, 0, 0, 0)]
+        gaps = {(lit[(j + 1) % len(lit)] - lit[j]) % 60 for j in range(len(lit))} if len(lit) > 1 else set()
+        check(f"k={k}: {k} pixels lit, each the full amber, evenly spaced",
+              len(lit) == k and all(fw.pixels[i] == amber for i in lit) and (k == 1 or max(gaps) - min(gaps) <= 1),
+              (lit, gaps))
+    call(fw, "/arcs", arcs="45,15,0,255,0,0,5")
+    check("k pixels of a short arc stay inside it", [i for i, c in enumerate(ring(fw)) if c != (0, 0, 0, 0)]
+          == [46, 49, 52, 55, 58])
     before = ring(fw)
     for bad in ("60,5,1,1,1", "0,0,1,1,1", "0,61,1,1,1", "0,5,256,0,0", "0,5,1,1", "0,5,a,1,1",
-                "0,5,1,1,1.70,1,1,1,1"):
+                "0,5,1,1,1.70,1,1,1,1", "0,5,1,1,1,0,0", "0,5,1,1,1,0,6", "0,5,1,1,1,0,1,1"):
         reply = call(fw, "/arcs", arcs=bad)
         check(f"/arcs refuses {bad!r}, and the ring is unchanged", reply.startswith("ERR") and ring(fw) == before,
               reply)

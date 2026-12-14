@@ -140,13 +140,28 @@ def arc_problem(arcs: Sequence[object]) -> Optional[str]:
     return None
 
 
-def arcs_path(geo: Geometry, coloured: Iterable[Tuple[Arc, Colour]]) -> str:
+def lit_count(count: int, fraction: float) -> int:
+    """How many of an arc's `count` pixels light for a fainter cue (0-1): at least one while above 0. The board
+    spreads them evenly, each in the full colour, so a faint cue keeps its hue at any brightness."""
+    if fraction >= 1.0:
+        return count
+    if fraction <= 0.0:
+        return 0
+    return max(1, min(count, int(round(count * fraction))))
+
+
+def arcs_path(geo: Geometry, coloured: Iterable[Tuple], fraction: float = 1.0) -> str:
     """The board's /arcs request for (arc, colour) pairs, in order (a later arc paints over an earlier one), or
-    /off when nothing is lit. Over the serial link it goes out as ARC (visual_cue_serial.command_for)."""
+    /off when nothing is lit. `fraction` (0-1) lights only that share of each arc's pixels, spread evenly
+    (lit_count): how a cue fades. Over the serial link it goes out as ARC (visual_cue_serial.command_for)."""
     parts = []
     for arc, colour in coloured:
         if not any(colour):
             continue
         first, count = geo.pixels(arc)
-        parts.append(",".join(str(int(v)) for v in (first, count, *colour)))
+        lit = lit_count(count, fraction)
+        if lit <= 0:
+            continue
+        values = (first, count, *colour) + ((lit,) if lit < count else ())
+        parts.append(",".join(str(int(v)) for v in values))
     return "/arcs?arcs=" + ".".join(parts) if parts else "/off"

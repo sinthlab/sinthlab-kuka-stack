@@ -33,13 +33,15 @@ def _tasks():
 
 
 def _lit(path):
-    """The pixels a /arcs request lights, and in what colour."""
+    """The pixels a /arcs request lights, and in what colour, drawn as the board draws them (draw_arcs)."""
     assert path.startswith("/arcs?arcs="), path
     out = {}
     for part in path.split("=", 1)[1].split("."):
         v = [int(x) for x in part.split(",")]
-        for k in range(v[1]):
-            out[(v[0] + k) % 60] = tuple(v[2:])
+        first, count, colour = v[0], v[1], tuple(v[2:6])
+        lit = v[6] if len(v) > 6 else count
+        for i in range(lit):
+            out[(first + (2 * i + 1) * count // (2 * lit)) % 60] = colour
     return out
 
 
@@ -203,3 +205,24 @@ def test_after_the_a7_turn_each_direction_is_on_its_side():
     for task in _tasks():
         start = kit.task_params(task)["move_to_start.target_joint_position"]
         assert start[6] == 120.0, task
+
+
+def test_the_faint_warm_cue_stays_amber_and_its_fade_steps_differ():
+    """Foraging's warm-zone cue fades over warm.fade_trials. On the rig (2026-12-14, visual_cue.brightness 0.02)
+    dimming the colour itself turned amber red at the third step and dark at the fifth: (255, 96, 0) x 0.02 is
+    (5.1, 1.9, 0), and the board keeps whole steps. It now fades by how many pixels light, each the full amber."""
+    from sinthlab_bringup.helpers import forage as fg
+    ring = _ring("forage")
+    brightness = kit.task_params("forage")["visual_cue.brightness"]
+    s = fg.ForageSettings(**{**fg.ForageSettings().__dict__, "warm_mode": "schedule", "warm_shrink_trials": 5,
+                             "warm_fade_trials": 5})
+    counts = []
+    for trial in range(1, 11):
+        _, scale = fg.warm_state(s, trial)
+        lit = _lit(ring.path_for("warm", ["all"], scale=scale))
+        shown = {tuple(int(v * brightness) for v in c) for c in lit.values()}     # what the board shows
+        assert shown == {(5, 1, 0, 0)}, (trial, shown)                            # amber on every lit pixel
+        counts.append(len(lit))
+    assert counts == [60] * 5 + [50, 40, 30, 20, 10]           # five fade steps, each clearly fewer pixels
+    assert ring.path_for("warm", ["all"], scale=0.0) == "/off"
+    assert ring.path_for("warm", ["all"], scale=0.001) == "/arcs?arcs=0,60,255,96,0,0,1"   # never 0 while above 0

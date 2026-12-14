@@ -73,26 +73,26 @@ class RingStateCue:
     def path_for(self, state: str, arcs: Optional[Sequence[ring_map.Arc]] = None, scale: float = 1.0,
                  accent: Optional[Tuple[str, Sequence[ring_map.Arc]]] = None) -> str:
         """The board request for `state` (kept separate so it can be checked without a board). `arcs` lights
-        those instead of ring_cue.lit (the centre-out task's cued end); `scale` (0-1) dims the state's colour
-        (Foraging's fading warm-zone cue); `accent` (a state, its arcs) shows those of the lit arcs in that
+        those instead of ring_cue.lit (the centre-out task's cued end); `scale` (0-1) fades the state by lighting
+        only that share of each arc's pixels, spread evenly and each in the full colour (Foraging's fading
+        warm-zone cue): dimming the colour itself would lose its hue at a low visual_cue.brightness, where a
+        channel has only a few whole steps (amber turned red, then off, on the rig 2026-12-14); `accent` (a state, its arcs) shows those of the lit arcs in that
         state's colour instead (Cued Reaches' hard end; a state with no colour: no accent)."""
         colour = self._colour(state) if state != "off" else None
-        if colour is not None and scale < 1.0:
-            colour = tuple(int(round(v * max(0.0, scale))) for v in colour)
         lit = list(self._lit if arcs is None else arcs)
-        if colour is None or not any(colour) or not lit:
+        if colour is None or not any(colour) or not lit or scale <= 0.0:
             return "/off"
         other = self._colour(accent[0]) if accent and accent[0] != "off" else None
         marked = [a for a in accent[1] if a in lit] if other is not None else []
         return ring_map.arcs_path(self._geo, [(a, colour) for a in lit if a not in marked]
-                                  + [(a, other) for a in marked])
+                                  + [(a, other) for a in marked], fraction=scale)
 
     def enabled(self) -> bool:
         return self._enabled
 
     def show(self, state: str, arcs: Optional[Sequence[ring_map.Arc]] = None, *, label: Optional[str] = None,
              scale: float = 1.0, accent: Optional[Tuple[str, Sequence[ring_map.Arc]]] = None) -> None:
-        """Show the state on the selected arcs until the next cue (dimmed by `scale`, 0-1; `accent`: see
+        """Show the state on the selected arcs until the next cue (fainter by `scale`, 0-1, and `accent`: see
         path_for)."""
         self._state = state
         if not self._enabled:

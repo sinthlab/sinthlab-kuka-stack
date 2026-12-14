@@ -462,7 +462,7 @@ copies to prune.
 | `/off` | — | Clear the ring and cancel a running cue. |
 | `/set_color` | `r` `g` `b` `w` | Hold a solid colour (not a cue — it does not time out). |
 | `/segments` | `factor`, `colors` | Static equal arcs. For a *timed* segmented cue use `pattern=segment`. |
-| `/arcs` | `arcs` | Static arcs anywhere: each `first,length,r,g,b[,w]` ([format](#arcs-format)). What the tasks send. |
+| `/arcs` | `arcs` | Static arcs anywhere: each `first,length,r,g,b[,w[,k]]` ([format](#arcs-format)). What the tasks send. |
 | `/led_test` | `from`, `to` (pixel 0–59), `step` (seconds per colour, 0.05–5, default 0.25), `loop=1` | **Diagnostics.** Lights one LED at a time in red, green, blue, then white, walking the ring. `/status` shows `led_test_pixel` while it runs; `/off` stops it. |
 | `/fs` | — | List what is on the board, with sizes. |
 | `/fs/get` | `path` | Read a text file back (`code.py`, `*.txt`, `*.json`). **Read-only** — see [below](#changing-the-firmware-without-usb). |
@@ -551,8 +551,11 @@ segment is skipped with a message on the serial console rather than failing the 
 
 ### `/arcs` format
 
-`arcs` is a **`.`-separated list of arcs**, each a **`,`-separated** `first,length,R,G,B[,W]` group: `length`
+`arcs` is a **`.`-separated list of arcs**, each a **`,`-separated** `first,length,R,G,B[,W[,K]]` group: `length`
 pixels (1–60) from pixel `first` (0–59), counting up in data order and **wrapping past pixel 59 to pixel 0**.
+`K` (1 to `length`, default all of them) lights only K of the arc's pixels, spread evenly, each in the full colour:
+how a cue fades and keeps its hue. At `brightness` 0.02 a colour has only a few whole steps per channel, so amber
+(255, 96, 0) dimmed by intensity turns red and then dark; with K it stays amber (Foraging's warm-zone cue).
 
 ```
 arcs = 52,15,0,255,0,0 . 20,5,255,0,255,0
@@ -827,7 +830,7 @@ troubleshooting — is in [`in_electric_flange_data_path/`](../in_electric_flang
 | `CUE r g b w` | run it in this colour (each 0–255); the saved settings are not changed | `ACK CUE <n>` |
 | `OFF` | stop any cue or LED test, ring dark | `ACK OFF` |
 | `SEG f colors` | static equal arcs, exactly as `/segments?factor=f&colors=colors` | `ACK SEG` |
-| `ARC a b …` | static arcs anywhere, one argument each (`first,length,r,g,b[,w]`), exactly as `/arcs?arcs=a.b.…` (the tasks' ring states) | `ACK ARC`, or `ERR ARC <reason>` |
+| `ARC a b …` | static arcs anywhere, one argument each (`first,length,r,g,b[,w[,k]]`), exactly as `/arcs?arcs=a.b.…` (the tasks' ring states) | `ACK ARC`, or `ERR ARC <reason>` |
 | `PING` | link check | `PONG` |
 | `HAP pct` | haptic strength 0–100 %, held for 0.5 s (see below) | `ACK HAP <pct>` |
 | `FSR rate` | stream force samples at `rate` per second, 0–200; `0` stops | `ACK FSR <rate>`, then `S` lines |
