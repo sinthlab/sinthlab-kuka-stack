@@ -46,9 +46,11 @@ THE REWARD TONE GOES WITH THE PULSE. The orchestrator hands its reward tone to s
 reward itself starts it: in the same step, under the same lock, that commands each reward's FIRST pulse, the
 tone is queued and then the pulse is sent, a fraction of a millisecond apart. So the tone and the valve start
 together in every task, whatever else the trial's end does (the sidecar writes, the monitors stopping, the
-snatch), and a reward a sequenced queue delays (a second Foraging zone, a maze fork then the goal) gets its
-tone when its pulse goes, not when it was earned. A burst plays one tone, with its first pulse. A reward not
-given (after Stop) plays no tone, because no pulse is commanded. The tone is queued first because its path
+snatch). A burst plays one tone, with its first pulse. A reward not given (after Stop) plays no tone,
+because no pulse is commanded. The one exception: a reward a sequenced queue delays (a Foraging zone found
+while the previous zone's burst still runs) plays its tone when it is earned, with its reward cue, and its
+pulses follow when the queue frees (Zach, 2026-12-14: the cue at once, the valve catches up). If Stop then
+cancels those pulses, the tone has played without them. The tone is queued first because its path
 (the Windows audio player, actions/audio_cue.py) is the slower of the two; the log line "Reward tone on
 <event>: started N ms after its pulse was commanded" (the player's START, the software estimate of the sound's
 onset) shows the gap that remains.
@@ -345,6 +347,9 @@ class ExperimentControl:
             self._burst_seq += 1
             burst = {"id": self._burst_seq, "event": token, "count": count, "issued": 0}
             epoch = self._reward_epoch
+            if delay > 0 and self._reward_tone is not None:   # queued: the tone now, with the reward cue
+                self._start_tone(token)
+                burst["toned"] = True
             for k in range(count):
                 label = f"reward on {token}" if k == 0 else f"reward {k + 1}/{count} on {token}"
                 wait = delay + k * spacing
@@ -379,7 +384,7 @@ class ExperimentControl:
         """Command one pulse of a reward; the first also starts the reward tone, just before the pulse goes. Called
         with the reward lock held, so Stop never falls between the two."""
         started = None
-        if burst["issued"] == 0 and self._reward_tone is not None:
+        if burst["issued"] == 0 and self._reward_tone is not None and not burst.get("toned"):
             started = self._start_tone(burst["event"])
         self._nsp.pulse(output, ms, label)
         if started is not None:

@@ -20,10 +20,10 @@
      [5.665, "cue_audio_end", 0.8],
      [5.93, "zone_enter", 1],
      [5.93, "zone", 1],
-     [7.61, "forage_done", null],
-     [7.61, "trial_end", 1],
-     [7.61, "snatch_wait", 0.5],
-     [8.11, "snatch", null]
+     [5.93, "forage_done", null],
+     [5.93, "trial_end", 1],
+     [5.93, "snatch_wait", 0.5],
+     [6.43, "snatch", null]
     ],
     "annotations": {
      "forage": {
@@ -46,7 +46,7 @@
       "n_zones": 2,
       "t_zone_s": [0.34, 1.06],
       "revisits": 0,
-      "path_m": 0.2484,
+      "path_m": 0.2219,
       "warm_on_s": 0.19
      }
     },
@@ -60,11 +60,11 @@
      "trial": 1,
      "t_start": 1.0,
      "t_go": 4.865,
-     "t_outcome": 7.61,
-     "t_end": 7.61,
+     "t_outcome": 5.93,
+     "t_end": 5.93,
      "outcome": "forage_done",
      "success": 1,
-     "outcome_latency_s": 2.745,
+     "outcome_latency_s": 1.065,
      "n_rewards": 2,
      "reward_ms": 3000,
      "reward_pulses": 6,
@@ -81,14 +81,14 @@
      "t_first_s": 0.34,
      "t_all_s": 1.06,
      "revisits": 0,
-     "path_m": 0.2484,
+     "path_m": 0.2219,
      "warm_factor": 2.5,
      "warm_brightness": 1.0,
      "warm_on_s": 0.19,
      "probe": 0,
      "dwell_s": 0.0
     },
-    "saved": 9.16
+    "saved": 7.48
    },
    {
     "trial": 2,
@@ -137,8 +137,8 @@
    [1.0, "park.hold", 2.0],
    [3.0, "move_to_start", null],
    [4.0, "switch", "clik"],
-   [8.11, "switch", "joint"],
-   [8.16, "park", "retreat"],
+   [6.43, "switch", "joint"],
+   [6.48, "park", "retreat"],
    [10.01, "park.hold", 2.0]
   ],
   "cues": [
@@ -149,18 +149,18 @@
    [5.02, "ring_warm", "/segments?factor=4&colors=255,96,0,0.255,96,0,0.255,96,0,0.255,96,0,0"],
    [5.21, "tone", "audio_cue_reward"],
    [5.21, "ring_reward", "/segments?factor=4&colors=0,0,0,255.0,0,0,255.0,0,0,255.0,0,0,255"],
-   [7.61, "tone", "audio_cue_reward"],
-   [7.61, "ring_reward", "/segments?factor=4&colors=0,0,0,255.0,0,0,255.0,0,0,255.0,0,0,255"],
-   [8.11, "ring_off", "/off"]
+   [5.93, "tone", "audio_cue_reward"],
+   [5.93, "ring_reward", "/segments?factor=4&colors=0,0,0,255.0,0,0,255.0,0,0,255.0,0,0,255"],
+   [6.43, "ring_off", "/off"]
   ],
   "pulses": [
    [0.0, 3, 500, "experiment_start"],
    [1.0, 1, 500, "trial_start"],
    [5.21, 4, 500, "reward on zone"],
+   [5.93, 2, 500, "trial_end"],
    [6.01, 4, 500, "reward 2/3 on zone"],
    [6.81, 4, 500, "reward 3/3 on zone"],
    [7.61, 4, 500, "reward on zone"],
-   [7.61, 2, 500, "trial_end"],
    [8.41, 4, 500, "reward 2/3 on zone"],
    [9.21, 4, 500, "reward 3/3 on zone"],
    [10.01, 1, 500, "trial_start"]
