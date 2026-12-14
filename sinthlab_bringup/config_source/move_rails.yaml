@@ -55,10 +55,6 @@
       target: "either"  # either = both ends are goals, both ends' quarters light (either way allowed, neither favoured) | restricted = restricted cued: one end drawn at random per trial, only its quarter lights, the other half of the rail is closed | retry = cued, can correct: drawn the same way, the whole rail open, the other end does nothing (event wrong_end) and he may go on to the cued end | cued = cued, one choice: drawn the same way, the whole rail open, only the cued end is rewarded; the other end ends the trial (no reward, then the snatch)
       max_repeats: 3  # restricted / cued: at most this many trials in a row to the same end (0 = no cap)
       end_tol_m: 0.02  # this close to an end counts as reaching it [m]
-      quarter_left: 3  # ring quarter (0-3) lit for the left end (horizontal rail, -Y) (docs/tasks/cued-reaches.md, "The rails and the ring")
-      quarter_right: 1  # ring quarter (0-3) lit for the right end (horizontal rail, +Y)
-      quarter_down: 2  # ring quarter (0-3) lit for the down end (vertical rail, -Z)
-      quarter_up: 0  # ring quarter (0-3) lit for the up end (vertical rail, +Z)
 
     # The rail (free_move.rail_axis switch, helpers/switch_rails.py): which one is in force, and both rails' ends.
     rails:  # the switchable rails
@@ -107,6 +103,7 @@
     ring_cue:  # which quarters light, and in what colour
       off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       quarters: [0, 1, 2, 3]  # every quarter (the centre-out cue lights only the cued end's), 0-3
+      # @shared ring_cue.quarter_of
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # free to move -- green
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

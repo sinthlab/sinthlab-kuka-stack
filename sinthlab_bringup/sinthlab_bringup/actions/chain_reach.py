@@ -29,8 +29,9 @@ from typing import Callable, List, Optional
 from rclpy.node import Node as rclpyNode
 
 from sinthlab_bringup.helpers import chain_reach as cr
-from sinthlab_bringup.helpers.free_reach import QUARTER, frontal
+from sinthlab_bringup.helpers.free_reach import frontal
 from sinthlab_bringup.helpers.node_utils import get_required_param
+from sinthlab_bringup.helpers.ring_map import quarter_map
 from sinthlab_bringup.helpers.task_settings import TaskSettings
 
 RATE_HZ = 100.0
@@ -50,6 +51,7 @@ class ChainReachMonitor:
         self._judge: Optional[cr.ChainJudge] = None
         self._callbacks = None
         self._times = {}
+        self._quarter = quarter_map(lambda name: get_required_param(node, name))   # per-run, shared by every task
         self.reload()
         node.create_timer(1.0 / RATE_HZ, self._tick)
 
@@ -93,10 +95,10 @@ class ChainReachMonitor:
         return self.plan.name()
 
     def first_quarters(self) -> List[int]:
-        return [QUARTER[self.plan.first]]
+        return [self._quarter[self.plan.first]]
 
     def second_quarters(self) -> List[int]:
-        return [QUARTER[self.plan.second]]
+        return [self._quarter[self.plan.second]]
 
     def past_corner(self) -> bool:
         """The second cue is lit (this trial's leg 1 is done)."""

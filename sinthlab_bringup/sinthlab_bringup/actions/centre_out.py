@@ -46,8 +46,9 @@ Parameters (all live, read at the next trial):
     centre_out.max_repeats    int    restricted / cued: at most this many trials in a row to the same end
                                      (0 = no cap)
     centre_out.end_tol_m      float  this close to an end counts as reaching it [m]
-    centre_out.quarter_<end>  int    ring quarter (0-3) that lights for that end: quarter_down / quarter_up
-                                     (Move Vertical), quarter_left / quarter_right (Move Horizontal)
+
+The ring quarter each end lights comes from the direction map every task shares (helpers/ring_map.py,
+ring_cue.quarter_of.<end>, per-run): the ends are named as its directions (left, right, down, up).
 """
 from __future__ import annotations
 
@@ -56,6 +57,7 @@ from typing import Callable, List, Optional, Tuple
 from rclpy.node import Node as rclpyNode
 
 from sinthlab_bringup.helpers.node_utils import get_required_param, get_launch_param
+from sinthlab_bringup.helpers.ring_map import quarter_map
 from sinthlab_bringup.helpers.reach_targets import (CUED_MODES, RESTRICTED, RETRY, RULE, TargetPicker, check_mode,
                                                     end_thresholds, open_span as rail_open_span, outcome)
 from sinthlab_bringup.helpers.rule_schedule import ReversalSchedule
@@ -127,7 +129,8 @@ class CentreOutMonitor:
             if self._picker.mode == RULE and was != RULE:     # entering the rule: block 1, rule.red_end
                 self._rule.restart(str(get_required_param(n, "rule.red_end")).strip().lower())
         self._end_tol = float(get_required_param(n, p + "end_tol_m"))
-        self._quarter = {end: int(get_required_param(n, p + "quarter_" + end)) for end in self._ends}
+        quarter = quarter_map(lambda name: get_required_param(n, name))
+        self._quarter = {end: quarter[end] for end in self._ends}
         if self.enabled:
             lo, hi = self._ends_m()
             mode = self._picker.mode
