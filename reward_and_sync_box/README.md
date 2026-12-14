@@ -386,6 +386,12 @@ Hardware for the slide-in version:
   washers, and nuts if the adapter fit gauge confirms screw clearance.
   Use the shoe's cable slots to tie down the outer jackets.
 
+For unloaded bench assembly, the
+[PETG fastener plate](rack_printed_fasteners/prototype_fasteners_h2d.3mf)
+has four shoe screws with hex nuts and two lock screws with square nuts.
+The printed screws and nuts use a matched 1.2 mm pitch. Keep them as a
+set and use metal M4 hardware for the installed carriers.
+
 The guide geometry is based on the rack photos and has a vertical adjustment
 slot. Use the gauge to confirm rail alignment and sliding fit before printing
 the full kit.
