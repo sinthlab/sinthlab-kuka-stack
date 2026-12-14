@@ -198,8 +198,13 @@ class CentreOutRunner(TaskRunner):
         co.next_trial()
         easy = self._adm.easy_stiffness()
         self._adm.set_spring_ends(co.spring_ends(easy))
-        if co.hard_on():
-            rec.annotate(hard_end=co.hard_end_state(easy))
+        hard = co.hard_end_state(easy)
+        if hard is not None:
+            rec.annotate(hard_end=hard)
+        # The live view labels the hard and the easy end for the operator (never the ring, unless hard_end.cue).
+        control = getattr(self._node, "control", None)
+        if control is not None:
+            control.set_info("hard_end", None if hard is None else {"end": hard["end"], "block": hard["block"]})
         rec.mark("target", target)
         state, quarters = co.ring_cue()
         return Go(state, quarters, accent=co.ring_accent())
