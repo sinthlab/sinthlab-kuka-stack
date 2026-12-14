@@ -55,7 +55,7 @@ module helical_body(length, radial = 0, flank = 0, lead_tip = false) {
     polyhedron(points, faces, convexity = 24);
 }
 
-module screw(head_d, head_h, sides) {
+module screw(head_d, head_h, sides, length = screw_length) {
     union() {
         cylinder(d1 = head_d - 0.6, d2 = head_d, h = 0.30, $fn = sides);
         translate([0, 0, 0.30 - eps])
@@ -64,11 +64,13 @@ module screw(head_d, head_h, sides) {
         translate([0, 0, head_h - eps])
             cylinder(d = 4.05, h = 0.95, $fn = thread_sides);
         translate([0, 0, head_h - eps])
-            helical_body(screw_length + eps, lead_tip = true);
+            helical_body(length + eps, lead_tip = true);
     }
 }
 
-module nut(across_flats, sides) {
+module nut(across_flats, sides,
+           radial_clearance = nut_radial_clearance,
+           flank_clearance = nut_flank_clearance) {
     d = across_flats / cos(180 / sides);
     chamfer = 0.25;
     difference() {
@@ -81,7 +83,7 @@ module nut(across_flats, sides) {
         }
         translate([0, 0, -eps])
             helical_body(nut_height + 2 * eps,
-                         radial = nut_radial_clearance, flank = nut_flank_clearance);
+                         radial = radial_clearance, flank = flank_clearance);
         // Start the screw from either side of the shallow pocket.
         translate([0, 0, -eps])
             cylinder(d1 = 4.75, d2 = 3.52, h = 0.46, $fn = thread_sides);

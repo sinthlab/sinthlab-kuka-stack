@@ -386,6 +386,12 @@ Hardware for the slide-in version:
   washers, and nuts if the adapter fit gauge confirms screw clearance.
   Use the shoe's cable slots to tie down the outer jackets.
 
+The [adapter mounting set](adapter_mount_hardware/adapter_mounting_set.stl)
+includes two bridge washers, two round washers, and a matched pair of printed
+screws and nuts for each adapter tab. Start with one bridge washer per tab
+under the shoe, with its long edge parallel to the ribs. The washers also
+fit standard M3 screws. Use the printed screws and nuts for bench fitting.
+
 For unloaded bench assembly, the
 [PETG fastener plate](rack_printed_fasteners/prototype_fasteners_h2d.3mf)
 has four shoe screws with hex nuts and two lock screws with square nuts.
