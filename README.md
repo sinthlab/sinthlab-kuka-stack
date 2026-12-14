@@ -1396,8 +1396,8 @@ the tare), then freezes where the arm stopped.
 spring pull rebuilt on the admittance (the [archive](archive/legacy_tasks/README.md)): speed = (F − k·x) / damping,
 with x the equilibrium's distance from the start along the shape (on the maze and the felt tracks, along the path).
 Holding the apple x out takes k·x. The spring acts on the integrated equilibrium, not the measured arm, so it adds no
-delay to the loop through the hand. It only resists: by itself it moves the apple back toward the start at most
-`return_speed_mps` (0 by default: never), never past the start and never across a maze junction, and only between
+delay to the loop through the hand. It only resists: while he holds the apple it never moves it back faster than his hand
+does; after a let-go it moves it back toward the start at most `return_speed_mps` (0 by default: never), never past the start and never across a maze junction, and only between
 the go cue and the outcome ([helpers/admittance_step.py](sinthlab_bringup/sinthlab_bringup/helpers/admittance_step.py),
 `Spring`). Operator view: [The elastic](docs/tasks/free-move.md#the-elastic).
 
