@@ -285,7 +285,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     // Start-up sequence (class doc, step 1). Degrees, A1..A7.
     // The park pose, as in every task's YAML (move_to_park.target_joint_position): about 0.2 m in front of the
     // base and 1.1 m up, elbow positive. Already within PARK_TOL_DEG of it (every joint), the app goes straight
-    // onto it (HANDOVER, moveToStartupPose). A7 is 118.5, close to every task's start (120, #112), so the
+    // onto it (HANDOVER, moveToStartupPose). A7 is 118.5, the same as every task's start (#112), so the
     // end effector's cable hangs at the bottom at park and at the start (chosen at the rig, 2026-12-15). An arm left
     // at an earlier park (A7 -15.7 before #112, 102.3 for a day) is too far off, so it goes via mechanical zero once.
     private static final double[] PARK_DEG = { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, 118.5 };
