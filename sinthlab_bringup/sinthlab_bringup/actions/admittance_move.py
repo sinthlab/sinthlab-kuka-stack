@@ -380,10 +380,11 @@ class AdmittanceMoveAction:
             self._step = maths.Step(f)                  # what carries from tick to tick
         self._step.feel = f
         # The elastic (class doc): every task's YAML has it, off; a hand-written one without it runs without.
-        self._step.spring = (maths.spring_from(lambda name: get_required_param(n, name), p)
-                             if n.has_parameter(p + "spring.enabled") else maths.Spring())
-        if self._step.spring.on:
-            sp = self._step.spring
+        self._spring = (maths.spring_from(lambda name: get_required_param(n, name), p)
+                        if n.has_parameter(p + "spring.enabled") else maths.Spring())
+        self._step.spring = self._spring
+        if self._spring.on:
+            sp = self._spring
             n.get_logger().info(
                 f"Elastic: {sp.stiffness:g} N/m toward the start "
                 f"({'along the path' if getattr(self, '_shape', '') in ('maze', 'chain') else 'along the shape'}), "
@@ -419,6 +420,7 @@ class AdmittanceMoveAction:
         self._disp = None
         self._push = None
         self._centre = None
+        self._step.spring = self._spring        # this trial's hard end (set_spring_ends) is cleared
         self._f_hand[:] = 0.0
         self._moved_cb = None
         self._t_start = time.monotonic()
@@ -537,6 +539,26 @@ class AdmittanceMoveAction:
 
     def pushing(self) -> bool:
         return self._push is not None
+
+    def easy_stiffness(self) -> float:
+        """The elastic's own stiffness [N/m] (free_move.spring.*), 0 when it is off: the easy end's side when the
+        other end is hard (set_spring_ends)."""
+        return self._spring.stiffness if self._spring.on else 0.0
+
+    def set_spring_ends(self, ends: Optional[Tuple[float, float]]) -> None:
+        """This trial's stiffness on each side of the rail, (rail_min_m side, rail_max_m side) [N/m] (Cued Reaches'
+        hard end, helpers/hard_end.py), with the elastic's return speed; None: the elastic as set. Call after start()
+        (which clears it) and before enable_motion(). Off a rail it does nothing. Clamped to the elastic's range; the
+        return speed is the elastic's when it is on, else none (it only resists)."""
+        if ends is None or self._rail is None:
+            self._step.spring = self._spring
+            return
+        lo, hi = (min(maths.SPRING_MAX_N_PER_M, max(0.0, float(k))) for k in ends)
+        own = self._spring.on
+        self._step.spring = maths.Spring(True, self.easy_stiffness(), self._spring.return_speed if own else 0.0,
+                                         (lo, hi))
+        self._node.get_logger().info(f"Elastic this trial: {lo:g} N/m on the rail_min_m side, {hi:g} N/m on the "
+                                     "rail_max_m side.")
 
     def spring_record(self) -> Optional[dict]:
         """This trial's elastic for its sidecar, or None when it is off (or before the go): the stiffness, the

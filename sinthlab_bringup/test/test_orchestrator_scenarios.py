@@ -71,6 +71,11 @@ CONFIGS = {
     "maze_gen.spring": ("maze_gen", {**SPRING, "free_move.spring.stiffness_n_per_m": 20.0,
                                      "free_move.spring.return_speed_mps": 0.05}, ("reach", "timeout")),
     "chained_reach.spring": ("chained_reach", {**SPRING, "free_move.spring.return_speed_mps": 0.05}, ("reach",)),
+    # The rails' hard end (hard_end.*), cued by the ring: one end stiffer (50 N/m here: the hand's 12 N reaches it), a
+    # reach and a wrong choice, each to whichever end the cue picks.
+    "move_horizontal.hard_end": ("move_horizontal", {"centre_out.target": "cued", "hard_end.enabled": True,
+                                                     "hard_end.stiffness_n_per_m": 50.0, "hard_end.first": "right",
+                                                     "hard_end.cue": True}, ("reach", "wrong")),
 }
 # What a trial records about how far it got, at its outcome and at a time-out.
 RESULT = {"move_free": "free_reach_result", "chained_reach": "chain_result", "maze_gen": "maze_result",
