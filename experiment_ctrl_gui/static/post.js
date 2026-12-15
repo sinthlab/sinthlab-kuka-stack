@@ -189,7 +189,8 @@ async function init() {
   $("#btn-convert").addEventListener("click", convert);
   $("#btn-upload").addEventListener("click", upload);
   $("#btn-cancel").addEventListener("click", () => api("/api/post/cancel", {}).catch((e) => toast(e.message, "err")));
-  const es = new EventSource("/api/events");
+  const es = new EventSource(EVENTS_URL);
+  es.onopen = () => checkServer();     // no reload: the form may be half filled in
   es.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type === "post") showJob(m.data);

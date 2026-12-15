@@ -21,6 +21,7 @@ pytestmark = pytest.mark.skipif(not (shutil.which("bash") and shutil.which("git"
 # Stands in for run_gui.sh: reports what kuka.sh would start the dashboard with.
 RUN_GUI = """echo "branch=$(git -C "$LBR_WS/src/sinthlab-kuka-stack" symbolic-ref --short -q HEAD)"
 echo "data=${SINTHLAB_DATA_DIR-REAL}"
+echo "window=$KUKA_OPEN $KUKA_TARGET $KUKA_BRANCH"
 for a in "$@"; do echo "arg=$a"; done
 """
 
@@ -75,11 +76,25 @@ def rig(tmp_path):
                 key, _, value = line.partition("=")
                 if key == "arg":
                     out["args"].append(value)
-                elif key in ("branch", "data"):
+                elif key in ("branch", "data", "window"):
                     out[key] = value
             out["started"] = "branch" in out
             return out
     return Rig()
+
+
+def test_the_window_and_its_label_go_through_the_environment(rig):
+    """Not as options: kuka.sh is main's copy, and a branch from before server.py had them would refuse to start."""
+    r = rig.kuka("main", "--no-pull")
+    assert r["window"] == "1 main main" and r["args"] == ["--port", "8080"]
+    r = rig.kuka("test", "feature")
+    assert r["window"] == "1 test feature" and r["args"] == ["--port", "8081"]
+
+
+def test_open_starts_nothing_and_names_its_targets(rig):
+    for args in (["open"], ["open", "elsewhere"]):
+        r = rig.kuka(*args)
+        assert r["code"] != 0 and not r["started"] and "unknown target" in r["err"], args
 
 
 def _port(args):
