@@ -151,6 +151,12 @@ def _only(exp: ex.Experiment, row: dict) -> str:
     return f" *Only in: {', '.join(shown)}.*" if shown else ""
 
 
+def _while_on(row: dict, by_name: dict) -> str:
+    """'Shown while … is on.' for a Task-page setting that shows only with a switch on."""
+    switch = by_name.get(row["shown_when"])
+    return f" *Shown while `{switch['name']}` is on.*" if switch else ""
+
+
 def _link(path: str) -> str:
     return f"[`{Path(path).name}`]({REL}/{path})"
 
@@ -223,7 +229,7 @@ def _experiment_reference(exp: ex.Experiment, several: bool) -> List[str]:
                 "| Setting | Name | Default | Range | When | Description |", "|---|---|---|---|---|---|"]
         for r in task:
             out.append(f"| {_esc(r['label'] or r['name'])} | `{r['name']}` | {_val(r['yaml_default'])} | "
-                       f"{_range(r)} | {_when(r)} | {_esc(r['help'])}{_only(exp, r)} |")
+                       f"{_range(r)} | {_when(r)} | {_esc(r['help'])}{_only(exp, r)}{_while_on(r, by_name)} |")
         out.append("")
 
     # The monkey's profile.

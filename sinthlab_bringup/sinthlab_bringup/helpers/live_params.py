@@ -182,12 +182,20 @@ def paradigm_of(name: str) -> Optional[Tuple[str, ...]]:
     return None
 
 
+# Task-page settings shown only while a switch is on: setting -> the switch. On the Task view alone (with the switch off
+# the setting does nothing); All settings always lists it.
+SHOWN_WHEN: Dict[str, str] = {
+    "free_move.spring.return_speed_mps": "free_move.spring.enabled",
+}
+
+
 # Slider steps: a parameter listed here gets a slider (plus its text box) on the dashboard. The text box
 # still takes any value within LIMITS; the slider moves in these steps.
 STEPS: Dict[str, float] = {
     "*.speed_scale": 0.05,
     "*_speed_scale": 0.05,
     "free_move.spring.stiffness_n_per_m": 10.0,
+    "free_move.spring.return_speed_mps": 0.01,
     **_tasks.STEPS,               # each task's own (helpers/tasks/)
 }
 

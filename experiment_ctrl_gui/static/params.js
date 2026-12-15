@@ -122,7 +122,9 @@ function renderParams(force = false) {
   const view = !layered ? "all" : S.pview === "monkey" && !profiled ? "task" : S.pview;
   const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, data.params.map((p) => [p.value, p.edited, p.saved_live])]);
   if (!force && sig === S.renderSig) return;
-  if (!force && $("#params").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") {
+  // A switch has no text to lose: draw at once (it may show or hide a row) and give it the focus back.
+  const onSwitch = document.activeElement?.closest?.("#params .switch") ? document.activeElement.getAttribute("aria-label") : null;
+  if (!force && !onSwitch && $("#params").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") {
     S.renderDeferred = true; return;           // do not yank an input out from under the cursor
   }
   S.renderSig = sig; S.renderDeferred = false;
@@ -130,10 +132,14 @@ function renderParams(force = false) {
   // Hide the paradigm itself (the card's tabs choose it) and parameters of another paradigm -- while a
   // live paradigm switch waits, those of the paradigm coming next, so they can be set before it starts.
   const para = paradigmOf(S.selected, true);
+  // On the Task view, also those of a switch that is off (shown_when), by its value waiting for the next trial if any.
+  const valueOf = (name) => (pending && name in pending ? pending : liveVals && name in liveVals ? liveVals : null)?.[name]
+    ?? data.params.find((p) => p.name === name)?.value;
+  const switchedOff = (p) => !!p.shown_when && !valueOf(p.shown_when);
   const shown = data.params.filter((p) => !p.hidden && (!p.paradigm_only || p.paradigm_only.includes(para)));
   const counts = { live: 0, run: 0, task: 0, profile: 0 };
   const isReward = (p) => layered && REWARD_ROWS.includes(p.name);   // the pulses (and gap) on every Task view
-  shown.forEach((p) => { counts[p.tier]++; if (p.layer !== "other") counts[p.layer]++; if (isReward(p)) counts.task++; });
+  shown.forEach((p) => { counts[p.tier]++; if (p.layer !== "other" && !switchedOff(p)) counts[p.layer]++; if (isReward(p)) counts.task++; });
   $("#n-live").textContent = counts.live; $("#n-run").textContent = counts.run;
   $("#n-task").textContent = layered ? counts.task : ""; $("#n-monkey").textContent = profiled ? counts.profile : "";
   $("#n-fixed").textContent = data.fixed.reduce((n, sec) => n + sec.rows.length, 0);
@@ -152,7 +158,7 @@ function renderParams(force = false) {
   renderProfileBar(view, layered);
 
   const f = S.paramFilter.toLowerCase();
-  const inView = (p) => view === "all" ? p.tier === S.tab : view === "task" ? p.layer === "task" || isReward(p) : p.layer === "profile";
+  const inView = (p) => view === "all" ? p.tier === S.tab : view === "task" ? (p.layer === "task" && !switchedOff(p)) || isReward(p) : p.layer === "profile";
   const rows = shown.filter((p) => inView(p) && (!f || p.name.toLowerCase().includes(f) || (p.help || "").toLowerCase().includes(f)));
   const root = $("#params"); root.innerHTML = ""; TIPS.clear(); hideTip();
   S.curView = view; root.classList.toggle("compact", view !== "all");
@@ -211,6 +217,7 @@ function renderParams(force = false) {
     }
   }
   if (!root.children.length) root.innerHTML = `<p class="muted">${view === "task" && !f ? "This task has no additional settings in this view." : `No settings${f ? " match the filter" : ""}.`}</p>`;
+  if (onSwitch) root.querySelector(`.switch [aria-label="${CSS.escape(onSwitch)}"]`)?.focus({ preventScroll: true });
 }
 
 // A refused edit: draw the settings again at once, so the field shows the value in force, not the refused one. The
