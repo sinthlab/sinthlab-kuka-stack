@@ -22,6 +22,8 @@ monitor watches after the go, how a trial can end, and what the sidecar records.
     reward_shown(reason)  the reward cue shows at this outcome although the outcome itself does not pay (Foraging:
                         the last zone paid)
     holds_ring()        the task shows its own cue now (Chained Reaches' second leg): ring_cue.off_at move leaves it
+    reward_p()          each option's reward probability now (N-Choice: direction -> p), or None: the status'
+                        reward_p, read at every publish, for the dashboard's live view only
     reload(), check_live(name, value, context)   live settings, as every action
 
 The monitors themselves (actions/centre_out.py, n_choice.py, free_reach.py, forage.py, maze_monitor.py,
@@ -107,6 +109,9 @@ class TaskRunner:
 
     def holds_ring(self) -> bool:
         return False
+
+    def reward_p(self) -> Optional[dict]:
+        return None
 
     def cue_off_at_move(self) -> bool:
         """ring_cue.off_at move applies: the go cue's light goes out once he moves (Foraging keeps its own cue)."""
@@ -243,6 +248,9 @@ class NChoiceRunner(TaskRunner):
     def prepare(self, trial):
         self._rec.annotate(n_choice=self.n_choice.state())   # every direction's reward probability, before it
         return Go()
+
+    def reward_p(self):
+        return self.n_choice.state()["p"]      # before the choice, the sidecar's; after it, the next trial's
 
     def start(self, emit):
         self.n_choice.start(lambda direction, rewarded: emit("choice" if rewarded else "choice_unrewarded",

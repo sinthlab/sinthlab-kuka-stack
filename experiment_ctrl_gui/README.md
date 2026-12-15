@@ -103,7 +103,7 @@ makes an orchestrator controllable from outside. Every orchestrator uses the fol
 
 | Interface | Type | Behaviour |
 |---|---|---|
-| `<ns>/experiment_status` | `std_msgs/String`, JSON, transient-local | published on every trial event and once a second: experiment, trial, phase, held (stopped and parked), live values **in effect**, and changes **pending** for the next trial |
+| `<ns>/experiment_status` | `std_msgs/String`, JSON, transient-local | published on every trial event and once a second: experiment, trial, phase, held (stopped and parked), live values **in effect**, changes **pending** for the next trial, and `reward_p`: each option's reward probability now (N-Choice; otherwise null) |
 | `<ns>/<orchestrator>/stop` | `std_srvs/Trigger` | end the trial in progress at once, park, and hold there: no further trial starts |
 | `set_parameters` | parameter callback | names in `live_params.py` are range-checked, accepted and **applied at the next trial boundary**; anything else is rejected with the reason |
 | `on_event(token, arg)` | `TrialRecorder` hook | every `mark()` updates the status, and with `nsp_sync.enabled` sends the cabinet a TTL pulse command at `trial_start` and `trial_end` (`NspPulser`) |
@@ -256,6 +256,7 @@ The **Arm** section of the trial card shows motion and trial bounds during a run
 | Maze | the run's maze: the route and the dead ends as rails, each dead end's end, and the goal (`maze.end_tol_m`) |
 | Free Move | the box, as `free_move.box.preset` sets it (a preset, or the custom x/y/z min and max from the start) |
 | Move Vertical / Horizontal | the rail and its end zones (`centre_out.end_tol_m`); the goal end filled green once lit (both for `either`), red once reached |
+| N-Choice | the asterisk of rails and each end (`n_choice.end_tol_m`); in the front view each end is labelled with its reward probability now (the status' `reward_p`: the sidecar's `n_choice.p` up to the choice, then the next trial's) |
 
 It updates 15 times a second on the event stream (`live` events) and fetches `/api/live_view` again
 whenever the bounds change (a new trial's anchor, a live parameter). Without a robot model (no ROS: the
@@ -311,7 +312,7 @@ POSTs need the header `X-Experiment-Ctrl: 1`; errors return 409 with `{"ok": fal
 | GET | `/api/params/<exp>` | `params` (typed rows with tier, value, default, description, notes, caution, links, limits, choices, step), `groups` (block docs), `fixed` (Fixed tab sections) |
 | GET | `/api/state` | runner state, ROS availability, status, robot, data folder, edit counts |
 | GET | `/api/logs` | the log ring buffer |
-| GET | `/api/live_view` | the Live view: `geometry` (the running experiment's bounds, anchor, start) and `live` (end effector, pull point, trial, phase, the trial's goal / reached end / forks passed) |
+| GET | `/api/live_view` | the Live view: `geometry` (the running experiment's bounds, anchor, start) and `live` (end effector, pull point, trial, phase, the trial's goal / reached end / forks passed, N-Choice's `reward_p`) |
 | GET | `/api/events` | Server-Sent Events: `{"type": "log" \| "state" \| "post", "data": …}` |
 | POST | `/api/params/<exp>` `{name, value}` | per-run edit; refused while that experiment runs |
 | POST | `/api/params/<exp>/reset` | drop all edits |
