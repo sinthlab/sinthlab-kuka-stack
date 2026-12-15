@@ -11,10 +11,12 @@ and the same on every trial. Each trial starts at the start pose, near the arena
              index; the reward pulse, the reward tone, and the reward cue -- the whole ring white -- for
              REWARD_FLASH_SEC). Entering an emptied zone -> `zone_revisit`; entering any zone `zone_enter`.
              The tone and the white ring follow the reward itself: after Stop the zone is still
-             marked and counted, with no reward cue. The tone starts with the zone's
-             pulse (ExperimentControl.set_reward_tone): when the previous zone's reward delays the pulse, the tone waits too.
-    all found -> `forage_done`; the reward cue stays until the hand lets go, as at any trial's end (only
-             if the last zone paid: last_paid())
+             marked and counted, with no reward cue. The white ring and the tone come as the zone pays, even
+             when the previous zone's burst still holds the reward queue: the zone's pulses then follow it
+             (ExperimentControl, a sequenced reward's tone; Zach, 2026-12-14).
+    all found -> `forage_done` at once; the reward cue stays until the hand lets go, as at any trial's end
+             (only if the last zone paid: last_paid()). Pulses still queued play out while the arm parks
+             and at park, and the next trial waits for them (ExperimentControl.begin_trial)
     time limit (forage.time_limit_sec) -> `response_timeout`, the zones found so far having paid
     probe trial -> no cue and no rewards; it ends after forage.probe_sec -> `probe_end`
 
@@ -45,8 +47,8 @@ from sinthlab_bringup.helpers.task_settings import TaskSettings
 
 RATE_HZ = 100.0
 ALL = [0, 1, 2, 3]
-LIVE = ("forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.mode", "warm.start_factor", "warm.shrink_trials",
-        "warm.fade_trials", "probe.probability", "probe.after_trial")
+LIVE = ("forage.time_limit_sec", "forage.dwell_sec", "forage.probe_sec", "warm.mode", "warm.start_factor",
+        "warm.fade_factor", "warm.shrink_trials", "warm.fade_trials", "probe.probability", "probe.after_trial")
 
 
 def _keep_environment(new: fg.ForageSettings, old: fg.ForageSettings) -> None:

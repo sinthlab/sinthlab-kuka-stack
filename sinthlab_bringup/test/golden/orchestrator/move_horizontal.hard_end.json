@@ -152,7 +152,9 @@
      [4.975, "cue_off", 0.01],
      [5.665, "cue_audio_end", 0.8],
      [5.72, "reach_wrong", "right"],
-     [5.72, "trial_end", 1]
+     [5.72, "trial_end", 1],
+     [5.72, "snatch_wait", 0.5],
+     [6.22, "snatch", null]
     ],
     "annotations": {
      "hard_end": {
@@ -201,18 +203,18 @@
      "rail": "horizontal",
      "end_tol_m": 0.02
     },
-    "saved": 6.77
+    "saved": 7.27
    },
    {
     "trial": 2,
-    "events": [[6.77, "trial_start", 2]],
+    "events": [[7.27, "trial_start", 2]],
     "annotations": {},
     "rewards": [],
     "row": {
      "experiment": "move_horizontal",
      "paradigm": "cued",
      "trial": 2,
-     "t_start": 6.77,
+     "t_start": 7.27,
      "t_go": "",
      "t_outcome": "",
      "t_end": "",
@@ -242,9 +244,9 @@
    [1.0, "park.hold", 2.0],
    [3.0, "move_to_start", null],
    [4.0, "switch", "clik"],
-   [5.72, "switch", "joint"],
-   [5.77, "park", "retreat"],
-   [6.77, "park.hold", 2.0]
+   [6.22, "switch", "joint"],
+   [6.27, "park", "retreat"],
+   [7.27, "park.hold", 2.0]
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
@@ -252,15 +254,16 @@
    [4.865, "tone", "audio_cue_play"],
    [4.975, "ring_off", "/off"],
    [5.72, "ring_off", "/off"],
-   [5.72, "tone", "audio_cue_wrong"]
+   [5.72, "tone", "audio_cue_wrong"],
+   [6.22, "ring_off", "/off"]
   ],
   "pulses": [
    [0.0, 3, 500, "experiment_start"],
    [1.0, 1, 500, "trial_start"],
    [5.72, 2, 500, "trial_end"],
-   [6.77, 1, 500, "trial_start"]
+   [7.27, 1, 500, "trial_start"]
   ],
   "experiment_start": {"tare_calibration": {"source": "off"}},
-  "end": {"t": 6.77, "phase": "trial_start", "held": false, "paused": false}
+  "end": {"t": 7.27, "phase": "trial_start", "held": false, "paused": false}
  }
 }

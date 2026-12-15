@@ -21,9 +21,9 @@ monitor watches after the go, how a trial can end, and what the sidecar records.
     timeout_outcome()   what a time-out is instead of `response_timeout` (a Foraging probe's end), or None
     reward_shown(reason)  the reward cue shows at this outcome although the outcome itself does not pay (Foraging:
                         the last zone paid)
-    quick_retreat(reason)  park at once, with this time-out at park, instead of the snatch hold (a wrong end under
-                        cued, one choice), or None
     holds_ring()        the task shows its own cue now (Chained Reaches' second leg): ring_cue.off_at move leaves it
+    reward_p()          each option's reward probability now (N-Choice: direction -> p), or None: the status'
+                        reward_p, read at every publish, for the dashboard's live view only
     reload(), check_live(name, value, context)   live settings, as every action
 
 The monitors themselves (actions/centre_out.py, n_choice.py, free_reach.py, forage.py, maze_monitor.py,
@@ -107,11 +107,11 @@ class TaskRunner:
     def reward_shown(self, reason: str) -> bool:
         return False
 
-    def quick_retreat(self, reason: str) -> Optional[float]:
-        return None
-
     def holds_ring(self) -> bool:
         return False
+
+    def reward_p(self) -> Optional[dict]:
+        return None
 
     def cue_off_at_move(self) -> bool:
         """ring_cue.off_at move applies: the go cue's light goes out once he moves (Foraging keeps its own cue)."""
@@ -223,15 +223,6 @@ class CentreOutRunner(TaskRunner):
         if self.haptic is not None:
             self.haptic.stop()
 
-    def quick_retreat(self, reason):
-        # A wrong choice under cued, one choice ends the trial at once: no hold, the quick retreat to park (as
-        # after an early touch) and centre_out.wrong_timeout_sec there.
-        if reason != "reach_wrong" or self.centre_out.mode() != "cued":
-            return None
-        n = self._node
-        return float(get_required_param(n, "centre_out.wrong_timeout_sec")) if n.has_parameter(
-            "centre_out.wrong_timeout_sec") else 0.0
-
 
 class NChoiceRunner(TaskRunner):
     """N-Choice (actions/n_choice.py): one choice per trial on the asterisk of rails, depleting rewards."""
@@ -257,6 +248,9 @@ class NChoiceRunner(TaskRunner):
     def prepare(self, trial):
         self._rec.annotate(n_choice=self.n_choice.state())   # every direction's reward probability, before it
         return Go()
+
+    def reward_p(self):
+        return self.n_choice.state()["p"]      # before the choice, the sidecar's; after it, the next trial's
 
     def start(self, emit):
         self.n_choice.start(lambda direction, rewarded: emit("choice" if rewarded else "choice_unrewarded",

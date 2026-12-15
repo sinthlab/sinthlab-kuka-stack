@@ -81,12 +81,27 @@ def test_live_view_draws_the_new_shapes():
     live_view.draw("rays", {"free_move.rail_axis": "rays", "free_move.ray_layout": "3", "free_move.ray_length_m": 0.07},
                    a, shapes.append)
     assert [s["label"] for s in shapes if s["kind"] == "marker"] == ["down end", "30deg end", "150deg end"]
+    shapes = []                 # turned (free_move.ray_rotated): an upside-down Y
+    live_view.draw("rays", {"free_move.rail_axis": "rays", "free_move.ray_layout": "3", "free_move.ray_length_m": 0.07,
+                            "free_move.ray_rotated": True}, a, shapes.append)
+    assert [s["label"] for s in shapes if s["kind"] == "marker"] == ["330deg end", "up end", "210deg end"]
     shapes = []
     live_view.draw("rule", {"free_move.rail_axis": "frontal", "centre_out.free_reach_m": 0.12}, a, shapes.append)
     assert [s["id"] for s in shapes if s["kind"] == "marker"] == ["end:left", "end:right"]
     shapes = []                 # the Reach Map is free in the same plane, with no choice to make (it drew one once)
     live_view.draw("free", {"free_move.rail_axis": "frontal", "centre_out.free_reach_m": 0.12}, a, shapes.append)
     assert not [s for s in shapes if s["kind"] == "marker"]
+
+
+def test_live_view_passes_on_each_ends_reward_probability():
+    """N-Choice: the node's status carries each end's reward probability now (reward_p); the live view hands
+    it to the page, which labels the ends with it (static/live_view.js). Nothing without a status."""
+    import live_view
+    view = live_view.LiveView(bridge=object())
+    view.update("n_choice", {}, {"trial": 2, "phase": "armed", "reward_p": {"up": 0.9, "down": 0.42}})
+    assert view.live({"trial": 2, "phase": "armed", "reward_p": {"up": 0.9, "down": 0.42}})["reward_p"] == {
+        "up": 0.9, "down": 0.42}
+    assert view.live(None)["reward_p"] is None
 
 
 def test_n_choice_picks_its_number_of_choices_in_the_task_settings():

@@ -103,7 +103,7 @@ makes an orchestrator controllable from outside. Every orchestrator uses the fol
 
 | Interface | Type | Behaviour |
 |---|---|---|
-| `<ns>/experiment_status` | `std_msgs/String`, JSON, transient-local | published on every trial event and once a second: experiment, trial, phase, held (stopped and parked), live values **in effect**, and changes **pending** for the next trial |
+| `<ns>/experiment_status` | `std_msgs/String`, JSON, transient-local | published on every trial event and once a second: experiment, trial, phase, held (stopped and parked), live values **in effect**, changes **pending** for the next trial, and `reward_p`: each option's reward probability now (N-Choice; otherwise null) |
 | `<ns>/<orchestrator>/stop` | `std_srvs/Trigger` | end the trial in progress at once, park, and hold there: no further trial starts |
 | `set_parameters` | parameter callback | names in `live_params.py` are range-checked, accepted and **applied at the next trial boundary**; anything else is rejected with the reason |
 | `on_event(token, arg)` | `TrialRecorder` hook | every `mark()` updates the status, and with `nsp_sync.enabled` sends the cabinet a TTL pulse command at `trial_start` and `trial_end` (`NspPulser`) |
@@ -256,6 +256,7 @@ The **Arm** section of the trial card shows motion and trial bounds during a run
 | Maze | the run's maze: the route and the dead ends as rails, each dead end's end, and the goal (`maze.end_tol_m`) |
 | Free Move | the box, as `free_move.box.preset` sets it (a preset, or the custom x/y/z min and max from the start) |
 | Move Vertical / Horizontal | the rail and its end zones (`centre_out.end_tol_m`); the goal end filled green once lit (both for `either`), red once reached |
+| N-Choice | the asterisk of rails and each end (`n_choice.end_tol_m`); in the front view each end is labelled with its reward probability now (the status' `reward_p`: the sidecar's `n_choice.p` up to the choice, then the next trial's) |
 
 It updates 15 times a second on the event stream (`live` events) and fetches `/api/live_view` again
 whenever the bounds change (a new trial's anchor, a live parameter). Without a robot model (no ROS: the
@@ -266,7 +267,7 @@ on the dashboard.
 
 Select **Post-processing** to export a session as an NWB file and upload it to a mounted server folder. Export and upload are disabled during experiments.
 
-1. **Recordings.** Select a local robot run from `analysis/` or enter another run folder. For the Blackrock NSP recording, enter a recording file (`.nev` or `.ns1`–`.ns6`) or its folder. A network mount is supported. Leave the NSP field blank for a robot-only export. Default sync channels are `ainp2` for trial start, `ainp3` for trial end, and `ainp4` for experiment start. An input renamed in Central is still found as `ainpN`, or enter its Central label. The default threshold is 2.5 V. Choose whether to include continuous NSx data and NEV spikes. **Check recordings** summarises the inputs and flags missing sync channels.
+1. **Recordings.** Select a local robot run from `analysis/` or enter another run folder. For the Blackrock NSP recording, enter a recording file (`.nev` or `.ns1`–`.ns6`) or its folder. A network mount is supported. Leave the NSP field blank for a robot-only export. Default sync channels are `ainp2` for trial start, `ainp3` for trial end, and `ainp4` for experiment start. An input renamed in Central is still found as `ainpN`, or enter its Central label. The default threshold is 2.5 V. Continuous NSx data is included by default. The spikes Central detected online (NEV) are not, because spikes are sorted from the continuous data; tick **Online spikes** to add them. **Check recordings** summarises the inputs and flags missing sync channels.
 2. **Subject and session.** Enter the required subject ID and any metadata you want saved in the archive. The browser remembers these fields for the next export.
 3. **Archive to NWB.** The default output path is `<run folder>/sub-<subject>_ses-<session>.nwb`. **Create NWB** runs [nwb_export.py](../analysis/nwb_export.py). The result shows the file path, size, trial count, time base, and sync fit, including matched pulses, RMS and maximum residuals, and clock drift.
 4. **Upload to server.** After export, the page fills in the NWB path. The destination defaults to the NSP recording’s folder when available. Upload writes `<name>.partial`, checks its SHA-256 checksum against the source, and renames it after verification. To replace an existing copy, select **Replace an existing file with the same name**.
@@ -282,13 +283,16 @@ used for the fit: its edges go into the file as `processing/sync/experiment_star
 and are shown in the result; a recording without that channel is noted, not refused.
 
 **What the file holds.** Subject and session metadata; per NSx stream an `ElectricalSeries` (neural
-channels, raw int16 with their gains) and a `TimeSeries` of the analog inputs (volts); the NEV spikes
-as units (one per channel and unit) and NEV events as an events table; under `processing/behavior`
-the end-effector position (`Position`) and orientation, measured and commanded joint angles, external
+channels, raw int16 with their gains) and a `TimeSeries` of the analog inputs (volts); the NEV
+events as an events table and, only if **Online spikes** is ticked, the NEV spikes as units (one per
+channel and unit); under `processing/behavior` the end-effector position (`Position`) and orientation, measured and commanded joint angles, external
 joint torques, the FRI state and clocks, every other recorded column, and the robot events table;
 `processing/sync` with the matched edges and the fit; the trials table (start/stop from
-`trial_start`/`trial_end`, experiment, paradigm, threshold, the sidecar as JSON); in `notes`, the
-SmartPad settings, the git state and the sync summary.
+`trial_start`/`trial_end`, experiment, paradigm, threshold, `go_time`, `outcome_time`, `outcome`,
+`success`, `target`, `n_rewards`, `reward_ms`, the sidecar as JSON); in `notes`, the SmartPad
+settings, the git state and the sync summary.
+Align trials to `go_time` or a later event: the start time is at park, before the wait there and the move
+to the start.
 
 You can also run the export from a terminal.
 
@@ -308,7 +312,7 @@ POSTs need the header `X-Experiment-Ctrl: 1`; errors return 409 with `{"ok": fal
 | GET | `/api/params/<exp>` | `params` (typed rows with tier, value, default, description, notes, caution, links, limits, choices, step), `groups` (block docs), `fixed` (Fixed tab sections) |
 | GET | `/api/state` | runner state, ROS availability, status, robot, data folder, edit counts |
 | GET | `/api/logs` | the log ring buffer |
-| GET | `/api/live_view` | the Live view: `geometry` (the running experiment's bounds, anchor, start) and `live` (end effector, pull point, trial, phase, the trial's goal / reached end / forks passed) |
+| GET | `/api/live_view` | the Live view: `geometry` (the running experiment's bounds, anchor, start) and `live` (end effector, pull point, trial, phase, the trial's goal / reached end / forks passed, N-Choice's `reward_p`) |
 | GET | `/api/events` | Server-Sent Events: `{"type": "log" \| "state" \| "post", "data": …}` |
 | POST | `/api/params/<exp>` `{name, value}` | per-run edit; refused while that experiment runs |
 | POST | `/api/params/<exp>/reset` | drop all edits |

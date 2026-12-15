@@ -203,7 +203,7 @@ class UnavailableBridge:
 
 # The outcomes the orchestrator ends with the snatch (free_move_orchestrator._end_trial).
 # A response time-out snatches only in a choice task, the only kind whose time-out the demo plays; an early
-# touch, a safety trip, Stop, Pause and a wrong reach under cued, one choice park at once.
+# touch, a safety trip, Stop and Pause park at once. A wrong choice snatches like a right one.
 _SNATCH_OUTCOMES = {"reach", "reach_wrong", "choice", "choice_unrewarded", "goal", "forage_done", "session_end",
                     "response_timeout", "probe_end"}
 _ENDINGS = _SNATCH_OUTCOMES | {"early_touch", "safety_trip", "stop_requested", "paused"}
@@ -225,7 +225,6 @@ class DemoBridge:
         self._status: Optional[dict] = None
         self._run_id = 0
         self._outcome: Optional[str] = None      # how this trial ended (_ENDINGS), for the snatch
-        self._parks_at_once = False              # a wrong reach under cued, one choice: no snatch hold
 
     def attach_log(self, emit: Callable[[str, Optional[str]], None]) -> None:
         self._emit = emit
@@ -256,6 +255,7 @@ class DemoBridge:
             self._picker: Optional[TargetPicker] = None     # centre-out goals, one schedule per run
             self._rule: Optional[ReversalSchedule] = None   # the Color Rule, built on entering it
             self._bandit: Optional[DepletingBandit] = None  # N-choice, built at the first trial
+            self._reward_p: Optional[dict] = None             # N-choice: each end's probability this trial (status)
             self._reaches: Optional[free_reach.ReachSchedule] = None  # Cued Reaches, free: built at the first trial
             self._chains: Optional[chain_reach.ChainSchedule] = None  # Chained Reaches: built at the first trial
             self._forage_rng: Optional[random.Random] = None          # Foraging: the probe draws, per run
@@ -292,6 +292,7 @@ class DemoBridge:
             "nsp_sync": bool(self._effective.get("nsp_sync.enabled", False)), "_rx": time.time(),
             # As the real app would report it, having used the settings the dashboard sent (smartpad.*).
             "smartpad": {"received": True, "from": "demo", "settings": self._smartpad_report()},
+            "reward_p": getattr(self, "_reward_p", None),
         }
         self._on_status(self._status)
 
@@ -315,7 +316,7 @@ class DemoBridge:
     def _phase_to(self, phase: str, arg=None, log: Optional[str] = None) -> None:
         self._phase, self._phase_arg, self._phase_t = phase, arg, time.time()
         if phase == "trial_start":
-            self._outcome, self._parks_at_once = None, False
+            self._outcome = None
         if phase in _ENDINGS:
             self._outcome = phase
         if phase == "trial_start":
@@ -452,7 +453,7 @@ class DemoBridge:
             self._meta = None
         # The snatch, in every task that has it, after an outcome that snatches.
         if ("force_release.snatch_after_sec" in self._effective and self._outcome in _SNATCH_OUTCOMES
-                and not self._parks_at_once and not (self._stopped or self._paused)):
+                and not (self._stopped or self._paused)):
             sec = float(self._effective["force_release.snatch_after_sec"])
             self._phase_to("snatch_wait", sec, f"The arm holds {sec:g} s, then parks (snatch).")
             if not self._sleep(run_id, sec):
@@ -497,6 +498,19 @@ class DemoBridge:
             foraging = "forage.n_zones" in self._params
             mazing = "maze.turns" in self._params
             chaining = "chain.mode" in self._params
+            if "n_choice.p_max" in self._effective:
+                # N-choice: the bandit, and this trial's probabilities before the go (the sidecar's, as the node's
+                # prepare() records them, and the status' reward_p for the live view).
+                e = self._effective
+                if self._bandit is None:
+                    names = [direction_name(a) for a in layout_degs(self._params.get("free_move.ray_layout", "4"),
+                                                                    self._params.get("free_move.ray_rotated", False))]
+                    self._bandit = DepletingBandit(names, start=str(e.get("n_choice.start", "full")))
+                self._bandit.configure(float(e["n_choice.p_max"]), float(e.get("n_choice.p_min", 0.1)),
+                                       float(e.get("n_choice.deplete", 0.3)), float(e.get("n_choice.recover", 0.1)))
+                if self._meta is not None:
+                    self._meta["n_choice"] = {"p": self._bandit.probabilities(), "best": self._bandit.best()}
+                self._reward_p = {k: round(v, 3) for k, v in self._bandit.probabilities().items()}
             if not centre_out and not free and not foraging and not mazing and not chaining:
                 if not go() or not self._sleep(run_id, random.uniform(2.0, 4.5)):
                     return False
@@ -553,22 +567,16 @@ class DemoBridge:
                     self._phase_to("goal", None, "Maze: goal reached -- reward.")
                     self._reward("goal")
                 self._maze_walk = None
-            elif "n_choice.p_max" in self._effective:
+            elif self._bandit is not None:
                 # N-choice: a simulated chooser that prefers directions that have been paying.
-                e = self._effective
-                if self._bandit is None:
-                    names = [direction_name(a) for a in layout_degs(self._params.get("free_move.ray_layout", "4"))]
-                    self._bandit = DepletingBandit(names, start=str(e.get("n_choice.start", "full")))
-                self._bandit.configure(float(e["n_choice.p_max"]), float(e.get("n_choice.p_min", 0.1)),
-                                       float(e.get("n_choice.deplete", 0.3)), float(e.get("n_choice.recover", 0.1)))
                 if not self._sleep(run_id, random.uniform(1.0, 2.5)):
                     return False
-                if self._meta is not None:
-                    self._meta["n_choice"] = {"p": self._bandit.probabilities(), "best": self._bandit.best()}
                 weights = [p ** 3 for p in self._bandit.p]
                 name = random.choices(self._bandit.names, weights=weights)[0]
                 p = self._bandit.probabilities()[name]
-                if self._bandit.choose(name):
+                paid = self._bandit.choose(name)
+                self._reward_p = {k: round(v, 3) for k, v in self._bandit.probabilities().items()}   # as the node's
+                if paid:
                     self._phase_to("choice", name, f"N-choice: {name} (p = {p:.2f}) -- reward.")
                     self._reward("choice")
                 else:
@@ -788,7 +796,6 @@ class DemoBridge:
                     self._phase_to("reach", end, f"Centre-out: reached the {end} end -- reward.")
                     self._reward("reach")
                 else:
-                    self._parks_at_once = mode == "cued"     # cued, one choice: the quick retreat at once, no hold
                     self._phase_to("reach_wrong", end, f"Centre-out: reached the {end} end, the target was {target} -- no reward.")
             elif self._exp.unit == "session":
                 # The session tasks (Free Move, Reach Map). Runs for session_sec, or (0) until
