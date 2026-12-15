@@ -134,6 +134,12 @@ class Free:
         dist = float(np.linalg.norm(d))
         return (dist, d / dist) if dist > 1e-9 else (0.0, np.zeros(3))
 
+    def home(self, xyz: np.ndarray, centre: np.ndarray) -> Tuple[float, np.ndarray, float, Optional[np.ndarray]]:
+        """For a let-go apple: back()'s distance, the unit direction it goes, how far until it stops, and the push
+        (hint) that takes it across a junction on the way, if any."""
+        dist, u = self.back(xyz, centre)
+        return dist, u, dist, None
+
 
 class Rail(Free):
     """rail_axis x | y | z | switch: one base axis through the start, between lo and hi [m]; `open`, when set, the part
@@ -192,9 +198,19 @@ class Track(Plane):
 
     def back(self, xyz, centre):
         """Along the maze's path: how far along it from its start the arm is (a dead end's distance counts from the
-        start, through its junction), and the path's direction back toward the start where the arm is. The centre is
-        always the track's start."""
-        return self.track.from_start(), np.r_[0.0, self.track.back()]
+        start, through its junction), and the path's direction back toward the start where the arm is (on the bar at the
+        head of a T, toward its middle). The centre is always the track's start."""
+        return self.track.from_start(self._ab(xyz, centre)), np.r_[0.0, self.track.back()]
+
+    def home(self, xyz, centre):
+        """Back along the path, and at a fork on to the middle of the T's bar, where it stops (maze_gen, THE ELASTIC AT A
+        T); never across any other junction."""
+        ab = self._ab(xyz, centre)
+        u, left = self.track.home(ab)
+        return self.track.from_start(ab), np.r_[0.0, u], left, u if self.track.turns_onto_bar() else None
+
+    def _ab(self, xyz, centre):
+        return (np.asarray(xyz, dtype=float) - np.asarray(centre, dtype=float))[1:3]
 
     def force(self, f):
         f = rail_shapes.on_plane(f, self.plane_n)
@@ -292,19 +308,20 @@ class Step:
         return f * min(1.0, (mag - deadband) / deadband)
 
     def _spring_pull(self, eq: np.ndarray, centre: Optional[np.ndarray], shape: Free, damping: float,
-                     dt: float) -> Tuple[float, np.ndarray]:
+                     dt: float, way: Optional[tuple] = None) -> Tuple[float, np.ndarray]:
         """The spring's speed back toward the start, uncapped (k x / damping, never past the start in one tick), and
-        that direction; (0, zeros) with the spring off. Sets f_spring."""
+        that direction; (0, zeros) with the spring off. way: (distance, direction, how far it may go), in place of
+        back()'s (a let-go apple's, home()). Sets f_spring."""
         self.f_spring = np.zeros(3)
         if centre is None or not self.spring.on:
             return 0.0, np.zeros(3)
-        dist, u = shape.back(eq, centre)
+        dist, u = shape.back(eq, centre) if way is None else way[:2]
         if dist <= 0.0 or not np.any(u):
             return 0.0, np.zeros(3)
         self.f_spring = self.spring.stiffness * dist * u
         pull = self.spring.stiffness * dist / damping
         if dt > 0.0:
-            pull = min(pull, dist / dt)
+            pull = min(pull, (dist if way is None else way[2]) / dt)
         return pull, u
 
     def _with_spring(self, v_hand: np.ndarray, eq: np.ndarray, centre, shape: Free, damping: float,
@@ -331,8 +348,10 @@ class Step:
     def _relax(self, eq: np.ndarray, p_meas: np.ndarray, centre, shape: Free, bound: Callable[..., np.ndarray],
                dt: float, leash: float) -> np.ndarray:
         """No hand on the apple (the force under the threshold, not gliding to a stop): the spring alone takes it back
-        toward the start, at most return_speed, under the acceleration limit; with return_speed 0 it stays."""
-        pull, u = self._spring_pull(eq, centre, shape, self.feel.damping_for(0.0), dt)
+        toward the start, at most return_speed, under the acceleration limit; with return_speed 0 it stays. In a maze
+        it stops at the first fork behind it, in the middle of the T's bar (Track.home)."""
+        way = shape.home(eq, centre) if centre is not None and self.spring.on else None
+        pull, u = self._spring_pull(eq, centre, shape, self.feel.damping_for(0.0), dt, way)
         if pull <= 0.0 or self.spring.return_speed <= 0.0 or dt <= 0.0:
             if centre is not None and self.spring.on:
                 self.v[:] = 0.0           # at the start, or a spring that never moves it back: it holds
@@ -351,7 +370,7 @@ class Step:
         dist = float(np.linalg.norm(lead))
         if dist > leash:
             new = p_meas + lead * (leash / dist)
-        new = bound(new, hint=self.hint)
+        new = bound(new, hint=self.hint if way[3] is None else way[3])
         self.v = (new - eq) / dt
         return new
 

@@ -1397,7 +1397,7 @@ spring pull rebuilt on the admittance (the [archive](archive/legacy_tasks/README
 with x the equilibrium's distance from the start along the shape (on the maze and the felt tracks, along the path).
 Holding the apple x out takes k·x. The spring acts on the integrated equilibrium, not the measured arm, so it adds no
 delay to the loop through the hand. It only resists: while he holds the apple it never moves it back faster than his hand
-does; after a let-go it moves it back toward the start at most `return_speed_mps` (0 by default: never), never past the start and never across a maze junction, and only between
+does; after a let-go it moves it back toward the start at most `return_speed_mps` (0 by default: never), never past the start; on a maze or a felt T it stops at the first fork behind it, in the middle of the T's bar; and only between
 the go cue and the outcome ([helpers/admittance_step.py](sinthlab_bringup/sinthlab_bringup/helpers/admittance_step.py),
 `Spring`). Operator view: [The elastic](docs/tasks/free-move.md#the-elastic).
 
@@ -1878,7 +1878,7 @@ All four are blank (`nan`) until the first sample arrives.
 | `moves` | Every joint-space move of the trial (start, park), as it ran: `move`, its `speed_scale`, the **effective** limits after scaling (`v_max_deg_s` after the 90 deg/s cap, `a_max_rad_s2`, `j_max_rad_s3`), the planned `duration_s`, `from_deg` / `to_deg`, and the `t` / CSV `row` it started at. So each move's speed is on record directly, not reconstructed from the parameters. |
 | `live_changes` | Live parameters applied **mid-trial** (only the move `speed_scale`s do that): each with `name`, `value`, `t`, `t_wall` and the CSV `row` it took effect at. The move it applies to is the next one that starts. Absent when nothing changed. |
 | `params` | Full resolved ROS parameter dump for the orchestrator node, taken when the trial starts, so it includes any live change applied at that trial (dashboard or `ros2 param set`) and a dashboard run's per-run edits. |
-| `spring` | The elastic, only when it is on (`free_move.spring.*`): `stiffness_n_per_m`, `return_speed_mps`, `along` (`straight`: x is the distance of `eq_dx..dz` from `centre_m`; `path`: x is `path_start_m[maze_path] + maze_s`), `centre_m` (from the start; moved by a Cued Reaches Free jump), and `path_start_m` on a maze or felt track. The spring's force is k·x toward the start. Written at the go and again at the outcome. |
+| `spring` | The elastic, only when it is on (`free_move.spring.*`): `stiffness_n_per_m`, `return_speed_mps`, `along` (`straight`: x is the distance of `eq_dx..dz` from `centre_m`; `path`: x is `path_start_m[maze_path] + maze_s`, except at the head of a T, in its open area or on its bar: there x is `path_start_m[k]` of its dead end k + (r − up) + (π/2 − 1)·side, with r the corner radius and `up`, `side` the distances from the middle of the bar along the stem and along the bar), `centre_m` (from the start; moved by a Cued Reaches Free jump), and `path_start_m` on a maze or felt track. The spring's force is k·x toward the start. Written at the go and again at the outcome. |
 | `events` | **Every `mark()` with the moment it actually happened** — `t`, `t_wall`, `t_ros`, `fri_s`, `fri_ns` and the CSV row it landed on. The CSV column is quantised to the 10 ms sample grid; this is not. Use the column to *find* an event, this to *time* it — and it is what a TTL pulse lines up against. |
 
 ### Sizing
