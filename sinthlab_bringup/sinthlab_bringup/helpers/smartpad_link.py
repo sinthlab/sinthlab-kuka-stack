@@ -8,12 +8,13 @@ a second until it ends:
     {"app": "LbrImpedanceControlServer", "stiffness_profile": "Uniform 100",
      "stiffness": [100, 100, 100, 300, 300, 300], "damping": 0.7, "nullspace_stiffness": 30,
      "nullspace_damping": 0.7, "send_period_ms": 10, "remote_ip": "172.31.1.148", "tool": "SinthLabIiwa7EE",
-     "startup": "park", "park": "elbow_neg", "source": "dashboard", "task": "Apple Pluck", "keep_alive": true,
+     "startup": "park", "park": "elbow_pos", "source": "dashboard", "task": "Free Move", "keep_alive": true,
      "listening": true, "state": "running", "mode": "AUT", "paused": false, "runs": 2, "answered": "", "answer": "",
      "off_path": false, "can_release": true, "released": ""}
 
-`park` is the park the app moved the arm to, in position control, before ROS took over (elbow_neg or
-elbow_pos, helpers/stiffness_profiles.py PARKS); an app from before the per-task park sends none. It is
+`park` is the park the app moved the arm to, in position control, before ROS took over (elbow_pos,
+helpers/stiffness_profiles.py PARKS; an app from before 2026-12-11 can also hold the retired elbow_neg); an app
+from before the per-task park sends none. It is
 recorded and shown, not trusted: the run's first move is checked against the MEASURED elbow
 (first_move_check), and the report only goes into that check's log line (describe_report).
 
@@ -26,9 +27,8 @@ Start on the SmartPad (`paused`), or the arm is off its path between runs (`off_
 hold Start until the arm stops, then press it again), whether it can end a run's hold when the dashboard asks
 (`can_release`) and the last Start whose hold it ended (`released`, its id), whether it hears the dashboard's settings line (`listening`), how many runs
 it has served (`runs`; the run in progress is that number) and its answer to the dashboard's last start request (`answered`, `answer`:
-use / keep / invalid / cancelled: Use tapped after that Start was cancelled on the dashboard). Between runs it holds the park the run ended at, never crossing to the other without
-a person; `park` changes when the run ended at the other park, or when Use, or Move to park after a run that
-ended away from park, takes the arm there. The dashboard reads the same line on its
+use / keep / invalid / cancelled: Use tapped after that Start was cancelled on the dashboard). Between runs it
+holds the park. The dashboard reads the same line on its
 own port (experiment_ctrl_gui/smartpad_sender.py, STATUS_PORT). An older app sends none of these fields.
 
 SmartPadLink listens in a background thread and keeps the latest report -- what the app last said it

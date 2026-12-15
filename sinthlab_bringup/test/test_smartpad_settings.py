@@ -25,8 +25,8 @@ JAVA = (ROOT / "sunrise_controller_code" / "LbrImpedanceControlServer.java").rea
 VALUES = {"smartpad.send_period_ms": 10, "smartpad.remote_ip": "172.31.1.148",
           "smartpad.stiffness_profile": "Z lock 2500, X/Y 1000, rot 120", "smartpad.damping": 0.7,
           "smartpad.nullspace_stiffness": 30.0, sp.PARK_KEY: [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]}
-# Every task parks elbow-positive (README, "Two postures, one place"). The app keeps the elbow-negative park,
-# the archived Apple Pluck's and Restricted Plane's (archive/legacy_tasks/), so the line can still name it.
+# Every task parks elbow-positive, the app's one park since 2026-12 (the elbow-negative park went with the archived
+# Apple Pluck and Restricted Plane). An app on the cabinet from before that deploy can still report elbow_neg.
 
 
 def _java_array(name):
@@ -35,12 +35,9 @@ def _java_array(name):
     return re.findall(r'"([^"]*)"', body) or [float(x) for x in re.findall(r"-?\d+(?:\.\d+)?", body)]
 
 
-def _java_park(token):
-    """The app's own pose for a park token: targetPark() indexes PARK_POSES_DEG by park_tokens_."""
-    names = re.search(r"PARK_POSES_DEG\s*=\s*\{(.*?)\};", JAVA, re.S).group(1).replace(" ", "").split(",")
-    name = names[_java_array("park_tokens_").index(token)]
-    body = re.search(name + r"\s*=\s*\{(.*?)\};", JAVA, re.S).group(1)
-    return [float(x) for x in body.split(",")]
+def _java_park():
+    """The app's own park pose (PARK_DEG)."""
+    return [float(x) for x in re.search(r"PARK_DEG\s*=\s*\{(.*?)\};", JAVA, re.S).group(1).split(",")]
 
 
 def test_python_lists_equal_the_apps_choices():
@@ -118,7 +115,7 @@ def test_every_task_yaml_has_valid_smartpad_settings(exp):
     park = doc["/**"]["ros__parameters"]["move_to_park"]["target_joint_position"]
     assert sp.settings_problem({**values, sp.PARK_KEY: park}) is None
     assert sp.park_of(park) == "elbow_pos"
-    assert park == _java_park(sp.park_of(park))          # the app's own pose for that token is the task's park
+    assert park == _java_park()                          # the app's own pose is the task's park
     assert values["smartpad.stiffness_profile"] == exp.stiffness_profile
     for name, value in values.items():      # the dashboard's per-run check accepts them too
         assert live_params.check_value(name, value) is None
@@ -133,6 +130,8 @@ def test_settings_problem_names_the_bad_value():
     assert "A4 = 0" in sp.settings_problem({**VALUES, sp.PARK_KEY: [0, 0, 0, 0, 0, 0, 0]})
     assert "7 joints" in sp.settings_problem({**VALUES, sp.PARK_KEY: [0, -55, 0, -95]})
     assert "missing" in sp.settings_problem({k: v for k, v in VALUES.items() if k != sp.PARK_KEY})
+    assert "elbow negative" in sp.settings_problem({**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})   # retired
+    assert "stiffness_profile" in sp.settings_problem({**VALUES, "smartpad.stiffness_profile": "Uniform 400"})
     assert live_params.check_value("smartpad.damping", 0.5)
 
 
@@ -221,11 +220,11 @@ def test_the_settle_mode_goes_on_every_line(monkeypatch, env, sent):
 
 
 def test_the_app_settles_after_a_run_only_when_the_dashboard_asks():
-    """SETTLE: after a run that ended at a park nothing moves; only the line's settle=ptp brings back the settling
+    """SETTLE: after a run that ended at the park nothing moves; only the line's settle=ptp brings back the settling
     PTP. The cabinet's commanded pose is not used: it follows the measured one once the session ends. The harness
     (test_smartpad_app_sim) runs it."""
-    end = JAVA[JAVA.index("String at = parkAt();"):JAVA.index("String park = nextTaskPark();")]
-    assert "if (!holdWhereRunEnded(at)) {" in end and end.index("holdWhereRunEnded") < end.index("ptpDeg(targetPark(at));")
+    end = JAVA[JAVA.index("            if (atPark()) {"):JAVA.index('"Run " + runs_ + " ended with the arm away from park.')]
+    assert "if (!holdWhereRunEnded()) {" in end and end.index("holdWhereRunEnded") < end.index("ptpDeg(PARK_DEG);")
     assert "getCommandedJointPosition" not in JAVA and "SETTLE_SKIP_DEG" not in JAVA
     assert f'SETTLE_PTP = "{smartpad_sender.SETTLE_MODES[1]}";' in JAVA
     assert 'settingsFields(line).get("settle")' in JAVA
@@ -392,9 +391,9 @@ def test_sender_sends_the_target_and_skips_none():
     s._token = s._release = lambda: None
     s._sock, s._last_error, s.last_line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), None, None
     assert s.send_once() is None
-    target[0] = ("free_move", "Free Move", {**VALUES, "smartpad.stiffness_profile": "Uniform 400"})
+    target[0] = ("free_move", "Free Move", {**VALUES, "smartpad.stiffness_profile": "Uniform 100"})
     sent = s.send_once()
-    assert rx.recv(2048).decode() == sent and "profile=Uniform 400" in sent
+    assert rx.recv(2048).decode() == sent and "profile=Uniform 100" in sent
 
 
 def test_checklist_shows_the_tasks_values_as_the_app_names_them():
@@ -818,21 +817,22 @@ def test_park_of_follows_the_elbow():
 
 
 def test_the_app_takes_its_park_from_its_own_constants_and_reports_it():
-    """The line's park is a token the app maps to its own pose: it never parses a pose off the network."""
-    assert "static double[] targetPark(String token)" in JAVA
+    """The line's park is a token checked against the app's own (one since 2026-12): it never parses a pose off the
+    network, and park=elbow_neg is refused like any value the app does not offer."""
+    assert _java_array("park_tokens_") == ["elbow_pos"] and "elbow_neg" not in sp.PARKS
     assert 'choiceIndex("park", park_tokens_, f.get("park"))' in JAVA      # any other token: the line is refused
-    assert "moveToStartupPose(park_token_);" in JAVA
-    assert "targetPark(" in JAVA and "moveToStartupPose();" not in JAVA      # never the Apple Pluck park by default
+    assert "ELBOW_NEG" not in JAVA and "PARK_POSES_DEG" not in JAVA
+    assert JAVA.count("ptpDeg(PARK_DEG);") == 3     # start-up (onto it, or after zero) and the settle; nothing else
     assert '\\"park\\": \\"%s\\"' in JAVA and "park_token_, settings_source_" in JAVA
-    assert JAVA.count("ptpDeg(park);") == 2 and "ptpDeg(STARTUP_POSE_DEG)" not in JAVA
+    assert "ptpDeg(STARTUP_POSE_DEG)" not in JAVA
 
 
 def test_checklist_names_the_tasks_park_as_the_app_does():
     rows = ex.BY_KEY["maze_gen"].smartpad({**VALUES})
-    assert rows["Park pose"] == sp.PARK_OPTIONS[1]
-    rows = ex.BY_KEY["free_move"].smartpad({**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
     assert rows["Park pose"] == sp.PARK_OPTIONS[0]
-    assert "move_to_park" in ex.BY_KEY["free_move"].smartpad()["Park pose"]      # no values: says where it comes from
+    rows = ex.BY_KEY["free_move"].smartpad({**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
+    assert "move_to_park" in rows["Park pose"]          # not a park the app has: says where it comes from
+    assert "move_to_park" in ex.BY_KEY["free_move"].smartpad()["Park pose"]      # no values: the same
 
 
 def test_a_pending_start_holds_the_valve_and_its_start_id_until_dropped(app):
@@ -881,8 +881,8 @@ def test_a_start_the_app_cannot_hear_is_not_left_waiting(app):
 
 
 def test_a_start_on_the_other_park_family_waits_for_use(app):
-    """#39 x #26: the park is one of the settings the app holds. A maze task while the app holds the Apple Pluck
-    park waits for Use, which moves the arm across first; then it launches."""
+    """#39 x #26: the park is one of the settings the app holds. An app from before 2026-12 can still hold the
+    elbow-negative park (Apple Pluck's): a maze task then waits for Use, which moves the arm across first."""
     a, post = app
     post("/api/subject", subject="M1")
     a.app_status.receive(_report(park="elbow_neg", task="Apple Pluck"))
@@ -895,13 +895,14 @@ def test_a_start_on_the_other_park_family_waits_for_use(app):
     assert a.state()["smartpad_app"]["park"] == "elbow_pos"
 
 
-def test_the_app_holds_the_runs_park_and_asks_before_moving_to_another():
-    """Between runs: the run's park (no re-arm to the Apple Pluck park); Use with the other park moves there
-    with no FRI session open; Move to park goes to the next task's park."""
-    assert "boolean parkChanged = norm(c)[5] != choices_[5];" in JAVA
-    use = JAVA[JAVA.index("boolean parkChanged"):JAVA.index('answer_ = new String[] { start, "use" };')]
-    assert use.index("closeFri();") < use.index("moveToStartupPose(park_token_);")
-    assert "String park = nextTaskPark();" in JAVA and "setPark(park);" in JAVA
-    assert "moveToStartupPose(park_token_)" not in JAVA[JAVA.index("String at = parkAt();"):JAVA.index("String park = nextTaskPark();")]
+def test_the_app_holds_its_one_park_and_use_moves_nothing():
+    """One park since 2026-12: Use never moves the arm, and Move to park after a run away from it goes via zero."""
+    for gone in ("parkChanged", "nextTaskPark", "setPark", "parkAt()", "targetPark"):
+        assert gone not in JAVA, gone
+    use = JAVA[JAVA.index('getLogger().info("Using the dashboard\'s settings for " + task + ".");\n            boolean sessionChanged'):
+               JAVA.index('answer_ = new String[] { start, "use" };')]
+    assert "ptpDeg" not in use and "moveToStartupPose" not in use and "closeFri();" in use
+    away = JAVA[JAVA.index('"Run " + runs_ + " ended with the arm away from park.'):JAVA.index("public void dispose()")]
+    assert "moveToStartupPose();" in away and "mechanical zero" in away
     assert '\\"listening\\": %s' in JAVA and "hearsDashboard()" in JAVA
     assert JAVA.count("Arrays.equals(norm(c), choices_)") == 2        # the park counts in both comparisons

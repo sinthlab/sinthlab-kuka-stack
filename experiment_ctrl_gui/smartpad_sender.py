@@ -11,8 +11,8 @@ known here, and the selected task's would name the wrong task.
 (one line). They come from the task's YAML, `smartpad.*` (helpers/stiffness_profiles.py lists the choices),
 with today's per-run edits, and are sent only if stiffness_profiles.task_settings_problem accepts them: a
 free-move task gets only the profile its trial guard demands. `park` is the sign of A4 in the task's
-move_to_park.target_joint_position (elbow_neg or elbow_pos): the app moves to its own pose for that park, in
-position control, and ROS takes over there. LbrImpedanceControlServer listens for a few seconds as it starts; with a line it
+move_to_park.target_joint_position (elbow_pos: the app's one park since 2026-12): the app moves to its own pose
+for it, in position control, and ROS takes over there. LbrImpedanceControlServer listens for a few seconds as it starts; with a line it
 shows the settings in ONE dialog (Use / Choose manually / Cancel); without one it offers Try again / Choose
 manually (its six questions) / Cancel. Starting the app stays a SmartPad action. Sending all the time means the order does not matter:
 start the app first or the dashboard first.
@@ -21,8 +21,8 @@ The app then stays alive across runs (started once per session; it ends after 30
 its report (helpers/smartpad_link.py) on STATUS_PORT to whoever sends it this line: AppStatus keeps the
 latest, from the cabinet only. Every dashboard Start puts "start=<id>" on the line (a new id per Start, kept
 for the run). A Start on a task whose settings the app does not hold, park included, does not launch ROS
-yet (start_gate): the app shows ONE dialog, Use / Keep current / End app. After Use the app takes them (a task
-of the other park family: it first moves the arm to that park), reports them, and the dashboard launches;
+yet (start_gate): the app shows ONE dialog, Use / Keep current / End app. After Use the app takes them (nothing
+moves), reports them, and the dashboard launches;
 after Keep current it does not. Between runs the app holds the last run's park. Browsing tasks never asks anything. With no report
 (an older app, or none heard) the dashboard launches at once, and the app itself refuses a connection
 whose start=<id> names other settings than its own, then asks.
@@ -127,8 +127,9 @@ def settings_difference(report: dict, values: Dict[str, object]) -> List[str]:
             out.append(f"{name} {have} (needs {num(want):g})")
     if str(report.get("remote_ip")) != str(values["smartpad.remote_ip"]):
         out.append(f"remote IP {report.get('remote_ip')} (needs {values['smartpad.remote_ip']})")
-    park = park_of(values[PARK_KEY])        # the other park family: Use moves the arm there first
-    if str(report.get("park", "elbow_neg")) != park:    # no "park": an app from before the per-task park
+    park = park_of(values[PARK_KEY])
+    if str(report.get("park", "elbow_neg")) != park:    # no "park": an app from before the per-task park, or
+        # one from before 2026-12 holding the retired elbow-negative park
         out.append(f"park {report.get('park', 'elbow_neg')} (needs {park})")
     return out
 
