@@ -28,7 +28,9 @@
       "trial_in_block": 1,
       "hard_n_per_m": 50.0,
       "easy_n_per_m": 0.0,
-      "cued": true
+      "cued": true,
+      "schedule": "side_blocks",
+      "difficulty": "easy"
      },
      "tare": {"raw_n": [0.0, 0.0, 0.0], "used_n": [0.0, 0.0, 0.0], "usual_n": null, "kept": "own"},
      "spring": {
@@ -159,7 +161,9 @@
       "trial_in_block": 1,
       "hard_n_per_m": 50.0,
       "easy_n_per_m": 0.0,
-      "cued": true
+      "cued": true,
+      "schedule": "side_blocks",
+      "difficulty": "easy"
      },
      "tare": {"raw_n": [0.0, 0.0, 0.0], "used_n": [0.0, 0.0, 0.0], "usual_n": null, "kept": "own"},
      "spring": {

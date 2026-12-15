@@ -70,6 +70,10 @@ CONFIGS = {
     "move_horizontal.hard_end": ("move_horizontal", {"centre_out.target": "cued", "hard_end.enabled": True,
                                                      "hard_end.stiffness_n_per_m": 50.0, "hard_end.first": "right",
                                                      "hard_end.cue": True}, ("reach", "wrong")),
+    # Interleaved (Restricted cued): the schedule draws the direction and the difficulty, the other half closed.
+    "move_horizontal.hard_interleaved": ("move_horizontal", {
+        "centre_out.target": "restricted", "hard_end.enabled": True, "hard_end.stiffness_n_per_m": 50.0,
+        "hard_end.schedule": "interleaved", "hard_end.hard_fraction": 0.75, "hard_end.cue": True}, ("reach",)),
 }
 # What a trial records about how far it got, at its outcome and at a time-out.
 RESULT = {"move_free": "free_reach_result", "chained_reach": "chain_result", "maze_gen": "maze_result",
