@@ -67,8 +67,9 @@ start, so the apple is harder to move the farther it is from where the go cue fo
 (archive/legacy_tasks/), rebuilt on the admittance: v = (F - k x) / damping. x is measured along the shape: along the
 rail, in the plane or the box, out along the ray, and on the maze or a felt track along its path from the start
 (through a dead end's junction), the force acting along the path. Holding the apple x out takes k x.
-  What it may do on its own: only move the apple back toward the start, at most return_speed_mps (default 0: never,
-so a let-go apple stays where he left it, as without the spring), never past the start, never across a maze junction
+  What it may do on its own: only move the apple back toward the start, and only once he has let go (while he holds
+it the spring never moves it back faster than his hand does), at most return_speed_mps (default 0: never, so a
+let-go apple stays where he left it, as without the spring), never past the start, never across a maze junction
 (with no push the maze never crosses one) and never while gliding to a stop after a let-go. It never moves the apple
 away from the start. The cap bounds speed, not force: the hand holding the apple out feels the whole k x.
   Where it acts: from the go cue (enable_motion), centred on the equilibrium there (the trial's anchor); after a jump

@@ -354,6 +354,7 @@ class ExperimentParams:
                            or name in self.exp.hidden
                            or ex.standard_cues.is_standard(name)),
                 "paradigm_only": ex.live_params.paradigm_of(name) if self.exp.paradigms else None,
+                "shown_when": ex.live_params.SHOWN_WHEN.get(name),   # Task view: only while this switch is on
             })
         return rows
 

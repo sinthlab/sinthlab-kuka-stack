@@ -57,7 +57,7 @@ None. There is one maze, generated from the `maze` block (`free_move_orchestrato
 
 **Before the first session**
 
-- Start the SmartPad app with the maze selected on the dashboard. Its dialog must show **Park: Elbow positive** (the dashboard's checklist calls it **Park pose**; with **Choose manually** it is the sixth question). The app stays alive across runs (root README, [The app stays alive across runs](../../README.md#smartpad-app-stays-alive)): if it holds the elbow-negative park (chosen by hand on the SmartPad), **Start** waits for **Use** on the SmartPad, which moves the arm to the maze's park first. An older app, or one the dashboard cannot hear, makes the run refuse its first move instead.
+- Start the SmartPad app with the maze selected on the dashboard. Its dialog must show **Park: Elbow positive** (the dashboard's checklist calls it **Park pose**; it is the app's one park, so **Choose manually** does not ask). The app stays alive across runs (root README, [The app stays alive across runs](../../README.md#smartpad-app-stays-alive)): if it holds other settings, **Start** waits for **Use** on the SmartPad. An older app, or one the dashboard cannot hear, makes the run refuse its first move instead.
 - The monkey's profile sets the feel, the timing and the reward. Tune the feel in Free Move and save it to the profile first. The area the maze may use (`maze.left_m`, `maze.right_m`, 0.12 m; `maze.depth_m`, 0.105 m) is per run and checked at start-up; 0.105 m down keeps the apple about 3 cm above the floor. The Per-run tab offers only the SmartPad profile the trial guard requires ("Z lock 2500, X/Y 1000, rot 120").
 
 **Between sessions, as he learns** (all live, from the next trial)
@@ -90,7 +90,7 @@ Do these without a monkey, from `kuka test`, with the chair empty.
 
 - [ ] The tool's load data are current for the mounted end effector (root README, [Tool Load Data](../../README.md#tool-load-data-payload-calibration)): wrong load data bias the force the arm reads from his push, and can get the handover at the maze's park refused (next check).
 - [ ] Start the SmartPad app with the maze selected: its dialog shows **Park: Elbow positive**, the arm goes to the maze's park in position control, and ROS takes over there with no external-torque refusal. The log says "First move: the arm is on this task's side of the elbow", and the first move is short.
-- [ ] With the app holding the elbow-negative park (chosen by hand on the SmartPad), select the maze and **Start**: nothing launches until **Use** on the SmartPad; the arm then crosses to the maze's park high over the base, and the run starts by itself. **Keep current** instead: nothing moves or launches.
+- [ ] With the app holding other settings (e.g. Free Move's Uniform 1000), select the maze and **Start**: nothing launches until **Use** on the SmartPad; nothing moves, and the run starts by itself. **Keep current** instead: nothing moves or launches.
 - [ ] The cues: the go tone 1500 Hz, the reward tone 800 Hz and the early-touch tone 220 Hz, each 0.8 s; the reward ring solid white, not the board's saved pattern; a time-out silent with the ring dark.
 - [ ] With `reward_pulse.count` 3, press **Stop** just after a reward: the remaining pulses do not fire, the trial's sidecar shows `issued` and `cancelled`, and `trials.csv` shows `reward_bursts` `1/3`. With **Pause** instead, all three fire while the arm parks.
 - [ ] **Calibrate** (chair empty) completes and is saved, then at **Start** the area passes the start-up check and session 1 starts with that calibration (the log names it).
@@ -196,6 +196,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Goal tolerance [m] | `maze.end_tol_m` | `0.01` | 0.003 – 0.03 | Live | this close to the end of the route counts as the goal (and to a dead end's end as reaching it) [m] |
 | Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
 | Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 
 #### From the monkey's profile
 

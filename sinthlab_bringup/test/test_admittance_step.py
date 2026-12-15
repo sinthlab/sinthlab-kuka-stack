@@ -227,6 +227,23 @@ def test_with_a_return_speed_it_goes_back_slowly_and_stops_at_the_start():
     assert np.all(np.diff(out[100:]) <= 1e-12)
 
 
+def test_a_hand_holding_it_against_the_spring_holds_it_still_whatever_the_return_speed():
+    """Rig, 2026-12-14: at return_speed 0.05 a hand holding the apple still against the spring felt it bounce back and
+    forth. While the hand holds it (its force counts), the spring never moves it back faster than the hand does: 8 N
+    out to 8 cm at 100 N/m, then a hold just under k x (7 N, then 3 N) leaves it where it is; only the let-go returns
+    it, at most return_speed."""
+    r = 0.05
+    forces = [[0, 8.0, 0]] * 2000 + [[0, 7.0, 0]] * 600 + [[0, 3.0, 0]] * 600 + [[0, 0, 0]] * 3000
+    eq = spring_run(elastic(100.0, r), forces)
+    x = eq[:, 1] - A[1]
+    held = x[2000:3200]
+    assert x[1999] == pytest.approx(0.08, abs=5e-4)
+    assert held.max() - held.min() < 1e-9                                  # still in the hand: no motion back, no bounce
+    back = x[3200:]
+    assert back[-1] == pytest.approx(0.0, abs=1e-6)                        # after the let-go, all the way back
+    assert (-np.diff(back) / 0.005).max() <= r + 1e-9                      # at most the return speed
+
+
 def test_a_hand_bringing_it_back_is_neither_slowed_nor_sped_up():
     """Pulled back toward the start faster than the return speed, the apple moves as the hand alone would move it."""
     pull = [[0, 10.0, 0]] * 300 + [[0, -9.0, 0]] * 60

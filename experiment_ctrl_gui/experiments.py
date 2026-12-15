@@ -180,6 +180,7 @@ LABELS: Dict[str, str] = {
     "free_move.tare_tol_n": "Tare check: hand on the apple above [N]",
     "free_move.spring.enabled": "Elastic: harder farther from the start",
     "free_move.spring.stiffness_n_per_m": "Elastic stiffness [N/m]",
+    "free_move.spring.return_speed_mps": "Elastic return speed [m/s]",
     "quiet_gate.flashes": "Early-touch flashes",
     # The card's tabs (paradigms): named in lists such as today's edits.
     "paradigm": "Paradigm (tab)",

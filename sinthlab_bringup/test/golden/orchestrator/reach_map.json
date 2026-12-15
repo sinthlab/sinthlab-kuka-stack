@@ -498,7 +498,7 @@
   ],
   "pulses": [[0.0, 3, 500, "experiment_start"], [1.0, 1, 500, "trial_start"], [4.97, 2, 500, "trial_end"]],
   "experiment_start": {"tare_calibration": {"source": "off"}},
-  "end": {"t": 7.02, "phase": "stopped", "held": true, "paused": false}
+  "end": {"t": 7.57, "phase": "stopped", "held": true, "paused": false}
  },
  "pause": {
   "task": "reach_map",
