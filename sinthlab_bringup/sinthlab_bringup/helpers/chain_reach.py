@@ -42,7 +42,7 @@ from typing import Callable, Dict, List, Optional, Sequence, Tuple
 import numpy as np
 
 from sinthlab_bringup.helpers import maze_gen
-from sinthlab_bringup.helpers.free_reach import (BOX_MARGIN_M, DIRECTIONS, QUARTER, angle_of, crossing,  # noqa: F401
+from sinthlab_bringup.helpers.free_reach import (BOX_MARGIN_M, DIRECTIONS, angle_of, crossing,  # noqa: F401
                                                  frontal, frontal_box_problem, unit)
 
 MODES = ("felt_l", "felt_t_retry", "felt_t", "free")

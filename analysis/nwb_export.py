@@ -37,13 +37,15 @@ NWB CONTENTS
   subject         from the arguments (subject id, species, sex, age or date of birth, ...)
   acquisition     ElectricalSeries per NSx stream (neural channels, raw int16 with their gains);
                   TimeSeries per NSx stream for the analog inputs (sync lines included)
-  units           NEV spike times, one row per channel and unit
+  units           only if asked for (--spikes): the spike times Central detected online (NEV), one row per
+                  channel and unit. Left out by default: spikes are sorted from the continuous data
   processing/behavior   end-effector position and orientation, joint positions (measured and
                   commanded), external joint torques, the FRI state, every other numeric column, and
                   the robot events
   processing/sync the matched sync edges and the fit, and the experiment start edges
   trials          one row per trial: start/stop from trial_start/trial_end, experiment, paradigm,
-                  threshold, the sidecar as JSON
+                  threshold, the go cue's and the outcome's times, the outcome, success, target and
+                  rewards (as in trials.csv), the sidecar as JSON
   notes           the SmartPad settings and the git state of the run, as JSON
 
 Needs pynwb and neo (with numpy < 2, which ROS's scipy needs):
@@ -287,6 +289,35 @@ def load_robot(folder: str) -> RobotSession:
         with open(sp) as f:
             smartpad = json.load(f)
     return RobotSession(folder, trials, smartpad)
+
+
+# The trials table's columns on how each trial went, the same for every task; a task's other columns are in its
+# trials.csv and in sidecar_json. Times are on the file's clock.
+OUTCOME_COLUMNS = {
+    "go_time": "The go cue (event cue_go) [s], NaN if the trial ended before it. Align to this or to a later event: "
+               "start_time is at park, before the wait there and the move to the start.",
+    "outcome_time": "The outcome event [s], NaN if none.",
+    "outcome": "How the trial ended (reach, reach_wrong, early_touch, response_timeout, ...), empty if no outcome.",
+    "success": "1 = success, 0 = failure, NaN = aborted (safety, Stop, SmartPad), a Foraging probe or no outcome.",
+    "target": "The cued target, as the task names it; empty in a task without one or before it was drawn.",
+    "n_rewards": "Rewards commanded (a burst of pulses is one reward), NaN if the trial's sidecar is missing or unreadable.",
+    "reward_ms": "Total valve-open time commanded [ms], NaN as n_rewards.",
+}
+
+
+def trial_outcome(tr: RobotTrial) -> dict:
+    """OUTCOME_COLUMNS for one trial, by trials.csv's own rules (outcome_tables.trial_row). go_time and
+    outcome_time are wall-clock times [Unix s], not rounded as trials.csv rounds them."""
+    meta, known = tr.meta, bool(tr.meta.get("events"))
+    if not known:                            # no readable sidecar: the CSV's events, and the rewards unknown
+        meta = {**meta, "events": [{"event": tok, "t_wall": t, "arg": arg or None} for t, tok, arg in tr.events]}
+    row = outcome_tables.trial_row(meta)
+    trial = outcome_tables.Trial(meta)
+    go, (_, end) = trial.t("cue_go"), trial.outcome()
+    nan = float("nan")
+    return {"go_time": nan if go is None else go, "outcome_time": nan if end is None else end,
+            "outcome": row["outcome"], "success": nan if row["success"] == "" else float(row["success"]),
+            "target": str(row.get("target", "")), **{k: float(row[k]) if known else nan for k in ("n_rewards", "reward_ms")}}
 
 
 def describe_robot(s: RobotSession) -> dict:
@@ -725,7 +756,7 @@ def _nsx_iterator(raw, stream: dict, seg: int, chans: List[int], scaled: bool, p
 
 def export(robot_folder: str, out_path: str, meta: Metadata, nsp_path: Optional[str] = None,
            sync_channels: Sequence[str] = ("ainp2", "ainp3"), threshold_v: float = 2.5,
-           include_continuous: bool = True, include_spikes: bool = True,
+           include_continuous: bool = True, include_spikes: bool = False,
            progress: Optional[Progress] = None, experiment_start_channel: Optional[str] = "ainp4",
            allow_missing: int = 0) -> dict:
     """Write the NWB file; returns a summary (sizes, trials, sync fit)."""
@@ -847,7 +878,7 @@ def export(robot_folder: str, out_path: str, meta: Metadata, nsp_path: Optional[
     for col, desc in (("trial_index", "Trial number in the run."), ("experiment", "Experiment."),
                       ("paradigm", "Paradigm, as in trials.csv: the task's paradigm setting, or a top-level "
                                     "paradigm in the sidecar (Apple Pluck, older recordings)."), ("threshold_m", "Displacement threshold [m], if any."),
-                      ("partial", "The trial's recording was cut short."),
+                      ("partial", "The trial's recording was cut short."), *OUTCOME_COLUMNS.items(),
                       ("sidecar_json", "The trial's sidecar (.meta.json) as written by the recorder.")):
         nwb.add_trial_column(col, desc)
     for i, tr in enumerate(robot.trials):
@@ -857,11 +888,13 @@ def export(robot_folder: str, out_path: str, meta: Metadata, nsp_path: Optional[
         t_start = float(to_file(starts[0] if starts else tw[0]))
         t_stop = float(to_file(ends[-1] if ends else tw[-1]))
         thr = tr.meta.get("threshold_m")
+        how = trial_outcome(tr)
+        how.update({k: float(to_file(how[k])) for k in ("go_time", "outcome_time")})
         nwb.add_trial(start_time=t_start, stop_time=max(t_stop, t_start),
                       trial_index=int(tr.meta.get("trial_index", i + 1)), experiment=str(tr.meta.get("experiment", "")),
                       paradigm=outcome_tables.trial_paradigm(tr.meta),
                       threshold_m=float(thr) if isinstance(thr, (int, float)) else float("nan"),
-                      partial=bool(tr.meta.get("partial", False)),
+                      partial=bool(tr.meta.get("partial", False)), **how,
                       sidecar_json=json.dumps(tr.meta, default=str))
 
     # ---- sync
@@ -978,7 +1011,8 @@ def main() -> int:
                     help="NSP analog input of the experiment start line ('' = none)")
     ap.add_argument("--threshold-v", type=float, default=2.5)
     ap.add_argument("--no-continuous", action="store_true", help="leave the NSx continuous data out")
-    ap.add_argument("--no-spikes", action="store_true", help="leave the NEV spikes out")
+    ap.add_argument("--spikes", action="store_true",
+                    help="include the spikes Central detected online (NEV); left out by default")
     ap.add_argument("--allow-missing", type=int, default=0, metavar="N",
                     help="write the file even if up to N robot events inside the NSP recording have no sync edge "
                          "(pulses the cabinet never sent); they are listed in the sync summary. Default 0: refuse")
@@ -992,7 +1026,7 @@ def main() -> int:
     try:
         meta = Metadata.from_dict({f: getattr(a, f) for f in Metadata.__dataclass_fields__})
         result = export(a.robot, a.out, meta, a.nsp, a.sync_channels, a.threshold_v, not a.no_continuous,
-                        not a.no_spikes, progress=lambda m, f: print(f"  {m}" + (f" {f * 100:.0f}%" if f >= 0 else ""),
+                        a.spikes, progress=lambda m, f: print(f"  {m}" + (f" {f * 100:.0f}%" if f >= 0 else ""),
                                                                      file=sys.stderr),
                         experiment_start_channel=a.experiment_start_channel or None, allow_missing=a.allow_missing)
     except ExportError as e:

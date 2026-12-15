@@ -208,7 +208,8 @@ class AdmittanceMoveAction:
         self._plane_n = rail_shapes.FRONTAL_NORMAL if axis in ("frontal", "rays", "maze", "chain") else None
         self._ray_degs, self._rays, self._ray_len = [], None, 0.0
         if axis == "rays":
-            self._ray_degs = rail_shapes.layout_degs(get_required_param(node, self._p + "ray_layout"))
+            self._ray_degs = rail_shapes.layout_degs(get_required_param(node, self._p + "ray_layout"),
+                                                     get_required_param(node, self._p + "ray_rotated"))
             self._rays = rail_shapes.ray_dirs(self._ray_degs)
             self._ray_len = float(get_required_param(node, self._p + "ray_length_m"))
         # The generated maze (helpers/maze_gen.py): its AREA is checked once, like Free Move's box -- the posture over

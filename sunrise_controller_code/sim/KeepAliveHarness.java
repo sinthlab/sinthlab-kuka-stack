@@ -15,8 +15,9 @@ import java.util.concurrent.TimeoutException;
  * it answers a Start with other settings, the idle limit, what it does when a run ends at the park or away from
  * it (SETTLE: it moves nothing), the paused-move report, a Use tapped after Cancel start, a
  * line naming the retired elbow-negative park, the route the start dialog names, and the settings listener's
- * recovery. Not a substitute for the rig: the stubs only have the methods the app calls, and they behave as the
- * README assumes the cabinet does.
+ * recovery, the end of a hold the dashboard asks for (RELEASE) or an FRI error brings, and the motion pause between
+ * runs (OFF THE PATH). Not a substitute for the rig: the stubs only have the methods the app calls, and they behave as
+ * the README assumes the cabinet does.
  * Run by sinthlab_bringup/test/test_smartpad_app_sim.py; exit code 1 on any failed check.
  */
 public class KeepAliveHarness {
@@ -66,6 +67,7 @@ public class KeepAliveHarness {
         call("applySelections", (Object) new int[] { 3, 0, profile, 3, 0, 0 });
         Sim.events.clear(); snaps.clear(); dialogs.clear(); answers.clear();
         Sim.commandedRad = null; Sim.commandedFails = false; Sim.mode = "AUT"; Sim.moving = null;
+        Sim.moveAsyncFails = null; Sim.errorHandler = null; Sim.appEnded = false; Sim.offPath = false; Sim.recoveryFails = false;
         Sim.jointsRad = rad(PARK);
         Sim.onEvent = () -> { try { String r = report(); snaps.add(Sim.events.get(Sim.events.size() - 1) + " | " + field(r, "state") + " " + field(r, "stiffness_profile")); } catch (Exception e) { throw new RuntimeException(e); } };
         set("idle_since_", System.currentTimeMillis());
@@ -82,6 +84,49 @@ public class KeepAliveHarness {
         Sim.await = () -> { if (m[0]++ > 0) throw new IllegalStateException("harness: end the app"); };
         Sim.hold = () -> { atEnd.run(); throw new CommandInvalidException("client gone"); };
         try { app.run(); } catch (IllegalStateException e) { /* the harness's end */ }
+    }
+
+    /**
+     * One run for the dashboard Start "r1", with `tail` on the line from shortly after the hold starts. The hold runs
+     * until it is cancelled, or ends in an FRI error after `clientGoneMs`. Between runs the line is `after` (null: the
+     * same). Ends at the second connection of ROS, or after 1.5 s of waiting for it.
+     */
+    static void releaseRun(final String tail, final long clientGoneMs, final String after) throws Exception {
+        Sim.jointsRad = rad(PARK);
+        line(";park=elbow_pos;start=r1");
+        final int[] m = { 0 };
+        final long[] until = { 0 };
+        Sim.await = () -> {
+            if (m[0]++ == 0) return;
+            if (until[0] == 0) until[0] = System.currentTimeMillis() + 1500;
+            if (System.currentTimeMillis() > until[0]) throw new IllegalStateException("harness: end the app");
+            Thread.sleep(20);
+            throw new TimeoutException();
+        };
+        Sim.hold = () -> {
+            try {
+                Thread.sleep(100);
+                line(tail);
+                long t0 = System.currentTimeMillis();
+                while (!Sim.cancelled) {
+                    if (System.currentTimeMillis() - t0 > clientGoneMs) throw new CommandInvalidException("client gone");
+                    Thread.sleep(10);
+                }
+                Sim.event("hold over");
+            } catch (RuntimeException e) { throw e; } catch (Exception e) { throw new RuntimeException(e); }
+        };
+        Thread change = new Thread(() -> {                  // the launch has ended: the line no longer names r1
+            try {
+                while (last("fri close") < 0) Thread.sleep(10);
+                Thread.sleep(600);
+                Sim.event("launch over");
+                if (after != null) line(after);
+            } catch (Exception e) { throw new RuntimeException(e); }
+        });
+        change.setDaemon(true);
+        change.start();
+        try { app.run(); } catch (IllegalStateException e) { /* the harness's end */ }
+        change.join();
     }
 
     public static void main(String[] a) throws Exception {
@@ -324,6 +369,84 @@ public class KeepAliveHarness {
         Sim.jointsRad = rad(new double[] { 0.0, -55.0, 0.0, -95.0, 0.0, 10.0, 0.0 });
         call("moveToStartupPose");
         check(ptps().size() == 2 && ptps().get(0).startsWith("ptp [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"), "and moveToStartupPose goes that way");
+
+        // 14. RELEASE: the app ends the hold when the dashboard asks, before ROS leaves.
+        System.out.println("14. The dashboard asks for the end of the hold");
+        fresh(Z_LOCK);
+        releaseRun(";park=elbow_pos;start=r1;release=r1", 5000, ";park=elbow_pos");
+        System.out.println("     " + snaps);
+        check(first("cancel") > first("hold") && first("cancel") == last("cancel"), "the hold is cancelled, once");
+        check(first("fri close") > first("hold over"), "the FRI session closes only once the hold is over");
+        check("r1".equals(field(report(), "released")) && "true".equals(field(report(), "can_release")), "the report says released r1");
+        check(get("hold_error_") == null && !Sim.appEnded, "no FRI error");
+        check(ptps().size() == 1 && first("dialog") < 0, "nothing moves, no dialog");
+        int again = -1; for (int i = snaps.size() - 1; i > first("fri close"); i--) if (snaps.get(i).startsWith("fri open")) again = i;
+        check(again > first("launch over"), "no new session until the line no longer names that Start");
+        check("waiting".equals(field(report(), "state")), "then it waits for the next run");
+        boolean under = false; for (int i = first("hold"); i < first("hold over"); i++) under |= snaps.get(i).startsWith("fri close");
+        check(!under, "no session closed under a running hold");
+
+        System.out.println("15. A release for another run, and a hold that ends in an FRI error");
+        fresh(Z_LOCK);
+        releaseRun(";park=elbow_pos;start=r1;release=r0", 400, null);
+        check(first("cancel") < 0, "a release for another Start is ignored");
+        check("".equals(field(report(), "released")), "nothing released");
+        check("client gone".equals(get("hold_error_")) && !Sim.appEnded, "the FRI error is handled: the app stays alive");
+        check("waiting".equals(field(report(), "state")) && last("fri open") > first("hold"), "a new session, waiting for ROS");
+        fresh(Z_LOCK);
+        Sim.moveAsyncFails = new CommandInvalidException("not possible now");
+        releaseRun("", 400, null);
+        check("waiting".equals(field(report(), "state")) && first("dialog") < 0, "a hold refused at once: waits for the next run");
+        fresh(Z_LOCK);
+        line("");
+        set("run_start_", "");
+        check(!(Boolean) call("releaseAsked"), "a run with no Start id (from a terminal) is never released");
+        line(";release=");
+        check(!(Boolean) call("releaseAsked"), "nor by an empty release");
+        set("run_start_", "r1");
+        line(";start=r1;release=r1");
+        check((Boolean) call("releaseAsked"), "its own id releases it");
+        set("latest_line_ms_", System.currentTimeMillis() - 10000);
+        check(!(Boolean) call("releaseAsked"), "not from an old line");
+
+        // 16. The app is ended on the SmartPad during a run: the hold does not outlive it, and nothing else starts.
+        System.out.println("16. The app ended during a run");
+        fresh(Z_LOCK);
+        final Thread me = Thread.currentThread();
+        Sim.jointsRad = rad(PARK);
+        Sim.await = () -> {};
+        Sim.hold = () -> {
+            try { Thread.sleep(200); me.interrupt(); while (!Sim.cancelled) Thread.sleep(10); } catch (InterruptedException e) { throw new RuntimeException(e); }
+        };
+        app.run();
+        check(first("cancel") > first("hold") && last("fri close") > first("cancel"), "the hold is cancelled and the session closed");
+        check("ending".equals(field(report(), "state")) && first("hold") == last("hold"), "the app ends: no further run");
+
+        // 17. OFF THE PATH: reported between runs only, never resumed by the app.
+        System.out.println("17. Off the path between runs");
+        fresh(Z_LOCK);
+        Sim.offPath = true;
+        call("watchMove");
+        check("false".equals(field(report(), "off_path")), "not before the first run");
+        set("runs_", 1);
+        set("hold_since_", System.currentTimeMillis());
+        call("watchMove");
+        check("false".equals(field(report(), "off_path")) && "false".equals(field(report(), "paused")), "not during a run");
+        set("hold_since_", 0L);
+        set("move_since_", System.currentTimeMillis());
+        call("watchMove");
+        check("false".equals(field(report(), "off_path")), "nor during one of the app's own moves");
+        set("move_since_", 0L);
+        call("watchMove");
+        check("true".equals(field(report(), "off_path")) && "true".equals(field(report(), "paused")), "reported between runs, as paused");
+        check(first("ptp") < 0 && first("hold") < 0, "the app moves nothing for it");
+        Sim.offPath = false;
+        call("watchMove");
+        check("false".equals(field(report(), "off_path")) && "false".equals(field(report(), "paused")), "cleared once the arm is back");
+        Sim.offPath = true;
+        Sim.recoveryFails = true;
+        call("watchMove");
+        check("false".equals(field(report(), "off_path")), "a cabinet that cannot say: not reported, no error");
 
         System.out.println(failures == 0 ? "ALL OK" : failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);
