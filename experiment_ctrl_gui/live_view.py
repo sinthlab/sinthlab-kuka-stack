@@ -104,6 +104,10 @@ class LiveView:
         merged = dict(params)
         if status and isinstance(status.get("live"), dict):
             merged.update(status["live"])
+        info = status.get("info") if status else None
+        hard = info.get("hard_end") if isinstance(info, dict) else None
+        if isinstance(hard, dict) and hard.get("end"):
+            merged["_hard_end"] = hard["end"]              # Cued Reaches' hard end this trial (its block)
         changed = key != self._key or merged != self._params
         if key != self._key:
             self._anchor, self._trial, self._armed_trial = None, None, None
@@ -175,7 +179,9 @@ class LiveView:
                 "trial": status.get("trial") if status else None,
                 "phase": status.get("phase") if status else None,
                 "phase_arg": status.get("phase_arg") if status else None,
-                "target": self._target, "reached": self._reached}
+                "target": self._target, "reached": self._reached,
+                # N-Choice: each end's reward probability now (the node's status), for the end labels
+                "reward_p": status.get("reward_p") if status else None}
 
 
 # ---------------------------------------------------------------------- each task's drawing (TaskSpec.live_view)
@@ -201,9 +207,11 @@ def _rail(p, a, add) -> None:
     if p.get("centre_out.enabled"):
         tol = float(p.get("centre_out.end_tol_m", 0.02))
         names = END_NAMES.get(axis, ("min", "max"))
+        hard = p.get("_hard_end")                          # the hard end this trial (hard_end.*), for the operator
         for name, x in zip(names, (lo, hi)):
+            how = "" if hard not in names else ": hard" if name == hard else ": easy"
             add({"kind": "marker", "p": (a + u * x).tolist(), "r": tol, "role": "end", "id": f"end:{name}",
-                 "label": f"{name} end"})
+                 "label": f"{name} end{how}"})
 
 
 def _free(p, a, add) -> None:

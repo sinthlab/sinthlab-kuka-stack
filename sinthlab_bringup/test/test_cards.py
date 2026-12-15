@@ -101,6 +101,17 @@ def test_live_view_draws_the_new_shapes():
     assert not [s for s in shapes if s["kind"] == "marker"]
 
 
+def test_live_view_passes_on_each_ends_reward_probability():
+    """N-Choice: the node's status carries each end's reward probability now (reward_p); the live view hands
+    it to the page, which labels the ends with it (static/live_view.js). Nothing without a status."""
+    import live_view
+    view = live_view.LiveView(bridge=object())
+    view.update("n_choice", {}, {"trial": 2, "phase": "armed", "reward_p": {"up": 0.9, "down": 0.42}})
+    assert view.live({"trial": 2, "phase": "armed", "reward_p": {"up": 0.9, "down": 0.42}})["reward_p"] == {
+        "up": 0.9, "down": 0.42}
+    assert view.live(None)["reward_p"] is None
+
+
 def test_n_choice_picks_its_number_of_choices_in_the_task_settings():
     """Rig results 2026-12-07, follow-up 4: N-Choice's number of choices is a drop-down among its Task settings, not
     seven tabs. It stays its paradigm (run names, history); every other task keeps its tabs."""
@@ -116,3 +127,24 @@ def test_n_choice_picks_its_number_of_choices_in_the_task_settings():
             assert other.paradigm_tabs, other.key
             hidden = next(r for r in params.ExperimentParams(other).describe() if r["name"] == other.paradigm_param)
             assert hidden["hidden"], other.key          # the tabs choose it
+
+
+def test_the_elastic_s_return_speed_is_on_the_task_page_while_the_elastic_is_on():
+    """Zach, rig 2026-12-15: next to the stiffness, and shown only with the elastic on (the page hides a row whose
+    shown_when switch is off), so the front pages stay short. Every such switch is on the same Task page."""
+    import params as pm
+    from sinthlab_bringup.helpers import live_params
+    from sinthlab_bringup.helpers.tasks.base import ELASTIC
+    ret, stiff = "free_move.spring.return_speed_mps", "free_move.spring.stiffness_n_per_m"
+    for e in experiments.EXPERIMENTS:
+        rows = {r["name"]: r for r in pm.ExperimentParams(e).describe()}
+        for name, switch in live_params.SHOWN_WHEN.items():
+            if name in e.task_settings:
+                assert switch in e.task_settings and rows[switch]["type"] == "bool", (e.key, name)
+        if ret not in e.task_settings:
+            assert not set(ELASTIC) & set(e.task_settings), e.key            # the Reach Map, Foraging: none of them
+            continue
+        assert rows[ret]["layer"] == "task" and rows[ret]["shown_when"] == "free_move.spring.enabled", e.key
+        assert rows[ret]["label"] == "Elastic return speed [m/s]" and rows[stiff]["shown_when"] is None
+        names = list(rows)
+        assert names.index(ret) == names.index(stiff) + 1, e.key             # drawn in this order: next to it

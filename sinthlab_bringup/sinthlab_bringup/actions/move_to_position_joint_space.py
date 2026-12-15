@@ -5,8 +5,8 @@ From the arm's current configuration, drive to an absolute target joint configur
 (``target_joint_position``), streaming ``LBRJointPositionCommand`` to the
 ``LBRJointPositionCommandController``. The joint positions go straight to the FRI position
 command (exact, no IK); the cabinet (LbrImpedanceControlServer) provides the compliance.
-Completion is judged in joint space. Used for every start move, and via a subclass the park move
-(ParkMove).
+Completion is judged in joint space, and only once the whole trajectory has been streamed (STREAMED_RAD).
+Used for every start move, and via a subclass the park move (ParkMove).
 """
 from __future__ import annotations
 
@@ -16,6 +16,10 @@ from rclpy.node import Node as rclpyNode
 from lbr_fri_idl.msg import LBRJointPositionCommand
 from sinthlab_bringup.actions._move_action_base import MoveActionBase
 from sinthlab_bringup.helpers.node_utils import get_required_param
+
+# The trajectory counts as streamed once the last setpoint published is this close to the target, on every joint
+# [rad]. Ruckig ends exactly on the target (within 1e-15 rad), so this only absorbs rounding.
+STREAMED_RAD = 1e-4
 
 
 class MoveToPositionJointSpace(MoveActionBase):
@@ -72,10 +76,16 @@ class MoveToPositionJointSpace(MoveActionBase):
         # with the end effector exactly at the target, and the cabinet holds that swing only weakly. At
         # the apple-pluck start a 1.6 cm elbow swing moves A1 by 0.15 rad without moving the apple at all,
         # so after a pull a joint could rest outside tolerance and recover waited forever.
+        #
+        # The commanded side also needs the whole trajectory streamed: the move stops publishing when it completes,
+        # and the joint controller then holds the LAST SETPOINT. joint_move_tolerance alone (0.15 rad at park)
+        # passed while Ruckig was still decelerating, so every park after a run stopped 5-7 deg short on A4
+        # (rig, 2026-12-14: cmd err 0.08-0.12 rad, end effector 47-49 mm from the park), and the SmartPad app then
+        # found the arm commanded off its park and needed a settling move.
         cmd_err = float(np.max(np.abs(self._joint_pos_target - self._q_cmd_completion)))
         meas_errs = np.abs(self._joint_pos_target - self._q_meas_completion)
         meas_err = float(np.max(meas_errs))
-        cmd_ok = cmd_err <= self._joint_pos_tol
+        cmd_ok = self._streamed() and cmd_err <= self._joint_pos_tol
         ee_err = None
         if not self._wait_for_physical_arrival:
             reached = cmd_ok
@@ -112,6 +122,11 @@ class MoveToPositionJointSpace(MoveActionBase):
                 f"(tol {self._joint_pos_tol:.4f} rad)" + (f", EE err {ee_err * 1000:.0f} mm" if ee_err is not None else "")
             )
         return False
+
+    def _streamed(self) -> bool:
+        """True once the last setpoint published (Ruckig's current position, fed forward each tick) is the target."""
+        last = np.asarray(self._trajectory_gen_in.current_position, dtype=float)
+        return bool(np.max(np.abs(self._joint_pos_target - last)) <= STREAMED_RAD)
 
     def _arrival_text(self, ee_err, meas_errs) -> str:
         worst = int(np.argmax(meas_errs))

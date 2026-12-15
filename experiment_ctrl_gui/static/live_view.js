@@ -26,6 +26,7 @@ class LiveView {
     this.trialSeen = null;
     this.target = null;                // centre-out: this trial's goal end ("either" or a name)
     this.reached = null;               // the end reached this trial
+    this.rewardP = null;               // N-Choice: each end's reward probability now {direction: p}
     for (const cv of Object.values(canvases)) new ResizeObserver(() => this.draw()).observe(cv);
     setInterval(() => this.draw(), 500);
   }
@@ -42,7 +43,7 @@ class LiveView {
     if (!l) return;
     if (l.trial !== this.trialSeen) { this.trialSeen = l.trial; this.trail = []; }
     // the trial so far, as the server followed it (live_view.py)
-    this.target = l.target ?? null; this.reached = l.reached ?? null;
+    this.target = l.target ?? null; this.reached = l.reached ?? null; this.rewardP = l.reward_p ?? null;
     const now = performance.now() / 1000;
     if (l.ee) {
       this.trail.push([l.ee, now]);
@@ -127,12 +128,19 @@ class LiveView {
       trip: css("--err"), start: css("--muted"), option: css("--muted"),
       guide: css("--muted"), goal: css("--ok"), end: css("--ok") };
     const stroke = (s, width = 2, dash = []) => { ctx.strokeStyle = colour[s.role] || css("--ink"); ctx.lineWidth = width; ctx.setLineDash(dash); };
-    // Labels: skip one that would overlap a label already drawn (points stacked in this view).
+    // Labels, up and to the right of their point. One that would run past the view's right edge slides back inside it,
+    // a little higher, clear of its marker. A second, different label for the same point (both ends of a vertical rail,
+    // in the top view) goes on the line above the first; any other that would overlap one already drawn is skipped.
     const placed = [];
     const label = (text, x, y) => {
-      const bx = x + 6, by = y - 6, bw = ctx.measureText(text).width, bh = 12;
-      if (placed.some((r) => bx < r[0] + r[2] && bx + bw > r[0] && by - bh < r[1] && by > r[1] - r[3])) return;
-      placed.push([bx, by, bw, bh]);
+      const bw = ctx.measureText(text).width, bh = 12, over = x + 6 + bw - (w - 4);
+      const slide = over > 0 && x <= w;
+      const bx = slide ? Math.max(4, x + 6 - over) : x + 6;
+      let by = slide ? y - 12 : y - 6;
+      const same = placed.filter((r) => Math.abs(r.x - x) < 1 && Math.abs(r.y - y) < 1);
+      if (same.length === 1 && same[0].text !== text) by -= bh + 2;
+      if (placed.some((r) => bx < r.bx + r.bw && bx + bw > r.bx && by - bh < r.by && by > r.by - bh)) return;
+      placed.push({ text, x, y, bx, by, bw });
       ctx.setLineDash([]); ctx.fillStyle = css("--muted"); ctx.fillText(text, bx, by);
     };
 
@@ -184,7 +192,10 @@ class LiveView {
         ctx.arc(x, y, r, 0, 2 * Math.PI);
         if (fill) { const al = ctx.globalAlpha; ctx.fillStyle = fill; ctx.globalAlpha = 0.45 * al; ctx.fill(); ctx.globalAlpha = al; }
         ctx.stroke();
-        if ((s.role !== "start" || view.v === 2) && routeLabel(s)) label(s.label, x + r * 0.5, y - r * 0.5);
+        // N-Choice: in the front view, each end carries its reward probability now instead of its name.
+        const p = s.role === "end" && view.v === 2 && this.rewardP ? this.rewardP[s.id.split(":")[1]] : undefined;
+        if (p !== undefined) label(`p ${Number(p).toFixed(2)}`, x + r * 0.5, y - r * 0.5);
+        else if ((s.role !== "start" || view.v === 2) && routeLabel(s)) label(s.label, x + r * 0.5, y - r * 0.5);
       }
     }
     ctx.globalAlpha = 1;
