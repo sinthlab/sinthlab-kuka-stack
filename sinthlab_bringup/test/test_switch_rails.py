@@ -62,7 +62,7 @@ class SwitchArm(kit.FakeArm):
 
 
 def test_the_centre_out_follows_a_switch_from_the_next_trial():
-    p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails.", "ring_cue.quarter_of."))}
+    p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails."))}
     node = kit.FakeNode(p)
     arm = SwitchArm(node)
     mon = CentreOutMonitor(node, arm)
@@ -74,7 +74,7 @@ def test_the_centre_out_follows_a_switch_from_the_next_trial():
     mon.reload()
     assert mon.mode() == "cued" and mon.pick_target() in ("down", "up")
     goal = mon._target
-    assert mon.quarters() == [2 if goal == "down" else 0]
+    assert mon.arcs() == [goal]
     got = []
     mon.start(lambda end, ok: got.append((end, ok)))
     arm.x = -0.065 if goal == "down" else 0.065                 # within end_tol_m of the cued end
@@ -85,18 +85,18 @@ def test_the_centre_out_follows_a_switch_from_the_next_trial():
 
 def test_either_end_lights_the_current_rails_two_ends():
     """Either end shows both allowed directions, and follows a switch: left and right, then down and up."""
-    p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails.", "ring_cue.quarter_of."))}
+    p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails."))}
     node = kit.FakeNode(p)
     arm = SwitchArm(node)
     mon = CentreOutMonitor(node, arm)
     node.params["centre_out.target"] = "either"
     mon.reload()
-    assert mon.pick_target() == "either" and mon.quarters() == [1, 3]
+    assert mon.pick_target() == "either" and mon.arcs() == ["left", "right"]
     mon.stop()
     node.params["rails.axis"] = "vertical"
     arm.reload()
     mon.reload()
-    assert mon.pick_target() == "either" and mon.quarters() == [0, 2]
+    assert mon.pick_target() == "either" and mon.arcs() == ["down", "up"]
 
 
 def _cfg(name):
@@ -124,7 +124,7 @@ def test_rails_has_everything_the_fixed_rails_have():
 
 def test_the_haptic_distance_follows_a_switch():
     """The buzz is driven by the distance to the goal end of the rail in force (centre_out.distance_to_goal)."""
-    p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails.", "ring_cue.quarter_of."))}
+    p = {k: v for k, v in params().items() if k.startswith(("centre_out.", "rails."))}
     node = kit.FakeNode(p)
     arm = SwitchArm(node)
     mon = CentreOutMonitor(node, arm)

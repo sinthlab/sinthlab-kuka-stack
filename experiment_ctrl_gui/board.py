@@ -25,7 +25,7 @@ import urllib.parse
 import urllib.request
 from typing import Dict, Tuple
 
-COMMANDS = ("status", "config", "cue", "set_color", "segments", "off", "led_test")
+COMMANDS = ("status", "config", "cue", "set_color", "segments", "arcs", "off", "led_test")
 TIMEOUT_SEC = 2.0
 
 
@@ -200,4 +200,6 @@ class FakeBoard:
             return True, f"Set to ({p.get('r', 0)}, {p.get('g', 0)}, {p.get('b', 0)}, {p.get('w', 0)})\n", 3.0
         if cmd == "segments":
             return True, "Segments updated\n", 3.0
+        if cmd == "arcs":
+            return True, "Arcs updated\n", 3.0
         raise ValueError(f"unknown board command {cmd!r}")

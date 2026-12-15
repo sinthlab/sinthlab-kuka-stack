@@ -21,7 +21,8 @@ def make_gate(monkeypatch, *, audio_enabled=True, visual_enabled=True):
     node = FakeNode({
         "visual_cue.enabled": visual_enabled,
         "visual_cue.colours.play": [0, 255, 0, 0],
-        "ring_cue.quarters": [0, 1, 2, 3],
+        "ring_cue.lit": ["all"],
+        "ring_cue.led0_deg": 135.0, "ring_cue.clockwise": True, "ring_cue.arc_deg": 90.0,
         "ring_cue.colours.rule_red": [128, 0, 0, 0],
     })
     audio, quiet, ready = Mock(), Mock(), Mock()
@@ -36,7 +37,7 @@ def test_go_waits_for_preview_then_waits_for_darkness_and_audio(monkeypatch):
     ring = RingStateCue(node)
     gate.start(lambda label: ring.show("rule_red", label=label), visual_enabled=True)
     path, preview_label = commands[-1]
-    assert path == "/segments?factor=4&colors=" + ".".join(["128,0,0,0"] * 4)
+    assert path == "/arcs?arcs=0,60,128,0,0,0"
     quiet.continue_until_go.assert_called_once()
     audio.start.assert_not_called()
 

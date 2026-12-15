@@ -2,7 +2,7 @@
 """Cued Reaches, Free (3-D): one reach per trial, with jump and bump perturbations.
 
 The free variant of the Cued Reaches card: the same cue modes as the rails (free_reach.cue, the tabs:
-either = any direction, cued = the lit quarter), free in 3-D inside the box instead of on a rail
+either = any direction, cued = the lit arc), free in 3-D inside the box instead of on a rail
 (free_move.rail_axis none; frontal holds it to the plane facing the monkey). Only the part of the movement
 in the plane facing him -- sideways and up / down -- is scored: pushing toward him or away is allowed,
 within the box, and neither counts toward the reach's length nor against its direction. The trial's plan
@@ -65,7 +65,7 @@ from rclpy.node import Node as rclpyNode
 from sinthlab_bringup.helpers import free_reach as fr
 from sinthlab_bringup.helpers.free_reach import DELAYS, PARAMS, settings_from
 from sinthlab_bringup.helpers.node_utils import get_required_param
-from sinthlab_bringup.helpers.ring_map import quarter_map
+from sinthlab_bringup.helpers.ring_map import ALL
 from sinthlab_bringup.helpers.task_settings import TaskSettings, ordered
 
 RATE_HZ = 100.0
@@ -85,7 +85,6 @@ class FreeReachMonitor:
         self._schedule = fr.ReachSchedule(self._live.now, self._rng)
         self.plan: Optional[fr.TrialPlan] = None
         self._delay = 0.3
-        self._quarter = quarter_map(lambda name: get_required_param(node, name))   # per-run, shared by every task
         self._on_outcome: Optional[Callable[[bool, float], None]] = None
         self.reload()
         node.create_timer(1.0 / RATE_HZ, self._tick)
@@ -133,11 +132,11 @@ class FreeReachMonitor:
         """How long the cue shows before the go, this trial [s] (drawn once per trial, at pick())."""
         return self._delay
 
-    def quarters(self):
-        """The ring quarters lit at the go cue: the cued direction's, or the whole ring with no cue."""
+    def arcs(self):
+        """The ring arcs lit at the go cue: the cued direction's, or the whole ring with no cue (helpers/ring_map.py)."""
         if self.plan is None or self.plan.direction is None:
-            return [0, 1, 2, 3]
-        return [self._quarter[self.plan.direction]]
+            return [ALL]
+        return [self.plan.direction]
 
     def target(self) -> str:
         return "any" if self.plan is None or self.plan.direction is None else self.plan.direction

@@ -221,12 +221,10 @@
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
 # @end
 
-# @section ring_cue.quarter_of  (used by chained_reach, colour_rule, move_free, move_horizontal, move_rails, move_vertical)
-      quarter_of:  # the ring quarter (0-3) each direction lights, the same in every task that cues one (helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring")
-        up: 0  # the quarter facing up (+Z) at the start pose
-        right: 1  # the quarter facing right (+Y)
-        down: 2  # the quarter facing down (-Z)
-        left: 3  # the quarter facing left (-Y)
+# @section ring_cue.led0_deg..arc_deg  (used by every task)
+      led0_deg: 266.5  # the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +116.5 with A7 to 118.5
+      clockwise: true  # the ring map: true when the pixel numbers run clockwise as he sees the ring
+      arc_deg: 90.0  # the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180)
 # @end
 
 # @section long_move.min_straightness..confirm_m  (used by free_move, reach_map)

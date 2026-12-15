@@ -46,7 +46,7 @@ CHECKS: Sequence[Check] = (
     Check("floor", lambda key, v, subject: kinematics.floor_problem(v), EVERYWHERE,
           fix="Change the floor or the pose on the Per-run tab", only_after=kinematics.FLOOR_RELEVANT),
     Check("ring map", lambda key, v, subject: ring_map.settings_problem(v), (START, EDIT),
-          fix="Give each direction its own quarter (ring_cue.quarter_of) on the Per-run tab",
+          fix="Set the ring map (ring_cue.led0_deg, clockwise, arc_deg) on the Per-run tab",
           why_not="live: the map is per-run, so it never changes during a run"),
     # The task's own (TaskSpec.check in helpers/tasks/: Foraging's zones, the maze's layout, the free reaches' box).
     Check("the task's own", lambda key, v, subject: tasks.check(key, v, subject), EVERYWHERE),

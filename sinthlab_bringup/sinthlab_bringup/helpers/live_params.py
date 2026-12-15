@@ -24,7 +24,7 @@ from typing import Dict, List, Optional, Tuple
 from sinthlab_bringup.helpers import admittance_step as _adm
 from sinthlab_bringup.helpers import standard_cues as _cues
 from sinthlab_bringup.helpers import stiffness_profiles as _sp
-from sinthlab_bringup.helpers import reach_targets as _reach, switch_rails as _switch
+from sinthlab_bringup.helpers import reach_targets as _reach, ring_map as _ring_map, switch_rails as _switch
 from sinthlab_bringup.helpers import tasks as _tasks
 
 # Cue and sync switches every experiment has.
@@ -59,8 +59,8 @@ _REWARD = ["reward_pulse.output", "reward_pulse.pulse_ms",
 # IMMEDIATE (below): applied the moment it is set, from the next move on (a move under way keeps its speed).
 _SPEED = ["*.speed_scale"]
 
-# The quarter-ring colours.
-_RING = ["ring_cue.quarters", "ring_cue.colours.*",
+# The ring's arcs and colours (where each direction is, ring_cue.led0_deg..arc_deg, is per-run: helpers/ring_map.py).
+_RING = ["ring_cue.lit", "ring_cue.colours.*",
          "ring_cue.off_at"]            # when the go light goes out: fixed at move, a standard cue (helpers/standard_cues.py)
 
 # Haptic guidance (actions/haptic_guidance.py): the rails' centre-out reach.
@@ -137,8 +137,8 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "free_move.rail_min_m": (-0.30, 0.0),
     "free_move.rail_max_m": (0.0, 0.30),
     "ring_cue.colours.*": (0, 255),
-    "ring_cue.quarters": (0, 3),
-    "ring_cue.quarter_of.*": (0, 3),       # the direction map, per-run (helpers/ring_map.py)
+    "ring_cue.led0_deg": (-360.0, 360.0),  # the ring map, per-run (helpers/ring_map.py)
+    "ring_cue.arc_deg": _ring_map.ARC_RANGE,
     # Admittance feel. The speed cap stays under the free-move safety monitor's 0.7 m/s.
     "session_sec": (0.0, 3600.0),          # 0 = until Stop
     "free_move.damping_ns_per_m": (3.0, 200.0),
@@ -331,6 +331,9 @@ def check_value(name: str, value, context: Optional[dict] = None) -> Optional[st
         problem = choice_geometry_problem({**context, name: value})
         if problem:
             return problem
+    if name == "ring_cue.lit":
+        bad = _ring_map.arc_problem(list(value) if isinstance(value, (list, tuple)) else [value])
+        return f"{name}: {bad}" if bad else None
     choices = choices_for(name)
     if choices is not None and isinstance(value, (list, tuple)):     # a list setting: each item one of them
         bad = [v for v in value if str(v) not in choices]
