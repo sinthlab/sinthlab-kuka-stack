@@ -54,6 +54,13 @@ open: inside it the apple goes wherever it is pushed, so neither choice feels co
 whichever rail he pushes it across. It is exactly the area between rails already there, so it adds no way
 through the maze that the rails do not have. Its size is set by the corner radius (none at 0). While the arm
 is in the room the marks stay with the path it came from.
+
+THE ELASTIC AT A T (helpers/admittance_step.Track). A let-go apple that comes back to a fork stops at the middle of the
+bar, the grid point under the stem, where both exits are open to him (Zach, rig 2026-12-15), not up at the stem's end.
+With the room open, a let-go anywhere in it goes there too. The distance the spring's force counts is still measured
+from the maze's start (from_start): down the stem, then (r - up) + (pi/2 - 1) x side, with `up` and `side` the distances
+from the grid point along the stem and along the bar. That is r more than the stem's end at the grid point and an arc
+more at either end of the bar, so the force runs on smoothly into both exits.
 """
 from __future__ import annotations
 
@@ -518,6 +525,17 @@ class MazeTrack:
         # The rooms (maze.junction_room): each T's head, a polygon, and the edges round it.
         self._rooms = maze.rooms if maze.settings.junction_room else []
         self._room = None                                      # the room the arm is in, or None
+        # The heads of the Ts (with or without their rooms), for the elastic: the grid point P in the middle of the bar,
+        # the unit direction from it up the stem, and how far from the start the stem's end is.
+        self._heads = []
+        for k, room in enumerate(maze.rooms, start=1):
+            bar = maze.edges[room["edges"][1]]
+            P, J = (bar.pts[0] + bar.pts[-1]) / 2.0, maze.node_xy[room["node"]]
+            r = float(np.linalg.norm(J - P))
+            self._heads.append({"P": P, "up": (J - P) / r, "r": r, "s": self.path_start_m.get(k, 0.0)})
+        self._bar_of = {room["edges"][1]: i for i, room in enumerate(maze.rooms)}
+        self._curves = {e for room in maze.rooms for e in (room["edges"][0], room["edges"][2])}
+        self._bar_ends = {n for e in self._bar_of for n in (maze.edges[e].a, maze.edges[e].b)}
         self.reset()
 
     def _zones(self, h: int) -> np.ndarray:
@@ -585,14 +603,52 @@ class MazeTrack:
         s = self._s[self.h]
         return self._s_on_committed(self.h, float(s[self.k] + (s[self.k + 1] - s[self.k]) * self.t))
 
-    def from_start(self) -> float:
-        """How far from the start the arm is along the maze [m]: s() plus where its path begins (path_start_m)."""
-        return self.path_start_m.get(self._committed, 0.0) + self.s()
+    def _head(self) -> Optional[dict]:
+        """The head of the T the arm is in (its room) or on (its bar), or None."""
+        i = self._room if self._room is not None else self._bar_of.get(self.h // 2)
+        return None if i is None else self._heads[i]
+
+    def from_start(self, q: Optional[Sequence[float]] = None) -> float:
+        """How far from the start the arm is along the maze [m]: s() plus where its path begins (path_start_m); at the
+        head of a T, see the module doc. q: where it is, (a, b) [m]; None: the point of the rails it is kept at."""
+        head = self._head()
+        if head is None:
+            return self.path_start_m.get(self._committed, 0.0) + self.s()
+        d = (self.point() if q is None else np.asarray(q, dtype=float)) - head["P"]
+        up = float(d @ head["up"])
+        side = float(np.linalg.norm(d - up * head["up"]))
+        return head["s"] + (head["r"] - up) + (math.pi / 2.0 - 1.0) * side
 
     def back(self) -> np.ndarray:
-        """The unit direction (a, b) along the edge the arm is on that leads back toward the start (s decreasing)."""
+        """The unit direction (a, b) along the edge the arm is on that leads back toward the start (s decreasing); on a
+        T's bar toward its middle, from either side (zeros there)."""
+        if self.h // 2 in self._bar_of:
+            return self._unit(self._heads[self._bar_of[self.h // 2]]["P"] - self.point())
         s = self._s[self.h]
         return -self.tangent() if s[self.k + 1] >= s[self.k] else self.tangent()
+
+    @staticmethod
+    def _unit(v: np.ndarray) -> np.ndarray:
+        n = float(np.linalg.norm(v))
+        return v / n if n > 1e-9 else np.zeros(2)
+
+    def home(self, q: Sequence[float]) -> Tuple[np.ndarray, float]:
+        """Where a let-go apple at q goes: (the unit direction (a, b), how far to where it stops [m]). At the head of a
+        T, straight to the middle of the bar; elsewhere back along the rail (to the start, or a junction before it:
+        project holds it there)."""
+        head = self._head()
+        if head is None:
+            return self.back(), self.from_start()
+        v = head["P"] - np.asarray(q, dtype=float)
+        return self._unit(v), float(np.linalg.norm(v))
+
+    def turns_onto_bar(self) -> bool:
+        """Whether the rail the arm is on leads back (s decreasing) on to a T's bar: an exit, at the bar's end. A let-go
+        apple carries on along it there, as a push would, rather than stopping at the junction."""
+        if self.h // 2 in self._bar_of or self.h // 2 in self._curves:
+            return False
+        s = self._s[self.h]
+        return (self._start[self.h] if s[-1] >= s[0] else self._end[self.h]) in self._bar_ends
 
     @staticmethod
     def _inside(q: np.ndarray, poly: np.ndarray) -> bool:
