@@ -197,7 +197,8 @@ class FakeArm:
 def horizontal(**over):
     params = {"centre_out.enabled": True, "centre_out.target": "either",
               "centre_out.max_repeats": 3, "centre_out.end_tol_m": 0.02,
-              "centre_out.quarter_left": 3, "centre_out.quarter_right": 1}
+              "ring_cue.quarter_of.up": 0, "ring_cue.quarter_of.right": 1,
+              "ring_cue.quarter_of.down": 2, "ring_cue.quarter_of.left": 3}
     params.update({"centre_out." + k: v for k, v in over.items()})
     node, arm = FakeNode(params), FakeArm("y", (-0.15, 0.15))
     return node, arm, _centre_out().CentreOutMonitor(node, arm)

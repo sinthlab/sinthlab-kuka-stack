@@ -8,9 +8,8 @@ the arm reaches:
     go cue          the ring lights -- event `target` (an end's name, or "either")
     a goal end      `reach` -> the reward pulse, then the snatch to park, as any trial
     the other end   cued, can correct (retry): `wrong_end` -- nothing else happens, he may go on to the cued end
-                    cued, one choice (cued) / the colour rule: `reach_wrong` -> no reward; one choice parks at
-                    once (no snatch hold, the quick retreat, centre_out.wrong_timeout_sec at park); the colour
-                    rule's wrong choice snatches, as a reach
+                    cued, one choice (cued) / the colour rule: `reach_wrong` -> no reward, then the snatch, as
+                    a reach, and wrong_timeout_sec at park (every choice task's)
     neither within response_timeout_sec -> `response_timeout`, as in every experiment
 
     centre_out.target  either -- both ends are goals; BOTH ends' quarters light green at the go cue
@@ -47,13 +46,15 @@ Parameters (all live, read at the next trial):
     centre_out.max_repeats    int    restricted / cued: at most this many trials in a row to the same end
                                      (0 = no cap)
     centre_out.end_tol_m      float  this close to an end counts as reaching it [m]
-    centre_out.quarter_<end>  int    ring quarter (0-3) that lights for that end: quarter_down / quarter_up
-                                     (Move Vertical), quarter_left / quarter_right (Move Horizontal)
+
+The ring quarter each end lights comes from the direction map every task shares (helpers/ring_map.py,
+ring_cue.quarter_of.<end>, per-run): the ends are named as its directions (left, right, down, up).
 
 THE HARD END (hard_end.*, helpers/hard_end.py; the rail tasks' YAMLs): one end of the rail stiffer than the other,
 swapped between blocks of trials with no signal. Each trial's go cue (next_trial) counts it toward the block and
 gives the elastic's stiffness on each side (spring_ends, for AdmittanceMoveAction.set_spring_ends); with hard_end.cue
-the hard end's quarter lights in ring_cue.colours.hard instead of green (ring_cue). Not with no rail.
+the hard end's quarter (the same map, ring_cue.quarter_of) lights in ring_cue.colours.hard instead of green
+(ring_accent). Not with no rail.
 """
 from __future__ import annotations
 
@@ -63,6 +64,7 @@ from rclpy.node import Node as rclpyNode
 
 from sinthlab_bringup.helpers import hard_end
 from sinthlab_bringup.helpers.node_utils import get_required_param, get_launch_param
+from sinthlab_bringup.helpers.ring_map import quarter_map
 from sinthlab_bringup.helpers.reach_targets import (CUED_MODES, RESTRICTED, RETRY, RULE, TargetPicker, check_mode,
                                                     end_thresholds, open_span as rail_open_span, outcome)
 from sinthlab_bringup.helpers.rule_schedule import ReversalSchedule
@@ -149,7 +151,8 @@ class CentreOutMonitor:
             elif was_on and not hs.enabled:
                 n.get_logger().info("Hard end: off.")
         self._end_tol = float(get_required_param(n, p + "end_tol_m"))
-        self._quarter = {end: int(get_required_param(n, p + "quarter_" + end)) for end in self._ends}
+        quarter = quarter_map(lambda name: get_required_param(n, name))
+        self._quarter = {end: quarter[end] for end in self._ends}
         if self.enabled:
             lo, hi = self._ends_m()
             mode = self._picker.mode
