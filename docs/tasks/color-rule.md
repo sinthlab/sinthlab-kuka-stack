@@ -19,8 +19,8 @@ Ring color cues left or right. The rule reverses without warning at criterion.
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose. (Before the run's first trial, the SmartPad app must have handed over at this task's park; see [Running a session](#running-a-session).)
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch tone (220 Hz, 800 ms), yellow flashes, no juice, the arm parks quickly, and a penalty wait follows. The window counts only fresh, valid force readings: if the robot state stalls, it waits (`quiet_state_wait`, "No valid robot state" on the dashboard).
-3. **The cue.** The **whole ring** lights red or blue for about 300 ms (`ring_cue.colours.rule_red` / `rule_blue`). Event `cue_colour` (red / blue), then `target` (the end that color means under the rule in force). Colors are drawn at random, never more than `rule.max_repeats` of the same color in a row.
-4. **The go.** The ring goes dark as the go tone plays (1500 Hz, 800 ms; `ring_cue.off_at: go`). The response clock starts at `armed`.
+3. **The cue.** The **whole ring** lights red or blue (`ring_cue.colours.rule_red` / `rule_blue`). Event `cue_colour` (red / blue), then `target` (the end that color means under the rule in force). Colors are drawn at random, never more than `rule.max_repeats` of the same color in a row.
+4. **The go.** The go tone plays (1500 Hz, 800 ms). The red or blue stays lit until the arm has moved 1 cm (`cue_off`; `ring_cue.off_at: move`, as in every task but Foraging), so a monkey who looked away still sees the instruction. The response clock starts at `armed`.
 5. **The choice.**
    - **Rail:** reaching an end of the rail, within `centre_out.end_tol_m` of it.
    - **No rail:** reaching `centre_out.free_reach_m` (0.12 m) to the left or the right of the start.
@@ -35,7 +35,7 @@ Ring color cues left or right. The rule reverses without warning at criterion.
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
 | `reach` | He reaches the end the color means | Yes | Reward tone (800 Hz, 800 ms); whole ring white until the arm leaves 0.5 s later | Success |
-| `reach_wrong` | He reaches the other end | No | Wrong-choice tone (400 Hz, 800 ms); ring dark; holds 0.5 s, then snatches | Failure |
+| `reach_wrong` | He reaches the other end | No | Wrong-choice tone (400 Hz, 800 ms); ring dark; holds 0.5 s, then snatches; then `wrong_timeout_sec` at park (0 s by default) | Failure |
 | `response_timeout` | No choice within `response_timeout_sec` | No | No tone; ring dark; holds 0.5 s, then snatches | Failure |
 | `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz, 800 ms); yellow flashes; quick park, then `quiet_gate.penalty_sec` | Failure |
 | `smartpad_mismatch` | The cabinet reports another stiffness profile (checked before the go) | No | No go cue; the arm parks and the run holds at park until **Stop** | Aborted |
@@ -69,6 +69,7 @@ Use **Rail** first. Move to **No rail** once he handles the rule on the rail. Th
 
 - `rule.criterion_pct`, `rule.window`, `rule.min_trials`: the criterion. A lower criterion or a shorter window gives more reversals per session; a longer `min_trials` keeps blocks long enough to measure learning.
 - `centre_out.free_reach_m` (**No rail**): the choice distance. Shorter is easier.
+- **Elastic** (`free_move.spring.enabled`, `stiffness_n_per_m`, off): harder to push the farther the apple is from the start, along the rail or in the plane; see [The elastic](free-move.md#the-elastic).
 - `quiet_window_sec`, or the staircase `quiet_ramp.*`: lengthen the wait as he learns to hold still.
 
 **Live, during a run**
@@ -92,7 +93,7 @@ Do these without a monkey, from `kuka test`:
 
 - [ ] **Park and the first move.** With the task selected, *Before you start* lists **Park pose** elbow positive, and the SmartPad app (the version with the per-task park) takes the arm there; after **Start** the first move is short. Started with the elbow-negative park chosen by hand instead, the run shows **First move refused** and does not move.
 - [ ] **SmartPad profile.** On the Per-run tab the stiffness dropdown lists only "Z lock 2500, X/Y 1000, rot 120".
-- [ ] Red and blue are clearly different from where the monkey sits, with three ring quarters lit (quarter 3 is dark on the current ring, a hardware fault).
+- [ ] Red and blue are clearly different from where the monkey sits, with the whole ring lit (all four quarters).
 - [ ] **Outcome cues.** A correct end plays the 800 Hz tone with the white ring; a wrong end plays the 400 Hz tone with the ring dark; a time-out plays nothing. Each tone lasts 800 ms.
 - [ ] **Snatch.** After a correct end, a wrong end or a time-out, the arm holds 0.5 s, then parks whether or not the apple is held, and is not violent against a firm grip.
 - [ ] A reversal leaves no trace he could perceive: the same go cue, the same tones for a correct and a wrong end, the same arm feel. Only which end pays changes.
@@ -127,6 +128,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-11 (Zach, 2026-12-07): the go cue stays lit until the reach starts, in every task but Foraging (`ring_cue.off_at: move`, now a standard cue: fixed, and checked by CI in every task YAML), so a monkey who looked away still sees it and green comes to mean go. Here the red or blue instruction used to go dark at the go tone, after about 0.3 s.
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#25): the snatch is the standard in every task and `force_release.snatch` is gone (Zach). This task used to wait for his hand to let go; it now holds 0.5 s after every outcome, time-outs included, then parks at the quick-retreat speed.
@@ -153,7 +155,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 55 live, 69 per-run |
+| Settings | 58 live, 73 per-run |
 
 #### On the front page (Task tab)
 
@@ -166,6 +168,9 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Max repeats of one color | `rule.max_repeats` | `3` | 0 – 20 | Live | at most this many trials in a row with the same cue colour (0 = no cap) |
 | End tolerance [m] | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | Live | Rail: this close to an end counts as reaching it [m] *Only in: Rail.* |
 | No-rail choice distance [m] | `centre_out.free_reach_m` | `0.12` | 0.03 – 0.2 | Live | No rail: reaching this far to the left or right of the start is the choice [m] *Only in: No rail.* |
+| Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 
 #### From the monkey's profile
 
@@ -192,7 +197,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Right (`reach.right_m`) | `free_move.rail_max_m` | `0.15` | Per-run |
 
 <details>
-<summary>All live settings (55)</summary>
+<summary>All live settings (58)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -231,9 +236,13 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
+| `free_move.spring.enabled` | `false` |  | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand |
+| `wrong_timeout_sec` | `0.0` | 0 – 60 | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: Rail, No rail.* |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
@@ -247,7 +256,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"go"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[1, 3]` | 0 – 3 | the right and left quarters, 0-3 |
 | `ring_cue.colours.rule_red` | `[255, 0, 0, 0]` | 0 – 255 | colour rule: the red cue, the whole ring |
 | `ring_cue.colours.rule_blue` | `[0, 0, 255, 0]` | 0 – 255 | colour rule: the blue cue, the whole ring |
@@ -255,7 +263,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 </details>
 
 <details>
-<summary>All per-run settings (69)</summary>
+<summary>All per-run settings (73)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -328,6 +336,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
+| `ring_cue.quarter_of.up` | `0` | 0 – 3 | the quarter facing up (+Z) at the start pose |
+| `ring_cue.quarter_of.right` | `1` | 0 – 3 | the quarter facing right (+Y) |
+| `ring_cue.quarter_of.down` | `2` | 0 – 3 | the quarter facing down (-Z) |
+| `ring_cue.quarter_of.left` | `3` | 0 – 3 | the quarter facing left (-Y) |
 
 </details>
 

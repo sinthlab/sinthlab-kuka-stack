@@ -16,8 +16,10 @@ and the change would otherwise look accepted while doing nothing.
 
 STOP (the dashboard's Stop) ends the trial in progress at once -- the orchestrator's on_stop_request
 hook stops whatever is running and parks the arm -- and no further trial starts: the control holds at
-park. Only then does the dashboard end the launch, so FRI always closes with the arm parked, out of
-reach. Stop is not a safety function -- the arm stays under control and compliant throughout.
+park. Once the measured arm is still there (settle_with: at most 5 s; a park move ends on its commanded
+joints, up to 2 deg before the arm gets there) the status says `held`, and only then does the dashboard end
+the launch, so FRI always closes with the arm parked, out of reach. Between trials and on Pause nothing
+waits. Stop is not a safety function -- the arm stays under control and compliant throughout.
 
 PAUSE is Stop without the end: the same stop hooks end the trial at once (marked `paused` instead of
 `stop_requested`) and park the arm, and begin_trial then holds at park, keeping the next trial, until
@@ -46,9 +48,11 @@ THE REWARD TONE GOES WITH THE PULSE. The orchestrator hands its reward tone to s
 reward itself starts it: in the same step, under the same lock, that commands each reward's FIRST pulse, the
 tone is queued and then the pulse is sent, a fraction of a millisecond apart. So the tone and the valve start
 together in every task, whatever else the trial's end does (the sidecar writes, the monitors stopping, the
-snatch), and a reward a sequenced queue delays (a second Foraging zone, a maze fork then the goal) gets its
-tone when its pulse goes, not when it was earned. A burst plays one tone, with its first pulse. A reward not
-given (after Stop) plays no tone, because no pulse is commanded. The tone is queued first because its path
+snatch). A burst plays one tone, with its first pulse. A reward not given (after Stop) plays no tone,
+because no pulse is commanded. The one exception: a reward a sequenced queue delays (a Foraging zone found
+while the previous zone's burst still runs) plays its tone when it is earned, with its reward cue, and its
+pulses follow when the queue frees (Zach, 2026-12-14: the cue at once, the valve catches up). If Stop then
+cancels those pulses, the tone has played without them. The tone is queued first because its path
 (the Windows audio player, actions/audio_cue.py) is the slower of the two; the log line "Reward tone on
 <event>: started N ms after its pulse was commanded" (the player's START, the software estimate of the sound's
 onset) shows the gap that remains.
@@ -117,6 +121,10 @@ def _plain(value):
 
 
 class ExperimentControl:
+    # The wait before a run ends (settle_with): the arm parked, but not yet reported as held.
+    _settle_fn: Optional[Callable[[Callable[[], None]], None]] = None
+    _settling = False
+
     def __init__(self, node: rclpyNode, experiment: str) -> None:
         self._node = node
         self._experiment = experiment
@@ -132,6 +140,7 @@ class ExperimentControl:
         self._resume_fn: Optional[Callable[[], None]] = None  # the next trial, kept while paused
         self._pause_note: Optional[str] = None              # why the node paused itself (pause_at_park)
         self._pending: Dict[str, object] = {}               # accepted, applies at the next trial
+        self._info: Dict[str, object] = {}                  # set_info: what the dashboard shows the operator
         self._reloaders: List[Callable[[], None]] = []
         self._stop_hooks: List[Callable[[], None]] = []
         self._validators: List[Callable[[str, object, dict], Optional[str]]] = []
@@ -255,12 +264,31 @@ class ExperimentControl:
         self._paused = False
         self._set_phase("park_mismatch", why)
 
-    def end_run(self, phase: str, arg, message: str) -> None:
+    def settle_with(self, fn: Callable[[Callable[[], None]], None]) -> None:
+        """Register the wait before a run ends: fn(then) calls `then` once the arm is still (actions/still_wait.py)."""
+        self._settle_fn = fn
+
+    def _settle(self) -> None:
+        """The run ends here, the arm parked: the status says `held`, on which the dashboard ends the launch, only once
+        the arm is still. Everything in this node counts as held already (no second park move, no further trial)."""
+        if self._settle_fn is None or self._settling:
+            return
+        self._settling = True
+        self._settle_fn(self._settled)
+
+    def _settled(self) -> None:
+        self._settling = False
+        self._publish()
+
+    def end_run(self, phase: str, arg, message: str, settle: bool = False) -> None:
         """A run with nothing more to do (the standalone tare calibration, once saved): held at park, as after
-        Stop, with `phase` telling the dashboard why; the dashboard then ends the launch."""
+        Stop, with `phase` telling the dashboard why; the dashboard then ends the launch. `settle`: the arm has just
+        parked, so first wait until it is still (_settle)."""
         self._log.info(message)
         self._stopped = self._held = True
         self._paused = False
+        if settle:
+            self._settle()
         self._set_phase(phase, arg)
 
     def pause_at_park(self, note: str, message: str) -> None:
@@ -282,6 +310,7 @@ class ExperimentControl:
         at the end of every trial, with the arm at park."""
         if self._stopped:
             self._held = True
+            self._settle()
             self._set_phase("stopped")
             self._log.info("Stopped: holding at park.")
             return
@@ -353,6 +382,9 @@ class ExperimentControl:
             self._burst_seq += 1
             burst = {"id": self._burst_seq, "event": token, "count": count, "issued": 0}
             epoch = self._reward_epoch
+            if delay > 0 and self._reward_tone is not None:   # queued: the tone now, with the reward cue
+                self._start_tone(token)
+                burst["toned"] = True
             for k in range(count):
                 label = f"reward on {token}" if k == 0 else f"reward {k + 1}/{count} on {token}"
                 wait = delay + k * spacing
@@ -387,7 +419,7 @@ class ExperimentControl:
         """Command one pulse of a reward; the first also starts the reward tone, just before the pulse goes. Called
         with the reward lock held, so Stop never falls between the two."""
         started = None
-        if burst["issued"] == 0 and self._reward_tone is not None:
+        if burst["issued"] == 0 and self._reward_tone is not None and not burst.get("toned"):
             started = self._start_tone(burst["event"])
         self._nsp.pulse(output, ms, label)
         if started is not None:
@@ -466,6 +498,18 @@ class ExperimentControl:
             return
         self._log.info(f"Quiet-window staircase: {why}, from the next trial.")
 
+    def set_info(self, name: str, value) -> None:
+        """Something the dashboard shows the operator about the run as it goes (never the animal), published in the
+        status as info[name] until set again; None removes it. E.g. Cued Reaches' hard end, for the live view."""
+        if value is None:
+            if self._info.pop(name, None) is None:
+                return
+        elif self._info.get(name) == value:
+            return
+        else:
+            self._info[name] = value
+        self._publish()
+
     # ------------------------------------------------------------------ internals
 
     def _set_phase(self, phase: str, arg=None) -> None:
@@ -481,11 +525,12 @@ class ExperimentControl:
             "phase_arg": self._phase_arg,
             "phase_t": self._phase_t,
             "t": time.time(),
-            "held": self._held,
+            "held": self._held and not self._settling,
             "paused": self._paused,
             "pause_note": self._pause_note if self._paused else None,
             "pending": self._pending,
             "live": self._effective,
+            "info": self._info,
             "nsp_sync": self._nsp_enabled,
             "smartpad": self._smartpad.snapshot(),
             "reward_p": self._reward_p(),
@@ -529,6 +574,8 @@ class ExperimentControl:
         self.begin_trial(fn if fn is not None else (lambda: None))
 
     def _on_stop(self, request, response):
+        if self._held and not self._stopped:
+            self._settle()                  # paused: the arm may have parked only a moment ago
         self._stopped = True
         self._cancel_rewards("STOP")
         self._drop_reward_wait()            # already parked, with the trial saved

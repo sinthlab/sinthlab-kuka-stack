@@ -1,6 +1,10 @@
 """Preview the visual cue, then release movement on light-off and the tone -- or, with keep_lit, on the tone
 alone, the light left on for the caller to put out (the free-move tasks' ring_cue.off_at: once he moves).
 
+A go cue not confirmed in time ends the trial as `go_cue_failed`, the arm staying at the start. The reason says which
+part was missing at which stage, with a hint (helpers/cue_failures.go_cue_reason), in the log line, in the trial's
+`go_cue_failed` mark and so in the node's status (phase_arg), for the dashboard to show.
+
 An early touch (warn_early_touch) gets its own cue: the low tone, and a few quick flashes of the whole ring
 (quiet_gate.flash_*: yellow by default, helpers/early_touch_flash.py), ending dark."""
 
@@ -9,7 +13,7 @@ import time
 
 from sinthlab_bringup.actions.audio_cue import AudioCue
 from sinthlab_bringup.actions.visual_cue import VisualCue, colour_param
-from sinthlab_bringup.helpers import early_touch_flash
+from sinthlab_bringup.helpers import cue_failures, early_touch_flash
 
 
 class GoCue:
@@ -142,8 +146,7 @@ class GoCue:
             self._quiet_window.stop()
             self._on_ready()
         elif now >= self._deadline:
-            missing = ", ".join(sorted(self._needed)) or "late arming"
+            reason = cue_failures.go_cue_reason(self._stage, self._needed, self.WAIT_SEC * 1000)
             self.cancel()
-            self._record("go_cue_failed", missing)
-            self._node.get_logger().error(
-                "Go cue not confirmed. The arm is staying at the start. Press Stop to end the run.")
+            self._record("go_cue_failed", reason)
+            self._node.get_logger().error(cue_failures.go_cue_message(reason))

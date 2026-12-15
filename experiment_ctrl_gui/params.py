@@ -28,8 +28,26 @@ RUNS_DIR = Path(__file__).resolve().parent / "runs"
 # not left to block Start. Name -> why it went.
 RETIRED_SETTINGS = {
     "force_release.snatch": "the snatch is the standard in every task (no release option)",
+    **{f"centre_out.quarter_{d}": f"the ring's direction map is ring_cue.quarter_of.{d}, one map for every task "
+       "that cues a direction" for d in ("left", "right", "down", "up")},
     "reward_pulse.enabled": "every successful outcome pays; only Stop prevents a reward (2026-12-11)",
 }
+# Settings that were renamed: a monkey's saved live edits are carried over to the new name on load (with one line
+# in the log, and the file saved under the new name), and an older session's value is read under the new name
+# where "Use last session's settings" reads the history (server.history). Old name -> new name.
+RENAMED_SETTINGS = {
+    "centre_out.wrong_timeout_sec": "wrong_timeout_sec",    # one time-out for every choice task
+}
+
+
+def renamed(values: Dict[str, object]) -> Dict[str, object]:
+    """values with every old name (RENAMED_SETTINGS) under its new one; a value already under the new name wins."""
+    out = dict(values)
+    for old, new in RENAMED_SETTINGS.items():
+        if old in out:
+            value = out.pop(old)
+            out.setdefault(new, value)
+    return out
 
 
 class _RosDumper(yaml.SafeDumper):
@@ -225,12 +243,16 @@ class ExperimentParams:
     def load_live_edits(self, subject: str) -> Dict[str, object]:
         self.retired_edits: List[str] = []      # saved settings that no longer exist (RETIRED_SETTINGS), dropped
         self.discarded_edits: List[str] = []    # saved values of standard cues, dropped (see below)
+        self.renamed_edits: List[Tuple[str, str]] = []   # saved under an old name (RENAMED_SETTINGS), carried over
         try:
             stored = json.loads(self.live_edits_path(subject).read_text(encoding="utf-8"))
         except FileNotFoundError:
             return {}
         if not isinstance(stored, dict):
             raise ValueError("expected a mapping of parameter names to values")
+        self.renamed_edits = [(old, new) for old, new in RENAMED_SETTINGS.items()
+                              if old in stored and old not in self.defaults and new in self.defaults and new not in stored]
+        stored = renamed(stored) if any(old in stored and old not in self.defaults for old in RENAMED_SETTINGS) else stored
         self.retired_edits = sorted(name for name in stored if name in RETIRED_SETTINGS and name not in self.defaults)
         # A saved value of a standard cue (the go or reward colour, from before the cues were fixed) is dropped,
         # as is any setting no longer live: the cues are the same in every task (standard_cues).
@@ -326,6 +348,7 @@ class ExperimentParams:
                            or name in self.exp.hidden
                            or ex.standard_cues.is_standard(name)),
                 "paradigm_only": ex.live_params.paradigm_of(name) if self.exp.paradigms else None,
+                "shown_when": ex.live_params.SHOWN_WHEN.get(name),   # Task view: only while this switch is on
             })
         return rows
 
@@ -374,8 +397,9 @@ class ExperimentParams:
         problem = ex.live_params.check_value(name, value, context)
         if problem is None:
             ch = ex.choices(self.exp, name, self.defaults)
-            if ch is not None and str(value) not in ch:
-                problem = f"{name} must be one of {ch}"
+            items = value if isinstance(value, list) else [value]     # a list setting: each item one of them
+            if ch is not None and any(str(v) not in ch for v in items):
+                problem = f"{name} must be one of {ch}" if items is not value else f"{name}: each must be one of {ch}"
         if problem is None and (name in ex.sp.SETTINGS or name == ex.sp.GUARD_PARAM):
             # The SmartPad settings together, as this task's trial guard will check them (the same check
             # runs before they are sent to the app and at Start). A problem that was there before this

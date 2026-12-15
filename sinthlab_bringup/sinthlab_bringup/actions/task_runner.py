@@ -21,8 +21,6 @@ monitor watches after the go, how a trial can end, and what the sidecar records.
     timeout_outcome()   what a time-out is instead of `response_timeout` (a Foraging probe's end), or None
     reward_shown(reason)  the reward cue shows at this outcome although the outcome itself does not pay (Foraging:
                         the last zone paid)
-    quick_retreat(reason)  park at once, with this time-out at park, instead of the snatch hold (a wrong end under
-                        cued, one choice), or None
     holds_ring()        the task shows its own cue now (Chained Reaches' second leg): ring_cue.off_at move leaves it
     reward_p()          each option's reward probability now (N-Choice: direction -> p), or None: the status'
                         reward_p, read at every publish, for the dashboard's live view only
@@ -54,11 +52,13 @@ Emit = Callable[..., None]
 @dataclass
 class Go:
     """What the go cue shows: the ring state on these quarters (None: ring_cue.quarters), after preview_sec (None:
-    the go cue's own preview), kept lit by ring_cue.off_at when keep_lit."""
+    the go cue's own preview), kept lit by ring_cue.off_at when keep_lit; accent (a state, its quarters): those
+    quarters in that state's colour instead (Cued Reaches' hard end)."""
     state: str = "go"
     quarters: Optional[List[int]] = None
     preview_sec: Optional[float] = None
     keep_lit: bool = True
+    accent: Optional[Tuple[str, List[int]]] = None
 
 
 class TaskRunner:
@@ -106,9 +106,6 @@ class TaskRunner:
 
     def reward_shown(self, reason: str) -> bool:
         return False
-
-    def quick_retreat(self, reason: str) -> Optional[float]:
-        return None
 
     def holds_ring(self) -> bool:
         return False
@@ -196,9 +193,21 @@ class CentreOutRunner(TaskRunner):
             if mapping is not None:
                 rec.mark("reversal", mapping)
             rec.mark("cue_colour", co.cue_colour())
+        # The hard end (hard_end.*): this trial's stiffness on each side, before the arm may move; its block in the
+        # trial's record. Nothing marks a swap: it is not signalled.
+        co.next_trial()
+        easy = self._adm.easy_stiffness()
+        self._adm.set_spring_ends(co.spring_ends(easy))
+        hard = co.hard_end_state(easy)
+        if hard is not None:
+            rec.annotate(hard_end=hard)
+        # The live view labels the hard and the easy end for the operator (never the ring, unless hard_end.cue).
+        control = getattr(self._node, "control", None)
+        if control is not None:
+            control.set_info("hard_end", None if hard is None else {"end": hard["end"], "block": hard["block"]})
         rec.mark("target", target)
         state, quarters = co.ring_cue()
-        return Go(state, quarters)
+        return Go(state, quarters, accent=co.ring_accent())
 
     def start(self, emit):
         if not self.choice:
@@ -213,15 +222,6 @@ class CentreOutRunner(TaskRunner):
         self.centre_out.stop()
         if self.haptic is not None:
             self.haptic.stop()
-
-    def quick_retreat(self, reason):
-        # A wrong choice under cued, one choice ends the trial at once: no hold, the quick retreat to park (as
-        # after an early touch) and centre_out.wrong_timeout_sec there.
-        if reason != "reach_wrong" or self.centre_out.mode() != "cued":
-            return None
-        n = self._node
-        return float(get_required_param(n, "centre_out.wrong_timeout_sec")) if n.has_parameter(
-            "centre_out.wrong_timeout_sec") else 0.0
 
 
 class NChoiceRunner(TaskRunner):

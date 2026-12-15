@@ -15,6 +15,7 @@ from sinthlab_bringup.actions.go_cue import GoCue
 from sinthlab_bringup.actions.visual_cue import VisualCue
 from sinthlab_bringup.actions.ring_state_cue import RingStateCue
 from sinthlab_bringup.actions.task_runner import make_runner
+from sinthlab_bringup.actions.still_wait import StillWait
 from sinthlab_bringup.actions.wait_action import WaitAction
 from sinthlab_bringup.actions.quiet_gate import QuietGate, record_state_wait
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
@@ -22,7 +23,7 @@ from sinthlab_bringup.helpers.node_utils import get_required_param, get_launch_p
 from sinthlab_bringup.helpers import outcome_tables, tare_store
 from sinthlab_bringup.helpers.stiffness_profiles import park_of
 from sinthlab_bringup.helpers.experiment_control import ExperimentControl
-from sinthlab_bringup.helpers.standard_cues import REWARD_FLASH_SEC, outcome_tone
+from sinthlab_bringup.helpers.standard_cues import REWARD_FLASH_SEC, WRONG_CHOICES, outcome_tone
 
 JOINT_CTRL = "lbr_joint_position_command_controller"
 CLIK_CTRL = "kuka_clik_controller"
@@ -123,6 +124,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.control.add_validator(lambda n, v, c: self.move_park.check_live(n, v, c))
         self.control.on_reload(self._reload_live)
         self.control.on_stop_request(self._stop_now)   # Stop: end the trial, park, hold
+        self.control.settle_with(StillWait(self).start)   # the run ends only once the parked arm is still
         self._stopping = False
         self._session_live = False
         self.recorder = TrialRecorder(
@@ -283,7 +285,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if problem:
             self.control.end_run("tare_not_saved", problem,
                                  f"Calibration NOT saved: {problem} (this task needs {profile}). Restart the SmartPad "
-                                 "app with this task selected on the dashboard, then Calibrate again.")
+                                 "app with this task selected on the dashboard, then Calibrate again.", settle=True)
             return
         start = list(get_required_param(self, "move_to_start.target_joint_position"))
         rec = tare_store.make_record(
@@ -297,20 +299,22 @@ class FreeMoveOrchestratorNode(rclpyNode):
         try:
             path = tare_store.save(rec, self.recorder.run_dir)
         except OSError as exc:
-            self.control.end_run("tare_not_saved", str(exc), f"Calibration NOT saved: {exc}.")
+            self.control.end_run("tare_not_saved", str(exc), f"Calibration NOT saved: {exc}.", settle=True)
             return
         self.control.end_run("tare_saved", path.parent.name,
                              f"Calibration saved: tare {rec['tare_n']} N (steady within {rec['spread_n']:g} N), resting "
                              f"sag {rec['rest_offset_mm']} mm, under {profile} -> {path}. Every run at this start pose "
-                             "and profile uses it from now on.")
+                             "and profile uses it from now on.", settle=True)
 
     def _read_trial_end(self):
-        """The live settings of the go cue's light and of the hold before the snatch."""
+        """The live settings of the go cue's light, of the hold before the snatch and of the time-out after a
+        wrong choice (read at the trial boundary, so a change applies from the next trial)."""
         def get(name, default):
             return get_required_param(self, name) if self.has_parameter(name) else default
         off_at = str(get("ring_cue.off_at", "go")).strip().lower()
         self._off_at = off_at if off_at in OFF_AT else "go"
         self._snatch_sec = max(0.0, float(get("force_release.snatch_after_sec", 0.5)))
+        self._wrong_timeout = max(0.0, float(get("wrong_timeout_sec", 0.0)))
 
     def _read_trial_limits(self):
         """Live settings used during a trial (at the go, a time-out, an early touch), read at the trial boundary
@@ -351,7 +355,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             return
         # The task draws this trial (its marks and sidecar fields) and says what the go cue shows.
         go = self.task.prepare(self.trial_count)
-        self.go.start(lambda label: self.ring.show(go.state, go.quarters, label=label),
+        self.go.start(lambda label: self.ring.show(go.state, go.quarters, label=label, accent=go.accent),
                       visual_enabled=self.ring.enabled(), preview_sec=go.preview_sec,
                       keep_lit=self._keep_lit() if go.keep_lit else False)
 
@@ -400,6 +404,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if self._cal_rec is not None and self._cal_rec.get("ok"):
             tare["calibration"] = self._cal_rec
         self.recorder.annotate(tare=tare)
+        self._note_spring()
         if self._off_at == "move" and self._keep_lit() and self.task.cue_off_at_move():
             self.admittance.notify_moved(MOVE_ONSET_M, self._cue_out)
         self.safety.start()
@@ -501,21 +506,15 @@ class FreeMoveOrchestratorNode(rclpyNode):
                 self.get_logger().error("SAFETY ABORT: parking immediately.")
             self.switch_to_joint.start()
             return
-        # A wrong choice under cued, one choice ends the trial at once: no hold, the quick retreat to park (as
-        # after an early touch) and the task's time-out there.
-        timeout = self.task.quick_retreat(reason)
-        if timeout is not None:
-            self.get_logger().info("Wrong choice: no reward, parking now"
-                                   + (f", then {timeout:g} s at park." if timeout > 0 else "."))
-            self.move_park.penalize(timeout)          # the quick retreat, and the time-out (0: none)
-            self._play_outcome_tone(reason)
-            self.switch_to_joint.start()
-            return
         # The wrong-choice tone for a choice not paid. The reward tone went with the reward's pulse, in the
         # outcome's mark above (ExperimentControl.set_reward_tone), a paid session end's included.
         self._play_outcome_tone(reason)
-        # A completed session, a reach or a missed choice: the arm holds where it is for snatch_after_sec, then
-        # parks, taking the apple from the hand (the snatch).
+        # A completed session, a reach or a choice, right or wrong (Zach, 2026-12-07: a right and a wrong outcome
+        # differ only in the reward and the tones): the arm holds where it is for snatch_after_sec, then parks,
+        # taking the apple from the hand (the snatch). A wrong choice then waits wrong_timeout_sec at park.
+        if reason in WRONG_CHOICES and self._wrong_timeout > 0:
+            self.move_park.penalize(self._wrong_timeout)
+            self.get_logger().info(f"Wrong choice: no reward; {self._wrong_timeout:g} s at park after the snatch.")
         self.get_logger().info(f"The arm holds {self._snatch_sec:g} s, then parks (snatch).")
         self.recorder.mark("snatch_wait", self._snatch_sec)
         self.snatch_wait.set_duration(max(0.02, self._snatch_sec))
@@ -567,7 +566,15 @@ class FreeMoveOrchestratorNode(rclpyNode):
         The park move that follows is still in the trial's file."""
         self.go.cancel()
         self.recorder.mark(why, arg)
+        self._note_spring()
         self._mark_end()
+
+    def _note_spring(self):
+        """The elastic's settings and centre in the sidecar, when it is on (AdmittanceMoveAction.spring_record): at
+        the go, and again at the outcome, after any jump moved its centre."""
+        spring = self.admittance.spring_record()
+        if spring:
+            self.recorder.annotate(spring=spring)
 
     def _mark_end(self):
         if not self._ended:

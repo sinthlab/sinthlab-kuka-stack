@@ -8,9 +8,8 @@ the arm reaches:
     go cue          the ring lights -- event `target` (an end's name, or "either")
     a goal end      `reach` -> the reward pulse, then the snatch to park, as any trial
     the other end   cued, can correct (retry): `wrong_end` -- nothing else happens, he may go on to the cued end
-                    cued, one choice (cued) / the colour rule: `reach_wrong` -> no reward; one choice parks at
-                    once (no snatch hold, the quick retreat, centre_out.wrong_timeout_sec at park); the colour
-                    rule's wrong choice snatches, as a reach
+                    cued, one choice (cued) / the colour rule: `reach_wrong` -> no reward, then the snatch, as
+                    a reach, and wrong_timeout_sec at park (every choice task's)
     neither within response_timeout_sec -> `response_timeout`, as in every experiment
 
     centre_out.target  either -- both ends are goals; BOTH ends' quarters light green at the go cue
@@ -47,8 +46,15 @@ Parameters (all live, read at the next trial):
     centre_out.max_repeats    int    restricted / cued: at most this many trials in a row to the same end
                                      (0 = no cap)
     centre_out.end_tol_m      float  this close to an end counts as reaching it [m]
-    centre_out.quarter_<end>  int    ring quarter (0-3) that lights for that end: quarter_down / quarter_up
-                                     (Move Vertical), quarter_left / quarter_right (Move Horizontal)
+
+The ring quarter each end lights comes from the direction map every task shares (helpers/ring_map.py,
+ring_cue.quarter_of.<end>, per-run): the ends are named as its directions (left, right, down, up).
+
+THE HARD END (hard_end.*, helpers/hard_end.py; the rail tasks' YAMLs): one end of the rail stiffer than the other,
+swapped between blocks of trials with no signal. Each trial's go cue (next_trial) counts it toward the block and
+gives the elastic's stiffness on each side (spring_ends, for AdmittanceMoveAction.set_spring_ends); with hard_end.cue
+the hard end's quarter (the same map, ring_cue.quarter_of) lights in ring_cue.colours.hard instead of green
+(ring_accent). Not with no rail.
 """
 from __future__ import annotations
 
@@ -56,7 +62,9 @@ from typing import Callable, List, Optional, Tuple
 
 from rclpy.node import Node as rclpyNode
 
+from sinthlab_bringup.helpers import hard_end
 from sinthlab_bringup.helpers.node_utils import get_required_param, get_launch_param
+from sinthlab_bringup.helpers.ring_map import quarter_map
 from sinthlab_bringup.helpers.reach_targets import (CUED_MODES, RESTRICTED, RETRY, RULE, TargetPicker, check_mode,
                                                     end_thresholds, open_span as rail_open_span, outcome)
 from sinthlab_bringup.helpers.rule_schedule import ReversalSchedule
@@ -87,6 +95,11 @@ class CentreOutMonitor:
         self._rule: Optional[ReversalSchedule] = None
         if node.has_parameter("rule.red_end"):
             self._rule = ReversalSchedule(self._ends, str(get_required_param(node, "rule.red_end")).strip().lower())
+        # The hard end (hard_end.*): which end is stiffer, block by block. Only on a rail, and only with the block.
+        self._hard: Optional[hard_end.HardEndBlocks] = None
+        if node.has_parameter("hard_end.enabled") and not self._free:
+            self._hard = hard_end.HardEndBlocks()
+        self._hard_trial: Optional[int] = None    # this trial's hard end (0 / 1), set by next_trial
         self._first_load = True
         self.reload()
         node.create_timer(1.0 / RATE_HZ, self._tick)
@@ -127,8 +140,19 @@ class CentreOutMonitor:
                                  int(get_required_param(n, "rule.max_repeats")))
             if self._picker.mode == RULE and was != RULE:     # entering the rule: block 1, rule.red_end
                 self._rule.restart(str(get_required_param(n, "rule.red_end")).strip().lower())
+        if self._hard is not None:
+            was_on = self._hard.settings.enabled
+            self._hard.configure(hard_end.settings_from(lambda name: get_required_param(n, name)))
+            hs = self._hard.settings
+            if hs.enabled and not was_on:
+                n.get_logger().info(
+                    f"Hard end: on, {hs.stiffness:g} N/m, swapped every {hs.block_trials} trials (first: {hs.first}), "
+                    + ("cued (ring_cue.colours.hard)." if hs.cue else "felt only."))
+            elif was_on and not hs.enabled:
+                n.get_logger().info("Hard end: off.")
         self._end_tol = float(get_required_param(n, p + "end_tol_m"))
-        self._quarter = {end: int(get_required_param(n, p + "quarter_" + end)) for end in self._ends}
+        quarter = quarter_map(lambda name: get_required_param(n, name))
+        self._quarter = {end: quarter[end] for end in self._ends}
         if self.enabled:
             lo, hi = self._ends_m()
             mode = self._picker.mode
@@ -163,6 +187,13 @@ class CentreOutMonitor:
         if name == "rule.red_end":
             v = str(value).strip().lower()
             return None if v in self._ends else f"rule.red_end must be one of {list(self._ends)} on this rail, got {v!r}"
+        if name == "hard_end.first":
+            v = str(value).strip().lower()
+            ok = ("random",) + self._hard_names()
+            return None if v in ok else f"hard_end.first must be one of {list(ok)}, got {v!r}"
+        if name == "hard_end.block_trials":
+            return (None if hard_end.block_trials(value) is not None
+                    else f"hard_end.block_trials must be a whole number of trials, at least 1, got {value!r}")
         if name != self._p + "target":
             return None
         mode = str(value).strip().lower()
@@ -196,6 +227,41 @@ class CentreOutMonitor:
         if self.rule_on() and self._colour:
             return f"rule_{self._colour}", [0, 1, 2, 3]
         return "go", self.quarters()
+
+    def ring_accent(self) -> Optional[Tuple[str, List[int]]]:
+        """The hard end's cue (hard_end.cue): ("hard", [its quarter]) when that quarter is lit at the go cue, so it
+        shows in ring_cue.colours.hard instead of green; else None. Not under the colour rule (its whole ring)."""
+        if self._hard is None or not self._hard.settings.cue or self._hard_trial is None or self.rule_on():
+            return None
+        q = self._quarter.get(self._ends[self._hard_trial])
+        return ("hard", [q]) if q is not None and q in self.quarters() else None
+
+    # ------------------------------------------------------------------ the hard end
+    def _hard_names(self) -> Tuple[str, ...]:
+        """The ends' names hard_end.first takes: this rail's, or on switchable rails both rails' (left = down)."""
+        switch = getattr(self._adm, "shape", lambda: None)() == "switch"
+        names = set(hard_end.FIRST[1:]) if switch else set(self._ends)
+        return tuple(n for n in hard_end.FIRST[1:] if n in names)
+
+    def hard_on(self) -> bool:
+        return self._hard is not None and self._hard.settings.enabled
+
+    def next_trial(self) -> None:
+        """At the go cue (prepare): this trial's hard end, counted toward its block. A new block is logged for the
+        operator (nothing reaches the animal)."""
+        self._hard_trial = self._hard.next_trial() if self._hard is not None else None
+        if self._hard_trial is not None and self._hard.trial_in_block == 1:
+            self._node.get_logger().info(f"Hard end: block {self._hard.block}, the {self._ends[self._hard_trial]} end "
+                                         f"({self._hard.settings.block_trials} trials).")
+
+    def spring_ends(self, easy: float) -> Optional[Tuple[float, float]]:
+        """This trial's elastic stiffness on each side of the rail, (rail_min_m side, rail_max_m side) [N/m], the easy
+        end's side `easy` (the elastic's own); None when the hard end is off."""
+        return self._hard.ends_n_per_m(easy) if self._hard_trial is not None else None
+
+    def hard_end_state(self, easy: float) -> Optional[dict]:
+        """This trial's hard end for its sidecar (`hard_end`), or None when off."""
+        return self._hard.state(self._ends, easy) if self._hard_trial is not None else None
 
     def open_span(self) -> Optional[Tuple[float, float]]:
         """This trial's open part of the rail (lo, hi) [m from the start], or None for the whole rail."""

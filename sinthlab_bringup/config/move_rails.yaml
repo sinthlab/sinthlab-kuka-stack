@@ -85,20 +85,15 @@
     # rail's two ends. At the go cue the ring lights (both ends' quarters for either end, the goal's quarter otherwise); the first end the arm reaches ends the
     # trial -- a goal end gives the reward (event `reach`), the other end none (`reach_wrong`). Then
     # the snatch, as in every free-move trial: the arm holds force_release.snatch_after_sec and leaves for
-    # park, taking the apple from the hand. In cued, one choice, a wrong end parks at once. No reach within
+    # park, taking the apple from the hand. In cued, one choice, a wrong end snatches the same way. No reach within
     # response_timeout_sec ends it too (no reward), with the same snatch.
     # With it on, session_sec does not apply.
     centre_out:  # one rewarded reach per trial, from the centre to an end of the rail
       enabled: true  # off = plain free movement on the rail, one session per trial (the session's end rewards)
       # Work-up, switchable mid-session (the card's tabs): restricted cued -> cued, can correct -> cued, one choice -> either end.
-      target: "either"  # either = both ends are goals, both ends' quarters light (either way allowed, neither favoured) | restricted = restricted cued: one end drawn at random per trial, only its quarter lights, the other half of the rail is closed | retry = cued, can correct: drawn the same way, the whole rail open, the other end does nothing (event wrong_end) and he may go on to the cued end | cued = cued, one choice: drawn the same way, the whole rail open, only the cued end is rewarded; the other end ends the trial and parks at once
+      target: "either"  # either = both ends are goals, both ends' quarters light (either way allowed, neither favoured) | restricted = restricted cued: one end drawn at random per trial, only its quarter lights, the other half of the rail is closed | retry = cued, can correct: drawn the same way, the whole rail open, the other end does nothing (event wrong_end) and he may go on to the cued end | cued = cued, one choice: drawn the same way, the whole rail open, only the cued end is rewarded; the other end ends the trial (no reward, then the snatch)
       max_repeats: 3  # restricted / cued: at most this many trials in a row to the same end (0 = no cap)
       end_tol_m: 0.02  # this close to an end counts as reaching it [m]
-      wrong_timeout_sec: 0.0  # cued, one choice: a wrong choice parks at once; then this long at park before the next trial [s]
-      quarter_left: 3  # ring quarter (0-3) lit for the left end (horizontal rail, -Y) (docs/tasks/cued-reaches.md, "The rails and the ring")
-      quarter_right: 1  # ring quarter (0-3) lit for the right end (horizontal rail, +Y)
-      quarter_down: 2  # ring quarter (0-3) lit for the down end (vertical rail, -Z)
-      quarter_up: 0  # ring quarter (0-3) lit for the up end (vertical rail, +Z)
 
     # The rail (free_move.rail_axis switch, helpers/switch_rails.py): which one is in force, and both rails' ends.
     rails:  # the switchable rails
@@ -107,6 +102,17 @@
       right_m: 0.15  # the horizontal rail's right end, from the start [m] (per-run)
       down_m: 0.07  # the vertical rail's lower end, from the start [m] (per-run; apple bottom 0.90 m)
       up_m: 0.07  # the vertical rail's upper end, from the start [m] (per-run): the arm's reach ends just above
+
+    # THE HARD END (helpers/hard_end.py): one end of the rail stiffer than the other, swapped between blocks with
+    # nothing to tell the animal. The elastic (free_move.spring) pulls the apple back toward the start with this
+    # stiffness on the hard end's side, and with its own stiffness (or none, when it is off) on the easy end's.
+    # Either end: an easy and a hard reach to choose between; a cued end: a reach that is easy or hard.
+    hard_end:  # one end of the rail harder to reach than the other
+      enabled: false  # on = one end hard, from the next trial (turning it on starts block 1)
+      stiffness_n_per_m: 100.0  # the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out
+      block_trials: 20  # the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run
+      first: "random"  # the hard end in block 1: random | left / right on the horizontal rail, down / up on the vertical one (left = down, right = up)
+      cue: false  # on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only
 
     move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
       update_rate: 200  # Action loop rate [Hz]
@@ -190,6 +196,14 @@
       tare_max_n: 10.0  # a resting force above this means someone touched it: keep the previous tare [N]
       tare_tol_n: 2.0  # a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N]
       leash_m: 0.03  # the equilibrium never runs more than this ahead of the arm (force <= K * leash) [m]
+      # THE ELASTIC: a virtual spring toward the trial's start, Apple Pluck's spring pull on the admittance:
+      # v = (F - k x) / damping, x measured along the rail, in the plane or the box, or along the maze's path.
+      # Holding the apple x from the start takes k x. It only resists: it moves the apple back toward the start
+      # by itself at most return_speed_mps, never past it, and does nothing before the go or after the outcome.
+      spring:  # the elastic: the apple is harder to move the farther it is from the start (actions/admittance_move.py)
+        enabled: false  # true = a spring pulls the apple back toward the trial's start (live, from the next trial)
+        stiffness_n_per_m: 100.0  # how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N
+        return_speed_mps: 0.0  # with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go
       smartpad_stiffness_n_per_m: 1000.0  # X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m]
       rail_axis: "switch"  # the rail: horizontal or vertical as the rails block says, switched between trials
       debug_log_enabled: false  # print force, speed and position twice a second while moving
@@ -227,6 +241,7 @@
     # ---- cues (live) ----
     quiet_window_sec: 0.5  # the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum
     response_timeout_sec: 30.0  # maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand; in plain rail sessions this is the initial movement deadline
+    wrong_timeout_sec: 0.0  # a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s]
     audio_cue:  # Enable audio cues
       enabled: true  # Enable audio cues
     audio_cue_play:  # the go tone: the same in every task (helpers/standard_cues.py, checked by CI)
@@ -276,6 +291,12 @@
     ring_cue:  # which quarters light, and in what colour
       off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       quarters: [0, 1, 2, 3]  # every quarter (the centre-out cue lights only the cued end's), 0-3
+      quarter_of:  # the ring quarter (0-3) each direction lights, the same in every task that cues one (helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring")
+        up: 0  # the quarter facing up (+Z) at the start pose
+        right: 1  # the quarter facing right (+Y)
+        down: 2  # the quarter facing down (-Z)
+        left: 3  # the quarter facing left (-Y)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # free to move -- green
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)
+        hard: [255, 0, 255, 0]  # the hard end's quarter at the go cue, with hard_end.cue on -- magenta

@@ -21,6 +21,7 @@ import ipaddress
 from fnmatch import fnmatch
 from typing import Dict, List, Optional, Tuple
 
+from sinthlab_bringup.helpers import admittance_step as _adm
 from sinthlab_bringup.helpers import standard_cues as _cues
 from sinthlab_bringup.helpers import stiffness_profiles as _sp
 from sinthlab_bringup.helpers import reach_targets as _reach, switch_rails as _switch
@@ -60,7 +61,7 @@ _SPEED = ["*.speed_scale"]
 
 # The quarter-ring colours.
 _RING = ["ring_cue.quarters", "ring_cue.colours.*",
-         "ring_cue.off_at"]            # when the go cue's light goes out: go | move | end (free-move tasks)
+         "ring_cue.off_at"]            # when the go light goes out: fixed at move, a standard cue (helpers/standard_cues.py)
 
 # Haptic guidance (actions/haptic_guidance.py): the rails' centre-out reach.
 _HAPTIC = ["haptic.*"]
@@ -69,6 +70,7 @@ _HAPTIC = ["haptic.*"]
 FREE_MOVE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     "session_sec",
     "response_timeout_sec",        # not moved in time -> the session ends, park
+    "wrong_timeout_sec",           # a choice task's time-out at park after a wrong choice (and its snatch)
     # After the outcome the arm holds this long, then parks, taking the apple from the hand (the snatch).
     "force_release.snatch_after_sec",
     # The feel of the admittance -- see free_move.yaml.
@@ -82,6 +84,7 @@ FREE_MOVE = _COMMON + _REWARD + _SPEED + _RING + _HAPTIC + [
     "free_move.trail_m",
     "free_move.low_force_n",
     "free_move.low_force_damping_ns_per_m",
+    "free_move.spring.*",          # the elastic: harder to move the farther from the start (off by default)
 ]
 
 # Each task's live settings: every free-move task's, and its own (helpers/tasks/).
@@ -103,6 +106,7 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "quiet_gate.flash_sec": (0.05, 1.0),
     "move_to_park.early_touch_speed_scale": (0.25, 2.0),
     "response_timeout_sec": (2.0, 600.0),
+    "wrong_timeout_sec": (0.0, 60.0),
     "visual_cue.colours.*": (0, 255),
     # The ring's brightness: 0 = leave the board's own. Capped at 0.3, where colour cues start to exceed the
     # end effector's 5 V converter (end_effector_metro_code/code.py, POWER); Diagnostics can go higher.
@@ -134,6 +138,7 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "free_move.rail_max_m": (0.0, 0.30),
     "ring_cue.colours.*": (0, 255),
     "ring_cue.quarters": (0, 3),
+    "ring_cue.quarter_of.*": (0, 3),       # the direction map, per-run (helpers/ring_map.py)
     # Admittance feel. The speed cap stays under the free-move safety monitor's 0.7 m/s.
     "session_sec": (0.0, 3600.0),          # 0 = until Stop
     "free_move.damping_ns_per_m": (3.0, 200.0),
@@ -152,6 +157,10 @@ LIMITS: Dict[str, Tuple[float, float]] = {
     "free_move.trail_m": (0.0, 0.03),               # at most the leash
     "free_move.low_force_n": (0.0, 30.0),
     "free_move.low_force_damping_ns_per_m": (40.0, 300.0),
+    # The elastic: up to Apple Pluck's 400 N/m base (40 N to hold the apple 10 cm out), its return at most 0.1 m/s.
+    # The node clamps to the same (helpers/admittance_step.SPRING_MAX_*).
+    "free_move.spring.stiffness_n_per_m": (0.0, _adm.SPRING_MAX_N_PER_M),
+    "free_move.spring.return_speed_mps": (0.0, _adm.SPRING_MAX_RETURN_MPS),
     **_tasks.LIMITS,              # each task's own (helpers/tasks/)
 }
 
@@ -176,11 +185,20 @@ def paradigm_of(name: str) -> Optional[Tuple[str, ...]]:
     return None
 
 
+# Task-page settings shown only while a switch is on: setting -> the switch. On the Task view alone (with the switch off
+# the setting does nothing); All settings always lists it.
+SHOWN_WHEN: Dict[str, str] = {
+    "free_move.spring.return_speed_mps": "free_move.spring.enabled",
+}
+
+
 # Slider steps: a parameter listed here gets a slider (plus its text box) on the dashboard. The text box
 # still takes any value within LIMITS; the slider moves in these steps.
 STEPS: Dict[str, float] = {
     "*.speed_scale": 0.05,
     "*_speed_scale": 0.05,
+    "free_move.spring.stiffness_n_per_m": 10.0,
+    "free_move.spring.return_speed_mps": 0.01,
     **_tasks.STEPS,               # each task's own (helpers/tasks/)
 }
 
@@ -194,7 +212,8 @@ IMMEDIATE: List[str] = ["*.speed_scale"]
 def is_immediate(name: str) -> bool:
     return any(fnmatch(name, p) for p in IMMEDIATE)
 
-# Parameters with a fixed set of values. The dashboard renders these as a drop-down.
+# Parameters with a fixed set of values. The dashboard renders these as a drop-down; a list parameter's items each
+# come from the set, and the dashboard renders a check box per value.
 CHOICES: Dict[str, List[str]] = {
     # The SmartPad app's settings (helpers/stiffness_profiles.py): only values the app itself offers.
     "smartpad.send_period_ms": [str(v) for v in _sp.SEND_PERIODS_MS],
@@ -313,7 +332,11 @@ def check_value(name: str, value, context: Optional[dict] = None) -> Optional[st
         if problem:
             return problem
     choices = choices_for(name)
-    if choices is not None and str(value) not in choices:
+    if choices is not None and isinstance(value, (list, tuple)):     # a list setting: each item one of them
+        bad = [v for v in value if str(v) not in choices]
+        if bad:
+            return f"{name}: each must be one of {choices}, got {bad}"
+    elif choices is not None and str(value) not in choices:
         return f"{name} must be one of {choices}, got {value!r}"
     lim = limits_for(name)
     if lim is None or isinstance(value, (bool, str)):
