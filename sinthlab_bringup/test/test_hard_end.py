@@ -215,3 +215,44 @@ def test_the_node_takes_each_trial_s_ends_and_start_clears_them(monkeypatch):
     sp = adm._step.spring
     assert sp.on and sp.stiffness_at(RAIL, A + [0, 0.01, 0], A) == 150.0
     assert sp.stiffness == 0.0 and sp.return_speed == 0.0                # and only resists: the elastic's are off
+
+
+# ---------------------------------------------------------------- the operator's view (Zach, rig 2026-12-14)
+def test_the_node_tells_the_dashboard_which_end_is_hard(monkeypatch):
+    """After each go cue the node's status carries info.hard_end (the end and its block), for the live view only."""
+    from test_orchestrator_scenarios import play
+    run = play(monkeypatch, "move_horizontal.hard_end", "reach")
+    assert run.node.control._info["hard_end"] == {"end": "right", "block": 1}
+
+
+def test_set_info_publishes_only_a_change():
+    from sinthlab_bringup.helpers.experiment_control import ExperimentControl
+    c = ExperimentControl.__new__(ExperimentControl)
+    c._info, sent = {}, []
+    c._publish = lambda: sent.append(dict(c._info))
+    c.set_info("hard_end", {"end": "left", "block": 1})
+    c.set_info("hard_end", {"end": "left", "block": 1})              # the same: nothing sent
+    c.set_info("hard_end", {"end": "right", "block": 2})             # the block swapped
+    c.set_info("hard_end", None)                                     # turned off
+    c.set_info("hard_end", None)
+    assert sent == [{"hard_end": {"end": "left", "block": 1}}, {"hard_end": {"end": "right", "block": 2}}, {}]
+
+
+def test_the_live_view_labels_the_hard_and_the_easy_end():
+    live_view = pytest.importorskip("live_view")
+
+    class Bridge:
+        def live(self):
+            return None
+
+    view = live_view.LiveView(Bridge())
+    params = kit.task_params("move_horizontal")
+    labels = lambda: sorted(s["label"] for s in view.geometry()["shapes"] if s.get("role") == "end")   # noqa: E731
+    view.update("move_horizontal", params, {"trial": 1, "phase": "target", "phase_arg": "either", "live": {}})
+    assert labels() == ["left end", "right end"]                                     # no hard end: as before
+    view.update("move_horizontal", params, {"trial": 1, "phase": "armed", "live": {},
+                                            "info": {"hard_end": {"end": "right", "block": 1}}})
+    assert labels() == ["left end: easy", "right end: hard"]
+    view.update("move_horizontal", params, {"trial": 4, "phase": "armed", "live": {},
+                                            "info": {"hard_end": {"end": "left", "block": 2}}})
+    assert labels() == ["left end: hard", "right end: easy"]                          # the block swapped
