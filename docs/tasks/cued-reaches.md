@@ -264,6 +264,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
 | Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 | Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
 | Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
 | Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
@@ -482,6 +483,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
 | Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 | Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
 | Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
 | Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
@@ -701,6 +703,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
 | Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 | Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
 | Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
 | Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
@@ -939,6 +942,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Snatch after the outcome cue [s] | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | Live | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
 | Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 
 #### From the monkey's profile
 

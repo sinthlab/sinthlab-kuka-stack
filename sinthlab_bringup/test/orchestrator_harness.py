@@ -38,7 +38,7 @@ import experiments as ex
 from params import ExperimentParams
 from sinthlab_bringup.actions import (admittance_move, chain_reach, command_watch, forage as forage_action, free_reach,
                                       go_cue, haptic_guidance, long_move, maze_monitor, n_choice, quiet_gate,
-                                      ring_state_cue)
+                                      ring_state_cue, still_wait)
 from sinthlab_bringup.helpers import (end_effector, experiment_control, forage as forage_helper, maze_gen,
                                       outcome_tables)
 
@@ -55,7 +55,7 @@ TOOL_R = np.array([[0.0, 0.0, 1.0], [0.0, 1.0, 0.0], [-1.0, 0.0, 0.0]])   # tool
 HARDWARE = ("move_to_position_joint_space", "park_move", "switch_controller", "safety_stop_monitor", "audio_cue",
             "visual_cue", "trial_recorder")
 TIMED = (admittance_move, chain_reach, command_watch, forage_action, free_reach, go_cue, haptic_guidance, long_move,
-         maze_monitor, n_choice, quiet_gate, ring_state_cue, experiment_control)
+         maze_monitor, n_choice, quiet_gate, ring_state_cue, still_wait, experiment_control)
 
 
 # ---------------------------------------------------------------- the clock and ROS
@@ -266,7 +266,10 @@ class FakeNode:
 
     def create_subscription(self, msg_type, topic, cb, qos):
         self._sim.subs.append((topic, cb))
-        return SimpleNamespace(topic=topic)
+        return SimpleNamespace(topic=topic, cb=cb)
+
+    def destroy_subscription(self, sub):
+        self._sim.subs.remove((sub.topic, sub.cb))
 
     def create_publisher(self, msg_type, topic, qos):
         sim = self._sim

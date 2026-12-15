@@ -267,7 +267,7 @@ on the dashboard.
 
 Select **Post-processing** to export a session as an NWB file and upload it to a mounted server folder. Export and upload are disabled during experiments.
 
-1. **Recordings.** Select a local robot run from `analysis/` or enter another run folder. For the Blackrock NSP recording, enter a recording file (`.nev` or `.ns1`–`.ns6`) or its folder. A network mount is supported. Leave the NSP field blank for a robot-only export. Default sync channels are `ainp2` for trial start, `ainp3` for trial end, and `ainp4` for experiment start. An input renamed in Central is still found as `ainpN`, or enter its Central label. The default threshold is 2.5 V. Choose whether to include continuous NSx data and NEV spikes. **Check recordings** summarises the inputs and flags missing sync channels.
+1. **Recordings.** Select a local robot run from `analysis/` or enter another run folder. For the Blackrock NSP recording, enter a recording file (`.nev` or `.ns1`–`.ns6`) or its folder. A network mount is supported. Leave the NSP field blank for a robot-only export. Default sync channels are `ainp2` for trial start, `ainp3` for trial end, and `ainp4` for experiment start. An input renamed in Central is still found as `ainpN`, or enter its Central label. The default threshold is 2.5 V. Continuous NSx data is included by default. The spikes Central detected online (NEV) are not, because spikes are sorted from the continuous data; tick **Online spikes** to add them. **Check recordings** summarises the inputs and flags missing sync channels.
 2. **Subject and session.** Enter the required subject ID and any metadata you want saved in the archive. The browser remembers these fields for the next export.
 3. **Archive to NWB.** The default output path is `<run folder>/sub-<subject>_ses-<session>.nwb`. **Create NWB** runs [nwb_export.py](../analysis/nwb_export.py). The result shows the file path, size, trial count, time base, and sync fit, including matched pulses, RMS and maximum residuals, and clock drift.
 4. **Upload to server.** After export, the page fills in the NWB path. The destination defaults to the NSP recording’s folder when available. Upload writes `<name>.partial`, checks its SHA-256 checksum against the source, and renames it after verification. To replace an existing copy, select **Replace an existing file with the same name**.
@@ -283,13 +283,16 @@ used for the fit: its edges go into the file as `processing/sync/experiment_star
 and are shown in the result; a recording without that channel is noted, not refused.
 
 **What the file holds.** Subject and session metadata; per NSx stream an `ElectricalSeries` (neural
-channels, raw int16 with their gains) and a `TimeSeries` of the analog inputs (volts); the NEV spikes
-as units (one per channel and unit) and NEV events as an events table; under `processing/behavior`
-the end-effector position (`Position`) and orientation, measured and commanded joint angles, external
+channels, raw int16 with their gains) and a `TimeSeries` of the analog inputs (volts); the NEV
+events as an events table and, only if **Online spikes** is ticked, the NEV spikes as units (one per
+channel and unit); under `processing/behavior` the end-effector position (`Position`) and orientation, measured and commanded joint angles, external
 joint torques, the FRI state and clocks, every other recorded column, and the robot events table;
 `processing/sync` with the matched edges and the fit; the trials table (start/stop from
-`trial_start`/`trial_end`, experiment, paradigm, threshold, the sidecar as JSON); in `notes`, the
-SmartPad settings, the git state and the sync summary.
+`trial_start`/`trial_end`, experiment, paradigm, threshold, `go_time`, `outcome_time`, `outcome`,
+`success`, `target`, `n_rewards`, `reward_ms`, the sidecar as JSON); in `notes`, the SmartPad
+settings, the git state and the sync summary.
+Align trials to `go_time` or a later event: the start time is at park, before the wait there and the move
+to the start.
 
 You can also run the export from a terminal.
 
