@@ -7,7 +7,7 @@ const GROUP_LABEL = { general: "Session", centre_out: "Choice", rule: "Color Rul
                       reach_map: "Reach map", free_move: "Geometry", reward_pulse: "Reward",
                       free_reach: "Reach", perturb: "Perturbations", grip: "Grip",
                       forage: "Environment", warm: "Warm-zone cue", probe: "Probe trials", chain: "Chain",
-                      ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
+                      hard_end: "Hard end", ring_cue: "Go cue", force_release: "After the outcome", maze: "Maze" };
 // Settings the Task view shows under another block's heading, beside the settings they go with: a probe's length
 // is in the forage block but belongs with the probe trials (rig results follow-up 6). They come last in that group.
 const TASK_GROUP = { "forage.probe_sec": "probe" };
@@ -123,8 +123,9 @@ function renderParams(force = false) {
   const view = !layered ? "all" : S.pview === "monkey" && !profiled ? "task" : S.pview;
   const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, data.params.map((p) => [p.value, p.edited, p.saved_live])]);
   if (!force && sig === S.renderSig) return;
-  // A switch has no text to lose: draw at once (it may show or hide a row) and give it the focus back.
-  const onSwitch = document.activeElement?.closest?.("#params .switch") ? document.activeElement.getAttribute("aria-label") : null;
+  // A switch, or a drop-down just chosen from, has no text to lose: draw at once (it may show or hide a row) and give
+  // it the focus back.
+  const onSwitch = document.activeElement?.closest?.("#params .switch, #params select[data-chosen]") ? document.activeElement.getAttribute("aria-label") : null;
   if (!force && !onSwitch && $("#params").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") {
     S.renderDeferred = true; return;           // do not yank an input out from under the cursor
   }
@@ -133,10 +134,12 @@ function renderParams(force = false) {
   // Hide the paradigm itself (the card's tabs choose it) and parameters of another paradigm -- while a
   // live paradigm switch waits, those of the paradigm coming next, so they can be set before it starts.
   const para = paradigmOf(S.selected, true);
-  // On the Task view, also those of a switch that is off (shown_when), by its value waiting for the next trial if any.
+  // On the Task view, also those whose shown_when does not hold (a switch that is off, another schedule), by the values
+  // waiting for the next trial if any. A condition on a setting this tab does not have does not count.
   const valueOf = (name) => (pending && name in pending ? pending : liveVals && name in liveVals ? liveVals : null)?.[name]
     ?? data.params.find((p) => p.name === name)?.value;
-  const switchedOff = (p) => !!p.shown_when && !valueOf(p.shown_when);
+  const inTab = (name) => { const only = data.params.find((p) => p.name === name)?.paradigm_only; return !only || only.includes(para); };
+  const switchedOff = (p) => Object.entries(p.shown_when || {}).some(([name, want]) => inTab(name) && valueOf(name) !== want);
   const shown = data.params.filter((p) => !p.hidden && (!p.paradigm_only || p.paradigm_only.includes(para)));
   const counts = { live: 0, run: 0, task: 0, profile: 0 };
   const isReward = (p) => layered && REWARD_ROWS.includes(p.name);   // the pulses (and gap) on every Task view
@@ -227,7 +230,8 @@ function renderParams(force = false) {
     }
   }
   if (!root.children.length) root.innerHTML = `<p class="muted">${view === "task" && !f ? "This task has no additional settings in this view." : `No settings${f ? " match the filter" : ""}.`}</p>`;
-  if (onSwitch) root.querySelector(`.switch [aria-label="${CSS.escape(onSwitch)}"]`)?.focus({ preventScroll: true });
+  const back = onSwitch && root.querySelector(`[aria-label="${CSS.escape(onSwitch)}"]`);
+  if (back) { back.focus({ preventScroll: true }); if (back.tagName === "SELECT") back.dataset.chosen = "1"; }
 }
 
 // A refused edit: draw the settings again at once, so the field shows the value in force, not the refused one. The
@@ -400,7 +404,9 @@ function buildControl(ctl, p, value, commit, disabled) {
   if (p.choices) {
     const sel = document.createElement("select"); sel.disabled = disabled; sel.setAttribute("aria-label", p.name);
     for (const c of p.choices) { const o = document.createElement("option"); o.value = o.textContent = c; if (c === String(value)) o.selected = true; sel.appendChild(o); }
-    sel.onchange = () => commit(sel.value);
+    // Chosen from: redraws may replace it, until it is touched again (an open list must not be drawn away).
+    sel.onchange = () => { sel.dataset.chosen = "1"; commit(sel.value); };
+    sel.onpointerdown = sel.onkeydown = () => { delete sel.dataset.chosen; };
     ctl.appendChild(sel); return;
   }
   if (p.name.startsWith("visual_cue.colours.") && Array.isArray(value)) {

@@ -29,7 +29,7 @@ One reach per trial: along a rail, or free in 3-D with jumps and bumps.
    - **Rails:** the arm within `centre_out.end_tol_m` (2 cm) of an end. It is the arm's own position along the rail, not the equilibrium, so a reach counts only when the arm is really there. An end never counts within 5 mm of the centre, so a hand that has not moved cannot score. In **Cued, can correct**, reaching the wrong end marks `wrong_end` and nothing else happens, with no tone: he can go on to the cued end. He must back off that end by twice the tolerance (on a short rail, back past the centre) before another arrival there counts.
    - **Free:** the part of the movement in the plane facing him (sideways and up / down) has gone `free_reach.distance_m` (5 cm) from where it started. Depth (toward or away from him) is free and not scored. In **Cued**, the reach is correct if it ends within `free_reach.cone_deg` (15°) of the cued direction, judged where it ends, so a curved path that corrects after a bump counts. With a perturbation planned, the apple jumps before he grips it (`jump`) or is bumped once he is on his way (`bump`); see [Variants](#free-3-d).
 6. **The outcome.** A goal reach is `reach`: the reward pulse, the reward tone (800 Hz, 800 ms), which starts with the pulse, and the whole ring white. A wrong one is `reach_wrong`: no juice, the wrong-choice tone (400 Hz, 800 ms), the ring dark.
-7. **Back to park.** The arm holds where it is for `force_release.snatch_after_sec` (0.5 s), then parks at the quick retreat's speed whether or not he still holds the apple (`snatch_wait`, `snatch`); the ring goes dark as it leaves, and the reward tone plays on as it goes. No trial waits for his hand to let go. One exception: a wrong end in **Cued, one choice** parks at once, with no hold, then waits `centre_out.wrong_timeout_sec` (0 s) at park on top of `move_to_park.hold_sec`.
+7. **Back to park.** The arm holds where it is for `force_release.snatch_after_sec` (0.5 s), then parks at the quick retreat's speed whether or not he still holds the apple (`snatch_wait`, `snatch`); the ring goes dark as it leaves, and the reward tone plays on as it goes. No trial waits for his hand to let go. A wrong end in **Cued, one choice** holds and snatches the same way, then waits `wrong_timeout_sec` (0 s) at park on top of `move_to_park.hold_sec`.
 8. **No reach** within `response_timeout_sec` (30 s) of `armed` ends the trial as `response_timeout`: no tone, the ring dark. The arm then holds 0.5 s and snatches, as after a reach.
 
 ## Outcomes and reward
@@ -90,11 +90,12 @@ The ring turns with A7, so the map holds for the start poses' A7 (2 deg). Every 
 On a rail, one end can be harder to reach than the other (`hard_end.*`, Horizontal, Vertical and Rails; off by default, live from the next trial). The elastic ([The elastic](free-move.md#the-elastic)) then pulls the apple back toward the start with a stiffness per side of the rail: `hard_end.stiffness_n_per_m` (100 N/m: holding the apple 13 cm out takes 13 N) on the hard end's side, and on the easy end's side the elastic's own stiffness (`free_move.spring.stiffness_n_per_m` when the elastic is on, else nothing). With **Either end** it is a choice between an easy and a hard reach; on the cued tabs, a cued reach that is easy or hard. It only resists: with the elastic off, a let-go apple stays where it is, and with it on it comes back at the elastic's `return_speed_mps` at most.
 
 - **Blocks.** The hard end moves to the other end every `hard_end.block_trials` (20) trials, with nothing to tell the animal. A very long block (up to 10000) keeps it at one end for the whole run. `hard_end.first` (YAML, `random` by default, or an end's name) sets the end of block 1; turning the hard end on starts block 1 again. A trial counts toward its block when its go cue is drawn, whatever its outcome.
+- **Interleaved** (`hard_end.schedule: interleaved`, **Restricted cued** only; `side_blocks`, the blocks above, is the default and what every other tab runs). Hard and easy reaches are mixed trial by trial, and the cued direction says nothing about which is coming. Direction and difficulty are drawn together from shuffled sets with the same number of left and right trials (up and down on Vertical) and the same number of hard ones each way, so every set is balanced. `hard_end.hard_fraction` (0.5) is the share of hard reaches: 0.5 and 0.25 give sets of 8 (2 or 1 hard of 4 each way), 0.2 sets of 10 (1 of 5), 0.1 sets of 20 (1 of 10). A set holds at most 40 trials. 0.33 is taken as one in three; a fraction no set holds is refused, with the nearest that fit. Runs to one end stay within `centre_out.max_repeats`. A trial is used up when its go cue is drawn, whatever its outcome, so an early touch before it costs nothing and a time-out is not repeated. A new fraction or cap starts a new set.
 - **Felt or cued.** `hard_end.cue` off (default): the ring is as without it, so the hard end is felt only. On: at the go cue the hard end's quarter (`ring_cue.quarter_of`, the map every task shares) lights in `ring_cue.colours.hard` (magenta) instead of green, and the easy end's stays green. With **Either end** both quarters light, so the colour shows which end is hard; on a cued tab only the cued end lights, so it is magenta when the cued reach is the hard one. Not with the Color Rule, whose ring is all one colour.
 - **Switchable rails.** The ends are kept by side (left = down, right = up), so a `rails.axis` change keeps the block going.
 - **For the operator:** the dashboard's live view labels the rail's ends `hard` and `easy`, updated at each go cue, so a swap shows from the first trial of the new block; the log notes each new block. The monkey sees neither (the ring shows the hard end only with `hard_end.cue`).
 
-`hard_end` in the sidecar records each trial's hard end, block, trial in the block, both stiffnesses and whether it was cued; `spring` records the stiffness on each side (`ends_n_per_m`). Nothing is marked when the hard end moves.
+`hard_end` in the sidecar records each trial's hard end, block, trial in the block, both stiffnesses and whether it was cued, the `schedule` in force and the `difficulty` of the cued reach (`hard` or `easy`; null with **Either end**). Interleaved, `block` and `trial_in_block` are the set and the place in it, `end` is the cued end on a hard trial and the other, closed, end on an easy one, and `hard_fraction` and `set_trials` give the share the set holds and its length. A recording without `schedule` is from before it existed: side blocks. `spring` records the stiffness on each side (`ends_n_per_m`). Nothing is marked when the hard end moves.
 
 ### Rails (switchable)
 
@@ -134,7 +135,7 @@ A jump comes before he holds the apple, so it drives the admittance's equilibriu
 - `response_timeout_sec` (30 s): the Free YAML suggests shortening it over training, toward 1 s.
 - **Free:** `free_reach.distance_m`, `cone_deg` (15°, narrower is harder), `directions`, the cue delay, and `perturb.kind` / `probability`. A lower profile damping makes the same bump move the apple further.
 - **Elastic** (`free_move.spring.enabled`, `stiffness_n_per_m`, off): harder to push the farther the apple is from the start, along the rail (Free: in the box, toward where a jump put it); see [The elastic](free-move.md#the-elastic).
-- **Hard end** (rails: `hard_end.enabled`, `stiffness_n_per_m`, `block_trials`, `cue`, off): one end of the rail stiffer than the other, swapped between blocks, felt only or cued by the ring; see [The hard end](#the-hard-end).
+- **Hard end** (rails: `hard_end.enabled`, `stiffness_n_per_m`, `schedule`, `block_trials`, `hard_fraction`, `cue`, off): one end of the rail stiffer than the other, swapped between blocks or (**Restricted cued**) mixed trial by trial, felt only or cued by the ring; see [The hard end](#the-hard-end).
 
 **Live, during a run**
 
@@ -189,7 +190,7 @@ Seen so far (the first session with a monkey, by 2026-11-25): the arm crept alon
 
 ## Data
 
-**Events (rails):** `closed_end` (**Restricted cued**: the closed end), `target` (an end's name, or `either`), `cue_preview`, `cue_go`, `armed`, `cue_off` (`off_at: move`), `wrong_end` (**Cued, can correct**, each arrival), then `reach` or `reach_wrong` with the end's name, or `response_timeout`; then `snatch_wait` and `snatch` (not after a wrong end in **Cued, one choice**, which parks at once). Older recordings made with the snatch off have `release_wait` and `released` instead. The common events are in the root README, [The free-move tasks](../../README.md#the-free-move-tasks).
+**Events (rails):** `closed_end` (**Restricted cued**: the closed end), `target` (an end's name, or `either`), `cue_preview`, `cue_go`, `armed`, `cue_off` (`off_at: move`), `wrong_end` (**Cued, can correct**, each arrival), then `reach` or `reach_wrong` with the end's name, or `response_timeout`; then `snatch_wait` and `snatch`. Older recordings made with the snatch off have `release_wait` and `released` instead. The common events are in the root README, [The free-move tasks](../../README.md#the-free-move-tasks).
 
 **Events (Free):** `target` (the direction, or `any`), `grip` (the force, N), `jump` (angle) / `jump_end` / `jump_skipped`, `bump` (angle) / `bump_end`, then `reach` or `reach_wrong` with the direction the reach ended in (degrees, 0 = right, 90 = up).
 
@@ -249,7 +250,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 63 live, 67 per-run |
+| Settings | 65 live, 67 per-run |
 
 #### On the front page (Task tab)
 
@@ -264,7 +265,9 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 | Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
 | Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
-| Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
+| Hard end schedule | `hard_end.schedule` | `"side_blocks"` | `side_blocks` · `interleaved` | Live | restricted cued only: side_blocks = the hard end stays at one end for a block \| interleaved = hard and easy reaches mixed, the direction says nothing about which *Only in: Restricted cued.* *Shown while `hard_end.enabled` is on.* |
+| Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run *Shown while `hard_end.schedule` is `side_blocks`.* |
+| Hard reaches, fraction of trials | `hard_end.hard_fraction` | `0.5` | 0 – 1 | Live | interleaved: the hard reaches, as a fraction of the trials; left and right get the same share *Only in: Restricted cued.* *Shown while `hard_end.enabled` is on and `hard_end.schedule` is `interleaved`.* |
 | Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 
 #### From the monkey's profile
@@ -292,7 +295,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Right (`reach.right_m`) | `free_move.rail_max_m` | `0.15` | Per-run |
 
 <details>
-<summary>All live settings (63)</summary>
+<summary>All live settings (65)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -314,8 +317,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
 | `hard_end.enabled` | `false` |  | on = one end hard, from the next trial (turning it on starts block 1) |
 | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
+| `hard_end.schedule` | `"side_blocks"` | `side_blocks` · `interleaved` | restricted cued only: side_blocks = the hard end stays at one end for a block \| interleaved = hard and easy reaches mixed, the direction says nothing about which *Only in: Restricted cued.* |
 | `hard_end.block_trials` | `20` | 1 – 10000 | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
 | `hard_end.first` | `"random"` | `random` · `left` · `right` · `down` · `up` | the hard end in block 1: random \| left / right |
+| `hard_end.hard_fraction` | `0.5` | 0 – 1 | interleaved: the hard reaches, as a fraction of the trials; left and right get the same share *Only in: Restricted cued.* |
 | `hard_end.cue` | `false` |  | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
@@ -469,7 +474,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 63 live, 67 per-run |
+| Settings | 65 live, 67 per-run |
 
 #### On the front page (Task tab)
 
@@ -484,7 +489,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 | Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
 | Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
-| Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
+| Hard end schedule | `hard_end.schedule` | `"side_blocks"` | `side_blocks` · `interleaved` | Live | restricted cued only: side_blocks = the hard end stays at one end for a block \| interleaved = hard and easy reaches mixed, the direction says nothing about which *Only in: Restricted cued.* *Shown while `hard_end.enabled` is on.* |
+| Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run *Shown while `hard_end.schedule` is `side_blocks`.* |
+| Hard reaches, fraction of trials | `hard_end.hard_fraction` | `0.5` | 0 – 1 | Live | interleaved: the hard reaches, as a fraction of the trials; left and right get the same share *Only in: Restricted cued.* *Shown while `hard_end.enabled` is on and `hard_end.schedule` is `interleaved`.* |
 | Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 
 #### From the monkey's profile
@@ -512,7 +519,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Up (`reach.up_m`) | `free_move.rail_max_m` | `0.07` | Per-run |
 
 <details>
-<summary>All live settings (63)</summary>
+<summary>All live settings (65)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -534,8 +541,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `centre_out.end_tol_m` | `0.02` | 0.005 – 0.03 | this close to an end counts as reaching it [m] *Only in: Either end, Cued, one choice, Cued, can correct, Restricted cued.* |
 | `hard_end.enabled` | `false` |  | on = one end hard, from the next trial (turning it on starts block 1) |
 | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
+| `hard_end.schedule` | `"side_blocks"` | `side_blocks` · `interleaved` | restricted cued only: side_blocks = the hard end stays at one end for a block \| interleaved = hard and easy reaches mixed, the direction says nothing about which *Only in: Restricted cued.* |
 | `hard_end.block_trials` | `20` | 1 – 10000 | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
 | `hard_end.first` | `"random"` | `random` · `left` · `right` · `down` · `up` | the hard end in block 1: random \| down / up |
+| `hard_end.hard_fraction` | `0.5` | 0 – 1 | interleaved: the hard reaches, as a fraction of the trials; left and right get the same share *Only in: Restricted cued.* |
 | `hard_end.cue` | `false` |  | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
@@ -689,7 +698,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 64 live, 69 per-run |
+| Settings | 66 live, 69 per-run |
 
 #### On the front page (Task tab)
 
@@ -705,7 +714,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 | Hard end: one end stiffer | `hard_end.enabled` | `false` |  | Live | on = one end hard, from the next trial (turning it on starts block 1) |
 | Hard end stiffness [N/m] | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
-| Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
+| Hard end schedule | `hard_end.schedule` | `"side_blocks"` | `side_blocks` · `interleaved` | Live | restricted cued only: side_blocks = the hard end stays at one end for a block \| interleaved = hard and easy reaches mixed, the direction says nothing about which *Only in: Restricted cued.* *Shown while `hard_end.enabled` is on.* |
+| Hard end swaps every [trials] | `hard_end.block_trials` | `20` | 1 – 10000 | Live | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run *Shown while `hard_end.schedule` is `side_blocks`.* |
+| Hard reaches, fraction of trials | `hard_end.hard_fraction` | `0.5` | 0 – 1 | Live | interleaved: the hard reaches, as a fraction of the trials; left and right get the same share *Only in: Restricted cued.* *Shown while `hard_end.enabled` is on and `hard_end.schedule` is `interleaved`.* |
 | Cue the hard end (ring colour) | `hard_end.cue` | `false` |  | Live | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 
 #### From the monkey's profile
@@ -735,7 +746,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Up (`reach.up_m`) | `rails.up_m` | `0.07` | Per-run |
 
 <details>
-<summary>All live settings (64)</summary>
+<summary>All live settings (66)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -758,8 +769,10 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `rails.axis` | `"horizontal"` | `horizontal` · `vertical` | horizontal \| vertical: the rail in force (live, from the next trial; no restart) |
 | `hard_end.enabled` | `false` |  | on = one end hard, from the next trial (turning it on starts block 1) |
 | `hard_end.stiffness_n_per_m` | `100.0` | 0 – 400 | the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out |
+| `hard_end.schedule` | `"side_blocks"` | `side_blocks` · `interleaved` | restricted cued only: side_blocks = the hard end stays at one end for a block \| interleaved = hard and easy reaches mixed, the direction says nothing about which *Only in: Restricted cued.* |
 | `hard_end.block_trials` | `20` | 1 – 10000 | the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run |
 | `hard_end.first` | `"random"` | `random` · `left` · `right` · `down` · `up` | the hard end in block 1: random \| left / right on the horizontal rail, down / up on the vertical one (left = down, right = up) |
+| `hard_end.hard_fraction` | `0.5` | 0 – 1 | interleaved: the hard reaches, as a fraction of the trials; left and right get the same share *Only in: Restricted cued.* |
 | `hard_end.cue` | `false` |  | on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only |
 | `move_to_start.speed_scale` | `0.7` | 0.25 – 2 | Speed multiplier for the next move (0.25–2). At 0.5 the move takes twice as long. *Applies from the next move.* |
 | `move_to_park.target_joint_position` | `[-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]` |  | park pose A1..A7 [deg] (live: first used at the next park) |
