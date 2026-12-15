@@ -61,6 +61,7 @@ STATIC = HERE / "static"
 STATUS_STALE_SEC = 3.0         # the orchestrator heartbeats every 1 s
 LIVE_VIEW_HZ = 15.0            # the live view's position updates
 STOP_PARK_TIMEOUT_SEC = 60.0   # Stop: end the launch anyway if the arm has not parked by then
+RELEASE_POLL_SEC = 0.05        # how often _await_release looks at the app's report
 PENDING_POLL_SEC = 0.25       # a Start waiting for the SmartPad app checks its report this often
 CSRF_HEADER = "X-Experiment-Ctrl"   # a cross-site page cannot send a custom header without CORS
 CALIBRATION_SUBJECT = "calibration"   # Calibrate's launch: no monkey (tare.py)
@@ -147,10 +148,14 @@ class App:
         self._pending: Optional[dict] = None
         self._pending_lock = threading.Lock()
         self._run_token: Optional[str] = None
+        # The start id of the launch whose hold the app is asked to end (_release_then_stop), until that launch is over.
+        self._release: Optional[str] = None
+        self._release_lock = threading.Lock()
         self.app_status = None if demo else smartpad_sender.AppStatus(self.runner.emit)
         self.smartpad = (None if demo else
                          smartpad_sender.SmartPadSender(self.smartpad_target, self.runner.emit,
-                                                        token=self._start_token))
+                                                        token=self._start_token,
+                                                        release=lambda: self._release))
         threading.Thread(target=self._ticker, daemon=True).start()
         threading.Thread(target=self._live_ticker, daemon=True).start()
 
@@ -371,7 +376,9 @@ class App:
             return {"alive": False}
         return {"alive": age <= smartpad_sender.REPORT_FRESH_SEC, "keep_alive": bool(report.get("keep_alive")),
                 "state": report.get("state"), "profile": report.get("stiffness_profile"), "park": report.get("park"),
-                "task": report.get("task"), "runs": report.get("runs"), "age": round(age, 1)}
+                "task": report.get("task"), "runs": report.get("runs"), "age": round(age, 1),
+                "mode": report.get("mode"), "paused": bool(report.get("paused")),
+                "press": smartpad_sender.press_start(report)}
 
     def _smartpad_sending(self) -> Optional[dict]:
         """For the checklist: which task's settings go to the SmartPad app now, and where."""
@@ -564,16 +571,56 @@ class App:
         except Exception as exc:
             self.runner.emit(f"live view: {exc}", "warn")
         self.broadcast("state", self.state())
-        # Stop: the orchestrator ends the trial at once and parks; once it reports holding there, the
-        # launch ends.
+        # Stop: the orchestrator ends the trial at once and parks; once it reports holding there (the arm parked
+        # and still), the app ends its hold and the launch ends.
         if self.stopping and status.get("held") and self.runner.running():
-            self.stopping = False
-            self.runner.stop("the arm is parked and holding")
+            self._release_then_stop("the arm is parked and holding")
         # Calibrate: once the calibration is saved (or refused) and the arm holds at park, the launch ends.
         launch = self._run_launch
         if (launch is not None and launch.calibration and status.get("held") and self.runner.running()
                 and status.get("phase") in ("tare_saved", "tare_not_saved")):
-            self.runner.stop("the calibration is over and the arm is parked")
+            self._release_then_stop("the calibration is over and the arm is parked")
+
+    def _release_then_stop(self, reason: str) -> None:
+        """End the launch, the arm parked and holding: the SmartPad app ends its hold first, then ROS leaves
+        (smartpad_sender, "Ending a run"). At once if the app cannot (older app, no report, demo). Called with every
+        status while the arm is held, so only the first call for a launch counts. `stopping` stays set while the app
+        is asked: Stop pressed again ends the launch without waiting."""
+        with self._release_lock:
+            if self._release is not None:
+                return                      # asked already; _await_release ends the launch
+            report, age = self.app_status.latest() if self.app_status is not None else (None, float("inf"))
+            token, proc = self._run_token, self.runner.proc
+            ask = bool(token) and self.runner.state == "running" and smartpad_sender.can_release(report, age)
+            if ask:
+                self._release = token
+        if not ask:
+            self.stopping = False
+            self.runner.stop(reason)
+            return
+        self.runner.emit("The arm is parked: asking the SmartPad app to end its hold before ROS leaves.", "gui")
+        self._send_now()
+        threading.Thread(target=self._await_release, args=(token, proc, reason), name="smartpad-release",
+                         daemon=True).start()
+
+    def _await_release(self, token: str, proc, reason: str) -> None:
+        """End the launch `proc` once the app reports that it ended the hold of Start `token`, or after
+        RELEASE_TIMEOUT_SEC. Never touches a later launch."""
+        deadline = time.monotonic() + smartpad_sender.RELEASE_TIMEOUT_SEC
+        released = False
+        while not released and time.monotonic() < deadline:
+            if self._release != token or self.runner.state != "running":
+                return                      # ended otherwise meanwhile: Stop pressed again, or the launch is over
+            released = (self.app_status.latest()[0] or {}).get("released") == token
+            if not released:
+                time.sleep(RELEASE_POLL_SEC)
+        if not released:
+            self.runner.emit(f"The SmartPad app did not end its hold within {smartpad_sender.RELEASE_TIMEOUT_SEC:g} s; "
+                             f"ending the launch anyway. If the SmartPad says Motion Paused, hold Start until the arm "
+                             f"stops, then press it again.", "warn")
+        if self._release == token:
+            self.stopping = False
+            self.runner.stop(reason + (", and the SmartPad app has ended its hold" if released else ""), only=proc)
 
     def _on_runner_state(self) -> None:
         if self.runner.state == "idle":
@@ -582,6 +629,7 @@ class App:
                     if isinstance(self.bridge, DemoBridge):
                         self.bridge.launch_ended()
                     self.stopping = False
+                    self._release = None
                     launch = self._ended_launch()
                     if launch:
                         self._finish_launch(launch)
@@ -898,6 +946,7 @@ class App:
         exp, key, subject, p = plan["exp"], plan["key"], plan["subject"], plan["p"]
         params_file = plan["params_file"]
         self.stopping = False
+        self._release = None
         self._run_subject = None if launch.calibration else subject
         self.selected = key
         self._run_smartpad = (key, exp.label, plan["values"])

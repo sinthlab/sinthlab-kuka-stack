@@ -514,6 +514,7 @@ class MazeTrack:
             q = p[min(len(p) - 1, int(np.searchsorted(s, look)))] - p[0]
             self._chord.append(q / max(float(np.linalg.norm(q)), 1e-12))
         self._zone = [self._zones(h) for h in range(len(self._pts))]
+        self.path_start_m = self._path_starts(maze)         # where each path begins, along the maze from its start
         # The rooms (maze.junction_room): each T's head, a polygon, and the edges round it.
         self._rooms = maze.rooms if maze.settings.junction_room else []
         self._room = None                                      # the room the arm is in, or None
@@ -533,6 +534,18 @@ class MazeTrack:
         for v in np.nonzero(cos < math.cos(math.radians(SHARP_DEG)))[0] + 1:
             near |= np.abs(mid - s[v]) <= ZONE_M
         return near
+
+    @staticmethod
+    def _path_starts(maze: Maze) -> Dict[int, float]:
+        """How far from the start, along the maze, each path begins [m]: 0 for the route; for dead end k, the route's
+        s at its junction (the spring measures a dead end's distance through it: helpers/admittance_step.Track)."""
+        out = {0: 0.0}
+        for e in maze.edges:
+            if e.path > 0 and e.path not in out and abs(float(e.s[0])) < 1e-9:
+                on_route = [r.s[-1] if r.b == e.a else r.s[0] for r in maze.edges
+                            if r.path == 0 and e.a in (r.a, r.b)]
+                out[e.path] = float(on_route[0]) if on_route else 0.0
+        return out
 
     def reset(self) -> None:
         """At the start, on the route's first edge (a new trial)."""
@@ -571,6 +584,15 @@ class MazeTrack:
         """How far along its path the arm is [m] (on the route: from the start; on a dead end: from its junction)."""
         s = self._s[self.h]
         return self._s_on_committed(self.h, float(s[self.k] + (s[self.k + 1] - s[self.k]) * self.t))
+
+    def from_start(self) -> float:
+        """How far from the start the arm is along the maze [m]: s() plus where its path begins (path_start_m)."""
+        return self.path_start_m.get(self._committed, 0.0) + self.s()
+
+    def back(self) -> np.ndarray:
+        """The unit direction (a, b) along the edge the arm is on that leads back toward the start (s decreasing)."""
+        s = self._s[self.h]
+        return -self.tangent() if s[self.k + 1] >= s[self.k] else self.tangent()
 
     @staticmethod
     def _inside(q: np.ndarray, poly: np.ndarray) -> bool:

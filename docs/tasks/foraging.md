@@ -22,9 +22,9 @@ Search the arena for hidden rewards. One environment per session, new each day.
 3. **The trial's plan.** The warm-zone cue's radius and brightness for this trial are set, and whether it is a probe (event `probe`); they go into the sidecar's `forage` block.
 4. **The go cue.** The whole ring lights green for about 300 ms (`cue_preview`), then goes dark as the go tone (1500 Hz, 800 ms) plays (`cue_go`). In this task the light always goes out at the go; `ring_cue.off_at` is not used. The search clock starts at `armed`: `forage.time_limit_sec` for a search, `forage.probe_sec` for a probe.
 5. **The search.** The arm follows his hand in the plane facing him (**Plane**) or in 3-D (**3-D**), inside the arena's walls, which he feels as a soft wall (see [Free Move](free-move.md) for the box). While his hand is within the warm radius of a zone he has not emptied this trial, the ring lights amber (`warm_on`, then `warm_off` when he leaves that radius).
-6. **A zone pays.** Entering a zone is `zone_enter`. Once his hand has stayed in it for `forage.dwell_sec`, it pays: `zone` with its index, the reward pulse, and the reward cue: the reward tone (800 Hz, 800 ms) and the whole ring white for 1 s; then the ring goes dark, or amber again near another zone. The pulses of zones found in quick succession wait for each other and never overlap, and each zone's reward tone starts with its own pulse: two zones close together play two tones, one after the other, each with its drop. The tone and the white ring follow the reward itself: with `reward_pulse.enabled` false, or after **Stop**, the zone is still marked and counted, with no tone and no white ring. Entering a zone already emptied this trial is `zone_revisit`, and pays nothing.
+6. **A zone pays.** Entering a zone is `zone_enter`. Once his hand has stayed in it for `forage.dwell_sec`, it pays: `zone` with its index, the reward pulse, and the reward cue: the reward tone (800 Hz, 800 ms) and the whole ring white for 1 s; then the ring goes dark, or amber again near another zone. The white ring and the tone come at once on every zone. The pulses of zones found in quick succession wait for each other and never overlap: a zone found while the previous zone's burst still runs gets its ring and tone on arrival, and its pulses follow when the valve is free (Zach, 2026-12-14). The tone and the white ring follow the reward itself: after **Stop**, the zone is still marked and counted, with no tone and no white ring. Entering a zone already emptied this trial is `zone_revisit`, and pays nothing.
 7. **The end.**
-   - **Every zone found:** `forage_done`, at the last zone's reward. That zone's reward tone is the only tone; there is no separate end tone. If that zone paid, the ring stays white until the arm leaves.
+   - **Every zone found:** `forage_done`, at once on the last zone. If its pulses are still queued behind the previous zone's burst, they play out while the arm parks and at park, and the next trial waits for them. **Pause** lets them finish; **Stop** cancels them. That zone's reward tone is the only tone; there is no separate end tone. If that zone paid, the ring stays white until the arm leaves.
    - **Time up:** no more zones by `forage.time_limit_sec` (60 s) ends the trial as `response_timeout`, in silence, with the ring dark. The zones found by then have paid.
    - **A probe trial** (if probes are on) has no warm cue and pays nothing. It runs on its own clock, `forage.probe_sec` (20 s), whatever `forage.time_limit_sec` is, and ends as `probe_end`, in silence, with the ring dark.
 8. **The snatch and park.** However the trial ended, the arm holds where it is for `force_release.snatch_after_sec` (0.5 s; event `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`), taking the apple from his hand whether or not he still holds it (`snatch`). The ring goes dark as it leaves; a reward tone already playing carries on.
@@ -42,7 +42,7 @@ Search the arena for hidden rewards. One environment per session, new each day.
 
 A time-out after some zones were found is still a failure in `success`; `n_found` says how far he got. Probes are left out of the scoring: `success` is blank for a probe in `trials.csv`, and `pct_completed`, `n_searches` and `pct_all_found` in `sessions.csv`, the run summary and the Run pane's counts leave probes out. The summary's notes say "N trials and M probes". A probe that ends in `go_cue_failed` or `safety_trip` still counts as aborted.
 
-Every tone lasts 800 ms, and the cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). After `forage_done`, `response_timeout` and `probe_end` the arm holds 0.5 s, then snatches the apple back to park; after an early touch or an abort it parks at once. With `reward_pulse.enabled` false a zone gives no tone and no white ring, and the ring stays dark at `forage_done`.
+Every tone lasts 800 ms, and the cues are the same in every task (root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). After `forage_done`, `response_timeout` and `probe_end` the arm holds 0.5 s, then snatches the apple back to park; after an early touch or an abort it parks at once.
 
 ## Variants
 
@@ -100,7 +100,7 @@ Do these without a monkey, from `kuka test`:
 - [ ] The amber warm cue reads clearly from where the monkey sits, and differs from the white reward, the green go and the yellow early-touch flashes. The fade dims the amber on top of `visual_cue.brightness` (0.02): check which fade trials are still visible, and that the dimmest ones keep their hue.
 - [ ] With `warm.shrink_trials` 0 and `warm.fade_trials` 5 (`forage.dwell_sec` 0), moving the apple slowly toward the zone lights the dim amber cue about half a zone radius before the zone pays, on each of the five trials, dimmer each time; trial 6 has no cue.
 - [ ] With `forage.dwell_sec` at 1 s, passing through a zone pays nothing and staying in it pays: the reward tone (800 Hz, 800 ms), the white ring for 1 s, and the pulse.
-- [ ] With two zones close together, both reward tones play, one after the other, and the log has no "Audio cue skipped because playback was delayed".
+- [ ] With two zones close together, both reward tones play, one after the other, and the log has no "Audio cue skipped because playback was delayed". With `reward_pulse.count` 3 and the second zone reached during the first zone's burst: its white ring and tone come as the hand reaches it, and its drops follow the first burst. If it is the last zone, the hold and the park start at once, and its drops play out while the arm parks and at park.
 - [ ] Finding the last zone plays its reward tone and no other tone; the ring stays white, then the arm holds 0.5 s and parks at the quick-retreat speed, whether or not the apple is held. A time-out does the same, silent and with the ring dark.
 - [ ] With `reward_pulse.count` 3, **Stop** right after a zone pays: the pulses not yet sent do not fire, and the trial's `reward_bursts` in `trials.csv` shows the pulses sent of 3 (for example `1/3`).
 - [ ] Zones pay where the Arm view draws them.
@@ -173,7 +173,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 56 live, 74 per-run |
+| Settings | 59 live, 74 per-run |
 
 #### On the front page (Task tab)
 
@@ -217,7 +217,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (56)</summary>
+<summary>All live settings (59)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -259,6 +259,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
+| `free_move.spring.enabled` | `false` |  | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | unused here: a search's limit is forage.time_limit_sec (this one is the monkey profile's pacing) |
