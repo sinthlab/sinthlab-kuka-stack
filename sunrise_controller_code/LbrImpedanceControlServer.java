@@ -285,10 +285,10 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     // Start-up sequence (class doc, step 1). Degrees, A1..A7.
     // The park pose, as in every task's YAML (move_to_park.target_joint_position): about 0.2 m in front of the
     // base and 1.1 m up, elbow positive. Already within PARK_TOL_DEG of it (every joint), the app goes straight
-    // onto it (HANDOVER, moveToStartupPose). A7 is 102.3 since #112 (2026-12-14, was -15.7): turned +118 deg with
-    // every task's start A7 (2.0 to 120.0), so the end effector's cable hangs the same at park and at the start.
-    // An arm left at the old park is 118 deg off on A7, so the app goes there via mechanical zero once.
-    private static final double[] PARK_DEG = { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, 102.3 };
+    // onto it (HANDOVER, moveToStartupPose). A7 is 118.5, close to every task's start (120, #112), so the
+    // end effector's cable hangs at the bottom at park and at the start (chosen at the rig, 2026-12-15). An arm left
+    // at an earlier park (A7 -15.7 before #112, 102.3 for a day) is too far off, so it goes via mechanical zero once.
+    private static final double[] PARK_DEG = { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, 118.5 };
     // The park tokens (the dashboard's park=..., the report's "park"; PARKS in
     // sinthlab_bringup/helpers/stiffness_profiles.py) and how the dialogs name them. One since 2026-12: the
     // elbow-negative park went with Apple Pluck and Restricted Plane, so park=elbow_neg is refused.

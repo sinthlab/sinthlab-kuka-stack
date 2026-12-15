@@ -24,7 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 JAVA = (ROOT / "sunrise_controller_code" / "LbrImpedanceControlServer.java").read_text()
 VALUES = {"smartpad.send_period_ms": 10, "smartpad.remote_ip": "172.31.1.148",
           "smartpad.stiffness_profile": "Z lock 2500, X/Y 1000, rot 120", "smartpad.damping": 0.7,
-          "smartpad.nullspace_stiffness": 30.0, sp.PARK_KEY: [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, 102.3]}
+          "smartpad.nullspace_stiffness": 30.0, sp.PARK_KEY: [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, 118.5]}
 # Every task parks elbow-positive, the app's one park since 2026-12 (the elbow-negative park went with the archived
 # Apple Pluck and Restricted Plane). An app on the cabinet from before that deploy can still report elbow_neg.
 
