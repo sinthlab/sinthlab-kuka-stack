@@ -42,7 +42,8 @@ from sinthlab_bringup.helpers import chain_reach
 from sinthlab_bringup.helpers import forage
 from sinthlab_bringup.helpers import maze_gen
 from sinthlab_bringup.helpers import switch_rails
-from sinthlab_bringup.helpers.rail_shapes import direction_name, frontal_dir as rail_dir, layout_degs  # noqa: E402
+from sinthlab_bringup.helpers.rail_shapes import (direction_name, frontal_dir as rail_dir, junction_outline,  # noqa: E402
+                                                  layout_degs)
 
 # Without a robot model (demo without ROS): the pre-training start, tool along +X.
 NOMINAL_START = np.array([0.38, 0.006, 1.029])
@@ -236,8 +237,9 @@ def _rays(p, a, add) -> None:
         add({"kind": "marker", "p": end.tolist(), "r": float(p.get("n_choice.end_tol_m", 0.015)), "role": "end",
              "id": f"end:{direction_name(deg)}", "label": f"{direction_name(deg)} end"})
     zone = float(p.get("free_move.ray_junction_m", 0.0))
-    if zone > 0:                # the junction zone: free in the plane, so a change of mind starts here
-        add({"kind": "marker", "p": a.tolist(), "r": zone, "role": "option", "label": "free zone"})
+    edge = junction_outline(np.array([rail_dir(deg) for deg in degs]), zone)
+    if len(edge):               # the open junction: free in the plane, so a change of mind starts here
+        add({"kind": "poly", "pts": (a + edge).tolist(), "role": "option", "label": "open junction"})
 
 
 def _maze(p, a, add) -> None:

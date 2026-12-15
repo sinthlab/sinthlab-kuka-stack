@@ -50,6 +50,7 @@ CONFIGS = {
     "move_rails": ("move_rails", {}, None),
     "frontal": ("reach_map", {}, None),
     "n_choice": ("n_choice", {}, None),
+    "n_choice.4": ("n_choice", {"free_move.ray_layout": "4"}, None),       # with the open junction
     "maze_gen": ("maze_gen", {}, None),
     "chain_felt": ("chained_reach", {}, lambda adm: adm.set_track(cr.track_for(cr.ChainPlan("right", "down"),
                                                                                 cr.ChainSettings(mode="felt_t")))),
@@ -197,12 +198,12 @@ def test_the_arm_s_speed_stays_measured_through_a_jump(monkeypatch):
     assert during.max() > 150 and after.max() <= during.max()     # the ticks are 5 ms apart until 2.5 s
 
 
-# ---------------------------------------------------------------- N-Choice: changing his mind in the junction zone
+# ---------------------------------------------------------------- N-Choice: changing his mind in the open junction
 RIGHT, UP = np.array([0.0, 1.0, 0.0]), np.array([0.0, 0.0, 1.0])
 
 
 def change_of_mind(t):
-    """Out along the right rail, stopping inside the junction zone (about 1 cm), then a push straight up."""
+    """Out along the right rail, stopping inside the open junction (about 1 cm), then a push straight up."""
     if t < 0.30:
         return np.zeros(3), None
     if t < 0.38:
@@ -212,19 +213,28 @@ def change_of_mind(t):
     return 8.0 * UP, None
 
 
-@pytest.mark.parametrize("zone", [0.015, 0.0])
-def test_a_change_of_mind_inside_the_junction_zone(monkeypatch, zone):
-    """With the junction zone (free_move.ray_junction_m), he leaves along one rail, changes his mind within the zone
+@pytest.mark.parametrize("zone", [0.03, 0.0])
+def test_a_change_of_mind_inside_the_open_junction(monkeypatch, zone):
+    """With the open junction (free_move.ray_junction_m), he leaves along one rail, changes his mind within it
     and ends on another; without it, the same pushes leave him held to the first rail."""
     rows, lines = run(monkeypatch, "n_choice", script=change_of_mind, until=2.5,
                       extra={"free_move.ray_layout": "4", "free_move.ray_junction_m": zone})
     assert not [m for m in lines if "rror" in m]
     eq = np.array([r[:3] for r in rows], dtype=float) / 1e6              # from the start [m]
     turn = eq[round(0.80 / DT)]
-    assert 0.004 < turn[1] < 0.015 and abs(turn[2]) < 1e-4               # out on the right rail, inside the zone
+    assert 0.004 < turn[1] < 0.015 and abs(turn[2]) < 1e-4               # out on the right rail, inside the junction
     end = eq[-1]
     if zone:
         assert abs(end[1]) < 1e-4 and end[2] == pytest.approx(0.07, abs=1e-4)   # at the up rail's end
         assert np.linalg.norm(eq[:, 1:], axis=1).max() <= 0.07 + 1e-6
     else:
         assert end[1] == pytest.approx(turn[1], abs=1e-4) and abs(end[2]) < 1e-4   # still on the right rail
+
+
+@pytest.mark.parametrize("deg", [10, 20, 30, 40])
+def test_a_steady_push_between_two_rails_ends_on_the_nearer_one(monkeypatch, deg):
+    """Rig check 2026-12-15: the disc the junction was first held a push 20 deg or more off a rail at its edge."""
+    push = 8.0 * (math.cos(math.radians(deg)) * RIGHT + math.sin(math.radians(deg)) * UP)
+    rows, _ = run(monkeypatch, "n_choice", script=lambda t: (np.zeros(3) if t < 0.30 else push, None), until=3.0,
+                  extra={"free_move.ray_layout": "4"})
+    assert np.allclose(np.array(rows[-1][:3]) / 1e6, 0.07 * RIGHT, atol=1e-4)

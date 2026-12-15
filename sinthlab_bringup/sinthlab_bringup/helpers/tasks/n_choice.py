@@ -57,7 +57,7 @@ LABELS = {
     "n_choice.start": "Initial reward probabilities",
     "n_choice.end_tol_m": "End tolerance [m]",
     "free_move.ray_length_m": "Rail length [m]",
-    "free_move.ray_junction_m": "Free zone at the junction [m]",
+    "free_move.ray_junction_m": "Open junction, along each rail [m]",
     "free_move.ray_rotated": "Rotated half a step (2 vertical, 3 upside-down Y, 4 X)",
     "free_move.ray_layout": "Number of choices",
 }
@@ -69,7 +69,7 @@ LIMITS = {
     "n_choice.deplete": (0.0, 1.0),
     "n_choice.recover": (0.0, 1.0),
     "free_move.ray_length_m": (0.02, 0.15),
-    "free_move.ray_junction_m": (0.0, 0.04),
+    "free_move.ray_junction_m": (0.0, 0.05),
 }
 
 CHOICES = {

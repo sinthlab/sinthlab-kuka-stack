@@ -140,8 +140,6 @@ def setup_problem(params: dict, fk: Callable, grid=None) -> Optional[str]:
         from sinthlab_bringup.helpers.rail_shapes import layout_degs
         degs = layout_degs(params["free_move.ray_layout"], params.get("free_move.ray_rotated", False))
         low = min(float(np.sin(np.radians(a))) for a in degs) * float(params["free_move.ray_length_m"])
-        zone = float(params.get("free_move.ray_junction_m", 0.0))       # the junction zone reaches this far down
-        if -zone < low:
-            return room(z0 - zone, "the bottom of the junction zone")
+        # (The open junction, free_move.ray_junction_m, lies between the rails: nowhere lower than the lowest end.)
         return room(z0 + low, "the lowest rail's end")
     return None

@@ -46,27 +46,92 @@ def test_the_start_is_on_every_ray():
     assert t == 0 and np.allclose(p, 0)
 
 
-# ---------------------------------------------------------------- the junction zone (free_move.ray_junction_m)
+# ---------------------------------------------------------------- the open junction (free_move.ray_junction_m)
 CROSS = rs.ray_dirs([0, 90, 180, 270])
+OPEN = 0.03
+LAYOUTS = [(n, r) for n in rs.LAYOUT_COUNTS if n > 2 for r in (False, True)]
 
 
-def test_inside_the_junction_zone_the_point_is_free():
-    p, i, t = rs.on_rays([0, 0.008, 0.006], CROSS, 0.07, zone=0.015)      # 1 cm out, between right and up
-    assert np.allclose(p, [0, 0.008, 0.006]) and i == 0 and t == pytest.approx(0.008)   # never a choice there
-    p, _, _ = rs.on_rays([0, 0.008, 0.006], CROSS, 0.07)                    # without the zone: on the right rail
-    assert np.allclose(p, [0, 0.008, 0])
+def test_inside_the_open_junction_the_point_is_free():
+    p, i, t = rs.on_rays([0, 0.010, 0.006], CROSS, 0.07, zone=OPEN)         # between right and up
+    assert np.allclose(p, [0, 0.010, 0.006]) and i == 0 and t == pytest.approx(0.010)
+    p, _, _ = rs.on_rays([0, 0.010, 0.006], CROSS, 0.07)                    # with none: on the right rail
+    assert np.allclose(p, [0, 0.010, 0])
 
 
-def test_past_the_zone_the_nearer_of_its_edge_and_a_rail():
-    p, i, t = rs.on_rays([0, 0.012, 0.012], CROSS, 0.07, zone=0.015)      # just outside, half way round: the edge
-    assert np.linalg.norm(p) == pytest.approx(0.015) and np.allclose(p[1], p[2])
-    p, i, t = rs.on_rays([0, 0.04, 0.005], CROSS, 0.07, zone=0.015)       # out on the right rail: held to it
+def test_past_the_open_junction_the_point_is_held_to_its_rail():
+    p, i, t = rs.on_rays([0, 0.04, 0.02], CROSS, 0.07, zone=OPEN)
     assert np.allclose(p, [0, 0.04, 0]) and i == 0 and t == pytest.approx(0.04)
-    p, i, t = rs.on_rays([0, 0.2, 0], CROSS, 0.07, zone=0.015)            # past the end: the rail's end
+    p, i, t = rs.on_rays([0, 0.2, 0], CROSS, 0.07, zone=OPEN)               # past the end: the rail's end
     assert np.allclose(p, [0, 0.07, 0]) and t == pytest.approx(0.07)
 
 
-def test_the_junction_zone_setting_reads_as_none_when_absent():
+def test_four_choices_have_the_arcs_of_the_maze():
+    """The junction's edge between two rails of the cross is the arc the maze rounds a corner with (maze_gen._arc),
+    corner_radius_m = ray_junction_m: coming down the up rail and turning right."""
+    from sinthlab_bringup.helpers import maze_gen
+    for y, z in maze_gen._arc((0.0, 0.0), "D", "R", OPEN):
+        p, _, _ = rs.on_rays([0, y + 1e-4, z + 1e-4], CROSS, 0.07, zone=OPEN)     # just outside: back onto the arc
+        assert np.linalg.norm(p[1:] - [y, z]) < 1.5e-4
+        assert np.linalg.norm(p[1:] - [OPEN, OPEN]) == pytest.approx(OPEN, abs=1e-6)
+
+
+@pytest.mark.parametrize("n,rotated", LAYOUTS)
+def test_the_point_is_held_to_the_nearest_part_of_the_junction_and_the_rails(n, rotated):
+    """Against a brute-force search of the outline and the rails, in every layout."""
+    dirs = rs.ray_dirs(rs.layout_degs(n, rotated))
+    edge = rs.junction_outline(dirs, OPEN, steps=400)
+    shape = np.concatenate([edge] + [d * np.linspace(0, 0.07, 1401)[:, None] for d in dirs])
+    rng = np.random.default_rng(n)
+    free = 0
+    for q in rng.uniform(-0.05, 0.05, (300, 2)):
+        q = np.array([0.0, *q])
+        p, i, t = rs.on_rays(q, dirs, 0.07, zone=OPEN)
+        free += bool(np.allclose(p, q))
+        if not np.allclose(p, q):
+            assert np.linalg.norm(p - q) == pytest.approx(np.linalg.norm(shape - q, axis=1).min(), abs=1e-4)
+        assert np.allclose(rs.on_rays(p, dirs, 0.07, zone=OPEN)[0], p, atol=1e-9)        # held there
+        assert t == pytest.approx(float(dirs[i] @ p), abs=1e-9)
+    assert free > 5
+
+
+@pytest.mark.parametrize("n,rotated", LAYOUTS)
+def test_every_push_off_the_middle_leads_onto_a_rail_without_a_corner(n, rotated):
+    """Zach, rig check 2026-12-15: "a bit jagged when getting onto a rail". With the disc this was first, a steady push
+    20 deg off a rail was held at its edge for good and a smaller one turned a right angle onto the rail. Round the
+    arcs every steady push ends at a rail's end, and joins the rail along it."""
+    degs = rs.layout_degs(n, rotated)
+    dirs, half = rs.ray_dirs(degs), 180.0 / n
+    for off in np.linspace(-0.9, 0.9, 7) * half:
+        push = rs.frontal_dir(degs[0] + off)
+        path = [np.zeros(3)]
+        for _ in range(4000):
+            path.append(rs.on_rays(path[-1] + 1e-4 * push, dirs, 0.07, zone=OPEN)[0])
+        path = np.array(path)
+        assert np.allclose(path[-1], dirs[0] * 0.07), off                        # the rail he pushed nearest to
+        side = np.linalg.norm(path - np.outer(path @ dirs[0], dirs[0]), axis=1)    # how far off the rail
+        joins = np.nonzero((side[:-1] > 1e-6) & (side[1:] <= 1e-6))[0]
+        for k in joins:
+            step = path[k + 1] - path[k]
+            assert np.degrees(np.arccos(min(1.0, step @ dirs[0] / np.linalg.norm(step)))) < 10, off
+
+
+def test_two_choices_stay_one_straight_rail():
+    two = rs.ray_dirs([0, 180])
+    p, _, _ = rs.on_rays([0, 0.01, 0.01], two, 0.07, zone=OPEN)
+    assert np.allclose(p, [0, 0.01, 0]) and len(rs.junction_outline(two, OPEN)) == 0
+
+
+@pytest.mark.parametrize("n,rotated", LAYOUTS)
+def test_the_open_junction_never_reaches_past_the_rails(n, rotated):
+    """So the floor check on the lowest rail's end covers it, however low that is."""
+    dirs = rs.ray_dirs(rs.layout_degs(n, rotated))
+    edge = rs.junction_outline(dirs, 0.05)
+    assert np.linalg.norm(edge, axis=1).max() <= 0.05 + 1e-9
+    assert edge[:, 2].min() >= 0.07 * dirs[:, 2].min() - 1e-9
+
+
+def test_the_open_junction_setting_reads_as_none_when_absent():
     assert rs.junction_m({}.__getitem__) == 0.0
     assert rs.junction_m({"free_move.ray_junction_m": 0.02}.__getitem__) == 0.02
 
@@ -135,9 +200,6 @@ def test_floor_check_covers_the_asterisks_lowest_end():
     assert problem and "the lowest rail's end" in problem
     params["free_move.ray_layout"] = "2"                                    # left / right: nothing goes down
     assert floor.setup_problem(params, fk) is None
-    params["free_move.ray_junction_m"] = 0.04                               # ...but the junction zone: 4 cm down
-    assert floor.setup_problem(params, fk) is None                          # (0.96 m: clear)
-    params["free_move.ray_junction_m"] = 0.0
     params["free_move.ray_rotated"] = True                                  # up / down (per run): checked when chosen
     assert "the lowest rail's end" in floor.setup_problem(params, fk)
 
@@ -216,7 +278,7 @@ class AskedGrid:
         return self._answer(("box", list(np.round(lo, 3)), list(np.round(hi, 3))))
 
     def directed_rail_problem(self, start, direction, lo, hi):
-        return self._answer(("ray", rs.direction_name(np.degrees(np.arctan2(direction[2], direction[1]))), hi))
+        return self._answer(("ray", rs.direction_name(np.degrees(np.arctan2(direction[2], direction[1]))), round(float(hi), 4)))
 
 
 BOX = {"free_move.box.preset": "custom", "free_move.box.x_min_m": -0.01, "free_move.box.x_max_m": 0.01,
@@ -234,8 +296,11 @@ BOX = {"free_move.box.preset": "custom", "free_move.box.x_min_m": -0.01, "free_m
     ({"free_move.rail_axis": "rays", "free_move.ray_layout": "2", "free_move.ray_rotated": True,
       "free_move.ray_length_m": 0.07}, [("ray", "up", 0.07), ("ray", "down", 0.07)]),    # only the orientation chosen
     ({"free_move.rail_axis": "rays", "free_move.ray_layout": "2", "free_move.ray_length_m": 0.07,
-      "free_move.ray_junction_m": 0.015},                                                 # and the junction zone
-     [("ray", "right", 0.07), ("ray", "left", 0.07), ("box", [0.0, -0.015, -0.015], [0.0, 0.015, 0.015])]),
+      "free_move.ray_junction_m": 0.03}, [("ray", "right", 0.07), ("ray", "left", 0.07)]),   # no junction to open
+    ({"free_move.rail_axis": "rays", "free_move.ray_layout": "4", "free_move.ray_length_m": 0.07,
+      "free_move.ray_junction_m": 0.03},                      # and the open junction, half way between the rails
+     [("ray", d, 0.07) for d in ("right", "up", "left", "down")]
+     + [("ray", d, 0.0124) for d in ("up-right", "up-left", "down-left", "down-right")]),
     ({"free_move.rail_axis": "maze", "maze.left_m": 0.02, "maze.right_m": 0.1, "maze.depth_m": 0.08},
      [("box", [0.0, -0.02, -0.08], [0.0, 0.1, 0.0])]),
 ])

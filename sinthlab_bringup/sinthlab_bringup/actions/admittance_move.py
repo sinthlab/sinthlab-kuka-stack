@@ -275,7 +275,7 @@ class AdmittanceMoveAction:
         box = f"the box {self._box[0].tolist()} to {self._box[1].tolist()} m from the start" if self._box is not None else ""
         where = (f"in {box}" if axis == "none" else f"free in the frontal plane, in {box}" if axis == "frontal" else
                  f"on an asterisk of {len(self._ray_degs)} rails ({', '.join(f'{a:g}' for a in self._ray_degs)} deg), "
-                 f"{self._ray_len:.2f} m long, free within {self._ray_zone * 100:g} cm of the start"
+                 f"{self._ray_len:.2f} m long, the junction open {self._ray_zone * 100:g} cm out along each"
                  if axis == "rays" else
                  f"on a maze ({self.maze_summary()})" if axis == "maze" else
                  f"in the frontal plane, in {box}, on each trial's chained-reach track" if axis == "chain" else

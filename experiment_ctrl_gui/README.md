@@ -255,6 +255,7 @@ The **Arm** section of the trial card shows motion and trial bounds during a run
 | All experiments | the start; the floor (`floor.height_m`, for the flange at the start's orientation) and its safety trip line; the safety distance (`*_safety.max_displacement_m`) where it is on |
 | Maze | the run's maze: the route and the dead ends as rails, each dead end's end, and the goal (`maze.end_tol_m`) |
 | Free Move | the box, as `free_move.box.preset` sets it (a preset, or the custom x/y/z min and max from the start) |
+| N-Choice | the asterisk of rails and each end (`n_choice.end_tol_m`); dashed, the open junction at the start (`free_move.ray_junction_m`), with 3 or more choices |
 | Move Vertical / Horizontal | the rail and its end zones (`centre_out.end_tol_m`); the goal end filled green once lit (both for `either`), red once reached |
 
 It updates 15 times a second on the event stream (`live` events) and fetches `/api/live_view` again

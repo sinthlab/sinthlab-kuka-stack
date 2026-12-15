@@ -148,7 +148,7 @@ class LiveView {
         stroke(s, s.role === "rail" ? 3 : full ? 2 : 1, s.role === "guide" && !full ? [4, 4] : []);
         ctx.moveTo(X(s.a), Y(s.a)); ctx.lineTo(X(s.b), Y(s.b)); ctx.stroke();
       } else if (s.kind === "poly") {
-        stroke(s, 3);
+        stroke(s, ...(s.role === "option" ? [2, [2, 3]] : [3]));        // N-Choice's open junction: dashed
         s.pts.forEach((p, i) => (i ? ctx.lineTo(X(p), Y(p)) : ctx.moveTo(X(p), Y(p)))); ctx.stroke();
       } else if (s.kind === "sphere") {
         stroke(s, s.role === "trip" ? 1 : 2, s.role === "trip" ? [2, 4] : [6, 4]);
