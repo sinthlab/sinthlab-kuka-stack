@@ -576,7 +576,7 @@ Pixels are numbered in data order from the ring's `DIN`: pixel index **0–59** 
 commands, **LED 1–60** counting from 1 (LED *n* = pixel *n* − 1). The ring is four strips of 15 pixels,
 with 5 V injected at their joins. On the arm, at the experiments' start poses, seen from the front:
 
-| Faces | Pixels at A7 120° (since 2026-12-14) | Pixels at A7 2° (before) |
+| Faces | Pixels at A7 118.5° (since 2026-12-15) | Pixels at A7 2° (before) |
 |---|---|---|
 | up | 22–36 | 0–14 |
 | right | 37–51 | 15–29 |
