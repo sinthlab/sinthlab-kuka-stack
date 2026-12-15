@@ -23,7 +23,7 @@ TASKS = [
         task_settings=("rule.red_end", "rule.window", "rule.criterion_pct", "rule.min_trials", "rule.max_repeats",
                        "centre_out.end_tol_m", "centre_out.free_reach_m"),
         hidden=("centre_out.enabled", "centre_out.target",
-                "centre_out.max_repeats", "centre_out.quarter_left", "centre_out.quarter_right"),
+                "centre_out.max_repeats"),
         # The centre-out mode is fixed to the rule, so of centre_out.* only the reach distances are live.
         live=("rule.*", "centre_out.end_tol_m", "centre_out.free_reach_m"),
         outcomes=("reach", "reach_wrong"), steps=("reach",), cues=("cue_colour", "target"), live_view="rule",

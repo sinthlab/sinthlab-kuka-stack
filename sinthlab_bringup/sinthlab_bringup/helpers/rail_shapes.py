@@ -9,7 +9,8 @@ the shape set by free_move.rail_axis:
                 the monkey; no movement toward or away from him. The colour rule's "No rail" option.
     rays        an ASTERISK of straight rails from the start, in the frontal plane, free_move.ray_length_m
                 long: free_move.ray_layout of them (2-8), EVENLY SPACED, so no two choices are closer than
-                any others (layout_degs below). The N-choice task.
+                any others (layout_degs below); free_move.ray_rotated turns them by half a step, 180/n deg
+                (per run). The N-choice task.
 
 Offsets here are from the start (the anchor), in the base frame, in metres.
 """
@@ -29,18 +30,34 @@ FRONTAL_NORMAL = np.array([1.0, 0.0, 0.0])     # base X: toward the monkey
 LAYOUT_COUNTS = (2, 3, 4, 5, 6, 7, 8)
 
 
-def layout_degs(n) -> list:
+def is_rotated(value) -> bool:
+    """free_move.ray_rotated as a bool, from the node (a bool) or the dashboard (a bool or its text)."""
+    return value is True or str(value).strip().lower() in ("true", "1", "yes", "on")
+
+
+def layout_degs(n, rotated=False) -> list:
     """The directions [deg] of n EVENLY SPACED rails, 360/n apart, so no two choices are closer than any
     others. Always mirror-symmetric left to right: an even number starts at right (2 = left/right, 4 = the
-    cross, 8 = every compass direction), an odd number starts straight down (3 = down, up-right, up-left)."""
+    cross, 8 = every compass direction), an odd number starts straight down (3 = down, up-right, up-left).
+
+    rotated (free_move.ray_rotated): every rail turned by half a step, 180/n deg, which keeps the left-right
+    mirror symmetry: 2 = up/down, 3 = up, down-left, down-right (an upside-down Y), 4 = the diagonals (an X)."""
     try:
         n = int(str(n).strip())
     except ValueError:
         n = 0
     if n not in LAYOUT_COUNTS:
         raise ValueError(f"free_move.ray_layout must be one of {list(LAYOUT_COUNTS)} (how many choices), got {n!r}")
-    first = 0.0 if n % 2 == 0 else 270.0
+    first = (0.0 if n % 2 == 0 else 270.0) + (180.0 / n if is_rotated(rotated) else 0.0)
     return [round((first + k * 360.0 / n) % 360.0, 6) for k in range(n)]
+
+
+def _rotated(get: Callable[[str], object], prefix: str = "free_move.") -> bool:
+    """free_move.ray_rotated through get(full name); False when it is not set (KeyError or the node's ValueError)."""
+    try:
+        return is_rotated(get(prefix + "ray_rotated"))
+    except (KeyError, ValueError):
+        return False
 
 
 def frontal_dir(deg: float) -> np.ndarray:
@@ -87,7 +104,7 @@ def shape_problem(get: Callable[[str], object], grid, start_deg, prefix: str = "
         x | y | z               the rail, from rail_min_m to rail_max_m
         switch                  both rails rails.axis can pick, horizontal and vertical (helpers/switch_rails.py)
         none | frontal | chain  the box (helpers/free_move_box.py)
-        rays                    every ray of the asterisk (rays_problem)
+        rays                    every ray of the asterisk, in the orientation ray_rotated picks (rays_problem)
         maze                    the maze's whole area, as a box (maze.left_m / right_m / depth_m)
 
     The node runs it at start-up (actions/admittance_move.py); the dashboard at Start and on an edit
@@ -114,10 +131,11 @@ def shape_problem(get: Callable[[str], object], grid, start_deg, prefix: str = "
                             f"pose: {problem}. Pick a smaller one ({prefix}box.preset, or custom and its x/y/z_min_m / "
                             f"_max_m).")
     if axis == "rays":
-        problem = rays_problem(grid, start_deg, layout_degs(get(prefix + "ray_layout")),
+        problem = rays_problem(grid, start_deg, layout_degs(get(prefix + "ray_layout"), _rotated(get, prefix)),
                                float(get(prefix + "ray_length_m")))
         return problem and (f"The N-choice asterisk is not safe at this start pose: {problem}. Use fewer or shorter "
-                            f"rails ({prefix}ray_layout, {prefix}ray_length_m).")
+                            f"rails ({prefix}ray_layout, {prefix}ray_length_m), or the other orientation "
+                            f"({prefix}ray_rotated).")
     if axis == "maze":
         area_min = [0.0, -float(get("maze.left_m")), -float(get("maze.depth_m"))]
         area_max = [0.0, float(get("maze.right_m")), 0.0]

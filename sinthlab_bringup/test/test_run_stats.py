@@ -155,3 +155,30 @@ def test_docs_name_the_new_columns():
     for col in rs.SESSION_NUMBERS:
         if col.startswith("pct_") or col in ("n_stops", "n_probes", "n_aborted", "median_latency_s"):
             assert f"`{col}`" in readme, col
+
+
+@pytest.mark.parametrize("key", ["free_move", "reach_map"])
+@pytest.mark.parametrize("ended", ["stop_requested", "paused"])
+def test_a_session_ended_by_stop_or_pause_counts_in_a_session_task(key, ended):
+    """Zach, 2026-12-07: with session_sec 0 a session only ever ends by Stop (or Pause), so it is his session and
+    completed, and its movements and rewards count in the summary, sessions.csv and the Run view. A Stop before the
+    session's go cue stays the operator's."""
+    moved = dict(t_go=T0 + 3, n_rewards=4, n_movements=6, n_long_moves=4, max_length_m=0.21)
+    rows = [row(1, ended, key, **moved), row(2, "stop_requested", key, n_rewards=0, n_movements=0)]   # no go cue
+    n = rs.numbers(rows, key)
+    assert (n["trials"], n["stops"], n["completed"], n["counted"], n["rewards"]) == (1, 2, 1, 1, 4)
+    assert dict((d[0], d[1]) for d in n["details"]) == {"Long moves": {"n": 4, "of": 6}, "Longest move": "21 cm"}
+    s = ot.summarize("r", rows, {}, {})
+    assert (s["n_monkey_trials"], s["n_completed"], s["pct_completed"], s["n_stops"]) == (1, 1, 100.0, 2)
+    assert (s["n_movements"], s["n_long_moves"], s["longest_move_m"]) == (6, 4, 0.21)
+    sm = run_summary.summarize(rows, key)
+    assert "completed 1/1 (100%)" in sm["notes"] and "long moves 4/6 (67%)" in sm["notes"]
+    live = rs.numbers(rows, key, live=True)
+    assert (live["rewarded"]["n"], live["rewarded"]["of"]) == (1, 1)
+    assert ["Long moves", {"n": 4, "of": 6}, "Rewarded movements, of all movements"] in live["details"]
+
+
+def test_a_trial_task_still_leaves_stop_and_pause_out():
+    rows = [row(1, "reach", t_go=T0 + 3), row(2, "stop_requested", t_go=T0 + 13, n_rewards=1)]
+    n = rs.numbers(rows, "move_horizontal")
+    assert (n["trials"], n["stops"], n["completed"], n["rewards"]) == (1, 1, 1, 1)

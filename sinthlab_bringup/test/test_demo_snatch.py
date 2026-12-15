@@ -7,7 +7,7 @@ import pytest
 import ros_bridge
 
 
-def phases_after(outcome, effective, parks_at_once=False):
+def phases_after(outcome, effective):
     bridge = ros_bridge.DemoBridge(on_status=lambda _s: None)
     bridge._exp = SimpleNamespace(key="move_horizontal", node="free_move_orchestrator")
     bridge._meta, bridge._run, bridge._trial, bridge._subject = None, "run", 1, "M1"
@@ -19,7 +19,6 @@ def phases_after(outcome, effective, parks_at_once=False):
     bridge._sleep = lambda run_id, sec: True
 
     def body(run_id):
-        bridge._parks_at_once = parks_at_once
         bridge._phase_to(outcome)
         return True
 
@@ -42,8 +41,10 @@ def test_outcomes_that_park_at_once_show_no_hold(outcome):
     assert "snatch_wait" not in phases_after(outcome, SNATCH)
 
 
-def test_a_wrong_reach_under_cued_one_choice_parks_at_once():
-    assert "snatch_wait" not in phases_after("reach_wrong", SNATCH, parks_at_once=True)
+def test_a_wrong_reach_snatches_like_a_right_one_in_the_demo_too():
+    """Zach, 2026-12-07: every wrong choice holds, then snatches (cued, one choice used to park at once)."""
+    assert phases_after("reach_wrong", SNATCH)[-3:] == ["snatch_wait", "snatch", "recover_start"]
+    assert not hasattr(ros_bridge.DemoBridge(on_status=lambda _s: None), "_parks_at_once")
 
 
 def test_tasks_without_the_snatch_show_no_hold():

@@ -308,12 +308,16 @@ def fit_profile(rows: Sequence[dict], density: float, model: str = "linear", max
     w_min = reliable[0]["width_ms"]
     used = [p for p in pts if p[0] >= w_min]
     slope, intercept = _line(used)
-    if not slope > 0:
+    # Flat data can fit to a slope of +1e-17 rather than 0, depending on the machine's floating point: a rise
+    # over the whole sweep below a billionth of the volumes is no rise.
+    span = max(w for w, _ in used) - min(w for w, _ in used)
+    if not slope * span > 1e-9 * max(abs(u) for _, u in used):
         raise ValueError(f"the fitted line does not rise with width ({slope:.3g} uL/ms): a longer pulse must give more "
                          "juice; check the batches, or redo the sweep over a wider range of widths")
     resid = np.array([u - (slope * w + intercept) for w, u in used])
     y = np.array([u for _, u in used])
-    r2 = 1.0 - float((resid ** 2).sum()) / float(((y - y.mean()) ** 2).sum()) if len(y) > 2 else float("nan")
+    ss_tot = float(((y - y.mean()) ** 2).sum())
+    r2 = 1.0 - float((resid ** 2).sum()) / ss_tot if len(y) > 2 and ss_tot > 0 else float("nan")
     fit_table = [t for t in table if t["width_ms"] >= w_min]
     for t in fit_table:
         pred = slope * t["width_ms"] + intercept
