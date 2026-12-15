@@ -256,3 +256,14 @@ def test_monitor_names_follow_the_layout():
                            "n_choice.deplete": 0.3, "n_choice.recover": 0.1, "n_choice.start": "full"})
     mon = NChoiceMonitor(node, Asterisk(degs=[180, 270, 0]))
     assert mon.names == ["left", "down", "right"] and set(mon.state()["p"]) == {"left", "down", "right"}
+
+
+def test_the_open_junction_must_end_before_a_choice_counts():
+    p = {"free_move.rail_axis": "rays", "free_move.ray_length_m": 0.07, "n_choice.end_tol_m": 0.015,
+         "free_move.ray_junction_m": 0.03}
+    assert live_params.choice_geometry_problem(p) is None                     # the shipped values
+    problem = live_params.check_value("free_move.ray_junction_m", 0.04, context={**p, "free_move.ray_length_m": 0.05})
+    # a junction open 4 cm out and 1.5 cm of end tolerance leave nothing of a 5 cm rail
+    assert problem and "free_move.ray_junction_m" in problem
+    assert live_params.check_value("free_move.ray_junction_m", 0.06, context=p)   # past its limit (5 cm)
+    assert not live_params.is_live("n_choice", "free_move.ray_junction_m")    # per run

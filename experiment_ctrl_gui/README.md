@@ -256,7 +256,7 @@ The **Arm** section of the trial card shows motion and trial bounds during a run
 | Maze | the run's maze: the route and the dead ends as rails, each dead end's end, and the goal (`maze.end_tol_m`) |
 | Free Move | the box, as `free_move.box.preset` sets it (a preset, or the custom x/y/z min and max from the start) |
 | Move Vertical / Horizontal | the rail and its end zones (`centre_out.end_tol_m`); the goal end filled green once lit (both for `either`), red once reached |
-| N-Choice | the asterisk of rails and each end (`n_choice.end_tol_m`); in the front view each end is labelled with its reward probability now (the status' `reward_p`: the sidecar's `n_choice.p` up to the choice, then the next trial's) |
+| N-Choice | the asterisk of rails and each end (`n_choice.end_tol_m`); dashed, the open junction at the start (`free_move.ray_junction_m`), with 3 or more choices; in the front view each end is labelled with its reward probability now (the status' `reward_p`: the sidecar's `n_choice.p` up to the choice, then the next trial's) |
 
 It updates 15 times a second on the event stream (`live` events) and fetches `/api/live_view` again
 whenever the bounds change (a new trial's anchor, a live parameter). Without a robot model (no ROS: the
