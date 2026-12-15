@@ -78,5 +78,5 @@ def warning(key: str, values: Dict[str, object]) -> str:
     if burst <= go - MARGIN_SEC:
         return ""
     what = "would still be going at" if burst >= go else "ends close to"
-    return (f"Long reward: it {what} the next go cue. The last pulse ends {burst:.1f} s after the first starts, and "
-            f"the next go cue comes about {go:.1f} s after it.")
+    return (f"Long reward: it {what} the next go cue. Counted from the first pulse, the last one ends at {burst:.1f} s "
+            f"and the next go cue comes at about {go:.1f} s.")

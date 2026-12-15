@@ -19,9 +19,16 @@ ex = pytest.importorskip("experiments")
 PARAMS_JS = Path(__file__).resolve().parents[2] / "experiment_ctrl_gui" / "static" / "params.js"
 LONG = {"reward_pulse.count": 3, "reward_pulse.pulse_ms": 500, "reward_pulse.gap_ms": 2000}   # the rig, 2026-12-15
 
+# Cued Reaches Horizontal's poses on main that day, so a pose changed since in its YAML does not change these times.
+# The tests that take a task's own poses use a reward far longer than any of its moves (VERY_LONG).
+START, PARK = [1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 2.0], [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]
+POSES = {"move_to_start.target_joint_position": START, "move_to_park.target_joint_position": PARK}
+VERY_LONG = {**LONG, "reward_pulse.count": 10}      # 23 s
+
 
 def values(key, **changes):
-    return {**params.ExperimentParams(ex.BY_KEY[key]).defaults, **changes}
+    poses = POSES if key == "move_horizontal" else {}
+    return {**params.ExperimentParams(ex.BY_KEY[key]).defaults, **poses, **changes}
 
 
 def test_a_burst_lasts_from_the_first_opening_to_the_last_closing():
@@ -30,12 +37,10 @@ def test_a_burst_lasts_from_the_first_opening_to_the_last_closing():
 
 
 @pytest.mark.parametrize("move, start, end, scale, ruckig", [
-    # Ruckig's own durations for Cued Reaches Horizontal's moves (ruckig 0.15; it is not installed here).
-    ("move_to_park", "start", "park", 1.25, 0.98), ("move_to_start", "park", "start", 0.7, 2.70)])
+    # Ruckig's own durations for Cued Reaches Horizontal's moves (ruckig 0.19.4; it is not installed here).
+    ("move_to_park", START, PARK, 1.25, 0.98), ("move_to_start", PARK, START, 0.7, 2.70)])
 def test_a_move_takes_what_ruckig_plans(move, start, end, scale, ruckig):
-    v = values("move_horizontal")
-    pose = {k: v[f"move_to_{k}.target_joint_position"] for k in ("start", "park")}
-    assert rt.move_sec(v, move, pose[start], pose[end], scale) == pytest.approx(ruckig, abs=0.01)
+    assert rt.move_sec(values("move_horizontal"), move, start, end, scale) == pytest.approx(ruckig, abs=0.01)
 
 
 def test_a_joint_move_by_hand():
@@ -67,9 +72,9 @@ def test_it_follows_the_settings_between_the_reward_and_the_go_cue():
 
 
 def test_none_where_no_go_cue_follows():
-    assert rt.warning("forage", values("forage", **{**LONG, "reward_pulse.count": 10})) == ""        # it waits for them
-    assert rt.warning("free_move", values("free_move", **{**LONG, "session_sec": 0.0})) == ""        # until Stop
-    assert rt.warning("free_move", values("free_move", **{**LONG, "session_sec": 60.0}))
+    assert rt.warning("forage", values("forage", **VERY_LONG)) == ""        # it waits for them
+    assert rt.warning("free_move", values("free_move", **VERY_LONG, session_sec=0.0)) == ""        # until Stop
+    assert rt.warning("free_move", values("free_move", **VERY_LONG, session_sec=60.0))
 
 
 @pytest.mark.parametrize("key", [t.key for t in tasks.TASKS])
@@ -84,8 +89,8 @@ def test_the_dashboard_warns_from_the_values_waiting_for_the_next_trial(dash):  
     status = {"experiment": "move_horizontal", "_rx": 4e9, "live": live, "pending": {}}
     dash.status_box["value"] = status
     assert dash.state()["reward_warning"] == ""
-    dash.status_box["value"] = {**status, "pending": {"reward_pulse.count": 3}}    # before the next trial starts
-    assert "5.5 s" in dash.state()["reward_warning"]
+    dash.status_box["value"] = {**status, "pending": {"reward_pulse.count": 10}}    # before the next trial starts
+    assert "23.0 s" in dash.state()["reward_warning"]
 
 
 @pytest.mark.skipif(shutil.which("node") is None, reason="Node is not installed")
