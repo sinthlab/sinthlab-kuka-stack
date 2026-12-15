@@ -158,9 +158,12 @@ class LaunchRunner:
         threading.Thread(target=self._watch, args=(self.proc,), daemon=True).start()
         self._on_state()
 
-    def stop(self, reason: str = "stopped from the dashboard") -> None:
+    def stop(self, reason: str = "stopped from the dashboard", only: Optional[subprocess.Popen] = None) -> None:
+        """End the launch. With `only`, nothing happens unless that process is still the current launch."""
         with self._lock:
             proc = self.proc
+            if only is not None and proc is not only:
+                return
             if proc is None or proc.poll() is not None or self.state == "stopping":
                 return
             self.state = "stopping"

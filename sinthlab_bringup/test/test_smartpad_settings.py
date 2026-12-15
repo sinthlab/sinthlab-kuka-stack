@@ -241,6 +241,111 @@ def test_the_page_says_when_the_apps_move_is_paused(app):
     assert got["paused"] is False and got["mode"] is None
 
 
+def test_the_page_says_how_to_clear_a_pause_between_runs(app):
+    """OFF THE PATH: one long Start moves the arm back, another press goes on (the rig, 2026-12-15)."""
+    a, _post = app
+    off = _report(paused=True, off_path=True, mode="AUT")
+    a.app_status.receive(off)
+    got = a.state()["smartpad_app"]
+    assert got["paused"] is True and got["press"].startswith("Hold Start on the SmartPad until the arm stops")
+    assert smartpad_sender.press_start({**off, "mode": "T1"}).startswith("Hold the enabling switch and hold Start")
+    verdict, msg = smartpad_sender.start_gate(off, 0.5, VALUES, "tok")
+    assert verdict == "wait" and "paused after the last run" in msg and "until the arm stops" in msg
+
+
+def _running(a, post, **report):
+    """A run of maze_gen that Stop was pressed on, with the app serving it; returns its start id."""
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report())
+    post("/api/start", experiment="maze_gen", subject="M1")
+    a.app_status.receive(_report(**{"state": "running", "listening": True, "can_release": True, "released": "", **report}))
+    a.bridge.stop = lambda exp: (True, "stopping")
+    a.runner.stop = Mock(side_effect=lambda *args, **kw: setattr(a.runner, "state", "stopping"))
+    a._own_heartbeat = lambda *_: True
+    post("/api/stop")
+    return a._start_token()
+
+
+HELD = {"held": True, "phase": "stopped", "experiment": "maze_gen"}
+
+
+def test_stop_has_the_app_end_its_hold_before_the_launch_ends(app):
+    """RELEASE: ROS leaves only once the app reports that the hold of this run is over."""
+    a, post = app
+    token = _running(a, post)
+    assert a._release is None                               # the arm is still parking: nothing asked
+    a._on_status({"held": False, "phase": "parking"})
+    assert a._release is None
+    a._on_status(HELD)
+    assert a._release == token and a.smartpad.send_once.called
+    line = smartpad_sender.line(*a.smartpad_target(), start=a._start_token(), release=a._release)
+    assert line.endswith(f";start={token};release={token}")
+    for _ in range(3):
+        a._on_status(HELD)                                  # every later status: asked once, still waiting
+    assert sum("asking the SmartPad app" in str(c) for c in a.runner.emit.call_args_list) == 1
+    a.app_status.receive(_report(state="running", can_release=True, released="another run"))
+    assert not _wait_for(lambda: a.runner.stop.called, timeout=0.2)
+    a.app_status.receive(_report(state="running", can_release=True, released=token))
+    assert _wait_for(lambda: a.runner.stop.called)
+    assert a.runner.stop.call_count == 1 and "has ended its hold" in a.runner.stop.call_args.args[0]
+    assert a.runner.stop.call_args.kwargs["only"] is a.runner.proc and not a.stopping
+    a.runner.proc, a.runner.state = None, "idle"
+    a._on_runner_state()
+    assert a._release is None                               # the line no longer asks
+
+
+def test_stop_does_not_wait_for_an_app_that_never_answers(app, monkeypatch):
+    a, post = app
+    monkeypatch.setattr(smartpad_sender, "RELEASE_TIMEOUT_SEC", 0.1)
+    _running(a, post)
+    a._on_status(HELD)
+    assert _wait_for(lambda: a.runner.stop.called)
+    assert "ended its hold" not in a.runner.stop.call_args.args[0]
+    assert any("did not end its hold" in str(c) for c in a.runner.emit.call_args_list)
+
+
+@pytest.mark.parametrize("report", [{"can_release": False}, {"listening": False}, {"state": "waiting"}])
+def test_stop_ends_the_launch_at_once_if_the_app_cannot_end_its_hold(app, report):
+    a, post = app
+    _running(a, post, **report)
+    a._on_status(HELD)
+    assert a.runner.stop.call_count == 1 and a._release is None
+
+
+def test_stop_ends_the_launch_at_once_with_no_current_report(app):
+    a, post = app
+    _running(a, post)
+    a.app_status._rx -= 10
+    a._on_status(HELD)
+    assert a.runner.stop.call_count == 1 and a._release is None
+
+
+def test_stop_pressed_again_does_not_wait_for_the_app(app):
+    a, post = app
+    _running(a, post)
+    a._on_status(HELD)
+    assert not a.runner.stop.called
+    post("/api/stop")
+    assert a.runner.stop.call_count == 1 and "pressed again" in a.runner.stop.call_args.args[0]
+    time.sleep(0.15)                                        # the waiting thread has seen it and adds nothing
+    assert a.runner.stop.call_count == 1
+
+
+def test_a_late_release_never_ends_the_next_launch():
+    from runner import LaunchRunner
+    r = LaunchRunner(on_line=Mock(), on_state=Mock())
+    r.proc, r.state = SimpleNamespace(poll=lambda: None, pid=0), "running"
+    r.stop("late", only=SimpleNamespace())
+    assert r.state == "running"
+
+
+def test_the_app_and_the_dashboard_agree_on_the_release():
+    for field in ("off_path", "can_release", "released"):
+        assert f'\\"{field}\\"' in JAVA, field
+    assert 'settingsFields(line).get("release")' in JAVA
+    assert "return ErrorHandlingAction.Ignore;" in JAVA and "EndApplication" not in JAVA
+
+
 def test_app_status_keeps_the_latest_report():
     st = smartpad_sender.AppStatus(Mock(), port=0)
     assert st.latest() == (None, float("inf"))
@@ -283,7 +388,8 @@ def test_sender_sends_the_target_and_skips_none():
     rx.settimeout(2.0)
     target = [None]
     s = smartpad_sender.SmartPadSender.__new__(smartpad_sender.SmartPadSender)   # no background thread
-    s._target, s._log, s._address, s._token = (lambda: target[0]), Mock(), rx.getsockname(), (lambda: None)
+    s._target, s._log, s._address = (lambda: target[0]), Mock(), rx.getsockname()
+    s._token = s._release = lambda: None
     s._sock, s._last_error, s.last_line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), None, None
     assert s.send_once() is None
     target[0] = ("free_move", "Free Move", {**VALUES, "smartpad.stiffness_profile": "Uniform 400"})

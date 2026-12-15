@@ -27,11 +27,17 @@ after Keep current it does not. Between runs the app holds the last run's park. 
 (an older app, or none heard) the dashboard launches at once, and the app itself refuses a connection
 whose start=<id> names other settings than its own, then asks.
 
-After a run that ended at the park the app moves nothing: a move right after a run can stop with "Motion Paused,
-One or more robots are not on the planned path" until Start is pressed (SETTLE in the Java). `settle` is SETTLE
-below; "ptp" asks for a settling move after every run, as the app did before.
-The app's report says when one of its moves stands still waiting for Start ("paused"), with the operating mode
-("mode"); the page then shows a banner.
+Ending a run (RELEASE in the Java): if ROS goes away while the app's hold still runs, the hold ends in an FRI error,
+and the cabinet can stop with "Motion Paused, One or more robots are not on the planned path". So once the arm is
+parked and still (the status says `held`), the line also carries "release=<start id>" for a moment: the app ends its
+hold itself and reports "released": "<start id>", and only then does the dashboard end the launch (server.App.
+_release_then_stop). An app that cannot do it ("can_release" missing), or does not answer within RELEASE_TIMEOUT_SEC,
+changes nothing: the launch ends as before.
+
+After a run that ended at the park the app moves nothing (SETTLE in the Java). `settle` is SETTLE below; "ptp" asks
+for a settling move after every run, as the app did before.
+The app's report says when one of its moves stands still waiting for Start, or the arm is off its path between runs
+("off_path"): both as "paused", with the operating mode ("mode"); the page then shows a banner.
 
 Best effort, like the app's settings report (helpers/smartpad_link.py) and the TTL commands (ttl.py): a
 lost packet is followed by the next one a second later, and nothing else depends on it. Not sent in demo
@@ -65,6 +71,9 @@ REPORT_FRESH_SEC = 3.0
 # a task, so set for the whole dashboard: KUKA_SMARTPAD_SETTLE=ptp if the next run's hold needs the exact park.
 SETTLE_MODES = ("skip", "ptp")
 SETTLE = os.environ.get("KUKA_SMARTPAD_SETTLE", "skip")
+# How long a launch that is ending waits for the app to end its hold (can_release). The app reports once a second, so
+# this is three reports and the time the cabinet takes to end the motion.
+RELEASE_TIMEOUT_SEC = 4.0
 
 
 def _field(text: str) -> str:
@@ -73,9 +82,11 @@ def _field(text: str) -> str:
     return "".join(c if 32 <= ord(c) < 127 and c not in ";=" else "-" for c in str(text))
 
 
-def line(key: str, label: str, values: Dict[str, object], start: Optional[str] = None) -> str:
+def line(key: str, label: str, values: Dict[str, object], start: Optional[str] = None,
+         release: Optional[str] = None) -> str:
     """The settings line for one task; `values` holds its smartpad.* parameters and its park pose (PARK_KEY).
-    `start` (every dashboard Start, kept for the run) adds "start=<id>"; the app answers each id once."""
+    `start` (every dashboard Start, kept for the run) adds "start=<id>"; the app answers each id once.
+    `release` (the same id, once that run's arm is parked) adds "release=<id>": the app ends the run's hold."""
     fields = [
         MAGIC,
         f"key={_field(key)}",
@@ -90,6 +101,8 @@ def line(key: str, label: str, values: Dict[str, object], start: Optional[str] =
     ]
     if start:
         fields.append(f"start={_field(start)}")
+    if release:
+        fields.append(f"release={_field(release)}")
     return ";".join(fields)
 
 
@@ -153,6 +166,8 @@ def start_gate(report: Optional[dict], age: float, values: Dict[str, object], to
     if diff:
         return "wait", "Tap Use on the SmartPad: the app holds other settings (" + "; ".join(diff) + ")."
     state = report.get("state")
+    if report.get("off_path"):
+        return "wait", f"Waiting for the SmartPad app: the cabinet paused after the last run. {press_start(report)}"
     if report.get("paused"):
         return "wait", f"Waiting for the SmartPad app: its move is paused. {press_start(report)}"
     if state != "waiting":
@@ -164,8 +179,19 @@ def start_gate(report: Optional[dict], age: float, values: Dict[str, object], to
     return "launch", "The SmartPad app holds these settings."
 
 
+def can_release(report: Optional[dict], age: float) -> bool:
+    """Whether the app can be asked to end its run's hold (module doc): it reports now, says it can, hears the line
+    and is serving a run."""
+    return (report is not None and age <= REPORT_FRESH_SEC and report.get("can_release") is True
+            and report.get("listening") is True and report.get("state") == "running")
+
+
 def press_start(report: dict) -> str:
-    """What to do on the SmartPad for a paused move: in AUT, Start; in T1/T2 (or unknown) the enabling switch too."""
+    """What to do on the SmartPad for a paused move: in AUT, Start; in T1/T2 (or unknown) the enabling switch too.
+    Off its path, the arm first moves back while Start is held, then waits for another press."""
+    if report.get("off_path"):
+        hold = "Hold Start" if report.get("mode") == "AUT" else "Hold the enabling switch and hold Start"
+        return f"{hold} on the SmartPad until the arm stops (it moves back onto its path), then press Start again."
     if report.get("mode") == "AUT":
         return "Press Start on the SmartPad."
     return "Hold the enabling switch and press Start on the SmartPad."
@@ -241,13 +267,15 @@ class AppStatus:
 class SmartPadSender:
     """Sends target()'s line every PERIOD_SEC on a background thread. target() returns (key, label, values)
     or None (nothing to send: no task selected, or its settings are invalid); token() the id of a Start
-    waiting for the app, or None."""
+    waiting for the app, or None; release() the id of the run whose hold the app should end now, or None."""
 
     def __init__(self, target: Callable[[], Optional[Tuple[str, str, Dict[str, object]]]],
                  log: Callable[[str, str], None], address: Tuple[str, int] = (CABINET_IP, PORT),
-                 token: Callable[[], Optional[str]] = lambda: None) -> None:
+                 token: Callable[[], Optional[str]] = lambda: None,
+                 release: Callable[[], Optional[str]] = lambda: None) -> None:
         self._target = target
         self._token = token
+        self._release = release
         self._log = log
         self._address = address
         self._sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -262,7 +290,7 @@ class SmartPadSender:
         t = self._target()
         if t is None:
             return None
-        text = line(*t, start=self._token())
+        text = line(*t, start=self._token(), release=self._release())
         try:
             self._sock.sendto(text.encode("ascii"), self._address)
             self._last_error = None

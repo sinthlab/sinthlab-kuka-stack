@@ -1,6 +1,6 @@
 package com.kuka.roboticsAPI.deviceModel;
 import com.kuka.sim.Sim;
-public class LBR {
+public class LBR extends Device {
     public JointPosition getCurrentJointPosition() { return new JointPosition(Sim.jointsRad.clone()); }
     /** Sim.commandedRad, or the measured joints if it is null (no sag); throws if Sim.commandedFails. */
     public JointPosition getCommandedJointPosition() {
