@@ -100,7 +100,10 @@ class Sim:
     # -- timers
     def at(self, delay: float, fn, timer=None):
         self._seq += 1
-        heapq.heappush(self._queue, (round(self.t + max(0.0, delay), 9), self._seq, fn, timer))
+        due = round(self.t + max(0.0, delay), 9)
+        if delay > 0 and due <= self.t:     # never at "now" for a positive delay (rounding): a timer that re-arms for
+            due = round(self.t + 1e-9, 9)   # what is left would otherwise fire forever without the clock moving
+        heapq.heappush(self._queue, (due, self._seq, fn, timer))
 
     def every(self, period: float, fn) -> "FakeTimer":
         timer = FakeTimer(self, period, fn)
