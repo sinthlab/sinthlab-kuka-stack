@@ -56,6 +56,17 @@ CONFIGS = {
     "chain_free": ("chained_reach", {"chain.mode": "free"}, lambda adm: adm.set_track(None)),
     "forage_ellipsoid": ("forage", {"free_move.rail_axis": "none", "free_move.box.shape": "ellipse"}, None),
 }
+# The elastic (free_move.spring.*): off in every config above, so their traces are as before it; on in these, with and
+# without a return toward the start, in the box (and through the jump), on a rail, the asterisk, the maze and a track.
+SPRING = {"free_move.spring.enabled": True, "free_move.spring.stiffness_n_per_m": 150.0}
+RETURN = {**SPRING, "free_move.spring.return_speed_mps": 0.05}
+CONFIGS.update({
+    "free_move_spring_return": ("free_move", RETURN, None),
+    "move_horizontal_spring": ("move_horizontal", SPRING, CONFIGS["move_horizontal"][2]),
+    "n_choice_spring_return": ("n_choice", RETURN, None),
+    "maze_gen_spring_return": ("maze_gen", RETURN, None),
+    "chain_felt_spring": ("chained_reach", SPRING, CONFIGS["chain_felt"][2]),
+})
 
 
 class Clock:
@@ -194,3 +205,85 @@ def test_the_arm_s_speed_stays_measured_through_a_jump(monkeypatch):
     during = speed[round(2.36 / DT):round(2.45 / DT)]
     after = speed[round(2.45 / DT):round(2.49 / DT)]
     assert during.max() > 150 and after.max() <= during.max()     # the ticks are 5 ms apart until 2.5 s
+
+
+# ---------------------------------------------------------------- the elastic, on the node
+def _go(monkeypatch, over):
+    """A free-move node with these overrides, started and past the go cue; returns (adm, node, clock, tick(f))."""
+    adm, node, clock, _ = build(monkeypatch, "free_move")
+    for k, v in over.items():
+        node.params[k] = v
+    adm.reload()
+    q0 = h.Sim.q_of(SimpleNamespace(q0=np.radians(np.asarray(node.params["move_to_start.target_joint_position"],
+                                                             dtype=float))), h.START_XYZ)
+    on_state = next(iter(node.subs.values()))
+    state = {"arm": h.START_XYZ.copy(), "stamp": 0}
+
+    def tick(f=np.zeros(3)):
+        clock.t = round(clock.t + DT, 6)
+        if node.published:
+            p = node.published[-1].pose.position
+            state["arm"] = state["arm"] + (1.0 - math.exp(-DT / ARM_TAU)) * (np.array([p.x, p.y, p.z]) - state["arm"])
+        state["stamp"] += 1
+        q = q0.copy()
+        q[:3] = q0[:3] + (state["arm"] - h.START_XYZ)
+        on_state(SimpleNamespace(measured_joint_position=list(q), commanded_joint_position=list(q0),
+                                 external_torque=list(TARE_F + f) + [0.0] * 4, time_stamp_sec=state["stamp"] // 1000,
+                                 time_stamp_nano_sec=(state["stamp"] % 1000) * 1_000_000))
+        p = node.published[-1].pose.position
+        return np.array([p.x, p.y, p.z]) - h.START_XYZ
+
+    adm.start()
+    for _ in range(60):
+        tick()
+    adm.enable_motion()
+    return adm, node, clock, tick
+
+
+def test_the_elastic_is_recorded_only_when_on(monkeypatch):
+    adm, *_ = _go(monkeypatch, {})
+    assert adm.spring_record() is None
+    adm, *_ = _go(monkeypatch, RETURN)
+    rec = adm.spring_record()
+    assert rec == {"stiffness_n_per_m": 150.0, "return_speed_mps": 0.05, "along": "straight",
+                   "centre_m": [0.0, 0.0, 0.0]}
+    adm.stop()
+    assert adm.spring_record() is None                    # from the outcome on it is off
+
+
+def test_the_outcome_s_hold_and_the_snatch_keep_the_equilibrium_where_it_was(monkeypatch):
+    """With a return speed the spring would bring a let-go apple back; after stop() (the outcome) nothing moves."""
+    adm, node, clock, tick = _go(monkeypatch, RETURN)
+    for _ in range(200):
+        eq = tick(12.0 * UP_RIGHT)
+    assert np.linalg.norm(eq) > 0.03
+    adm.stop()
+    held = [tick() for _ in range(300)]                   # the hold before the snatch: no hand, spring on
+    assert np.allclose(held, held[0], atol=1e-12)
+
+
+def test_a_let_go_apple_comes_back_only_with_a_return_speed(monkeypatch):
+    for over, back in ((SPRING, False), (RETURN, True)):
+        adm, node, clock, tick = _go(monkeypatch, over)
+        for _ in range(200):
+            tick(12.0 * UP_RIGHT)
+        out = tick()
+        for _ in range(1500):
+            eq = tick()
+        if back:
+            assert np.linalg.norm(eq) < 1e-4, over          # back at the start
+        else:
+            assert abs(np.linalg.norm(eq) - np.linalg.norm(out)) < 0.005, over   # stays (the glide only)
+
+
+def test_a_jump_moves_the_centre_with_the_apple(monkeypatch):
+    adm, node, clock, tick = _go(monkeypatch, RETURN)
+    tick()
+    assert adm.displace([0.0, -0.02, 0.0], 0.1)
+    for _ in range(30):
+        tick()
+    assert not adm.displacing()
+    assert adm.spring_record()["centre_m"] == pytest.approx([0.0, -0.02, 0.0], abs=1e-4)
+    for _ in range(600):
+        eq = tick()
+    assert eq == pytest.approx([0.0, -0.02, 0.0], abs=1e-4)   # not pulled back to the trial's start
