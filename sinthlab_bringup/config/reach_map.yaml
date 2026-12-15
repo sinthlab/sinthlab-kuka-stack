@@ -287,9 +287,10 @@
       trigger: "serial"  # serial (the RS-422 link) or wifi (the board's access point)
       serial_port: "/dev/ttyUSB0"  # the StarTech adapter's port in WSL (serial trigger only)
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
-    # The ring is GREEN while the arm is free to move, dark otherwise. A reward lights the whole ring white (the reward cue, the same in every task).
+    # The ring lights GREEN for the go cue and, with off_at move (as in every task but Foraging), stays lit until the arm
+    # has moved 1 cm, then goes dark. A reward lights the whole ring white (the reward cue, the same in every task).
     ring_cue:  # which arcs of the ring light, and in what colour
-      off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
+      off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       lit: ["all"]  # the whole ring; all, or directions (up, right, down, left)
       led0_deg: 268.0  # the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +118 with A7 to 120
       clockwise: true  # the ring map: true when the pixel numbers run clockwise as he sees the ring

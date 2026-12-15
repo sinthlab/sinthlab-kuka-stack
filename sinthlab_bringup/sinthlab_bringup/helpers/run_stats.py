@@ -14,6 +14,10 @@ The common numbers:
   Completed   trials that ended in a response (a reach, a choice, the goal, all zones found, the session finished),
               right or wrong, of his trials that were not aborted (go cue failed, safety trip, SmartPad mismatch:
               rarely his doing; counted apart).
+A task whose unit is a session (Free Move, the Reach Map: TaskSpec.unit) is the exception to "Stop and Pause left
+out": with session_sec 0, as shipped, Stop or Pause is how a session ends (Zach, 2026-12-07). So a session ended by
+Stop or Pause once it had begun (its go cue) is one of his trials and completed, and its movements and rewards count
+in every number. One ended before its go cue is still the operator's.
   Correct     only where the task has a right answer and he can be wrong (TaskSpec.correct): of the completed
               trials it scores, those he got right.
   Time to outcome   the median from the go cue to the outcome, over the completed trials.
@@ -39,8 +43,9 @@ LIVE_LATENCY = 10                  # and for the time to outcome
 MIN_FOR_THIRDS = 12
 
 SESSION_NUMBERS = {
-    "n_monkey_trials": "his trials: Stop, Pause and Foraging probes left out",
-    "n_stops": "trials ended by Stop or Pause",
+    "n_monkey_trials": "his trials: Stop, Pause and Foraging probes left out (a session task keeps a session ended "
+                       "by Stop or Pause after its go cue, as completed)",
+    "n_stops": "trials ended by Stop or Pause (in a session task, also counted as his once the session had begun)",
     "n_probes": "Foraging probe trials",
     "n_aborted": "trials aborted: go cue failed, safety trip or SmartPad mismatch (probes included)",
     "n_completed": "his trials that ended in a response, right or wrong",
@@ -57,6 +62,26 @@ SESSION_NUMBERS = {
 def as_csv(rows: Sequence[dict]) -> List[Row]:
     """Rows as the CSV reader gives them: every value a string."""
     return [{k: "" if v is None else str(v) for k, v in r.items()} for r in rows]
+
+
+def is_session_stop(r: Row, spec) -> bool:
+    """A session ended by Stop or Pause after its go cue, in a task whose unit is a session: his, and completed."""
+    return (spec is not None and spec.unit == "session" and r.get("outcome") in OPERATOR
+            and r.get("t_go") not in ("", None))
+
+
+def is_operator(r: Row, spec) -> bool:
+    """Ended by Stop or Pause and left out of his trials (see is_session_stop)."""
+    return r.get("outcome") in OPERATOR and not is_session_stop(r, spec)
+
+
+def is_complete(r: Row, spec) -> bool:
+    return r.get("outcome") in COMPLETE or is_session_stop(r, spec)
+
+
+def his_trials(rows: Sequence[Row], spec) -> List[Row]:
+    """His trials, in order: Stop, Pause (bar a session task's begun sessions) and Foraging probes left out."""
+    return [r for r in rows if not is_operator(r, spec) and not is_probe(r)]
 
 
 def is_probe(r: Row) -> bool:
@@ -154,11 +179,11 @@ def numbers(rows: Sequence[dict], experiment: str, live: bool = False) -> Option
     rows = as_csv(rows)
     spec = tasks.BY_KEY.get(experiment)
     stops = [r for r in rows if r.get("outcome") in OPERATOR]
-    ran = [r for r in rows if r.get("outcome") not in OPERATOR]
+    ran = [r for r in rows if not is_operator(r, spec)]
     probes = [r for r in ran if is_probe(r)]
-    trials = [r for r in ran if not is_probe(r)]
+    trials = his_trials(rows, spec)
     counted = [r for r in trials if r.get("outcome") not in ABORTED]
-    done = [r for r in trials if r.get("outcome") in COMPLETE]
+    done = [r for r in trials if is_complete(r, spec)]
     rule = spec.correct if spec else None
     scored = [r for r in done if rule.counted(r)] if rule else []
     window = rule.live if (live and rule) else 0
@@ -179,7 +204,7 @@ def numbers(rows: Sequence[dict], experiment: str, live: bool = False) -> Option
                    "wrong end": count(("reach_wrong",)) if _shows_wrong_end(experiment) else 0},
         "rewarded": {"n": sum((num(r.get("n_rewards")) or 0) > 0 for r in recent), "of": len(recent)},
         "rewards": sum(int(num(r.get("n_rewards")) or 0) for r in trials),
-        "by_third": None if live else _by_third(trials, rule),
+        "by_third": None if live else _by_third(trials, rule, spec),
         "details": [],
     }
     for stat in (spec.stats if spec else ()):
@@ -197,14 +222,14 @@ def numbers(rows: Sequence[dict], experiment: str, live: bool = False) -> Option
     return out
 
 
-def _by_third(trials: List[Row], rule) -> Optional[dict]:
+def _by_third(trials: List[Row], rule, spec) -> Optional[dict]:
     """Completed (and correct) in the first, middle and last third of the run: did he slow down or improve?"""
     n = len(trials)
     if n < MIN_FOR_THIRDS:
         return None
     cuts = [0, round(n / 3), round(2 * n / 3), n]
     parts = [trials[cuts[i]:cuts[i + 1]] for i in range(3)]
-    out = {"completed": [pct(sum(r.get("outcome") in COMPLETE for r in p),
+    out = {"completed": [pct(sum(is_complete(r, spec) for r in p),
                              sum(r.get("outcome") not in ABORTED for r in p)) for p in parts]}
     if rule:
         scored = [[r for r in p if r.get("outcome") in COMPLETE and rule.counted(r)] for p in parts]
@@ -233,7 +258,7 @@ def session_fields(rows: Sequence[dict], experiment: str) -> dict:
     if n is None:
         return {}
     spec = tasks.BY_KEY.get(experiment)
-    trials = [r for r in as_csv(rows) if r.get("outcome") not in OPERATOR and not is_probe(r)]
+    trials = his_trials(as_csv(rows), spec)
     correct = n["correct"]
     out = {
         "n_monkey_trials": n["trials"], "n_stops": n["stops"], "n_probes": n["probes"], "n_aborted": n["aborted"],

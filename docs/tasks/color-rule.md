@@ -19,8 +19,8 @@ Ring color cues left or right. The rule reverses without warning at criterion.
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec`, then moves to the start pose. (Before the run's first trial, the SmartPad app must have handed over at this task's park; see [Running a session](#running-a-session).)
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (guarded; see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch tone (220 Hz, 800 ms), yellow flashes, no juice, the arm parks quickly, and a penalty wait follows. The window counts only fresh, valid force readings: if the robot state stalls, it waits (`quiet_state_wait`, "No valid robot state" on the dashboard).
-3. **The cue.** The **whole ring** lights red or blue for about 300 ms (`ring_cue.colours.rule_red` / `rule_blue`). Event `cue_colour` (red / blue), then `target` (the end that color means under the rule in force). Colors are drawn at random, never more than `rule.max_repeats` of the same color in a row.
-4. **The go.** The ring goes dark as the go tone plays (1500 Hz, 800 ms; `ring_cue.off_at: go`). The response clock starts at `armed`.
+3. **The cue.** The **whole ring** lights red or blue (`ring_cue.colours.rule_red` / `rule_blue`). Event `cue_colour` (red / blue), then `target` (the end that color means under the rule in force). Colors are drawn at random, never more than `rule.max_repeats` of the same color in a row.
+4. **The go.** The go tone plays (1500 Hz, 800 ms). The red or blue stays lit until the arm has moved 1 cm (`cue_off`; `ring_cue.off_at: move`, as in every task but Foraging), so a monkey who looked away still sees the instruction. The response clock starts at `armed`.
 5. **The choice.**
    - **Rail:** reaching an end of the rail, within `centre_out.end_tol_m` of it.
    - **No rail:** reaching `centre_out.free_reach_m` (0.12 m) to the left or the right of the start.
@@ -35,7 +35,7 @@ Ring color cues left or right. The rule reverses without warning at criterion.
 | Outcome (event) | When | Juice | Ring and tone | Counts as |
 |---|---|---|---|---|
 | `reach` | He reaches the end the color means | Yes | Reward tone (800 Hz, 800 ms); whole ring white until the arm leaves 0.5 s later | Success |
-| `reach_wrong` | He reaches the other end | No | Wrong-choice tone (400 Hz, 800 ms); ring dark; holds 0.5 s, then snatches | Failure |
+| `reach_wrong` | He reaches the other end | No | Wrong-choice tone (400 Hz, 800 ms); ring dark; holds 0.5 s, then snatches; then `wrong_timeout_sec` at park (0 s by default) | Failure |
 | `response_timeout` | No choice within `response_timeout_sec` | No | No tone; ring dark; holds 0.5 s, then snatches | Failure |
 | `early_touch` | Hand on the apple before the go | No | Early-touch tone (220 Hz, 800 ms); yellow flashes; quick park, then `quiet_gate.penalty_sec` | Failure |
 | `smartpad_mismatch` | The cabinet reports another stiffness profile (checked before the go) | No | No go cue; the arm parks and the run holds at park until **Stop** | Aborted |
@@ -128,6 +128,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-11 (Zach, 2026-12-07): the go cue stays lit until the reach starts, in every task but Foraging (`ring_cue.off_at: move`, now a standard cue: fixed, and checked by CI in every task YAML), so a monkey who looked away still sees it and green comes to mean go. Here the red or blue instruction used to go dark at the go tone, after about 0.3 s.
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04 (#25): the snatch is the standard in every task and `force_release.snatch` is gone (Zach). This task used to wait for his hand to let go; it now holds 0.5 s after every outcome, time-outs included, then parks at the quick-retreat speed.
@@ -240,6 +241,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | maximum choice time from armed [s]; a time-out ends the trial (no reward) and the arm parks after force_release.snatch_after_sec, taking the apple from the hand |
+| `wrong_timeout_sec` | `0.0` | 0 – 60 | a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s] *Only in: Rail, No rail.* |
 | `audio_cue.enabled` | `true` |  | Enable audio cues |
 | `nsp_sync.enabled` | `true` |  | send a pulse at Start (experiment start) and at every trial start and trial end |
 | `nsp_sync.cabinet_ip` | `"172.31.1.147"` |  | the cabinet's address on the network this computer reaches it by (pulse commands go to its UDP 30002) |
@@ -253,7 +255,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"go"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.lit` | `["left", "right"]` |  | the left and right arcs, with the rule off and no choice; all, or directions (up, right, down, left) |
 | `ring_cue.colours.rule_red` | `[255, 0, 0, 0]` | 0 – 255 | colour rule: the red cue, the whole ring |
 | `ring_cue.colours.rule_blue` | `[0, 0, 255, 0]` | 0 – 255 | colour rule: the blue cue, the whole ring |
