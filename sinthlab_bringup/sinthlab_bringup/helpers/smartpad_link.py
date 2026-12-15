@@ -9,7 +9,8 @@ a second until it ends:
      "stiffness": [100, 100, 100, 300, 300, 300], "damping": 0.7, "nullspace_stiffness": 30,
      "nullspace_damping": 0.7, "send_period_ms": 10, "remote_ip": "172.31.1.148", "tool": "SinthLabIiwa7EE",
      "startup": "park", "park": "elbow_neg", "source": "dashboard", "task": "Apple Pluck", "keep_alive": true,
-     "listening": true, "state": "running", "runs": 2, "answered": "", "answer": ""}
+     "listening": true, "state": "running", "mode": "AUT", "paused": false, "runs": 2, "answered": "", "answer": "",
+     "off_path": false, "can_release": true, "released": ""}
 
 `park` is the park the app moved the arm to, in position control, before ROS took over (elbow_neg or
 elbow_pos, helpers/stiffness_profiles.py PARKS); an app from before the per-task park sends none. It is
@@ -17,10 +18,15 @@ recorded and shown, not trusted: the run's first move is checked against the MEA
 (first_move_check), and the report only goes into that check's log line (describe_report).
 
 The app stays alive across runs (started once per session on the SmartPad), so the report also says what
-it is doing (`state`: parking / waiting / asking / running; `waiting` only while an FRI session is open and
-no dialog or move is under way), whether it hears the dashboard's settings line (`listening`), how many runs
+it is doing (`state`: starting / parking / waiting / asking / running / ending; `starting` until its set-up is
+done, `waiting` only while an FRI session is open and no dialog or move is under way, `ending` once it has
+decided to end, or for its last 3 s at the 30-min idle limit, where a dashboard Start still keeps it), the
+operating mode (`mode`: T1, T2, AUT, CRR, or unknown), whether one of its own moves stands still waiting for
+Start on the SmartPad (`paused`), or the arm is off its path between runs (`off_path`, which also sets `paused`:
+hold Start until the arm stops, then press it again), whether it can end a run's hold when the dashboard asks
+(`can_release`) and the last Start whose hold it ended (`released`, its id), whether it hears the dashboard's settings line (`listening`), how many runs
 it has served (`runs`; the run in progress is that number) and its answer to the dashboard's last start request (`answered`, `answer`:
-use / keep / invalid). Between runs it holds the park the run ended at, never crossing to the other without
+use / keep / invalid / cancelled: Use tapped after that Start was cancelled on the dashboard). Between runs it holds the park the run ended at, never crossing to the other without
 a person; `park` changes when the run ended at the other park, or when Use, or Move to park after a run that
 ended away from park, takes the arm there. The dashboard reads the same line on its
 own port (experiment_ctrl_gui/smartpad_sender.py, STATUS_PORT). An older app sends none of these fields.

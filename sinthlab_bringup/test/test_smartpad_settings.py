@@ -58,6 +58,38 @@ def test_python_lists_equal_the_apps_choices():
     assert [[float(v) for v in r] for r in rows] == list(sp.SMARTPAD_PROFILES.values())
 
 
+def test_the_other_ports_and_the_cabinet_address_are_written_alike():
+    """Review 2026-12-06, section 5 item 4: UDP 30001 (the app's report to ROS), 30002 (TTL pulses) and the
+    cabinet's address, each written in Python and Java."""
+    from sinthlab_bringup.helpers import smartpad_link
+    import ttl
+    ttl_java = (ROOT / "sunrise_controller_code" / "TtlPulser.java").read_text()
+    control = (ROOT / "sinthlab_bringup" / "sinthlab_bringup" / "helpers" / "experiment_control.py").read_text()
+    calibration = (ROOT / "analysis" / "reward_calibration.py").read_text()
+    sender = (ROOT / "experiment_ctrl_gui" / "smartpad_sender.py").read_text()
+    assert f"SETTINGS_PORT = {smartpad_link.SETTINGS_PORT};" in JAVA
+    assert f"DEFAULT_PORT = {ttl.PORT};" in ttl_java
+    assert re.search(r"^PULSE_PORT = (\d+)$", control, re.M).group(1) == str(ttl.PORT)   # needs ROS to import
+    cabinet = re.search(r'os\.environ\.get\("KUKA_CABINET_IP", "([\d.]+)"\)', sender).group(1)   # the default
+    assert re.search(r'^DEFAULT_CABINET = "([\d.]+)"', calibration, re.M).group(1) == cabinet
+    for exp in ex.EXPERIMENTS:
+        doc = yaml.safe_load((ex.CONFIG / exp.params_yaml).read_text())
+        assert doc["/**"]["ros__parameters"]["nsp_sync"]["cabinet_ip"] == cabinet, exp.params_yaml
+    assert f"nc -u -w1 {cabinet} {ttl.PORT}" in ttl_java        # the example in its doc
+
+
+def test_every_state_the_app_reports_is_documented_and_handled():
+    """Review B10: smartpad_link's doc and the dashboard's Start gate know every state the app reports."""
+    from sinthlab_bringup.helpers import smartpad_link
+    states = set(re.findall(r'(?<!\w)state_ = "(\w+)"', JAVA))
+    assert states == {"starting", "parking", "waiting", "asking", "running", "ending"}
+    listed = re.search(r"`state`: ([a-z /]+);", smartpad_link.__doc__).group(1)
+    assert set(listed.split(" / ")) == states
+    for state in states - {"waiting"}:
+        verdict, msg = smartpad_sender.start_gate(_report(state=state), 0.5, VALUES, "tok", waiting=True)
+        assert verdict == "wait" and msg != f"Waiting for the SmartPad app: it is {state}.", state   # its own words
+
+
 def test_port_and_magic_match_the_app():
     assert f"SETTINGS_IN_PORT = {smartpad_sender.PORT};" in JAVA
     assert f'SETTINGS_MAGIC = "{smartpad_sender.MAGIC}";' in JAVA
@@ -66,11 +98,11 @@ def test_port_and_magic_match_the_app():
 
 def test_the_apps_report_and_answers_are_what_the_dashboard_reads():
     for field in ("keep_alive", "state", "runs", "answered", "answer", "remote_ip", "send_period_ms",
-                  "stiffness_profile", "damping", "nullspace_stiffness"):
+                  "stiffness_profile", "damping", "nullspace_stiffness", "mode", "paused"):
         assert f'\\"{field}\\"' in JAVA, field
     for state in ("parking", "waiting", "asking", "running"):
         assert f'state_ = "{state}"' in JAVA, state
-    for answer in ("use", "keep", "invalid"):
+    for answer in ("use", "keep", "invalid", "cancelled"):
         assert f'answer_ = new String[] {{ start, "{answer}" }}' in JAVA, answer
     assert 'indexOf(";start=")' in JAVA
     assert "String why = startLineRefusal();" in JAVA          # refuses ROS for a Start with other settings
@@ -112,15 +144,15 @@ def test_line_is_one_ascii_line_the_app_can_split():
     f = dict(x.split("=", 1) for x in fields)
     assert f == {"key": "maze_gen", "task": "Maze - generated- a-b", "period": "10", "ip": "172.31.1.148",
                  "profile": "Z lock 2500, X/Y 1000, rot 120", "damping": "0.7", "elbow": "30.0",
-                 "park": "elbow_pos"}
+                 "park": "elbow_pos", "settle": "skip"}
     neg = smartpad_sender.line("free_move", "Free Move", {**VALUES, sp.PARK_KEY: [0, -55, 0, -95, 0, 10, 0]})
-    assert neg.endswith(";park=elbow_neg")
+    assert neg.endswith(";park=elbow_neg;settle=skip")
     assert "start" not in text
 
 
 def test_line_with_a_start_request_ends_with_its_id():
     text = smartpad_sender.line("maze_gen", "Maze", VALUES, start="ab12;x")
-    assert text.endswith(";park=elbow_pos;start=ab12-x")    # last, as the app's startOf() reads it either way
+    assert text.endswith(";park=elbow_pos;settle=skip;start=ab12-x")    # last, as the app's startOf() reads it either way
     assert smartpad_sender.line("maze_gen", "Maze", VALUES, start=None) == smartpad_sender.line("maze_gen", "Maze", VALUES)
 
 
@@ -166,10 +198,152 @@ def test_settings_difference():
     (_report(stiffness_profile="Uniform 100", answered="tok", answer="invalid"), 0.5, True, "declined", "refused"),
     (_report(stiffness_profile="Uniform 100", answered="old", answer="keep"), 0.5, True, "wait", "Tap Use"),
     (_report(answered="tok", answer="use"), 0.5, True, "launch", "holds these"),
+    (_report(state="parking", paused=True, mode="AUT"), 0.5, True, "wait", "paused. Press Start on the SmartPad"),
+    (_report(state="parking", paused=True, mode="T1"), 0.5, True, "wait", "Hold the enabling switch and press Start"),
+    (_report(state="asking", paused=True), 0.5, True, "wait", "Hold the enabling switch"),   # no mode: say both
+    (_report(state="ending"), 0.5, True, "wait", "30 min with no run"),     # a Start now still keeps the app
+    (_report(state="starting"), 0.5, False, "wait", "set up"),
 ])
 def test_start_gate(report, age, waiting, verdict, words):
     got, msg = smartpad_sender.start_gate(report, age, VALUES, "tok", waiting=waiting)
     assert got == verdict and words in msg
+
+
+@pytest.mark.parametrize("env, sent", [("skip", "skip"), ("ptp", "ptp"), ("PTP", "skip"), ("", "skip")])
+def test_the_settle_mode_goes_on_every_line(monkeypatch, env, sent):
+    """KUKA_SMARTPAD_SETTLE (SETTLE in the app): anything but skip or ptp sends skip, and the sender says so."""
+    monkeypatch.setattr(smartpad_sender, "SETTLE", env)
+    assert f";settle={sent};start=t1" in smartpad_sender.line("maze_gen", "Maze", VALUES, start="t1")
+    log = Mock()
+    monkeypatch.setattr(smartpad_sender.threading, "Thread", Mock())
+    smartpad_sender.SmartPadSender(lambda: None, log)
+    assert log.called == (env not in smartpad_sender.SETTLE_MODES)
+
+
+def test_the_app_settles_after_a_run_only_when_the_dashboard_asks():
+    """SETTLE: after a run that ended at a park nothing moves; only the line's settle=ptp brings back the settling
+    PTP. The cabinet's commanded pose is not used: it follows the measured one once the session ends. The harness
+    (test_smartpad_app_sim) runs it."""
+    end = JAVA[JAVA.index("String at = parkAt();"):JAVA.index("String park = nextTaskPark();")]
+    assert "if (!holdWhereRunEnded(at)) {" in end and end.index("holdWhereRunEnded") < end.index("ptpDeg(targetPark(at));")
+    assert "getCommandedJointPosition" not in JAVA and "SETTLE_SKIP_DEG" not in JAVA
+    assert f'SETTLE_PTP = "{smartpad_sender.SETTLE_MODES[1]}";' in JAVA
+    assert 'settingsFields(line).get("settle")' in JAVA
+
+
+def test_the_page_says_when_the_apps_move_is_paused(app):
+    a, _post = app
+    a.app_status.receive(_report(state="parking", paused=True, mode="AUT"))
+    got = a.state()["smartpad_app"]
+    assert got["paused"] is True and got["mode"] == "AUT" and got["press"] == "Press Start on the SmartPad."
+    a.app_status.receive(_report())                 # an app before 2026-12-11 sends neither
+    got = a.state()["smartpad_app"]
+    assert got["paused"] is False and got["mode"] is None
+
+
+def test_the_page_says_how_to_clear_a_pause_between_runs(app):
+    """OFF THE PATH: one long Start moves the arm back, another press goes on (the rig, 2026-12-15)."""
+    a, _post = app
+    off = _report(paused=True, off_path=True, mode="AUT")
+    a.app_status.receive(off)
+    got = a.state()["smartpad_app"]
+    assert got["paused"] is True and got["press"].startswith("Hold Start on the SmartPad until the arm stops")
+    assert smartpad_sender.press_start({**off, "mode": "T1"}).startswith("Hold the enabling switch and hold Start")
+    verdict, msg = smartpad_sender.start_gate(off, 0.5, VALUES, "tok")
+    assert verdict == "wait" and "paused after the last run" in msg and "until the arm stops" in msg
+
+
+def _running(a, post, **report):
+    """A run of maze_gen that Stop was pressed on, with the app serving it; returns its start id."""
+    post("/api/subject", subject="M1")
+    a.app_status.receive(_report())
+    post("/api/start", experiment="maze_gen", subject="M1")
+    a.app_status.receive(_report(**{"state": "running", "listening": True, "can_release": True, "released": "", **report}))
+    a.bridge.stop = lambda exp: (True, "stopping")
+    a.runner.stop = Mock(side_effect=lambda *args, **kw: setattr(a.runner, "state", "stopping"))
+    a._own_heartbeat = lambda *_: True
+    post("/api/stop")
+    return a._start_token()
+
+
+HELD = {"held": True, "phase": "stopped", "experiment": "maze_gen"}
+
+
+def test_stop_has_the_app_end_its_hold_before_the_launch_ends(app):
+    """RELEASE: ROS leaves only once the app reports that the hold of this run is over."""
+    a, post = app
+    token = _running(a, post)
+    assert a._release is None                               # the arm is still parking: nothing asked
+    a._on_status({"held": False, "phase": "parking"})
+    assert a._release is None
+    a._on_status(HELD)
+    assert a._release == token and a.smartpad.send_once.called
+    line = smartpad_sender.line(*a.smartpad_target(), start=a._start_token(), release=a._release)
+    assert line.endswith(f";start={token};release={token}")
+    for _ in range(3):
+        a._on_status(HELD)                                  # every later status: asked once, still waiting
+    assert sum("asking the SmartPad app" in str(c) for c in a.runner.emit.call_args_list) == 1
+    a.app_status.receive(_report(state="running", can_release=True, released="another run"))
+    assert not _wait_for(lambda: a.runner.stop.called, timeout=0.2)
+    a.app_status.receive(_report(state="running", can_release=True, released=token))
+    assert _wait_for(lambda: a.runner.stop.called)
+    assert a.runner.stop.call_count == 1 and "has ended its hold" in a.runner.stop.call_args.args[0]
+    assert a.runner.stop.call_args.kwargs["only"] is a.runner.proc and not a.stopping
+    a.runner.proc, a.runner.state = None, "idle"
+    a._on_runner_state()
+    assert a._release is None                               # the line no longer asks
+
+
+def test_stop_does_not_wait_for_an_app_that_never_answers(app, monkeypatch):
+    a, post = app
+    monkeypatch.setattr(smartpad_sender, "RELEASE_TIMEOUT_SEC", 0.1)
+    _running(a, post)
+    a._on_status(HELD)
+    assert _wait_for(lambda: a.runner.stop.called)
+    assert "ended its hold" not in a.runner.stop.call_args.args[0]
+    assert any("did not end its hold" in str(c) for c in a.runner.emit.call_args_list)
+
+
+@pytest.mark.parametrize("report", [{"can_release": False}, {"listening": False}, {"state": "waiting"}])
+def test_stop_ends_the_launch_at_once_if_the_app_cannot_end_its_hold(app, report):
+    a, post = app
+    _running(a, post, **report)
+    a._on_status(HELD)
+    assert a.runner.stop.call_count == 1 and a._release is None
+
+
+def test_stop_ends_the_launch_at_once_with_no_current_report(app):
+    a, post = app
+    _running(a, post)
+    a.app_status._rx -= 10
+    a._on_status(HELD)
+    assert a.runner.stop.call_count == 1 and a._release is None
+
+
+def test_stop_pressed_again_does_not_wait_for_the_app(app):
+    a, post = app
+    _running(a, post)
+    a._on_status(HELD)
+    assert not a.runner.stop.called
+    post("/api/stop")
+    assert a.runner.stop.call_count == 1 and "pressed again" in a.runner.stop.call_args.args[0]
+    time.sleep(0.15)                                        # the waiting thread has seen it and adds nothing
+    assert a.runner.stop.call_count == 1
+
+
+def test_a_late_release_never_ends_the_next_launch():
+    from runner import LaunchRunner
+    r = LaunchRunner(on_line=Mock(), on_state=Mock())
+    r.proc, r.state = SimpleNamespace(poll=lambda: None, pid=0), "running"
+    r.stop("late", only=SimpleNamespace())
+    assert r.state == "running"
+
+
+def test_the_app_and_the_dashboard_agree_on_the_release():
+    for field in ("off_path", "can_release", "released"):
+        assert f'\\"{field}\\"' in JAVA, field
+    assert 'settingsFields(line).get("release")' in JAVA
+    assert "return ErrorHandlingAction.Ignore;" in JAVA and "EndApplication" not in JAVA
 
 
 def test_app_status_keeps_the_latest_report():
@@ -214,7 +388,8 @@ def test_sender_sends_the_target_and_skips_none():
     rx.settimeout(2.0)
     target = [None]
     s = smartpad_sender.SmartPadSender.__new__(smartpad_sender.SmartPadSender)   # no background thread
-    s._target, s._log, s._address, s._token = (lambda: target[0]), Mock(), rx.getsockname(), (lambda: None)
+    s._target, s._log, s._address = (lambda: target[0]), Mock(), rx.getsockname()
+    s._token = s._release = lambda: None
     s._sock, s._last_error, s.last_line = socket.socket(socket.AF_INET, socket.SOCK_DGRAM), None, None
     assert s.send_once() is None
     target[0] = ("free_move", "Free Move", {**VALUES, "smartpad.stiffness_profile": "Uniform 400"})
@@ -272,7 +447,7 @@ def test_server_sends_the_selected_task_then_the_run(app):
     post("/api/select", experiment="free_move")             # another tab: the run's settings still go out
     key, _, values = a.smartpad_target()
     assert key == "maze_gen" and values["smartpad.damping"] == 0.3
-    assert smartpad_sender.line(key, _, values).endswith(";park=elbow_pos")     # the run's park goes too
+    assert ";park=elbow_pos;" in smartpad_sender.line(key, _, values)     # the run's park goes too
     assert a.state()["smartpad_sending"]["key"] == "maze_gen"
     a.runner.proc, a.runner.state = None, "idle"
     assert a.smartpad_target()[0] == "free_move"
@@ -714,7 +889,7 @@ def test_a_start_on_the_other_park_family_waits_for_use(app):
     r = post("/api/start", experiment="maze_gen", subject="M1")
     assert r["pending"] and "park elbow_neg (needs elbow_pos)" in r["message"]
     token = a._start_token()
-    assert ";park=elbow_pos;start=" in smartpad_sender.line(*a.smartpad_target(), start=token)
+    assert ";park=elbow_pos;settle=skip;start=" in smartpad_sender.line(*a.smartpad_target(), start=token)
     a.app_status.receive(_report(answered=token, answer="use"))          # moved across, now holds elbow_pos
     assert _wait_for(lambda: a.launched == ["maze_gen"])
     assert a.state()["smartpad_app"]["park"] == "elbow_pos"
