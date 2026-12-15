@@ -51,6 +51,7 @@ import settings_check  # noqa: E402
 from sinthlab_bringup.helpers import tare_store  # noqa: E402
 from sinthlab_bringup.helpers import stiffness_profiles  # noqa: E402
 from sinthlab_bringup.helpers import run_identity  # noqa: E402
+from sinthlab_bringup.helpers import reward_timing  # noqa: E402
 import valve  # noqa: E402
 from postprocess import PostProcessor  # noqa: E402
 from runner import CLEAN_EXIT_CODES, LaunchRunner  # noqa: E402
@@ -344,7 +345,14 @@ class App:
             "smartpad_sending": self._smartpad_sending(),
             "smartpad_app": self._smartpad_app(),
             "pending_start": self._pending_state(),
+            "reward_warning": self._reward_warning(),
         }
+
+    def _reward_warning(self) -> str:
+        """The running task's long-reward warning (reward_timing.py), with the changes waiting for the next trial;
+        /api/params has each task's for its next run."""
+        exp = self.running_experiment()
+        return reward_timing.warning(exp.key, self._values_in_effect(exp.key)) if exp else ""
 
     def _pending_state(self) -> Optional[dict]:
         pending = self._pending
@@ -1278,7 +1286,8 @@ def make_handler(app: App):
                 return self._json({"params": p.describe(), "groups": p.groups(),
                                    "fixed": read_fixed_config(ex.BY_KEY[key], p),
                                    "smartpad": ex.BY_KEY[key].smartpad(p.current()),
-                                   "start_height": _start_height(p)})
+                                   "start_height": _start_height(p),
+                                   "reward_warning": reward_timing.warning(key, p.current())})
             if path == "/api/logs":
                 return self._json(list(app.runner.lines))
             if path == "/api/subjects":           # for the Start dialog: most recent first

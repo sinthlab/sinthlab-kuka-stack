@@ -21,7 +21,7 @@ def _check(values, subject):
 
 TASKS = [
     TaskSpec(
-        key="forage", label="Foraging", group="search", docs="foraging",
+        key="forage", label="Foraging", group="search", docs="foraging", queued_rewards=True,
         summary="Search the arena for hidden rewards. One environment per session, new each day.",
         paradigms=(("frontal", "Plane"), ("none", "3-D")), paradigm_param="free_move.rail_axis",
         task_settings=("forage.n_zones", "forage.zone_radius_m", "free_move.box.shape", "forage.dwell_sec",
