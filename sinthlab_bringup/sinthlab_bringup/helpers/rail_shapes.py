@@ -10,8 +10,9 @@ the shape set by free_move.rail_axis:
     rays        an ASTERISK of straight rails from the start, in the frontal plane, free_move.ray_length_m
                 long: free_move.ray_layout of them (2-8), EVENLY SPACED, so no two choices are closer than
                 any others (layout_degs below); free_move.ray_rotated turns them by half a step, 180/n deg
-                (per run); within free_move.ray_junction_m of the start the hand moves freely in the plane,
-                so he can change his mind there without coming back exactly to the junction. The N-choice task.
+                (per run). Round the start is an open area, free_move.ray_junction_m out along each rail, with
+                curved sides that lead onto the rails, so he can change his mind there without coming back
+                exactly to the start (on_rays). The N-choice task.
 
 Offsets here are from the start (the anchor), in the base frame, in metres.
 """
@@ -98,27 +99,58 @@ def on_rays(offset: np.ndarray, dirs: np.ndarray, length: float, zone: float = 0
     close, so a push in some direction moves the point along the ray closest to that direction; once out
     along a ray, the point stays on it (a sideways push only slides it back toward the start).
 
-    zone (free_move.ray_junction_m): the JUNCTION ZONE, a disc of that radius round the start, joined to the rays.
-    Inside it the point is free in the plane, so he can move from one rail toward another without coming back
-    exactly to the start; outside it the point goes to whichever is nearer, the disc's edge or a ray, so a push
-    against the edge slides round it to the next rail. The ray and distance returned are those of the nearest ray
-    to the point (inside the disc, a short way along one: never a choice)."""
+    zone (free_move.ray_junction_m): the JUNCTION, an open area round the start that reaches this far out along
+    every ray. Between each two neighbouring rays its edge is the arc tangent to both at that distance, as at the
+    head of a maze's T (helpers/maze_gen.py, THE ROOM; for 4 rays, the same arc with corner_radius_m = zone). Inside
+    it the point is free in the plane, so he can move from one rail toward another without coming back exactly to
+    the start. The arcs bulge toward the start and end along the rays, so a push against one slides round it and
+    onto a rail with no corner, and no push but one exactly between two rays is held there. Past `zone` along a ray
+    the point is held to that ray. Two opposite rays have no corner to round: they stay one straight rail.
+
+    The rays must be evenly spaced (layout_degs). The ray and distance returned are those of the nearest ray."""
     offset = np.asarray(offset, dtype=float)
     p, i, t = _nearest_ray(offset, dirs, length)
-    if zone <= 0.0:
+    if zone <= 0.0 or len(dirs) < 3:
         return p, i, t
-    r = float(np.linalg.norm(offset))
-    if r <= zone:
+    near = dirs @ offset
+    if near[i] > zone:                                       # past the arcs: held to the ray
+        return p, i, t
+    j = int(np.argsort(near)[-2] if np.argmax(near) == i else np.argmax(near))     # the ray on the other side
+    centre, radius = _arc(dirs[i], dirs[j], zone)
+    out = offset - centre
+    d = float(np.linalg.norm(out))
+    if d >= radius:                                          # on the start's side of the arc: free
         return offset, i, t
-    if r - zone < float(np.linalg.norm(p - offset)):          # the disc's edge is nearer than any ray
-        edge = offset * (zone / r)
-        _, i, t = _nearest_ray(edge, dirs, length)
-        return edge, i, t
-    return p, i, t
+    if d < 1e-9:                                             # the arc's centre itself: every point of it is as near
+        return dirs[i] * zone, i, float(zone)
+    edge = centre + out * (radius / d)
+    _, i, t = _nearest_ray(edge, dirs, length)
+    return edge, i, t
+
+
+def _arc(u: np.ndarray, v: np.ndarray, reach: float) -> Tuple[np.ndarray, float]:
+    """(centre, radius) of the circle tangent to the rays along u and v at `reach` from the start."""
+    half = 0.5 * np.arccos(np.clip(float(u @ v), -1.0, 1.0))
+    mid = (u + v) / np.linalg.norm(u + v)
+    return mid * (reach / np.cos(half)), reach * float(np.tan(half))
+
+
+def junction_outline(dirs: np.ndarray, zone: float, steps: int = 12) -> np.ndarray:
+    """The junction's edge (on_rays), closed: from each ray at `zone` round the arc to the next. Empty when there is
+    none (zone 0, or two opposite rays)."""
+    if zone <= 0.0 or len(dirs) < 3:
+        return np.zeros((0, 3))
+    pts = []
+    for u, v in zip(dirs, np.roll(dirs, -1, axis=0)):
+        centre, radius = _arc(u, v, zone)
+        for k in range(steps):
+            w = (1 - k / steps) * (u * zone - centre) + (k / steps) * (v * zone - centre)
+            pts.append(centre + w * (radius / np.linalg.norm(w)))
+    return np.array(pts + [pts[0]])
 
 
 def junction_m(get: Callable[[str], object], prefix: str = "free_move.") -> float:
-    """free_move.ray_junction_m through get(full name); 0 (no zone) when it is not set."""
+    """free_move.ray_junction_m through get(full name); 0 (no junction area) when it is not set."""
     try:
         return max(0.0, float(get(prefix + "ray_junction_m")))
     except (KeyError, ValueError):
@@ -133,7 +165,8 @@ def shape_problem(get: Callable[[str], object], grid, start_deg, prefix: str = "
         x | y | z               the rail, from rail_min_m to rail_max_m
         switch                  both rails rails.axis can pick, horizontal and vertical (helpers/switch_rails.py)
         none | frontal | chain  the box (helpers/free_move_box.py)
-        rays                    every ray of the asterisk, in the orientation ray_rotated picks (rays_problem)
+        rays                    every ray of the asterisk, in the orientation ray_rotated picks, and the open
+                                junction between them (rays_problem)
         maze                    the maze's whole area, as a box (maze.left_m / right_m / depth_m)
 
     The node runs it at start-up (actions/admittance_move.py); the dashboard at Start and on an edit
@@ -161,11 +194,7 @@ def shape_problem(get: Callable[[str], object], grid, start_deg, prefix: str = "
                             f"_max_m).")
     if axis == "rays":
         problem = rays_problem(grid, start_deg, layout_degs(get(prefix + "ray_layout"), _rotated(get, prefix)),
-                               float(get(prefix + "ray_length_m")))
-        zone = junction_m(get, prefix)
-        if not problem and zone > 0:           # the junction zone: the square in the plane round its disc
-            problem = grid.box_problem(start_deg, [0.0, -zone, -zone], [0.0, zone, zone])
-            problem = problem and f"the junction zone ({prefix}ray_junction_m {zone:g} m): {problem}"
+                               float(get(prefix + "ray_length_m")), junction_m(get, prefix))
         return problem and (f"The N-choice asterisk is not safe at this start pose: {problem}. Use fewer or shorter "
                             f"rails ({prefix}ray_layout, {prefix}ray_length_m), or the other orientation "
                             f"({prefix}ray_rotated).")
@@ -178,14 +207,23 @@ def shape_problem(get: Callable[[str], object], grid, start_deg, prefix: str = "
     return None
 
 
-def rays_problem(grid, start_deg, degs: Sequence[float], length: float) -> Optional[str]:
-    """Check every ray with the same sampled posture guard as a straight rail."""
+def rays_problem(grid, start_deg, degs: Sequence[float], length: float, zone: float = 0.0) -> Optional[str]:
+    """Check every ray with the same sampled posture guard as a straight rail, and the open junction (zone) along
+    the lines half way between the rays, out to its arcs. The rest of it lies between those lines and the rays."""
     if not np.isfinite(length) or length <= 0:
         return "rail length must be positive and finite"
     for a in degs:
         problem = grid.directed_rail_problem(start_deg, frontal_dir(a), 0.0, length)
         if problem:
             return f"{direction_name(a)}: {problem}"
+    if zone > 0 and len(degs) > 2:
+        dirs = ray_dirs(degs)
+        for u, v in zip(dirs, np.roll(dirs, -1, axis=0)):
+            centre, radius = _arc(u, v, zone)
+            far = float(np.linalg.norm(centre))
+            problem = grid.directed_rail_problem(start_deg, centre / far, 0.0, far - radius)
+            if problem:
+                return f"the open junction (free_move.ray_junction_m {zone:g} m): {problem}"
     return None
 
 

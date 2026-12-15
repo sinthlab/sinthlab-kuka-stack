@@ -282,7 +282,7 @@ def choice_geometry_problem(params):
             return "n_choice.end_tol_m must be positive and smaller than free_move.ray_length_m"
         zone = float(params.get("free_move.ray_junction_m", 0.0))
         if zone + params["n_choice.end_tol_m"] >= params.get("free_move.ray_length_m", 0):
-            return ("free_move.ray_junction_m (the free zone at the start) must end before a choice can count: "
+            return ("free_move.ray_junction_m (the open junction) must end before a choice can count: "
                     "make it or n_choice.end_tol_m smaller than free_move.ray_length_m together")
     if axis == "frontal" and "centre_out.free_reach_m" in params:
         from sinthlab_bringup.helpers.free_move_box import box_bounds

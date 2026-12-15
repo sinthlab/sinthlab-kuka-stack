@@ -185,7 +185,7 @@ class Rays(Plane):
 
     def __init__(self, normal: np.ndarray, rays: np.ndarray, length: float, zone: float = 0.0) -> None:
         super().__init__(normal)
-        self.rays, self.length, self.zone = rays, length, zone    # zone: the junction zone's radius [m]
+        self.rays, self.length, self.zone = rays, length, zone    # zone: the open junction's reach [m]
 
     def onto(self, xyz, a, hint=None, commit=True):
         d = rail_shapes.on_plane(np.asarray(xyz, dtype=float) - a, self.plane_n)

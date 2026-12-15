@@ -85,11 +85,14 @@ def test_live_view_draws_the_new_shapes():
     live_view.draw("rays", {"free_move.rail_axis": "rays", "free_move.ray_layout": "3", "free_move.ray_length_m": 0.07,
                             "free_move.ray_rotated": True}, a, shapes.append)
     assert [s["label"] for s in shapes if s["kind"] == "marker"] == ["330deg end", "up end", "210deg end"]
-    shapes = []                 # the junction zone: a dashed circle round the start
-    live_view.draw("rays", {"free_move.rail_axis": "rays", "free_move.ray_layout": "2", "free_move.ray_length_m": 0.07,
-                            "free_move.ray_junction_m": 0.015}, a, shapes.append)
-    zone = [s for s in shapes if s.get("label") == "free zone"]
-    assert len(zone) == 1 and zone[0]["r"] == 0.015 and zone[0]["role"] == "option"
+    for n, drawn in (("2", 0), ("4", 1)):      # the open junction: its curved outline; none with 2 choices
+        shapes = []
+        live_view.draw("rays", {"free_move.rail_axis": "rays", "free_move.ray_layout": n, "free_move.ray_length_m": 0.07,
+                                "free_move.ray_junction_m": 0.03}, a, shapes.append)
+        edge = [s for s in shapes if s["role"] == "option"]
+        assert len(edge) == drawn
+    reach = np.linalg.norm(np.array(edge[0]["pts"]) - a, axis=1)
+    assert edge[0]["kind"] == "poly" and reach.max() == pytest.approx(0.03) and reach.min() == pytest.approx(0.0124, abs=1e-4)
     shapes = []
     live_view.draw("rule", {"free_move.rail_axis": "frontal", "centre_out.free_reach_m": 0.12}, a, shapes.append)
     assert [s["id"] for s in shapes if s["kind"] == "marker"] == ["end:left", "end:right"]
