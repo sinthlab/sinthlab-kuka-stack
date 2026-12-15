@@ -66,7 +66,7 @@ None. There is one maze, generated from the `maze` block (`free_move_orchestrato
 - **Corner radius** (`maze.corner_radius_m`, 0.015 m; 0 = sharp corners) and **Room at the head of each T** (`maze.junction_room`, needs a radius above 0).
 - **Maze (0 = today's)** (`maze.seed`): 0 is today's maze for this monkey, the same all day. **New maze** and **Today's maze** on the Task view set it; the number shown repeats a maze later.
 - **Grid cell** (`maze.cell_m`, 0.035 m) and **Longest dead end** (`maze.branch_cells`, 2 cells).
-- **Elastic** (`free_move.spring.enabled`, `stiffness_n_per_m`, off): harder to push the farther the apple is from the start, measured along the path (a dead end through its junction); see [The elastic](free-move.md#the-elastic).
+- **Elastic** (`free_move.spring.enabled`, `stiffness_n_per_m`, off): harder to push the farther the apple is from the start, measured along the path (a dead end through its junction). With a return speed, a let-go apple goes back along the path and stops at the first fork behind it, in the middle of the T's bar under the stem, where both exits are open and equally hard to push into. With `maze.junction_room` a let-go anywhere in the open area goes there too. With the room off, a let-go on one of the two curves goes back up to the end of the stem instead, and coming out of a dead end on to the bar marks `maze_route`, as when he pushes it there himself. At corner radius 0 the fork is a single point and it stops there. See [The elastic](free-move.md#the-elastic).
 
 **Live, during a run**
 

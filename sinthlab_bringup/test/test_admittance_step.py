@@ -303,3 +303,114 @@ def test_a_dead_end_counts_from_the_start_through_its_junction():
     assert track.path_start_m[k] == pytest.approx(
         float(maze_gen._path_s(maze.route_pts())[int(s_route)]), abs=1e-6)
     assert track.path_start_m[0] == 0.0
+
+
+# ---------------------------------------------------------------- at a fork (Zach, rig 2026-12-15)
+def fork_maze(r=0.015, room=True, turns=2, forks=1, seed=916108):
+    from sinthlab_bringup.helpers import maze_gen
+    return maze_gen.generate(maze_gen.MazeSettings(turns=turns, forks=forks, corner_radius_m=r, junction_room=room,
+                                                   left_m=0.2, right_m=0.2, depth_m=0.2), seed)
+
+
+def grid_point(maze, k):
+    """Where fork k's stem would meet its bar."""
+    return np.array(maze.route_nodes[maze.branches[k - 1].root], float) * maze.settings.cell_m
+
+
+def on_track(maze, path, point):
+    """A track with the arm on `path`'s rail nearest `point` (in a room: in it)."""
+    from sinthlab_bringup.helpers import maze_gen
+    track = maze_gen.MazeTrack(maze)
+    near = lambda h: np.linalg.norm(track._pts[h] - point, axis=1)          # noqa: E731
+    h = min((h for h in range(len(track._pts)) if track._path[h] == path), key=lambda h: near(h).min())
+    i = int(near(h).argmin())
+    track._set(h, min(i, len(track._d[h]) - 1), float(i == len(track._d[h])))
+    return track
+
+
+def let_go(maze, path, point, k=50.0, secs=20.0):
+    """Let go at `point` of `path`: the path it goes back along, as offsets (a, b) from the start."""
+    track = on_track(maze, path, point)
+    shape = m.Track(rail_shapes.FRONTAL_NORMAL, track)
+    at = track.project(point)
+    eq = spring_run(elastic(k, 0.05, accel=1.0), [[0, 0, 0]] * int(secs / 0.005), shape=shape, start=A + np.r_[0.0, at])
+    return (eq - A)[:, 1:], track
+
+
+@pytest.mark.parametrize("r,room", [(0.015, True), (0.015, False), (0.01, True), (0.0, True), (0.0, False)])
+@pytest.mark.parametrize("turns,forks,seed", [(2, 1, 916108), (4, 2, 3), (5, 3, 11)])
+def test_a_let_go_apple_stops_under_the_stem_of_the_fork_behind_it(r, room, turns, forks, seed):
+    maze = fork_maze(r, room, turns, forks, seed)
+    for k in range(1, forks + 1):
+        back, _ = let_go(maze, k, maze.dead_end_pts(k)[-1])
+        assert np.allclose(back[-1], grid_point(maze, k), atol=1e-5), k
+        assert np.abs(np.diff(back, axis=0)).max() < 0.05 * 0.005 + 1e-6                 # no jump on the way
+        along_row = np.abs(back[:, 1] - back[-1, 1]).max()
+        assert along_row < 1e-5, "straight back along the bar, not up the curve"
+    last = max(b.root for b in maze.branches)
+    back, _ = let_go(maze, 0, maze.route_pts()[-1])                                     # from the goal: the last fork
+    assert np.allclose(back[-1], np.array(maze.route_nodes[last], float) * maze.settings.cell_m, atol=1e-5)
+
+
+def test_let_go_in_the_room_or_on_the_stem():
+    maze = fork_maze()
+    P = grid_point(maze, 1)
+    back, track = let_go(maze, 0, P + [0.001, 0.009])                                    # in the open area
+    assert np.allclose(back[-1], P, atol=1e-5) and track.in_room()
+    back, _ = let_go(maze, 0, P + [0.0, 0.017])                                          # still on the stem: the start
+    assert np.allclose(back[-1], 0.0, atol=1e-5)
+    # Room off, on the curve: the bar is ahead, not behind, so it goes back up to the stem's end, as a junction.
+    back, _ = let_go(fork_maze(room=False), 1, fork_maze(room=False).dead_end_pts(1)[5])
+    assert np.allclose(back[-1], P + [0.0, 0.015], atol=1e-5)
+
+
+@pytest.mark.parametrize("room", [True, False])
+def test_at_the_stop_both_exits_are_held_back_equally(room):
+    """From the middle of the bar, the same push left or right meets the same spring: 4 N does not move it (k x is
+    more), 18 N goes equally far out on both sides."""
+    maze = fork_maze(room=room)
+    P = grid_point(maze, 1)
+    for push, moves in ((4.0, False), (18.0, True)):
+        out = []
+        for sign in (-1.0, 1.0):
+            bar = on_track(maze, 0, P)
+            shape = m.Track(rail_shapes.FRONTAL_NORMAL, bar)
+            eq = spring_run(elastic(100.0, 0.05, accel=4.0), [[0, sign * push, 0]] * 100, shape=shape,
+                            start=A + np.r_[0.0, P])
+            out.append((eq[-1] - A)[1:] - P)
+        assert out[0][0] == pytest.approx(-out[1][0], abs=2e-4) and abs(out[0][1]) < 1e-6
+        assert (abs(out[0][0]) > 0.005) == moves
+
+
+def test_the_spring_s_distance_runs_on_smoothly_through_a_fork():
+    """Along the stem, down through the open area to the middle of the bar, and out of either exit: from_start grows
+    by about the distance moved, with no step. At the bar's ends it is the length by the curve."""
+    from sinthlab_bringup.helpers import maze_gen
+    maze = fork_maze()
+    P, r = grid_point(maze, 1), 0.015
+    for side in (-1.0, 1.0):
+        track = on_track(maze, 0, P + [0.0, 0.02])
+        ways = [P + [0.0, y] for y in np.arange(0.02, 0.0, -0.0005)] + [P + [side * x, 0.0] for x in np.arange(0.0, 0.03, 0.0005)]
+        s = []
+        for q in ways:
+            got = track.project(q, [side * 0.5, -0.5])
+            s.append(track.from_start(got))
+        steps = np.diff(s)
+        assert steps.min() > 0.0 and steps.max() < 0.0012, (steps.min(), steps.max())
+        junction = track.path_start_m[1]
+        assert s[40] == pytest.approx(junction + r, abs=1e-6)                               # the middle of the bar
+        assert s[70] == pytest.approx(junction + np.pi / 2 * r, abs=2e-4)                   # its end
+    assert maze_gen.MazeTrack(maze).from_start() == 0.0
+
+
+@pytest.mark.parametrize("first,second", [("down", "right"), ("right", "up"), ("up", "left"), ("left", "down")])
+def test_the_felt_t_s_stop_is_the_same(first, second):
+    """Chained Reaches' felt T is a fork of the same track, whichever way it lies: let go at either arm's end, the apple
+    stops at the corner, in the middle of the bar."""
+    from sinthlab_bringup.helpers import chain_reach as cr
+    s = cr.ChainSettings(mode="felt_t", leg_m=0.06, corner_radius_m=0.015)
+    maze = cr.track_for(cr.ChainPlan(first, second), s)
+    corner = np.array(cr.DIRECTIONS[first], float) * s.leg_m
+    for path, end in ((0, maze.route_pts()[-1]), (1, maze.dead_end_pts(1)[-1])):
+        back, _ = let_go(maze, path, end)
+        assert np.allclose(back[-1], corner, atol=1e-5), path
