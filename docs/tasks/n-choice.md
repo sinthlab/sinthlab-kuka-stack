@@ -200,6 +200,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Free zone at the junction [m] | `free_move.ray_junction_m` | `0.015` | 0 – 0.04 | Per-run | the junction zone's radius [m]: within it the hand moves freely in the plane, so he can switch rails without coming back exactly to the start; beyond it he is held to one rail. 0 = none. Per-run |
 | Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
 | Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 
 #### From the monkey's profile
 
