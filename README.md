@@ -77,6 +77,7 @@ python3 ~/lbr-stack/src/sinthlab-kuka-stack/experiment_ctrl_gui/server.py --demo
 | `--port 8081` | serve on another port |
 | `--robot-name lbr` | the arm's ROS namespace (default `lbr`) |
 | `--demo` | simulated robot: nothing is launched |
+| `--open` | open the dashboard in a window of its own (Microsoft Edge, no tabs or address bar). `kuka` does this; `--no-open` turns it off |
 | `--host 0.0.0.0` | serve beyond this computer. **Anyone who can reach the port can start the robot.** Prefer an SSH tunnel: `ssh -L 8080:localhost:8080 <ros-box>` |
 
 ### Rig shortcuts
@@ -89,6 +90,8 @@ One command updates a workspace, rebuilds it and starts its dashboard: [`experim
 | `kuka test` | `~/lbr-test-full` | the branch it already has (the last one tried), pulled again | http://localhost:8081 | as above |
 
 Each run loads ROS (colcon needs it to build), checks the checkout has no uncommitted edits, pulls with `--ff-only`, builds every ROS package in this repo (`sinthlab_bringup`, `sinthlab_description` and the vendored controllers, the compiled CLIK among them) and starts `run_gui.sh`. It stops at the first step that fails, so the dashboard never starts on a half-updated workspace. Options: `--no-pull` (rebuild and start what is checked out; takes no branch; `kuka main --no-pull` still stops unless the checkout is `main` exactly as last fetched from GitHub, with no uncommitted edits or local commits), `--build-all` (every package in the workspace, the lbr stack included), and anything after `--` goes to the dashboard, which keeps the target's port unless the options set one (`kuka test -- --demo` serves on 8081, `kuka test -- --port 8082` on 8082). `KUKA_MAIN_WS` / `KUKA_TEST_WS` move a workspace. To add a target, add one line to the `case` in `kuka.sh`.
+
+**The window.** `kuka` opens the dashboard in its own window: Microsoft Edge without tabs or an address bar. A window left open from the last time is used again, and reloads. Closing it stops nothing, neither a run nor the server (that is **Stop**, and Ctrl-C in the terminal); `kuka open main` or `kuka open test` brings one back. Any browser still works at the addresses above, and `kuka main -- --no-open` only prints the address. Without Edge it does the same. The test dashboard has a blue **TEST** banner across the top of every page, with its branch and where its recordings go, and a blue icon; main's has no banner and an orange icon.
 
 Run one dashboard at a time: both launch the connection to the arm.
 

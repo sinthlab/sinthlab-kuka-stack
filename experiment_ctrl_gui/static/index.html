@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KUKA Experiment Control</title>
 <link rel="stylesheet" href="style.css">
+<link rel="icon" href="/icon.svg">
 </head>
 <body>
 <!-- The run bar: what you touch every few minutes, always in view. It reads as the steps of a session, in order:
@@ -127,7 +128,7 @@
         </details>
         <details class="live-in" id="live-card" open>
           <summary>Arm <span class="muted small" id="live-sub"></span>
-            <a class="small live-pop" href="/live.html" target="_blank" title="Open a larger view in a new tab">Open live view ↗</a></summary>
+            <a class="small live-pop" href="/live.html" target="_blank" data-window="kuka-live" title="Open a larger view in its own window">Open live view ↗</a></summary>
           <div class="live-views">
             <canvas id="cv-front" class="live-canvas" aria-label="Front view: Y to the right, Z up"></canvas>
             <canvas id="cv-top" class="live-canvas" aria-label="Top view with Y pointing right and X pointing down toward the subject"></canvas>
@@ -262,6 +263,7 @@
 <!-- The dashboard's scripts share one scope, in this order: common.js (every page), the drawings and sums it uses,
      state.js, then one script per part of the page, app.js (the state stream and start-up) and tare.js last. -->
 <script src="common.js"></script>
+<script src="window.js"></script>
 <script src="live_view.js"></script>
 <script src="juice.js"></script>
 <script src="state.js"></script>

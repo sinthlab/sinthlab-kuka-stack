@@ -65,6 +65,7 @@ flowchart LR
 | File | Role |
 |---|---|
 | `server.py` | `ThreadingHTTPServer`: static files, the JSON API, and a Server-Sent Events stream of log lines and state (state is re-sent every second). Owns start / stop |
+| `app_window.py` | opens the dashboard in a window of its own: Edge in app mode, started on Windows from WSL (`server.py --open`, `kuka open`); `KUKA_BROWSER` names another browser that has `--app` |
 | `session_history.py` | Combines `sessions.csv` with summaries of copied recordings in the active data folder |
 | `trial_text.py` | the words for a trial's steps, phases and outcomes on the status card and the Run view's outcome strip, served at `/api/trial_text`; checked against the task declarations and `run_stats` |
 | `runner.py` | runs one `ros2 launch` in its own process group, pumps its output into the log ring buffer (5000 lines) and `logs/`, and stops it: SIGINT → 20 s → SIGTERM → 5 s → SIGKILL |
@@ -79,7 +80,7 @@ flowchart LR
 | `valve.py` | one user of the juice valve at a time: a run (from Start's first check to the end of its launch), a calibration job (until the last drop has drained) or a Diagnostics pulse; the second is refused with the first one's name |
 | `reward_volume.py` | mL per reward from the newest calibration set with a fitted profile (a set with only a sweep in progress is passed over) |
 | `postprocess.py` | exports a session to NWB (`analysis/nwb_export.py`) and uploads it to the server. Runs one job at a time and reports progress through the event stream. |
-| `static/` | the pages: `index.html` (the dashboard: one script per part of the page, `state.js`, `task_picker.js`, `status.js`, `params.js`, `profile.js`, `session.js`, `run_view.js`, ..., then `app.js`, which holds the state stream and start-up; plus `juice.js`, the juice estimate), `diagnostics.html` + `diag.js` + `ttl.js`, `postprocess.html` + `post.js`, `calibration.html` + `calib.js`, `live.html` + `live_view.js`, and `style.css`. Every page loads `common.js` first (`api`, `esc`, `toast`). No external libraries or fonts |
+| `static/` | the pages: `index.html` (the dashboard: one script per part of the page, `state.js`, `task_picker.js`, `status.js`, `params.js`, `profile.js`, `session.js`, `run_view.js`, ..., then `app.js`, which holds the state stream and start-up; plus `juice.js`, the juice estimate), `diagnostics.html` + `diag.js` + `ttl.js`, `postprocess.html` + `post.js`, `calibration.html` + `calib.js`, `live.html` + `live_view.js`, and `style.css`. Every page loads `common.js` first (`api`, `esc`, `toast`), then `window.js` (the TEST banner, the window title, reloading after a restart). No external libraries or fonts |
 | `demo_launch.py` | stands in for `ros2 launch` in demo mode |
 | `check_param_docs.py` | fails if any key in `sinthlab_bringup/config/*.yaml` has no one-line description |
 | `run_gui.sh` | sources ROS 2 and the workspace, then runs `server.py` |
@@ -244,7 +245,7 @@ simulated cabinet and a temporary copy of the calibrations.
 
 ## Live view
 
-The **Arm** section of the trial card shows motion and trial bounds during a run. Select **Open live view** to open `/live.html` in a larger view. Both views use the robot base frame. The front view is from the subject’s side, with Y to the right and Z up. The top view has Y to the right and X pointing down toward the subject.
+The **Arm** section of the trial card shows motion and trial bounds during a run. Select **Open live view** to open `/live.html` in its own, larger window. Both views use the robot base frame. The front view is from the subject’s side, with Y to the right and Z up. The top view has Y to the right and X pointing down toward the subject.
 
 - **Bounds.** The server uses the run’s configuration and reported live values. Before the trial is armed, bounds relative to the start are drawn around the nominal end-effector position. Once armed, the display uses the measured position at that moment. The experiment may anchor its bounds at a different point in the trial, leading to differences of a few millimetres.
 - **Arm and pull point.** The view calculates the end-effector position from the measured joints on `lbr_state` and shows its last 8 seconds of motion. CLIK experiments also show `target_frame`, the spring’s target.
@@ -309,6 +310,7 @@ POSTs need the header `X-Experiment-Ctrl: 1`; errors return 409 with `{"ok": fal
 | GET | `/api/experiments` | every experiment, its tab (`group`) and its SmartPad selections |
 | GET | `/api/groups` | the groups, in training order, each with `menu` (in the task menu): `profile` (not in the menu: run from the Profile… dialog), `handling`, `cued_reaching`, `routes`, `choices`, `search` |
 | GET | `/api/params/<exp>` | `params` (typed rows with tier, value, default, description, notes, caution, links, limits, choices, step), `groups` (block docs), `fixed` (Fixed tab sections) |
+| GET | `/api/server` | which dashboard this is: `id` (new at each server start), and `target` and `branch` as `kuka.sh` passes them (`KUKA_TARGET`, `KUKA_BRANCH`; empty without it), `data` |
 | GET | `/api/state` | runner state, ROS availability, status, robot, data folder, edit counts |
 | GET | `/api/logs` | the log ring buffer |
 | GET | `/api/live_view` | the Live view: `geometry` (the running experiment's bounds, anchor, start) and `live` (end effector, pull point, trial, phase, the trial's goal / reached end / forks passed) |

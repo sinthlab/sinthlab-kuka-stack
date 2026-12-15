@@ -6,9 +6,11 @@
 #   kuka main                 ~/lbr-stack on main, dashboard on :8080, recordings in the real data folder
 #   kuka test                 ~/lbr-test-full on the branch it has (the last one tried), dashboard on :8081, recordings in test-recordings/
 #   kuka test <branch>        the test workspace on another branch (a PR's branch, say): fetched, switched to, pulled
+#   kuka open main|test       another window on that target's running dashboard (closed it by mistake: the run goes on)
 #   kuka <target> --no-pull   skip the git step: rebuild and start what is checked out (main: only unedited main)
 #   kuka <target> --build-all build every package in the workspace, not only this repo's
-#   kuka <target> -- <opts>   anything after -- goes to run_gui.sh / server.py (-- --demo; -- --port 8082)
+#   kuka <target> -- <opts>   anything after -- goes to run_gui.sh / server.py (-- --demo; -- --port 8082;
+#                             -- --no-open: no window, only the address)
 #
 # It builds every ROS package in this repo (sinthlab_bringup, sinthlab_description and the vendored
 # controllers, the CLIK among them, which is compiled), so a pull that changes any of them is never run
@@ -22,12 +24,16 @@
 #
 # Everything runs inside kuka(), so bash has read the whole script before a pull can replace this file.
 
-usage() { sed -n '2,11p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,13p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 kuka() {
   local target="${1:-}"
   [[ -n "$target" && "$target" != -h && "$target" != --help ]] || { usage; return 0; }
   shift
+  local open_only=0
+  if [[ "$target" == open ]]; then
+    open_only=1; target="${1:-}"
+  fi
 
   local ws branch port data fixed
   case "$target" in
@@ -36,6 +42,9 @@ kuka() {
     test) ws="${KUKA_TEST_WS:-$HOME/lbr-test-full}";  branch="";             port=8081; data="$ws/test-recordings";    fixed=0 ;;
     *) echo "kuka: unknown target '$target' (main | test). kuka --help for the options." >&2; return 1 ;;
   esac
+  if (( open_only )); then
+    exec python3 "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/app_window.py" "http://localhost:$port"
+  fi
 
   local pull=1 build_all=0 extra=() branch_given=0
   while [[ $# -gt 0 ]]; do
@@ -127,6 +136,8 @@ kuka() {
   echo "kuka $target: dashboard ($(git -C "$repo" rev-parse --abbrev-ref HEAD) $(git -C "$repo" log -1 --format='%h %s'))"
   mkdir -p "$data"
   export SINTHLAB_DATA_DIR="$data"       # whatever this terminal had set
+  # For server.py, in the environment and not as options: a branch from before they existed ignores them.
+  export KUKA_TARGET="$target" KUKA_BRANCH="$branch" KUKA_OPEN=1
   LBR_WS="$ws" exec bash "$repo/experiment_ctrl_gui/run_gui.sh" "${extra[@]}"
 }
 kuka "$@"

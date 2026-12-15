@@ -87,8 +87,8 @@ function connect() {
     }, 1000);
     return;
   }
-  const es = new EventSource("/api/events");
-  es.onopen = () => { if (S.app) renderControls(); };
+  const es = new EventSource(EVENTS_URL);
+  es.onopen = () => { checkServer(true); if (S.app) renderControls(); };
   es.onmessage = (ev) => {
     const m = JSON.parse(ev.data);
     if (m.type === "log") appendLog(m.data);
