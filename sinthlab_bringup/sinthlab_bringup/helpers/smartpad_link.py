@@ -9,7 +9,8 @@ a second until it ends:
      "stiffness": [100, 100, 100, 300, 300, 300], "damping": 0.7, "nullspace_stiffness": 30,
      "nullspace_damping": 0.7, "send_period_ms": 10, "remote_ip": "172.31.1.148", "tool": "SinthLabIiwa7EE",
      "startup": "park", "park": "elbow_pos", "source": "dashboard", "task": "Free Move", "keep_alive": true,
-     "listening": true, "state": "running", "mode": "AUT", "paused": false, "runs": 2, "answered": "", "answer": ""}
+     "listening": true, "state": "running", "mode": "AUT", "paused": false, "runs": 2, "answered": "", "answer": "",
+     "off_path": false, "can_release": true, "released": ""}
 
 `park` is the park the app moved the arm to, in position control, before ROS took over (elbow_pos,
 helpers/stiffness_profiles.py PARKS; an app from before 2026-12-11 can also hold the retired elbow_neg); an app
@@ -22,7 +23,9 @@ it is doing (`state`: starting / parking / waiting / asking / running / ending; 
 done, `waiting` only while an FRI session is open and no dialog or move is under way, `ending` once it has
 decided to end, or for its last 3 s at the 30-min idle limit, where a dashboard Start still keeps it), the
 operating mode (`mode`: T1, T2, AUT, CRR, or unknown), whether one of its own moves stands still waiting for
-Start on the SmartPad (`paused`), whether it hears the dashboard's settings line (`listening`), how many runs
+Start on the SmartPad (`paused`), or the arm is off its path between runs (`off_path`, which also sets `paused`:
+hold Start until the arm stops, then press it again), whether it can end a run's hold when the dashboard asks
+(`can_release`) and the last Start whose hold it ended (`released`, its id), whether it hears the dashboard's settings line (`listening`), how many runs
 it has served (`runs`; the run in progress is that number) and its answer to the dashboard's last start request (`answered`, `answer`:
 use / keep / invalid / cancelled: Use tapped after that Start was cancelled on the dashboard). Between runs it
 holds the park. The dashboard reads the same line on its

@@ -9,6 +9,7 @@ import java.net.InetAddress;
 import java.net.SocketTimeoutException;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -17,6 +18,7 @@ import java.util.concurrent.TimeoutException;
 import javax.inject.Inject;
 
 import com.kuka.roboticsAPI.applicationModel.RoboticsAPIApplication;
+import com.kuka.roboticsAPI.deviceModel.Device;
 import com.kuka.roboticsAPI.deviceModel.JointPosition;
 import com.kuka.roboticsAPI.deviceModel.LBR;
 import com.kuka.roboticsAPI.executionModel.CommandInvalidException;
@@ -24,6 +26,9 @@ import com.kuka.roboticsAPI.geometricModel.CartDOF;
 import com.kuka.roboticsAPI.geometricModel.Tool;
 import com.kuka.roboticsAPI.uiModel.ApplicationDialogType;
 import com.kuka.roboticsAPI.uiModel.IApplicationUI;
+import com.kuka.roboticsAPI.motionModel.ErrorHandlingAction;
+import com.kuka.roboticsAPI.motionModel.IErrorHandler;
+import com.kuka.roboticsAPI.motionModel.IMotionContainer;
 import com.kuka.roboticsAPI.motionModel.controlModeModel.CartesianImpedanceControlMode;
 import com.kuka.connectivity.fastRobotInterface.ClientCommandMode;
 import com.kuka.connectivity.fastRobotInterface.FRIChannelInformation;
@@ -58,8 +63,9 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  *      start of its first move -- is the park: that first move is short and never crosses the straight
  *      elbow (A4 = 0).
  *   3. Hold the pose in Cartesian impedance with the FRI overlay; ROS moves the equilibrium.
- *   4. When the run ends (ROS goes away: the dashboard's Stop parks the arm first, then ends the launch)
- *      with the arm at the park, hold it and wait for the next run (SETTLE below: no move).
+ *   4. When the run ends (the dashboard's Stop parks the arm, asks the app to end the hold, then ends the
+ *      launch: RELEASE below; or ROS just goes away) with the arm at the park, hold it and wait for the
+ *      next run (SETTLE below: no move).
  *      Started ONCE PER SESSION on the SmartPad; each dashboard Start just reconnects.
  *
  * KEPT ALIVE ACROSS RUNS (see KEEP_ALIVE below). Between runs the arm holds the park, out of reach (SETTLE). If
@@ -97,17 +103,31 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  *
  * SETTLE. After a run that ends within PARK_TOL_DEG of the park, the app moves nothing: the arm stays where the
  * run left it (the impedance sag, a degree or so), and the next run's first move (ROS's, to the park from wherever
- * the arm is) puts it back on the park exactly. Any position-controlled PTP right after a run could stop with
- * "Motion Paused, One or more robots are not on the planned path" until Start is pressed (and the enabling switch
- * held, in T1/T2): on the rig in AUT (2026-12-07, 12-11, 12-14) a settling PTP of 1 to 4 deg paused after most
- * runs, even a 1.1 deg one, so the only way round it is not to move. The cabinet's commanded pose says nothing
- * about where ROS left the arm: once the FRI session ends it follows the measured pose (within 0.06 deg at every
- * run end on the rig, while ROS had commanded the park itself). The dashboard's line can ask for a settling PTP
+ * the arm is) puts it back on the park exactly. A settling PTP is not needed, and one sent while the cabinet is
+ * paused after a run (RELEASE) stands still until Start is pressed, as on the rig on 2026-12-07, 12-11 and 12-14.
+ * The cabinet's commanded pose says nothing about where ROS left the arm: once the FRI session ends it follows the
+ * measured pose (within 0.06 deg at every run end on the rig, while ROS had commanded the park itself). The dashboard's line can ask for a settling PTP
  * after every run ("settle=ptp", KUKA_SMARTPAD_SETTLE on the dashboard), in case the next run's hold turns out to
  * need the exact park. Each run end logs how far the arm is from the park. Any move of the app's own that stands
  * still for PAUSE_AFTER_MS, and a run's hold that has not started HOLD_PAUSE_MS after it was issued (FRI never
  * COMMANDING_ACTIVE), is reported as paused ("paused"), with the operating mode ("mode"), so the dashboard can
  * say to press Start.
+ *
+ * RELEASE: how a run ends. If ROS goes away while the hold still runs, the hold ends in an FRI error, and the
+ * cabinet can stop with "Motion Paused, One or more robots are not on the planned path". Seen on the rig in AUT
+ * (2026-12-15) when the arm was 1.25 and 1.94 deg from the park, not at 1.04 deg or less, and with no move of the
+ * app's own under way. So the dashboard, once the arm is parked and still, puts "release=<start id>" on its line; the
+ * app cancels the hold itself (an ordinary end of a motion), closes the FRI session and reports "released": "<start id>";
+ * only then does the dashboard end the launch. The report says "can_release": true, so the dashboard knows this app
+ * can. A release for another run's id is ignored. Until the dashboard's line no longer names the released Start, no
+ * new FRI session is opened, so the launch on its way out cannot connect again. If ROS goes away without a release (a
+ * crash, Stop pressed twice, an older dashboard), the hold ends in the FRI error, which the handler registered in
+ * run() ignores: the app stays alive, as before. The hold is started with moveAsync for this, and without that handler
+ * such an error would end the app.
+ *
+ * OFF THE PATH: between runs, with no move of the app's own under way, the app asks the cabinet whether the robot must
+ * be repositioned before the app can go on (getRecovery().isRecoveryRequired()) and reports it ("off_path", which also
+ * sets "paused"). It never resumes by itself: the arm moves when Start is held, so a person does that.
  *
  * CANCEL: every set-up question has a "Cancel" choice, which ends the app before anything moves. Once
  * running, between runs too, the app is ended with the SmartPAD's own stop (or End app in a dialog).
@@ -119,7 +139,9 @@ import com.kuka.connectivity.fastRobotInterface.FRIJointOverlay;
  * UDP to SETTINGS_PORT for ROS and to STATUS_PORT for the dashboard, until it ends. It also says what the app
  * is doing ("state": parking / waiting / asking / running / ending; "waiting" only while an FRI session is open
  * and no dialog or move is under way), the operating mode ("mode": T1, T2, AUT, ...; "unknown" if it cannot be
- * read), whether one of its moves stands still waiting for Start ("paused"; SETTLE), whether it hears the dashboard's line ("listening"), how many runs it
+ * read), whether one of its moves stands still waiting for Start ("paused"; SETTLE), whether the arm is off its path between
+ * runs ("off_path"), whether it can end a run's hold when asked ("can_release") and the last Start whose hold it ended
+ * ("released"; RELEASE), whether it hears the dashboard's line ("listening"), how many runs it
  * has served ("runs"; the run in progress is that number) and its answer to the dashboard's last start request ("answered",
  * "answer": use, keep, invalid or cancelled). ROS records them once per run (smartpad_params.json in the run's folder; "startup": "park"
  * marks an app with the park start-up, an older app sends no "startup"; an app before the per-task park
@@ -295,6 +317,14 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     private volatile long hold_since_ = 0;                // the run's hold issued at (ms), else 0
     private volatile boolean hold_active_ = false;        // ...and it has reached COMMANDING_ACTIVE
     private volatile boolean hold_paused_ = false;        // for the report: that hold has not started
+
+    // RELEASE (class doc).
+    private static final long HOLD_POLL_MS = 50;          // the running hold: over yet, or a release asked for?
+    private static final long HANDLER_WAIT_MS = 200;      // a hold that ended unasked: time for its error to arrive
+    private volatile String hold_error_ = null;           // the running hold's error (the moveAsync error handler)
+    private volatile String released_ = "";               // for the report: the last Start whose hold the app ended
+    private volatile boolean off_path_ = false;           // for the report (OFF THE PATH)
+    private boolean off_path_unreadable_ = false;         // said once
 
     // Damping ratio. The cabinet damps the flange's actual velocity, so along a rail it is felt as drag
     // that grows with speed; lower = lighter to move, but walls and returns may ring. 0.1 is Sunrise's
@@ -660,6 +690,35 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
                              + " on the SmartPad.");
         }
         hold_paused_ = h && hold_since_ > 0;
+        watchPath();
+    }
+
+    /**
+     * Once per report period, between runs and with no move of the app's own under way (OFF THE PATH): whether the
+     * cabinet wants the robot repositioned before the app can go on. Said once in the log per time.
+     */
+    private void watchPath() {
+        boolean off = false;
+        if (hold_since_ == 0 && move_since_ == 0 && runs_ > 0) {
+            try {
+                off = getRecovery().isRecoveryRequired();
+            } catch (Exception e) {
+                if (!off_path_unreadable_) {
+                    off_path_unreadable_ = true;
+                    getLogger().warn("Cannot read whether the robot is off its path (" + e + "); a motion pause between "
+                                     + "runs will not be reported.");
+                }
+            }
+        }
+        if (off && !off_path_) {
+            String mode = operationMode();
+            getLogger().warn("The cabinet paused after run " + runs_ + ": the arm is off its planned path (" + mode + "). "
+                             + ("AUT".equals(mode) ? "Hold" : "Hold the enabling switch and hold")
+                             + " Start on the SmartPad until the arm stops, then press Start again.");
+        } else if (!off && off_path_) {
+            getLogger().info("The arm is back on its path.");
+        }
+        off_path_ = off;
     }
 
     /** The operating mode (T1, T2, AUT, CRR) as the cabinet names it, or "unknown". */
@@ -739,10 +798,11 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             + "\"remote_ip\": \"%s\", \"tool\": \"%s\", \"startup\": \"park\", \"park\": \"%s\", "
             + "\"source\": \"%s\", \"task\": \"%s\", \"keep_alive\": true, \"listening\": %s, "
             + "\"state\": \"%s\", \"mode\": \"%s\", \"paused\": %s, \"runs\": %d, \"answered\": \"%s\", "
-            + "\"answer\": \"%s\"}",
+            + "\"answer\": \"%s\", \"off_path\": %s, \"can_release\": true, \"released\": \"%s\"}",
             profile_name_, K[0], K[1], K[2], K[3], K[4], K[5], D[0], ns_stiffness, ns_damping_used_,
             send_period_, client_name_, EE_TOOL_TEMPLATE, park_token_, settings_source_, jsonText(settings_task_),
-            hearsDashboard(), state_, jsonText(operationMode()), paused_ || hold_paused_, runs_, jsonText(answer[0]), answer[1]);
+            hearsDashboard(), state_, jsonText(operationMode()), paused_ || hold_paused_ || off_path_, runs_, jsonText(answer[0]), answer[1],
+            off_path_, jsonText(released_));
     }
 
     /**
@@ -962,6 +1022,14 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             if (!answerStartRequest()) {
                 return false;
             }
+            if (releasedStartOnLine()) {
+                try {
+                    Thread.sleep(100);      // the released run's launch is still ending (RELEASE)
+                } catch (InterruptedException e) {
+                    return false;
+                }
+                continue;
+            }
             if (fri_session_ == null) {
                 openFri();
             }
@@ -1002,6 +1070,103 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
     private String freshStart() {
         String line = latest_line_;
         return line != null && System.currentTimeMillis() - latest_line_ms_ <= LINE_FRESH_MS ? startOf(line) : "";
+    }
+
+    /** True while the dashboard's line still names the Start whose hold the app ended (RELEASE). */
+    private boolean releasedStartOnLine() {
+        return released_.length() > 0 && released_.equals(freshStart());
+    }
+
+    /** True if the dashboard's fresh line asks to end the hold of the run in progress ("release=<its start id>"). */
+    private boolean releaseAsked() {
+        String line = latest_line_;
+        if (run_start_.length() == 0 || line == null || System.currentTimeMillis() - latest_line_ms_ > LINE_FRESH_MS) {
+            return false;
+        }
+        try {
+            return run_start_.equals(settingsFields(line).get("release"));
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /**
+     * Failed moveAsync motions, which is only the run's hold (RELEASE): keep the app alive whatever the error. With no
+     * handler, a null answer or an exception in here, Sunrise ends the app.
+     */
+    private void keepAliveOnHoldErrors() {
+        getApplicationControl().registerMoveAsyncErrorHandler(new IErrorHandler() {
+            @Override
+            public ErrorHandlingAction handleError(Device device, IMotionContainer failed, List<IMotionContainer> canceled) {
+                String why = "unknown error";
+                try {
+                    why = String.valueOf(failed.getErrorMessage());
+                } catch (Exception e) {
+                    // the message is only for the log
+                }
+                hold_error_ = why;
+                return ErrorHandlingAction.Ignore;
+            }
+        });
+    }
+
+    /**
+     * The run: hold with the FRI overlay (ROS moves the equilibrium) until ROS goes away, or until the dashboard asks
+     * the app to end the hold (RELEASE). Closes the FRI session either way. False if the app is being ended.
+     */
+    private boolean serveRun() {
+        boolean asked = false;
+        boolean ended = false;
+        IMotionContainer hold = null;
+        hold_error_ = null;
+        hold_active_ = false;
+        hold_since_ = System.currentTimeMillis();
+        try {
+            hold = lbr_.getFlange().moveAsync(
+                positionHold(control_mode_, -1, TimeUnit.SECONDS)
+                .addMotionOverlay(fri_overlay_)
+            );
+            while (!hold.isFinished() && hold_error_ == null) {
+                if (!asked && releaseAsked()) {
+                    asked = true;
+                    getLogger().info("Run " + runs_ + ": the dashboard asks for the end of the hold (the arm is parked).");
+                    hold.cancel();
+                }
+                Thread.sleep(HOLD_POLL_MS);
+            }
+            ended = true;
+            if (!asked && hold_error_ == null) {
+                Thread.sleep(HANDLER_WAIT_MS);
+            }
+            String why = hold_error_;
+            if (asked) {
+                getLogger().info("Run " + runs_ + " ended: the app ended the hold before ROS left"
+                                 + (why == null ? "." : " (" + why + ")."));
+            } else {
+                getLogger().info("Run " + runs_ + " ended: the FRI client went away (" + why + ").");
+            }
+        } catch (CommandInvalidException e) {
+            ended = true;
+            getLogger().info("Run " + runs_ + " ended: the FRI client went away (" + e.getMessage() + ").");
+        } catch (InterruptedException e) {
+            getLogger().info("Run " + runs_ + ": the app is being ended.");
+            return false;
+        } finally {
+            hold_since_ = 0;
+            hold_paused_ = false;
+            if (!ended && hold != null) {
+                try {
+                    hold.cancel();          // the app is ending: never leave the hold running behind it
+                } catch (RuntimeException e) {
+                    getLogger().warn("Cancelling the hold: " + e);
+                }
+            }
+            closeFri();
+        }
+        if (asked) {
+            released_ = run_start_;         // last: the dashboard ends the launch once the report says so
+        }
+        return true;
     }
 
     /**
@@ -1175,6 +1340,7 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
         if (cancelled_) {
             return;                 // Cancel chosen in a set-up question
         }
+        keepAliveOnHoldErrors();
         // To the task's park in position control BEFORE ROS connects -- see the class doc.
         state_ = "parking";
         moveToStartupPose();
@@ -1186,20 +1352,9 @@ public class LbrImpedanceControlServer extends RoboticsAPIApplication {
             runs_++;
             state_ = "running";
             getLogger().info("Run " + runs_ + " of this app session: ROS has taken over at the park.");
-            hold_active_ = false;
-            hold_since_ = System.currentTimeMillis();
-            try {
-                // Hold, with the overlay: ROS 2 moves the equilibrium. Ends when ROS goes away.
-                lbr_.getFlange().move(
-                    positionHold(control_mode_, -1, TimeUnit.SECONDS)
-                    .addMotionOverlay(fri_overlay_)
-                );
-            } catch (CommandInvalidException e) {
-                getLogger().info("Run " + runs_ + " ended: the FRI client went away (" + e.getMessage() + ").");
-            } finally {
-                hold_since_ = 0;
-                hold_paused_ = false;
-                closeFri();
+            if (!serveRun()) {
+                state_ = "ending";
+                return;
             }
             idle_since_ = System.currentTimeMillis();
             if (atPark()) {
