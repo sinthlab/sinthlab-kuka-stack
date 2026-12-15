@@ -156,6 +156,9 @@ class TaskSpec:
     cues: Tuple[str, ...] = ()
     plan: str = ""
     plan_fields: Tuple[str, ...] = ()
+    # Its rewards wait for each other, and the next trial for the last of them (its runner's reward_events, sequenced).
+    # Elsewhere a long burst can run into the next go cue, and the dashboard warns (helpers/reward_timing.py).
+    queued_rewards: bool = False
     live_view: str = "free"        # the live view's drawing of its bounds (LIVE_VIEWS)
     card: str = ""                 # the Card it is a variant of, else a card of its own
     variant: str = ""              # its tab on that card
