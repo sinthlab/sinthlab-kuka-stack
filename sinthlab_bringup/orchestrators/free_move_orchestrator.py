@@ -15,6 +15,7 @@ from sinthlab_bringup.actions.go_cue import GoCue
 from sinthlab_bringup.actions.visual_cue import VisualCue
 from sinthlab_bringup.actions.ring_state_cue import RingStateCue
 from sinthlab_bringup.actions.task_runner import make_runner
+from sinthlab_bringup.actions.still_wait import StillWait
 from sinthlab_bringup.actions.wait_action import WaitAction
 from sinthlab_bringup.actions.quiet_gate import QuietGate, record_state_wait
 from sinthlab_bringup.actions.trial_recorder import TrialRecorder
@@ -123,6 +124,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         self.control.add_validator(lambda n, v, c: self.move_park.check_live(n, v, c))
         self.control.on_reload(self._reload_live)
         self.control.on_stop_request(self._stop_now)   # Stop: end the trial, park, hold
+        self.control.settle_with(StillWait(self).start)   # the run ends only once the parked arm is still
         self._stopping = False
         self._session_live = False
         self.recorder = TrialRecorder(
@@ -137,6 +139,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         # watches the response, how the trial can end, what its sidecar records. One task block per YAML.
         self.task = make_runner(self, self.admittance, self.recorder, self.ring)
         self.control.add_validator(self.task.check_live)
+        self.control.set_reward_p_source(self.task.reward_p)   # the live view's end labels (N-Choice), operator only
         # A reward during the response (a long movement): the reward cue for REWARD_FLASH_SEC.
         self.reward_flash = WaitAction(self, duration_sec=REWARD_FLASH_SEC, on_complete=self._end_reward_flash,
                                        name="reward_flash")
@@ -282,7 +285,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if problem:
             self.control.end_run("tare_not_saved", problem,
                                  f"Calibration NOT saved: {problem} (this task needs {profile}). Restart the SmartPad "
-                                 "app with this task selected on the dashboard, then Calibrate again.")
+                                 "app with this task selected on the dashboard, then Calibrate again.", settle=True)
             return
         start = list(get_required_param(self, "move_to_start.target_joint_position"))
         rec = tare_store.make_record(
@@ -296,12 +299,12 @@ class FreeMoveOrchestratorNode(rclpyNode):
         try:
             path = tare_store.save(rec, self.recorder.run_dir)
         except OSError as exc:
-            self.control.end_run("tare_not_saved", str(exc), f"Calibration NOT saved: {exc}.")
+            self.control.end_run("tare_not_saved", str(exc), f"Calibration NOT saved: {exc}.", settle=True)
             return
         self.control.end_run("tare_saved", path.parent.name,
                              f"Calibration saved: tare {rec['tare_n']} N (steady within {rec['spread_n']:g} N), resting "
                              f"sag {rec['rest_offset_mm']} mm, under {profile} -> {path}. Every run at this start pose "
-                             "and profile uses it from now on.")
+                             "and profile uses it from now on.", settle=True)
 
     def _read_trial_end(self):
         """The live settings of the go cue's light, of the hold before the snatch and of the time-out after a
@@ -352,7 +355,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             return
         # The task draws this trial (its marks and sidecar fields) and says what the go cue shows.
         go = self.task.prepare(self.trial_count)
-        self.go.start(lambda label: self.ring.show(go.state, go.quarters, label=label),
+        self.go.start(lambda label: self.ring.show(go.state, go.quarters, label=label, accent=go.accent),
                       visual_enabled=self.ring.enabled(), preview_sec=go.preview_sec,
                       keep_lit=self._keep_lit() if go.keep_lit else False)
 

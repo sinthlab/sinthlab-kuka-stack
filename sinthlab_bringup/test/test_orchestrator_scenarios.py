@@ -56,6 +56,9 @@ CONFIGS = {
     "maze_gen": ("maze_gen", {}, EVERY),
     "forage": ("forage", {}, EVERY),
     "forage.3d": ("forage", {"free_move.rail_axis": "none"}, ("reach",)),
+    # Two zones and a three-pulse reward: the second (last) zone is found while the first zone's burst still runs.
+    # Its white ring and tone come at once and the trial ends; its pulses wait in the queue and play out at park.
+    "forage.queued": ("forage", {"forage.n_zones": 2, "reward_pulse.count": 3}, ("reach",)),
     # Trial 1 is the first fade step (the 2026-12-07 rig case): the dim cue lights on the way in, before the zone pays.
     "forage.fading": ("forage", {"warm.shrink_trials": 0}, ("reach",)),
     # Free Move and the Reach Map run until Stop as shipped (session_sec 0): here a session of 6 s.
@@ -71,6 +74,11 @@ CONFIGS = {
     "maze_gen.spring": ("maze_gen", {**SPRING, "free_move.spring.stiffness_n_per_m": 20.0,
                                      "free_move.spring.return_speed_mps": 0.05}, ("reach", "timeout")),
     "chained_reach.spring": ("chained_reach", {**SPRING, "free_move.spring.return_speed_mps": 0.05}, ("reach",)),
+    # The rails' hard end (hard_end.*), cued by the ring: one end stiffer (50 N/m here: the hand's 12 N reaches it), a
+    # reach and a wrong choice, each to whichever end the cue picks.
+    "move_horizontal.hard_end": ("move_horizontal", {"centre_out.target": "cued", "hard_end.enabled": True,
+                                                     "hard_end.stiffness_n_per_m": 50.0, "hard_end.first": "right",
+                                                     "hard_end.cue": True}, ("reach", "wrong")),
 }
 # What a trial records about how far it got, at its outcome and at a time-out.
 RESULT = {"move_free": "free_reach_result", "chained_reach": "chain_result", "maze_gen": "maze_result",
@@ -432,3 +440,38 @@ def test_pause_while_forage_rewards_drain_keeps_one_trial_loop(monkeypatch, then
         run.run_until(lambda: run.trial() >= paused_in + 2, 200)
         run.run_for(3.0)
     _check_one_trial_loop(run)
+
+
+def test_n_choice_reports_each_ends_probability_for_the_live_view(monkeypatch):
+    """Rig results 2026-12-14: the live view labels each ray's end with its reward probability. The node's status
+    carries the bandit's probabilities now (reward_p): through a trial's go, those its choice is drawn with (the
+    sidecar's n_choice.p); from the choice on, the next trial's. A task without probabilities reports none."""
+    run = Run(monkeypatch, "n_choice")
+    run.sim.hand = reach_hand("n_choice")
+    p = lambda k: {d: round(v, 3) for d, v in run.meta(k)["n_choice"]["p"].items()}   # noqa: E731
+    run.until_marked("armed", trial=1)
+    assert run.status()["reward_p"] == p(1)
+    run.run_until(lambda: run.marked("choice", 1) or run.marked("choice_unrewarded", 1), 60)
+    after = run.status()["reward_p"]
+    assert after != p(1)                            # the choice depleted its end at once
+    run.until_marked("armed", trial=2)
+    assert run.status()["reward_p"] == p(2) == after
+    other = Run(monkeypatch, "move_rails")
+    other.until_marked("armed", trial=1)
+    assert other.status()["reward_p"] is None
+
+
+def test_a_failing_reward_probability_source_never_stops_the_status(monkeypatch):
+    """Review of #114: the status reads the task's reward_p at every publish. A source that raises gives no labels
+    (reward_p null), logged once; the status, and the run, go on."""
+    run = Run(monkeypatch, "n_choice")
+    run.sim.hand = reach_hand("n_choice")
+
+    def boom():
+        raise RuntimeError("bandit broke")
+    run.node.control.set_reward_p_source(boom)
+    run.run_until(lambda: run.trial() >= 3, 200)
+    status = run.status()
+    assert status["trial"] == 3 and status["reward_p"] is None
+    warned = [m for _, level, m in run.sim.log if "reward probabilities are not shown" in m]
+    assert len(warned) == 1 and "bandit broke" in warned[0], warned

@@ -63,19 +63,23 @@ class RingStateCue:
             return None
         return tuple(vals + [0] * (4 - len(vals)))
 
-    def path_for(self, state: str, quarters: Optional[List[int]] = None, scale: float = 1.0) -> str:
+    def path_for(self, state: str, quarters: Optional[List[int]] = None, scale: float = 1.0,
+                 accent: Optional[Tuple[str, List[int]]] = None) -> str:
         """The board request for `state` (kept separate so it can be checked without a board). `quarters`
         lights those instead of ring_cue.quarters (the centre-out task's cued end); `scale` (0-1) dims the
-        state's colour (Foraging's fading warm-zone cue)."""
+        state's colour (Foraging's fading warm-zone cue); `accent` (a state, its quarters) shows those of the lit
+        quarters in that state's colour instead (Cued Reaches' hard end; a state with no colour: no accent)."""
         colour = self._colour(state) if state != "off" else None
         if colour is not None and scale < 1.0:
             colour = tuple(int(round(v * max(0.0, scale))) for v in colour)
         lit = self._quarters if quarters is None else sorted({int(q) for q in quarters if 0 <= int(q) < _QUARTERS})
         if colour is None or not any(colour) or not lit:
             return "/off"
+        other = self._colour(accent[0]) if accent and accent[0] != "off" else None
+        marked = {int(q) for q in accent[1]} if other is not None else set()
         parts: List[str] = []
         for q in range(_QUARTERS):
-            c = colour if q in lit else (0, 0, 0, 0)
+            c = (other if q in marked else colour) if q in lit else (0, 0, 0, 0)
             parts.append(",".join(str(v) for v in c))
         return "/segments?factor=4&colors=" + ".".join(parts)
 
@@ -83,15 +87,16 @@ class RingStateCue:
         return self._enabled
 
     def show(self, state: str, quarters: Optional[List[int]] = None, *, label: Optional[str] = None,
-             scale: float = 1.0) -> None:
-        """Show the state on the selected quarters until the next cue (dimmed by `scale`, 0-1)."""
+             scale: float = 1.0, accent: Optional[Tuple[str, List[int]]] = None) -> None:
+        """Show the state on the selected quarters until the next cue (dimmed by `scale`, 0-1; `accent`: see
+        path_for)."""
         self._state = state
         if not self._enabled:
             return
         try:
             sender = VisualCue.sender(self._node)
             if sender is not None:
-                path = self.path_for(state, quarters, scale)
+                path = self.path_for(state, quarters, scale, accent)
                 if label is None:
                     VisualCue.send(sender, path, f"ring_{state}")
                 elif path != "/off":

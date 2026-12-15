@@ -81,13 +81,25 @@ class Spring:
     enabled: bool = False
     stiffness: float = 0.0         # N/m: the force back toward the start per metre from it
     return_speed: float = 0.0      # m/s: the fastest the spring alone moves the apple back toward the start (0: never)
+    # On a rail only: the stiffness on the rail_min_m side and on the rail_max_m side, in place of `stiffness` (the
+    # Cued Reaches hard end, helpers/hard_end.py). None: the same both ways.
+    ends: Optional[Tuple[float, float]] = None
 
     @property
     def on(self) -> bool:
-        return self.enabled and self.stiffness > 0.0
+        return self.enabled and (self.stiffness > 0.0 or (self.ends is not None and max(self.ends) > 0.0))
+
+    def stiffness_at(self, shape: "Free", xyz: np.ndarray, centre: np.ndarray) -> float:
+        """The stiffness where xyz is: on a rail with `ends`, that side's; else `stiffness`."""
+        if self.ends is None or not isinstance(shape, Rail):
+            return self.stiffness
+        return self.ends[1] if float((np.asarray(xyz, dtype=float) - centre) @ shape.u) > 0.0 else self.ends[0]
 
     def record(self) -> dict:
-        return {"stiffness_n_per_m": self.stiffness, "return_speed_mps": self.return_speed}
+        out = {"stiffness_n_per_m": self.stiffness, "return_speed_mps": self.return_speed}
+        if self.ends is not None:
+            out["ends_n_per_m"] = [float(k) for k in self.ends]
+        return out
 
 
 def _true(v) -> bool:
@@ -318,8 +330,9 @@ class Step:
         dist, u = shape.back(eq, centre) if way is None else way[:2]
         if dist <= 0.0 or not np.any(u):
             return 0.0, np.zeros(3)
-        self.f_spring = self.spring.stiffness * dist * u
-        pull = self.spring.stiffness * dist / damping
+        k = self.spring.stiffness_at(shape, eq, centre)
+        self.f_spring = k * dist * u
+        pull = k * dist / damping
         if dt > 0.0:
             pull = min(pull, (dist if way is None else way[2]) / dt)
         return pull, u

@@ -93,6 +93,17 @@ def test_live_view_draws_the_new_shapes():
     assert not [s for s in shapes if s["kind"] == "marker"]
 
 
+def test_live_view_passes_on_each_ends_reward_probability():
+    """N-Choice: the node's status carries each end's reward probability now (reward_p); the live view hands
+    it to the page, which labels the ends with it (static/live_view.js). Nothing without a status."""
+    import live_view
+    view = live_view.LiveView(bridge=object())
+    view.update("n_choice", {}, {"trial": 2, "phase": "armed", "reward_p": {"up": 0.9, "down": 0.42}})
+    assert view.live({"trial": 2, "phase": "armed", "reward_p": {"up": 0.9, "down": 0.42}})["reward_p"] == {
+        "up": 0.9, "down": 0.42}
+    assert view.live(None)["reward_p"] is None
+
+
 def test_n_choice_picks_its_number_of_choices_in_the_task_settings():
     """Rig results 2026-12-07, follow-up 4: N-Choice's number of choices is a drop-down among its Task settings, not
     seven tabs. It stays its paradigm (run names, history); every other task keeps its tabs."""

@@ -1,5 +1,6 @@
 """The reward tone starts with the reward's pulse (helpers/experiment_control.py, "The reward tone goes with the
-pulse"): queued just before each reward's first pulse is commanded, in the same locked step, in every task.
+pulse"): queued just before each reward's first pulse is commanded, in the same locked step, in every task. The
+exception is a reward a sequenced queue delays (a Foraging zone): its tone comes when it is earned.
 
 Zach, 2026-12-04, after Cued Reaches: the valve clicked, then the tone came. The tone was started after the
 outcome's mark (which sent the pulse), its sidecar write, trial_end's mark and sidecar write and the monitors
@@ -160,9 +161,9 @@ def test_an_n_choice_paid_choice_starts_the_tone_with_its_pulse(monkeypatch):
     node2.wrong_cue.start.assert_called_once()
 
 
-def test_forage_zones_each_get_their_tone_when_their_pulse_goes(monkeypatch):
-    """Two zones found close together: the second zone's pulse waits for the first reward (sequenced), and its
-    tone waits with it, instead of sounding at the zone while the valve is still busy with the first."""
+def test_a_queued_forage_zone_gets_its_tone_at_once_and_its_pulse_later(monkeypatch):
+    """Two zones found close together: the second zone's pulse waits for the first reward (sequenced), but its
+    tone sounds at the zone, with its white ring; the valve catches up (Zach, 2026-12-14, after the rig)."""
     timers = rb.Timers(monkeypatch)
     node, arm, ring, mon, marks, clock = tf.monitor(monkeypatch, **{"forage.n_zones": 2,
                                                                    "forage.zone_radius_m": 0.02})
@@ -179,10 +180,11 @@ def test_forage_zones_each_get_their_tone_when_their_pulse_goes(monkeypatch):
     assert tl.names() == ["tone", "pulse"]                 # zone 0: at once, together
     arm.pos = z1.copy()
     tf.tick(node)
-    assert ("zone", 1) in marks and tl.names() == ["tone", "pulse"]   # zone 1: queued behind zone 0's reward
-    assert [t.delay for t in timers.made] == pytest.approx([0.42], abs=0.01)
+    assert ("zone", 1) in marks and tl.names() == ["tone", "pulse", "tone"]   # zone 1: its tone now ...
+    assert ring.state() == "reward"                                            # ... with its white ring
+    assert [t.delay for t in timers.made] == pytest.approx([0.42], abs=0.01)   # its pulse behind zone 0's
     timers.fire()
-    assert tl.names() == ["tone", "pulse", "tone", "pulse"]
+    assert tl.names() == ["tone", "pulse", "tone", "pulse"]                    # one tone each, no second one
     assert tl.items[-1][2] == "reward on zone"
 
 
@@ -208,16 +210,17 @@ def test_after_stop_no_reward_and_no_tone():
     assert not c.pays("reach") and c.on_event("reach", "left") is None and tl.names() == []
 
 
-def test_stop_cancels_a_delayed_reward_and_its_tone(monkeypatch):
-    """A second zone queued behind the first: Stop before its pulse goes cancels the pulse and the tone with it."""
+def test_stop_cancels_a_delayed_reward_whose_tone_has_played(monkeypatch):
+    """A second zone queued behind the first: its tone plays when it is earned, and Stop before its pulse goes
+    cancels the pulse (the tone cannot be taken back)."""
     timers = rb.Timers(monkeypatch)
     c, tone, tl = wired((4, 500, 1, 300), ("zone",), sequence=True)
     c.on_event("zone", 0)
     c.on_event("zone", 1)
-    assert tl.names() == ["tone", "pulse"] and len(timers.made) == 1
+    assert tl.names() == ["tone", "pulse", "tone"] and len(timers.made) == 1
     c._cancel_rewards("STOP")
     timers.fire(cancelled=True)                            # a timer that lost the race to Stop
-    assert tl.names() == ["tone", "pulse"]
+    assert tl.names() == ["tone", "pulse", "tone"]         # no pulse for the second zone
 
 
 def test_a_failing_tone_never_holds_back_the_pulse():

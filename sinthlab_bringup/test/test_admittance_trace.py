@@ -66,6 +66,8 @@ CONFIGS.update({
     "n_choice_spring_return": ("n_choice", RETURN, None),
     "maze_gen_spring_return": ("maze_gen", RETURN, None),
     "chain_felt_spring": ("chained_reach", SPRING, CONFIGS["chain_felt"][2]),
+    # Cued Reaches' hard end (hard_end.*): the right (rail_max_m) side 150 N/m, the left the elastic's own (off: none).
+    "move_horizontal_hard_end": ("move_horizontal", {}, lambda adm: adm.set_spring_ends((0.0, 150.0))),
 })
 
 
