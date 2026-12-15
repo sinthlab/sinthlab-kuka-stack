@@ -1,6 +1,6 @@
 """The generated maze (helpers/maze_gen.py): push the apple along felt rails to the goal, a new maze each day, one
 reward at the goal. On the free-move node, from the maze start."""
-from sinthlab_bringup.helpers.tasks.base import Average, Fraction, TaskSpec, Total, scored, yes
+from sinthlab_bringup.helpers.tasks.base import Average, ELASTIC, Fraction, TaskSpec, Total, scored, yes
 
 
 def _check(values, subject):
@@ -13,7 +13,7 @@ TASKS = [
         key="maze_gen", label="Maze", group="routes", docs="maze",
         summary="Push the apple along felt rails to the goal. A new maze each day, one reward.",
         task_settings=("maze.turns", "maze.forks", "maze.corner_radius_m", "maze.junction_room", "maze.seed",
-                       "maze.cell_m", "maze.branch_cells", "maze.end_tol_m"),
+                       "maze.cell_m", "maze.branch_cells", "maze.end_tol_m") + ELASTIC,
         # The layout (helpers/maze_gen.LAYOUT) and the goal tolerance are live: a change that cannot make a maze is
         # refused with the reason (actions/maze_monitor.py). The area (maze.left_m / right_m / depth_m) is per-run:
         # the arm's posture is checked over it at start-up.
