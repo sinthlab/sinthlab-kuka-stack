@@ -19,11 +19,11 @@ CARD = Card("cued_reach", "Cued Reaches", "One reach per trial: along a rail, or
 
 # The centre-out goal (centre_out.target). It is live, so these tabs also switch it during a run, from the next trial:
 # restricted cued (the cue's direction only) -> cued, can correct (both directions open; the wrong end does nothing,
-# he goes on to the cued end) -> cued, one choice (the wrong end ends the trial and parks at once) -> either end.
+# he goes on to the cued end) -> cued, one choice (the wrong end ends the trial, no reward) -> either end.
 _CENTRE_OUT = (("either", "Either end"), ("restricted", "Restricted cued"), ("retry", "Cued, can correct"),
                ("cued", "Cued, one choice"))
-_CUED_TASK = ("centre_out.max_repeats", "centre_out.end_tol_m", "centre_out.wrong_timeout_sec",
-              "ring_cue.off_at", "force_release.snatch_after_sec") + ELASTIC
+_CUED_TASK = ("centre_out.max_repeats", "centre_out.end_tol_m", "wrong_timeout_sec",
+              "force_release.snatch_after_sec") + ELASTIC
 
 
 def _free_check(values, subject):
@@ -79,7 +79,7 @@ TASKS = [
                        "perturb.probability", "perturb.jump_m", "perturb.jump_angles_deg",
                        "perturb.jump_delay_min_sec", "perturb.jump_delay_max_sec", "perturb.bump_force_n",
                        "perturb.bump_sec", "perturb.bump_angles_deg", "perturb.bump_at_m", "perturb.bump_depth_force_n",
-                       "perturb.bump_depth_rules", "ring_cue.off_at", "force_release.snatch_after_sec") + ELASTIC,
+                       "perturb.bump_depth_rules", "force_release.snatch_after_sec") + ELASTIC,
         # The cue, the reach, the perturbations and the grip are all live (actions/free_reach.py checks every change
         # against the box); rail_axis and the box are per-run.
         live=("free_reach.*", "perturb.*", "grip.*"),
@@ -112,7 +112,6 @@ OWNS = ("centre_out.*", "rails.*", "free_reach.*", "perturb.*", "grip.*")
 LABELS = {
     "centre_out.max_repeats": "Max repeats at the same end",
     "centre_out.end_tol_m": "End tolerance [m]",
-    "centre_out.wrong_timeout_sec": "Time-out after a wrong choice [s]",
     "centre_out.free_reach_m": "No-rail choice distance [m]",
     "centre_out.target": "Goal end (tab)",
     "rails.axis": "Rail",
@@ -148,7 +147,6 @@ LIMITS = {
     "centre_out.free_reach_m": (0.03, 0.2),
     # Cued: at most this many trials in a row to the same end (0 = no cap).
     "centre_out.max_repeats": (0, 20),
-    "centre_out.wrong_timeout_sec": (0.0, 60.0),
     # The switchable rails' ends, from the start (the vertical one is limited upward by reach).
     "rails.left_m": (0.02, 0.30),
     "rails.right_m": (0.02, 0.30),
@@ -181,7 +179,6 @@ CHOICES = {
     # helpers/reach_targets.modes_for: either | cued | an end's name. The node refuses an end its rail
     # does not have (left / right on the vertical rail, down / up on the horizontal one).
     "centre_out.target": ["either", "restricted", "retry", "cued", "rule"],   # helpers/reach_targets.modes_for
-    "centre_out.quarter_*": ["0", "1", "2", "3"],             # the ring's quarters
     "free_reach.cue": ["either", "cued"],                     # helpers/free_reach.CUES
     "perturb.kind": ["none", "jump", "bump"],                 # helpers/free_reach.PERTURBS
 }
@@ -193,7 +190,6 @@ STEPS = {
 PARADIGM_ONLY = {
     # The rails, whose tab is centre_out.target.
     "centre_out.max_repeats": ("cued", "retry", "restricted"),
-    "centre_out.wrong_timeout_sec": ("cued",),
     # The Color Rule, whose tab is Rail / No rail (free_move.rail_axis).
     "centre_out.free_reach_m": ("frontal",),
     "centre_out.end_tol_m": ("y", "x", "z", "either", "cued", "retry", "restricted"),
