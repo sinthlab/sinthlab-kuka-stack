@@ -166,6 +166,7 @@ CAUTION: Dict[str, str] = {
 LABELS: Dict[str, str] = {
     "session_sec": "Session length [s]",
     "response_timeout_sec": "Time to respond [s]",
+    "wrong_timeout_sec": "Time-out after a wrong choice [s]",
     "quiet_window_sec": "Quiet window [s]",
     "quiet_ramp.enabled": "Quiet window staircase",
     "quiet_ramp.step_sec": "Staircase: step up [s]",
@@ -177,6 +178,9 @@ LABELS: Dict[str, str] = {
     "ring_cue.off_at": "Go cue light goes out at",
     "force_release.snatch_after_sec": "Snatch after the outcome cue [s]",
     "free_move.tare_tol_n": "Tare check: hand on the apple above [N]",
+    "free_move.spring.enabled": "Elastic: harder farther from the start",
+    "free_move.spring.stiffness_n_per_m": "Elastic stiffness [N/m]",
+    "free_move.spring.return_speed_mps": "Elastic return speed [m/s]",
     "quiet_gate.flashes": "Early-touch flashes",
     # The card's tabs (paradigms): named in lists such as today's edits.
     "paradigm": "Paradigm (tab)",

@@ -108,6 +108,7 @@ async function loadParams(key, force = false) {
   S.renderSig = ""; renderParams();
   if (key === S.selected) renderChecklist();
 }
+const START_POSE_KEY = "move_to_start.target_joint_position";   // experiments.START_POSE
 // "waiting": this task's Start waits for Use on the SmartPad (server.py check_not_waiting): every setting is locked.
 function paramMode() { return isRunningSelected() ? "running" : S.app?.pending_start?.key === S.selected ? "waiting" : "idle"; }
 const WAITING_HELP = "This task's Start is waiting for Use on the SmartPad: its settings are locked until it starts. Cancel start to change them.";
@@ -122,7 +123,9 @@ function renderParams(force = false) {
   const view = !layered ? "all" : S.pview === "monkey" && !profiled ? "task" : S.pview;
   const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, data.params.map((p) => [p.value, p.edited, p.saved_live])]);
   if (!force && sig === S.renderSig) return;
-  if (!force && $("#params").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") {
+  // A switch has no text to lose: draw at once (it may show or hide a row) and give it the focus back.
+  const onSwitch = document.activeElement?.closest?.("#params .switch") ? document.activeElement.getAttribute("aria-label") : null;
+  if (!force && !onSwitch && $("#params").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") {
     S.renderDeferred = true; return;           // do not yank an input out from under the cursor
   }
   S.renderSig = sig; S.renderDeferred = false;
@@ -130,10 +133,14 @@ function renderParams(force = false) {
   // Hide the paradigm itself (the card's tabs choose it) and parameters of another paradigm -- while a
   // live paradigm switch waits, those of the paradigm coming next, so they can be set before it starts.
   const para = paradigmOf(S.selected, true);
+  // On the Task view, also those of a switch that is off (shown_when), by its value waiting for the next trial if any.
+  const valueOf = (name) => (pending && name in pending ? pending : liveVals && name in liveVals ? liveVals : null)?.[name]
+    ?? data.params.find((p) => p.name === name)?.value;
+  const switchedOff = (p) => !!p.shown_when && !valueOf(p.shown_when);
   const shown = data.params.filter((p) => !p.hidden && (!p.paradigm_only || p.paradigm_only.includes(para)));
   const counts = { live: 0, run: 0, task: 0, profile: 0 };
   const isReward = (p) => layered && REWARD_ROWS.includes(p.name);   // the pulses (and gap) on every Task view
-  shown.forEach((p) => { counts[p.tier]++; if (p.layer !== "other") counts[p.layer]++; if (isReward(p)) counts.task++; });
+  shown.forEach((p) => { counts[p.tier]++; if (p.layer !== "other" && !switchedOff(p)) counts[p.layer]++; if (isReward(p)) counts.task++; });
   $("#n-live").textContent = counts.live; $("#n-run").textContent = counts.run;
   $("#n-task").textContent = layered ? counts.task : ""; $("#n-monkey").textContent = profiled ? counts.profile : "";
   $("#n-fixed").textContent = data.fixed.reduce((n, sec) => n + sec.rows.length, 0);
@@ -152,7 +159,7 @@ function renderParams(force = false) {
   renderProfileBar(view, layered);
 
   const f = S.paramFilter.toLowerCase();
-  const inView = (p) => view === "all" ? p.tier === S.tab : view === "task" ? p.layer === "task" || isReward(p) : p.layer === "profile";
+  const inView = (p) => view === "all" ? p.tier === S.tab : view === "task" ? (p.layer === "task" && !switchedOff(p)) || isReward(p) : p.layer === "profile";
   const rows = shown.filter((p) => inView(p) && (!f || p.name.toLowerCase().includes(f) || (p.help || "").toLowerCase().includes(f)));
   const root = $("#params"); root.innerHTML = ""; TIPS.clear(); hideTip();
   S.curView = view; root.classList.toggle("compact", view !== "all");
@@ -198,6 +205,15 @@ function renderParams(force = false) {
       for (const p of ps) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
       root.appendChild(box);
     }
+    // The start height on the Task view, for the tasks with a start pose and a floor; per-run, so not while
+    // this task runs or its Start waits for Use (the server refuses it then too).
+    const hasStart = data.params.some((p) => p.name === START_POSE_KEY);
+    if (view === "task" && hasStart && mode === "idle" && (!f || "start height".includes(f))) {
+      const box = document.createElement("div"); box.className = "group";
+      box.innerHTML = `<h3 class="section">Start pose</h3>`;
+      box.appendChild(startHeightParam());
+      root.appendChild(box);
+    }
   }
   if (view === "all" && S.tab === "fixed") {
     for (const sec of data.fixed) {
@@ -211,6 +227,7 @@ function renderParams(force = false) {
     }
   }
   if (!root.children.length) root.innerHTML = `<p class="muted">${view === "task" && !f ? "This task has no additional settings in this view." : `No settings${f ? " match the filter" : ""}.`}</p>`;
+  if (onSwitch) root.querySelector(`.switch [aria-label="${CSS.escape(onSwitch)}"]`)?.focus({ preventScroll: true });
 }
 
 // A refused edit: draw the settings again at once, so the field shows the value in force, not the refused one. The
@@ -312,12 +329,14 @@ function paramRow(p, mode, liveVals, pending, groups = {}) {
     const h = document.createElement("div"); h.className = "help linked";
     h.textContent = `🔗 This edit also updates ${p.linked.join(", ")}`; row.appendChild(h);
   }
-  if (p.name === "move_to_start.target_joint_position" && !locked && !isLiveRunning) row.appendChild(startHeightRow());
+  if (p.name === START_POSE_KEY && !locked && !isLiveRunning) row.appendChild(startHeightRow());
   return row;
 }
 
 // The start pose from a height above the ground: the floor's reference point (apple bottom or base edge)
 // is put there by moving the end effector straight up or down from the current start (kinematics.py).
+// Under All settings it sits below move_to_start.target_joint_position; the Task view has it as a row of its
+// own (startHeightParam), so it can be found without All settings and the filter (rig results follow-up 12).
 function startHeightRow() {
   const sh = (S.params[S.selected] || {}).start_height || {};
   const box = document.createElement("div"); box.className = "help start-height";
@@ -327,11 +346,34 @@ function startHeightRow() {
     `value="${sh.height_m}"> m above the ground <button>Solve</button> ` +
     `<span class="default">now ${sh.height_m.toFixed(3)} m · floor ${Number(sh.floor_m).toFixed(3)} m</span>`;
   const inp = box.querySelector("input");
-  box.querySelector("button").onclick = async () => {
-    const r = await act(() => api(`/api/start_height/${S.selected}`, { height_m: Number(inp.value) }), "Start pose updated");
-    if (r) await loadParams(S.selected, true);
-  };
+  box.querySelector("button").onclick = () => solveStartHeight(inp.value);
   return box;
+}
+
+function startHeightParam() {
+  const sh = (S.params[S.selected] || {}).start_height || {};
+  const ref = (sh.reference || "apple_bottom").replace("_", " ");
+  const row = document.createElement("div"); row.className = "param";
+  const tip = `<div class="tip-name">Start height</div><div class="tip-desc">The height of the ${esc(ref)} above the ground at the ` +
+    `start pose. Solve moves the start straight up or down to put it there: a per-run edit of ${esc(START_POSE_KEY)}, ` +
+    `which All settings shows.</div>`;
+  row.innerHTML = `<div class="name" tabindex="0" data-tip="${tipId(tip)}">Start height [m]</div>`;
+  const ctl = document.createElement("div"); ctl.className = "ctl";
+  if (!sh.available) ctl.innerHTML = `<span class="default">${esc(sh.reason || "unavailable")}</span>`;
+  else {
+    ctl.innerHTML = `<input type="number" step="0.005" min="${sh.floor_m}" value="${sh.height_m}" aria-label="Start height">` +
+      `<button class="btn small">Solve</button><span class="default">floor ${Number(sh.floor_m).toFixed(3)}</span>`;
+    const inp = ctl.querySelector("input");
+    ctl.querySelector("button").onclick = () => solveStartHeight(inp.value);
+    inp.onkeydown = (e) => { if (e.key === "Enter") solveStartHeight(inp.value); };
+  }
+  row.appendChild(ctl);
+  return row;
+}
+
+async function solveStartHeight(value) {
+  const r = await act(() => api(`/api/start_height/${S.selected}`, { height_m: Number(value) }), "Start pose updated");
+  if (r) await loadParams(S.selected, true);
 }
 
 function buildControl(ctl, p, value, commit, disabled) {
@@ -342,6 +384,18 @@ function buildControl(ctl, p, value, commit, disabled) {
     ctl.appendChild(lab);
     const t = document.createElement("span"); t.className = "default"; t.textContent = value ? "on" : "off"; ctl.appendChild(t);
     return;
+  }
+  if (p.choices && Array.isArray(value)) {        // a list of some of the choices (chain.first): a check box each
+    const on = new Set(value.map(String));
+    const box = document.createElement("span"); box.className = "checks";
+    box.innerHTML = p.choices.map((c) => `<label class="check"><input type="checkbox" value="${esc(c)}" ${on.has(c) ? "checked" : ""} ` +
+      `${disabled ? "disabled" : ""} aria-label="${esc(p.name)} ${esc(c)}">${esc(c)}</label>`).join("");
+    box.onchange = (e) => {
+      const picked = [...box.querySelectorAll("input:checked")].map((i) => i.value);
+      if (!picked.length) { e.target.checked = true; toast(`${p.label || p.name}: keep at least one`, "err"); return; }
+      commit(picked);
+    };
+    ctl.appendChild(box); return;
   }
   if (p.choices) {
     const sel = document.createElement("select"); sel.disabled = disabled; sel.setAttribute("aria-label", p.name);

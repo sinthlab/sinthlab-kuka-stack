@@ -90,12 +90,15 @@
 
     # THE WARM-ZONE CUE (live): the ring lights in ring_cue.colours.warm while his hand is within the warm radius of
     # a zone he has not emptied this trial. schedule: over the first shrink_trials trials the warm radius shrinks
-    # from start_factor x the zone radius to the zone radius; over the next fade_trials its brightness falls to 0;
-    # then it is off. always = start_factor, full brightness, every trial (the training version). off = never.
+    # from start_factor x the zone radius to fade_factor x the zone radius; over the next fade_trials it holds that
+    # radius while its brightness falls to 0; then it is off. fade_factor above 1 keeps the fading cue visible: at the
+    # zone radius it would light only with the hand already in the zone, which pays at once with dwell 0.
+    # always = start_factor, full brightness, every trial (the training version). off = never.
     warm:  # the warm-zone cue
       mode: "schedule"  # schedule | always | off
       start_factor: 2.5  # the warm radius at first, as a multiple of the zone radius (>= 1)
-      shrink_trials: 5  # trials over which the warm radius shrinks to the zone radius
+      shrink_trials: 5  # trials over which the warm radius shrinks from start_factor to fade_factor
+      fade_factor: 1.5  # the warm radius while the cue fades, as a multiple of the zone radius (1 to start_factor); the last shrink trial ends at it
       fade_trials: 5  # then trials over which the cue's brightness falls to off
 
     # PROBE TRIALS (live): no cue and no rewards; forage.probe_sec long (`probe_end`): where he searches from memory.
@@ -185,6 +188,14 @@
       tare_max_n: 10.0  # a resting force above this means someone touched it: keep the previous tare [N]
       tare_tol_n: 2.0  # a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N]
       leash_m: 0.03  # the equilibrium never runs more than this ahead of the arm (force <= K * leash) [m]
+      # THE ELASTIC: a virtual spring toward the trial's start, Apple Pluck's spring pull on the admittance:
+      # v = (F - k x) / damping, x measured along the rail, in the plane or the box, or along the maze's path.
+      # Holding the apple x from the start takes k x. It only resists: it moves the apple back toward the start
+      # by itself at most return_speed_mps, never past it, and does nothing before the go or after the outcome.
+      spring:  # the elastic: the apple is harder to move the farther it is from the start (actions/admittance_move.py)
+        enabled: false  # true = a spring pulls the apple back toward the trial's start (live, from the next trial)
+        stiffness_n_per_m: 100.0  # how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N
+        return_speed_mps: 0.0  # with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go
       smartpad_stiffness_n_per_m: 1000.0  # X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m]
       rail_axis: "frontal"  # the card's tabs: frontal = the plane facing him | none = 3-D. Per-run
       # THE BOX: the equilibrium stays inside it -- a soft wall, like the floor. ITS ORIGIN IS THE START POSITION:

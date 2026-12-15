@@ -69,6 +69,9 @@ LIMITS: Dict[str, Tuple[float, float]] = _merged("LIMITS")
 CHOICES: Dict[str, List[str]] = _merged("CHOICES")
 STEPS: Dict[str, float] = _merged("STEPS")
 PARADIGM_ONLY: Dict[str, Tuple[str, ...]] = _merged("PARADIGM_ONLY")
+# The time-out after a wrong choice (wrong_timeout_sec) is every choice task's: shown under the tabs where he can be
+# wrong (Cued Reaches and Free: cued; Chained Reaches: Felt T one choice, Free; the Colour Rule; N-Choice).
+PARADIGM_ONLY["wrong_timeout_sec"] = ("cued", "felt_t", "free", "y", "frontal", "2", "3", "4", "5", "6", "7", "8")
 
 
 def problems() -> List[str]:

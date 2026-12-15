@@ -174,6 +174,14 @@
       tare_max_n: 10.0  # a resting force above this means someone touched it: keep the previous tare [N]
       tare_tol_n: 2.0  # a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N]
       leash_m: 0.03  # the equilibrium never runs more than this ahead of the arm (force <= K * leash) [m]
+      # THE ELASTIC: a virtual spring toward the trial's start, Apple Pluck's spring pull on the admittance:
+      # v = (F - k x) / damping, x measured along the rail, in the plane or the box, or along the maze's path.
+      # Holding the apple x from the start takes k x. It only resists: it moves the apple back toward the start
+      # by itself at most return_speed_mps, never past it, and does nothing before the go or after the outcome.
+      spring:  # the elastic: the apple is harder to move the farther it is from the start (actions/admittance_move.py)
+        enabled: false  # true = a spring pulls the apple back toward the trial's start (live, from the next trial)
+        stiffness_n_per_m: 100.0  # how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N
+        return_speed_mps: 0.0  # with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go
       smartpad_stiffness_n_per_m: 1000.0  # X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m]
       rail_axis: "chain"  # chain = held to the plane facing the monkey, in the box, and in the felt modes to each trial's L or T rail. Per-run
       # THE BOX: the equilibrium stays inside it -- a soft wall, like the floor. ITS ORIGIN IS THE START POSITION:
@@ -225,6 +233,7 @@
     # ---- cues (live) ----
     quiet_window_sec: 0.5  # the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum
     response_timeout_sec: 30.0  # longest time from the go to the goal, both legs [s]; shorten over training
+    wrong_timeout_sec: 0.0  # a wrong choice (no reward: a wrong end or direction, an unpaid choice) holds and snatches like any outcome, then waits this long at park before the next trial; the same in every choice task [s]
     audio_cue:  # Enable audio cues
       enabled: true  # Enable audio cues
     audio_cue_play:  # the go tone: the same in every task (helpers/standard_cues.py, checked by CI)
@@ -267,7 +276,12 @@
     # ring white (the reward cue, the same in every task) until the arm leaves for park.
     ring_cue:  # which quarters light, and in what colour
       off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
-      quarters: [0, 1, 2, 3]  # unused here: the trial's cue sets the quarters (0 up, 1 right, 2 down, 3 left)
+      quarters: [0, 1, 2, 3]  # unused here: the trial's cue sets the quarters (quarter_of, below)
+      quarter_of:  # the ring quarter (0-3) each direction lights, the same in every task that cues one (helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring")
+        up: 0  # the quarter facing up (+Z) at the start pose
+        right: 1  # the quarter facing right (+Y)
+        down: 2  # the quarter facing down (-Z)
+        left: 3  # the quarter facing left (-Y)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # both cues -- green
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

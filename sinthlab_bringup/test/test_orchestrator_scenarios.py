@@ -28,6 +28,7 @@ DIRS = {"right": np.array([0.0, 1.0, 0.0]), "left": np.array([0.0, -1.0, 0.0]),
         "up": np.array([0.0, 0.0, 1.0]), "down": np.array([0.0, 0.0, -1.0])}
 FAR = 0.3               # a reach aims this far: past every rail's end, so the hand pushes until the outcome
 EVERY = ("reach", "timeout", "early_touch", "safety", "stop", "pause")
+SPRING = {"free_move.spring.enabled": True, "free_move.spring.stiffness_n_per_m": 50.0}
 
 # config -> (task, parameter overrides, scenarios). The first config of a task is its YAML as shipped (its first
 # tab); the others are its other tabs, run for a reach and, where he can be wrong, a wrong choice.
@@ -35,6 +36,9 @@ CONFIGS = {
     "move_horizontal": ("move_horizontal", {}, EVERY),
     "move_horizontal.cued": ("move_horizontal", {"centre_out.target": "cued"}, ("reach", "wrong")),
     "move_horizontal.retry": ("move_horizontal", {"centre_out.target": "retry"}, ("reach", "wrong")),
+    # A wrong choice holds and snatches like any outcome, then waits wrong_timeout_sec at park (here 3 s).
+    "move_horizontal.wrong_timeout": ("move_horizontal", {"centre_out.target": "cued", "wrong_timeout_sec": 3.0},
+                                      ("wrong",)),
     "move_horizontal.restricted": ("move_horizontal", {"centre_out.target": "restricted"}, ("reach",)),
     "move_vertical": ("move_vertical", {}, EVERY),
     "move_rails": ("move_rails", {}, EVERY),
@@ -48,17 +52,33 @@ CONFIGS = {
     "chained_reach.free": ("chained_reach", {"chain.mode": "free"}, ("reach",)),
     "n_choice": ("n_choice", {}, EVERY),
     "n_choice.4": ("n_choice", {"free_move.ray_layout": "4"}, ("reach",)),
+    "n_choice.4_rotated": ("n_choice", {"free_move.ray_layout": "4", "free_move.ray_rotated": True}, ("reach",)),
     "maze_gen": ("maze_gen", {}, EVERY),
     "forage": ("forage", {}, EVERY),
     "forage.3d": ("forage", {"free_move.rail_axis": "none"}, ("reach",)),
     # Two zones and a three-pulse reward: the second (last) zone is found while the first zone's burst still runs.
     # Its white ring and tone come at once and the trial ends; its pulses wait in the queue and play out at park.
     "forage.queued": ("forage", {"forage.n_zones": 2, "reward_pulse.count": 3}, ("reach",)),
+    # Trial 1 is the first fade step (the 2026-12-07 rig case): the dim cue lights on the way in, before the zone pays.
+    "forage.fading": ("forage", {"warm.shrink_trials": 0}, ("reach",)),
     # Free Move and the Reach Map run until Stop as shipped (session_sec 0): here a session of 6 s.
     "free_move": ("free_move", {"session_sec": 6.0}, EVERY),
     "free_move.each_move": ("free_move", {"session_sec": 6.0, "long_move.reward": "each_move"}, ("reach",)),
     "reach_map": ("reach_map", {"session_sec": 6.0}, EVERY),
     "reach_map.new_best": ("reach_map", {"session_sec": 6.0, "long_move.reward": "new_best"}, ("reach",)),
+    # The elastic (free_move.spring.*), off in every config above: a reach against it, its record in the sidecar, and
+    # the outcome's hold, Stop and the time-out with a spring that would bring the apple back. Soft springs: the
+    # simulated hand pulls at most 12 N (orchestrator_harness.HAND_MAX_N), along the rail only on the cued tab (the
+    # either-end hand pulls diagonally), and about 8 N along the maze (2 cm ahead on its 400 N/m spring).
+    "move_horizontal.spring": ("move_horizontal", {**SPRING, "centre_out.target": "cued"}, ("reach", "stop")),
+    "maze_gen.spring": ("maze_gen", {**SPRING, "free_move.spring.stiffness_n_per_m": 20.0,
+                                     "free_move.spring.return_speed_mps": 0.05}, ("reach", "timeout")),
+    "chained_reach.spring": ("chained_reach", {**SPRING, "free_move.spring.return_speed_mps": 0.05}, ("reach",)),
+    # The rails' hard end (hard_end.*), cued by the ring: one end stiffer (50 N/m here: the hand's 12 N reaches it), a
+    # reach and a wrong choice, each to whichever end the cue picks.
+    "move_horizontal.hard_end": ("move_horizontal", {"centre_out.target": "cued", "hard_end.enabled": True,
+                                                     "hard_end.stiffness_n_per_m": 50.0, "hard_end.first": "right",
+                                                     "hard_end.cue": True}, ("reach", "wrong")),
 }
 # What a trial records about how far it got, at its outcome and at a time-out.
 RESULT = {"move_free": "free_reach_result", "chained_reach": "chain_result", "maze_gen": "maze_result",
@@ -85,7 +105,8 @@ def reach_hand(task):
         def ray(run):
             if not responding(run):
                 return None
-            deg = rail_shapes.layout_degs(run.node.get_parameter("free_move.ray_layout").value)[0]
+            get = lambda name: run.node.get_parameter(name).value   # noqa: E731
+            deg = rail_shapes.layout_degs(get("free_move.ray_layout"), get("free_move.ray_rotated"))[0]
             return rail_shapes.frontal_dir(deg) * FAR
         return ray
     if task == "chained_reach":

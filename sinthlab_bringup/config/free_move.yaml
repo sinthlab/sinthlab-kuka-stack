@@ -176,6 +176,14 @@
       tare_max_n: 10.0  # a resting force above this means someone touched it: keep the previous tare [N]
       tare_tol_n: 2.0  # a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N]
       leash_m: 0.03  # the equilibrium never runs more than this ahead of the arm (force <= K * leash) [m]
+      # THE ELASTIC: a virtual spring toward the trial's start, Apple Pluck's spring pull on the admittance:
+      # v = (F - k x) / damping, x measured along the rail, in the plane or the box, or along the maze's path.
+      # Holding the apple x from the start takes k x. It only resists: it moves the apple back toward the start
+      # by itself at most return_speed_mps, never past it, and does nothing before the go or after the outcome.
+      spring:  # the elastic: the apple is harder to move the farther it is from the start (actions/admittance_move.py)
+        enabled: false  # true = a spring pulls the apple back toward the trial's start (live, from the next trial)
+        stiffness_n_per_m: 100.0  # how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N
+        return_speed_mps: 0.0  # with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go
       smartpad_stiffness_n_per_m: 1000.0  # X stiffness of the required six-axis SmartPad profile; 0 disables the check [N/m]
       rail_axis: none  # none = free in every direction; x | y | z = only along that base axis through the start (Move Vertical / Horizontal)
       # THE BOX: the equilibrium stays inside it -- a soft wall, like the floor. ITS ORIGIN IS THE START POSITION (the end effector at the start pose):
@@ -260,10 +268,10 @@
       trigger: "serial"  # serial (the RS-422 link) or wifi (the board's access point)
       serial_port: "/dev/ttyUSB0"  # the StarTech adapter's port in WSL (serial trigger only)
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
-    # The ring flashes GREEN for the go cue (about 0.3 s, before the go tone) and, with off_at go (as set here), is dark
-    # from the go tone on, so it is dark while the arm moves. A reward lights the whole ring white (the reward cue, the same in every task).
+    # The ring lights GREEN for the go cue and, with off_at move (as in every task but Foraging), stays lit until the arm
+    # has moved 1 cm, then goes dark. A reward lights the whole ring white (the reward cue, the same in every task).
     ring_cue:  # which quarters light, and in what colour
-      off_at: "go"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
+      off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
       quarters: [0, 1, 2, 3]  # all four quarters (ring quarters 0-3 = pixels 0-14, 15-29, 30-44, 45-59)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # free to move -- green

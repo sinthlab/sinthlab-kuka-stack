@@ -200,6 +200,9 @@ def test_n_choice_columns_and_session(tmp_path):
     row = ot.trial_row(metas[1])
     assert (row["choice"], row["rewarded"], row["p_chosen"], row["chose_best"], row["success"]) == ("right", 0, 0.66, 0, 1)
     assert row["p_values"].startswith("right=0.66; up=0.9")
+    assert row["rotated"] == ""                                     # not recorded (an older run)
+    assert ot.trial_row({**metas[1], "params": {"free_move.ray_rotated": True}})["rotated"] == 1
+    assert ot.trial_row({**metas[1], "params": {"free_move.ray_rotated": False}})["rotated"] == 0
     run = tmp_path / "expt_n"
     run.mkdir()
     for m in metas:
@@ -221,6 +224,8 @@ def test_card_config_and_registry():
     assert e.paradigm_param == "free_move.ray_layout"
     assert [k for k, _ in e.paradigms] == ["2", "3", "4", "5", "6", "7", "8"]
     assert not live_params.is_live("n_choice", "free_move.ray_layout")      # per session
+    assert not live_params.is_live("n_choice", "free_move.ray_rotated")     # the orientation: per session too (Zach)
+    assert d["free_move"]["ray_rotated"] is False
     assert live_params.is_live("n_choice", "n_choice.deplete")
     assert not live_params.is_live("n_choice", "free_move.ray_length_m")     # the asterisk is per-run
     assert live_params.check_value("n_choice.start", "random") is None

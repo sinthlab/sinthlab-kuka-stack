@@ -103,6 +103,10 @@ class LiveView:
         merged = dict(params)
         if status and isinstance(status.get("live"), dict):
             merged.update(status["live"])
+        info = status.get("info") if status else None
+        hard = info.get("hard_end") if isinstance(info, dict) else None
+        if isinstance(hard, dict) and hard.get("end"):
+            merged["_hard_end"] = hard["end"]              # Cued Reaches' hard end this trial (its block)
         changed = key != self._key or merged != self._params
         if key != self._key:
             self._anchor, self._trial, self._armed_trial = None, None, None
@@ -200,9 +204,11 @@ def _rail(p, a, add) -> None:
     if p.get("centre_out.enabled"):
         tol = float(p.get("centre_out.end_tol_m", 0.02))
         names = END_NAMES.get(axis, ("min", "max"))
+        hard = p.get("_hard_end")                          # the hard end this trial (hard_end.*), for the operator
         for name, x in zip(names, (lo, hi)):
+            how = "" if hard not in names else ": hard" if name == hard else ": easy"
             add({"kind": "marker", "p": (a + u * x).tolist(), "r": tol, "role": "end", "id": f"end:{name}",
-                 "label": f"{name} end"})
+                 "label": f"{name} end{how}"})
 
 
 def _free(p, a, add) -> None:
@@ -228,7 +234,7 @@ def _rule(p, a, add) -> None:
 
 def _rays(p, a, add) -> None:
     """N-choice: the asterisk of rails, each end marked by its direction."""
-    degs = layout_degs(p.get("free_move.ray_layout", "2"))
+    degs = layout_degs(p.get("free_move.ray_layout", "2"), p.get("free_move.ray_rotated", False))
     length = float(p.get("free_move.ray_length_m", 0.07))
     for deg in degs:
         end = a + rail_dir(deg) * length

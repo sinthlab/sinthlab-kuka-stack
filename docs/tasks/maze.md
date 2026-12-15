@@ -20,7 +20,7 @@ Before trial 1, the SmartPad app has left the arm at the maze's park (elbow posi
 
 1. **Park, then the start.** The arm waits at park for `move_to_park.hold_sec` (2 s), moves to the start pose (`at_start`) and hands over to the CLIK (`fixture_active`).
 2. **The quiet window.** He must keep his hand off the apple for `quiet_window_sec` (0.5 s; guarded, see the root README, [The quiet window](../../README.md#the-quiet-window--hands-off-until-the-go-cue)). A touch ends the trial as `early_touch`: the early-touch tone (220 Hz, 0.8 s), yellow flashes, no juice, a quick park and a penalty wait. The window counts only fresh, valid robot-state readings; without them it waits (`quiet_state_wait`, then `quiet_state_ok`).
-3. **The go.** The whole ring lights green for about 0.3 s, then goes dark as the go tone plays (`cue_go`; 1500 Hz, 0.8 s, the same in every task: root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). The response clock starts (`armed`).
+3. **The go.** The whole ring lights green, then the go tone plays (`cue_go`; 1500 Hz, 0.8 s, the same in every task: root README, [The cues](../../README.md#the-cues-the-same-in-every-task)). The green stays lit until the arm has moved 1 cm (`cue_off`; `ring_cue.off_at: move`, as in every task but Foraging). The response clock starts (`armed`).
 4. **The search.** The free-move admittance holds the arm to the maze's rails. The arm moves at the push, but along a rail only the force along it counts, so leaning on a wall does nothing. Within 2 cm of a junction or a sharp corner the whole push in the plane counts, and at a junction the arm carries on into the branch he pushes toward. Every vertical leg goes down, never up.
 5. **A fork** is a T: the leg he comes down ends in a wall and he must push left or right. A push straight into the head of the T is held there. With `maze.junction_room` the head of the T is an open area he can move about in. Entering dead end k marks `maze_branch` k, reaching its end `dead_end` k (at least 5 mm further in than where he entered it), and coming back out `maze_route` k. A dead end costs time; nothing else.
 6. **The goal**, within `maze.end_tol_m` (1 cm) of the route's end: `goal`. The reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white. The arm holds where it is for `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then leaves for park at the quick-retreat speed (`move_to_park.early_touch_speed_scale`, 1.25), taking the apple from his hand whether or not he lets go (`snatch`). The ring goes dark as the arm leaves; the reward tone plays on.
@@ -57,7 +57,7 @@ None. There is one maze, generated from the `maze` block (`free_move_orchestrato
 
 **Before the first session**
 
-- Start the SmartPad app with the maze selected on the dashboard. Its dialog must show **Park: Elbow positive** (the dashboard's checklist calls it **Park pose**; with **Choose manually** it is the sixth question). The app stays alive across runs (root README, [The app stays alive across runs](../../README.md#smartpad-app-stays-alive)): if it holds the elbow-negative park (chosen by hand on the SmartPad), **Start** waits for **Use** on the SmartPad, which moves the arm to the maze's park first. An older app, or one the dashboard cannot hear, makes the run refuse its first move instead.
+- Start the SmartPad app with the maze selected on the dashboard. Its dialog must show **Park: Elbow positive** (the dashboard's checklist calls it **Park pose**; it is the app's one park, so **Choose manually** does not ask). The app stays alive across runs (root README, [The app stays alive across runs](../../README.md#smartpad-app-stays-alive)): if it holds other settings, **Start** waits for **Use** on the SmartPad. An older app, or one the dashboard cannot hear, makes the run refuse its first move instead.
 - The monkey's profile sets the feel, the timing and the reward. Tune the feel in Free Move and save it to the profile first. The area the maze may use (`maze.left_m`, `maze.right_m`, 0.12 m; `maze.depth_m`, 0.105 m) is per run and checked at start-up; 0.105 m down keeps the apple about 3 cm above the floor. The Per-run tab offers only the SmartPad profile the trial guard requires ("Z lock 2500, X/Y 1000, rot 120").
 
 **Between sessions, as he learns** (all live, from the next trial)
@@ -66,6 +66,7 @@ None. There is one maze, generated from the `maze` block (`free_move_orchestrato
 - **Corner radius** (`maze.corner_radius_m`, 0.015 m; 0 = sharp corners) and **Room at the head of each T** (`maze.junction_room`, needs a radius above 0).
 - **Maze (0 = today's)** (`maze.seed`): 0 is today's maze for this monkey, the same all day. **New maze** and **Today's maze** on the Task view set it; the number shown repeats a maze later.
 - **Grid cell** (`maze.cell_m`, 0.035 m) and **Longest dead end** (`maze.branch_cells`, 2 cells).
+- **Elastic** (`free_move.spring.enabled`, `stiffness_n_per_m`, off): harder to push the farther the apple is from the start, measured along the path (a dead end through its junction); see [The elastic](free-move.md#the-elastic).
 
 **Live, during a run**
 
@@ -89,7 +90,7 @@ Do these without a monkey, from `kuka test`, with the chair empty.
 
 - [ ] The tool's load data are current for the mounted end effector (root README, [Tool Load Data](../../README.md#tool-load-data-payload-calibration)): wrong load data bias the force the arm reads from his push, and can get the handover at the maze's park refused (next check).
 - [ ] Start the SmartPad app with the maze selected: its dialog shows **Park: Elbow positive**, the arm goes to the maze's park in position control, and ROS takes over there with no external-torque refusal. The log says "First move: the arm is on this task's side of the elbow", and the first move is short.
-- [ ] With the app holding the elbow-negative park (chosen by hand on the SmartPad), select the maze and **Start**: nothing launches until **Use** on the SmartPad; the arm then crosses to the maze's park high over the base, and the run starts by itself. **Keep current** instead: nothing moves or launches.
+- [ ] With the app holding other settings (e.g. Free Move's Uniform 1000), select the maze and **Start**: nothing launches until **Use** on the SmartPad; nothing moves, and the run starts by itself. **Keep current** instead: nothing moves or launches.
 - [ ] The cues: the go tone 1500 Hz, the reward tone 800 Hz and the early-touch tone 220 Hz, each 0.8 s; the reward ring solid white, not the board's saved pattern; a time-out silent with the ring dark.
 - [ ] With `reward_pulse.count` 3, press **Stop** just after a reward: the remaining pulses do not fire, the trial's sidecar shows `issued` and `cancelled`, and `trials.csv` shows `reward_bursts` `1/3`. With **Pause** instead, all three fire while the arm parks.
 - [ ] **Calibrate** (chair empty) completes and is saved, then at **Start** the area passes the start-up check and session 1 starts with that calibration (the log names it).
@@ -108,7 +109,7 @@ Do these without a monkey, from `kuka test`, with the chair empty.
 - **First move refused** (phase `park_mismatch`; pill **Refused**): the arm's elbow bends the other way from the maze's park, or is nearly straight, so the run's first move would cross a straight elbow. No trial starts and the arm stays where the SmartPad app left it. Press **Stop**, restart the SmartPad app with the maze selected on the dashboard, then **Start** again. (The current app normally asks for **Use** at **Start** instead, so this means an older app or one the dashboard cannot hear.) A **Stop** or **Pause** before the first move also holds the arm there.
 - **SmartPad profile wrong** (`smartpad_mismatch`): the arm holds at park with the reason in the log. Press **Stop**, select the profile on the SmartPad, and start again.
 - **No valid robot state. Quiet window waiting (check FRI)** (`quiet_state_wait`): the quiet window counts only fresh, valid readings and waits until they come back (`quiet_state_ok`). Check FRI; **Stop** or **Pause** ends the trial.
-- **Go cue not confirmed** (`go_cue_failed`): the log says so and the arm stays at the start: press **Stop**.
+- **Go cue not confirmed** (`go_cue_failed`): the log says which part (the ring or the tone) and at which stage, with what to check, and the arm stays at the start: press **Stop**.
 - **Pause**, not **Stop**, for a break. A Stop and a new Start the same day still give the same maze with `maze.seed` 0. **Stop** cancels any reward pulse not yet sent; **Pause** lets an earned reward finish while the arm parks.
 
 No problems recorded yet with a monkey.
@@ -147,6 +148,7 @@ The start is the end-effector pose at about (0.38, 0.01, 1.03) m (`move_to_start
 
 - Open: the tool's load data. On 2026-12-02, ROS taking over at the elbow-positive park read 2.2 Nm on A2 at rest, over the StateGuard's external-torque limit of 2 Nm at the time, and was refused. Since #39 every maze run hands over there, and since 2026-12-04 both stacks run the limit at 4.0 Nm ([install step](../../README.md#fri-torque-limit)), so the handover passes. Whether the tool's load data explain the 2.2 Nm at rest is for Navin to check.
 - Open: where the maze sits in training, and the criterion for adding turns and forks.
+- 2026-12-11 (Zach, 2026-12-07): the go cue stays lit until the reach starts, in every task but Foraging (`ring_cue.off_at: move`, now a standard cue: fixed, and checked by CI in every task YAML), so a monkey who looked away still sees it and green comes to mean go. It used to go dark at the go tone here.
 - 2026-12-05: **Fixed rails** (`maze`, Navin Modi's six-rail maze on the CLIK fixture) archived with Apple Pluck and Restricted Plane; the generated maze is the only maze (Zach). The full earlier page, both variants, is [archive/legacy_tasks/docs/tasks/maze.md](../../archive/legacy_tasks/docs/tasks/maze.md).
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
 - 2026-12-04, #40: the reward tone starts with the reward pulse in every task: the reward itself starts it, just before it sends the pulse, so the tone and the valve's click come together (Zach).
@@ -178,7 +180,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 54 live, 64 per-run |
+| Settings | 56 live, 64 per-run |
 
 #### On the front page (Task tab)
 
@@ -192,6 +194,9 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Grid cell [m] | `maze.cell_m` | `0.035` | 0.02 – 0.08 | Live | the grid the rails run on: every straight leg is a whole number of cells [m] |
 | Longest dead end [cells] | `maze.branch_cells` | `2` | 1 – 4 | Live | a dead end is at most this many cells long |
 | Goal tolerance [m] | `maze.end_tol_m` | `0.01` | 0.003 – 0.03 | Live | this close to the end of the route counts as the goal (and to a dead end's end as reaching it) [m] |
+| Elastic: harder farther from the start | `free_move.spring.enabled` | `false` |  | Live | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| Elastic stiffness [N/m] | `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | Live | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| Elastic return speed [m/s] | `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | Live | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go *Shown while `free_move.spring.enabled` is on.* |
 
 #### From the monkey's profile
 
@@ -216,7 +221,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (54)</summary>
+<summary>All live settings (56)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -256,6 +261,9 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `free_move.low_force_damping_ns_per_m` | `100.0` | 40 – 300 | the damping at the threshold (deadband_n) [N s/m]; = damping_ns_per_m turns this off |
 | `free_move.tare_sec` | `1.0` | 0.2 – 5 | resting force is measured this long at the start of each session, then subtracted [s] |
 | `free_move.tare_tol_n` | `2.0` | 0 – 10 | a resting force this far from the run's usual one (the median of the last tares) is a hand on the apple: use the usual one instead; 0 = off [N] |
+| `free_move.spring.enabled` | `false` |  | true = a spring pulls the apple back toward the trial's start (live, from the next trial) |
+| `free_move.spring.stiffness_n_per_m` | `100.0` | 0 – 400 | how much harder per metre from the start [N/m]: at 100, holding the apple 10 cm out takes 10 N |
+| `free_move.spring.return_speed_mps` | `0.0` | 0 – 0.1 | with no hand on it the spring takes the apple back toward the start at most this fast [m/s]; 0 = it stays where he lets go |
 | `force_release.snatch_after_sec` | `0.5` | 0 – 5 | how long the arm holds after the outcome (the reward cue) before it leaves for park, taking the apple from the hand; the 0.8 s reward tone plays on as the arm leaves [s] |
 | `quiet_window_sec` | `0.5` | 0 – 60 | the guarded wait at the start pose before the go cue [s]: short to begin training, then lengthen it by hand or with quiet_ramp; early touches are caught after its first 0.2 s, so 0.3 s is the useful minimum |
 | `response_timeout_sec` | `30.0` | 2 – 600 | the trial's time limit from the go cue [s] (the monkey's profile sets it); no goal by then: no reward, then the snatch to park (force_release.snatch_after_sec) |
@@ -272,7 +280,6 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `visual_cue.enabled` | `true` |  | master switch for the ring; false = dark throughout |
 | `visual_cue.brightness` | `0.02` | 0 – 0.3 | the ONE control of how bright the ring is (0.02 = about 5 of 255; the LEDs' lowest steps are near 0.005): every colour is at full value, this scales them all; 0-0.3 (0 = leave the board's own); sent to the board at every run start and change, RAM only [fraction] |
 | `visual_cue.trigger` | `"serial"` | `serial` · `wifi` | serial (the RS-422 link) or wifi (the board's access point) |
-| `ring_cue.off_at` | `"go"` | `go` · `move` · `end` | when the go cue's light goes out: go (at the go tone) \| move (once the arm has moved 1 cm: the cue stays lit until he starts) \| end (at the trial's outcome) |
 | `ring_cue.quarters` | `[0, 1, 2, 3]` | 0 – 3 | the whole ring, 0-3 |
 
 </details>

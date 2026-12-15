@@ -148,6 +148,14 @@ def test_a_line_that_does_not_rise_is_refused():
             rc.fit_profile(rows_from(lambda w: 30.0, [40, 60, 100]), density=1.0, model=model)
 
 
+def test_a_flat_line_with_a_rounding_error_slope_is_refused(monkeypatch):
+    """On some CI machines np.polyfit gives flat data a slope of about +1e-17, not 0: still flat, refused, and
+    no ZeroDivisionError in R^2."""
+    monkeypatch.setattr(rc, "_line", lambda pts: (1e-17, 30.0))
+    with pytest.raises(ValueError, match="does not rise"):
+        rc.fit_profile(rows_from(lambda w: 30.0, [40, 60, 100]), density=1.0)
+
+
 def test_an_old_flat_profile_refuses_a_width_instead_of_dividing_by_zero():
     p = {"model": "linear", "valid_width_ms": [50, 200], "slope_ul_per_ms": 0.0, "intercept_ul": 300.0,
          "valid_volume_ul": [300.0, 300.0], "points": [[50, 300.0], [200, 300.0]]}

@@ -127,12 +127,19 @@ class LiveView {
       trip: css("--err"), start: css("--muted"), option: css("--muted"),
       guide: css("--muted"), goal: css("--ok"), end: css("--ok") };
     const stroke = (s, width = 2, dash = []) => { ctx.strokeStyle = colour[s.role] || css("--ink"); ctx.lineWidth = width; ctx.setLineDash(dash); };
-    // Labels: skip one that would overlap a label already drawn (points stacked in this view).
+    // Labels, up and to the right of their point. One that would run past the view's right edge slides back inside it,
+    // a little higher, clear of its marker. A second, different label for the same point (both ends of a vertical rail,
+    // in the top view) goes on the line above the first; any other that would overlap one already drawn is skipped.
     const placed = [];
     const label = (text, x, y) => {
-      const bx = x + 6, by = y - 6, bw = ctx.measureText(text).width, bh = 12;
-      if (placed.some((r) => bx < r[0] + r[2] && bx + bw > r[0] && by - bh < r[1] && by > r[1] - r[3])) return;
-      placed.push([bx, by, bw, bh]);
+      const bw = ctx.measureText(text).width, bh = 12, over = x + 6 + bw - (w - 4);
+      const slide = over > 0 && x <= w;
+      const bx = slide ? Math.max(4, x + 6 - over) : x + 6;
+      let by = slide ? y - 12 : y - 6;
+      const same = placed.filter((r) => Math.abs(r.x - x) < 1 && Math.abs(r.y - y) < 1);
+      if (same.length === 1 && same[0].text !== text) by -= bh + 2;
+      if (placed.some((r) => bx < r.bx + r.bw && bx + bw > r.bx && by - bh < r.by && by > r.by - bh)) return;
+      placed.push({ text, x, y, bx, by, bw });
       ctx.setLineDash([]); ctx.fillStyle = css("--muted"); ctx.fillText(text, bx, by);
     };
 

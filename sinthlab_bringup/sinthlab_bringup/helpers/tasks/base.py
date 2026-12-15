@@ -112,6 +112,13 @@ class Card:
     docs: str                      # its page, docs/tasks/<docs>.md
 
 
+# The elastic (free_move.spring.*, every task's; actions/admittance_move.py): on the Task page of the tasks where a
+# harder-the-farther move is a useful manipulation. Not the Reach Map (it would shorten the reach it measures) nor
+# Foraging (a return would carry the apple out of a zone he is dwelling in); both keep it, off, under All settings.
+# The return speed shows only while the elastic is on (live_params.SHOWN_WHEN).
+ELASTIC = ("free_move.spring.enabled", "free_move.spring.stiffness_n_per_m", "free_move.spring.return_speed_mps")
+
+
 @dataclass(frozen=True)
 class TaskSpec:
     key: str                       # the experiment key: config/<key>.yaml, task:=<key>, the recordings' experiment
