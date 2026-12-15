@@ -62,7 +62,7 @@
       update_rate: 200  # Action loop rate [Hz]
       # The pre-training start is the MAZE START: EE ~ (0.38, 0.01, 1.03) m, tool along +X toward the
       # subject. The CLIK's redundancy posture is built from it at launch.
-      target_joint_position: [1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 120.0]  # start pose, joint angles A1..A7 [deg]; A7 120 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, 2026-12-14)
+      target_joint_position: [1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 118.5]  # start pose, joint angles A1..A7 [deg]; A7 118.5 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, at the rig 2026-12-15)
       # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
     # @shared move_to_park
 

@@ -17,8 +17,8 @@ import testkit as kit
 from sinthlab_bringup.helpers import tare_store as ts
 from sinthlab_bringup.helpers.stiffness_profiles import park_of
 
-HORIZ = [1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 120.0]     # the maze start
-VERT = [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 120.0]      # 5 cm lower
+HORIZ = [1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 118.5]     # the maze start
+VERT = [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 118.5]      # 5 cm lower
 ZLOCK = "Z lock 2500, X/Y 1000, rot 120"
 CAL = {"ok": True, "tare_n": [0.4, -1.2, 4.8], "spread_n": 0.2, "rest_offset_mm": [0.3, -1.1, 1.9], "n": 300,
        "invalid": 0, "max_gap_s": 0.01, "why": ""}

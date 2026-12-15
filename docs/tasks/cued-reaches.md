@@ -72,19 +72,19 @@ The ends are named by where they are, seen from the front of the arm: left / rig
 
 ### The rails and the ring
 
-**Reach.** Holding the tool's orientation from the maze start, sideways to ±0.15 m and down to −0.12 m are fine (every joint at least 17 deg from its limit; at −0.12 m the apple bottom is at 0.90 m, above the 0.88 m floor). Up is the limit: the arm nears a singular pose above +0.02 m, and +0.08 m is out of reach. So the vertical span is −0.12 to +0.02 m, and **Vertical** starts in its middle, 5 cm below the maze start (A1 to A7 `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 120.0]`; the CLIK posture is built from it at launch). Its rail is ±0.07 m: the apple bottom at 0.90 to 1.04 m, every 1 cm of it solved with every joint 17 to 31 deg from its limit. **Horizontal** starts at the maze start, the CLIK posture likewise built from it.
+**Reach.** Holding the tool's orientation from the maze start, sideways to ±0.15 m and down to −0.12 m are fine (every joint at least 17 deg from its limit; at −0.12 m the apple bottom is at 0.90 m, above the 0.88 m floor). Up is the limit: the arm nears a singular pose above +0.02 m, and +0.08 m is out of reach. So the vertical span is −0.12 to +0.02 m, and **Vertical** starts in its middle, 5 cm below the maze start (A1 to A7 `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 118.5]`; the CLIK posture is built from it at launch). Its rail is ±0.07 m: the apple bottom at 0.90 to 1.04 m, every 1 cm of it solved with every joint 17 to 31 deg from its limit. **Horizontal** starts at the maze start, the CLIK posture likewise built from it.
 
-**A7 at the start is 120 deg** (Zach, 2026-12-14; it was 2). There the end effector's wires hang at 6 o'clock, seen from the chair, instead of at 10 to 11 o'clock. A7 turns the tool about its own axis, so the apple's position and the tool axis's tilt are the same as at A7 2, and so are the floor checks. Along the rails and the box, A7 moves about ±12 deg around 120, so it stays at least 40 deg from its ±175 deg limit (an offline estimate; the dashboard and the node check every rail and box at Start). Saved tare calibrations are kept per start pose, so every task needs a new **Calibrate** after the change.
+**A7 at the start is 118.5 deg** (Zach, at the rig 2026-12-15; 120 for a day, and 2 before). There the end effector's wires hang at 6 o'clock, seen from the chair, instead of at 10 to 11 o'clock. A7 turns the tool about its own axis, so the apple's position and the tool axis's tilt are the same as at A7 2, and so are the floor checks. Along the rails and the box, A7 moves about ±14 deg around 118.5, so it stays at least 40 deg from its ±175 deg limit (an offline estimate; the dashboard and the node check every rail and box at Start). Saved tare calibrations are kept per start pose, so every task needs a new **Calibrate** after the change.
 
 **The ring.** The 60 LEDs are addressed in data order from the ring's `DIN`, pixels 0 to 59 ([ring addressing](../../end_effector_metro_code/README.md#ring-addressing-on-the-arm)). Each direction lights an arc of the ring centred on that direction, as seen from the chair at the start pose, `ring_cue.arc_deg` wide (90 deg, 15 pixels). Which pixels those are is the ring map, three per-run settings that every task with a ring shares (`helpers/ring_map.py`, written once in `sinthlab_bringup/config_source/shared.yaml`):
 
 | Setting | Default | What it is |
 |---|---|---|
-| `ring_cue.led0_deg` | `268.0` | Where pixel 0's leading edge is, as an angle from his right (0 = right, 90 = up, 180 = left, 270 = down) |
+| `ring_cue.led0_deg` | `266.5` | Where pixel 0's leading edge is, as an angle from his right (0 = right, 90 = up, 180 = left, 270 = down) |
 | `ring_cue.clockwise` | `true` | The pixel numbers run clockwise as he sees the ring |
 | `ring_cue.arc_deg` | `90.0` | How wide a direction's arc is (6 to 180 deg) |
 
-Pixel 0 is where the data wires enter the ring, by the end effector's cable. At A7 2 it was at about 150 deg (10 o'clock: up lit from 10 to 1 o'clock), and turning A7 by +118 deg to 120 turns the ring counter-clockwise as he sees it, to 268 deg, by the wires at 6 o'clock. So up is pixels 22 to 36 (Vertical's up end, +Z), right 37 to 51 (Horizontal's right end, +Y), down 52 to 59 and 0 to 6 (Vertical's down end, −Z) and left 7 to 21 (Horizontal's left end, −Y): each crosses a join between the ring's strips of 15. With `led0_deg` 135, the arcs would be the four strips themselves, as they were cued before the map. The ring turns with A7, so the map holds for the start poses' A7 (120 deg). If A7 at the start changes, or the ring is remounted, change `ring_cue.led0_deg` in `shared.yaml` and run `build.py`: every task's cue moves with it, and an arc can cross the joins between the ring's four strips. To read it, light pixel 0 alone (Diagnostics › Visual cue › LED-by-LED test, From 0 To 0, Loop) and note its angle from the chair; Diagnostics › **Light an arc** lights any arc.
+Pixel 0 is where the data wires enter the ring, by the end effector's cable. At A7 2 it was at about 150 deg (10 o'clock: up lit from 10 to 1 o'clock), and turning A7 by +116.5 deg to 118.5 turns the ring counter-clockwise as he sees it, to 266.5 deg, by the wires at 6 o'clock. So up is pixels 22 to 36 (Vertical's up end, +Z), right 37 to 51 (Horizontal's right end, +Y), down 52 to 59 and 0 to 6 (Vertical's down end, −Z) and left 7 to 21 (Horizontal's left end, −Y): each crosses a join between the ring's strips of 15. With `led0_deg` 135, the arcs would be the four strips themselves, as they were cued before the map. The ring turns with A7, so the map holds for the start poses' A7 (118.5 deg). If A7 at the start changes, or the ring is remounted, change `ring_cue.led0_deg` in `shared.yaml` and run `build.py`: every task's cue moves with it, and an arc can cross the joins between the ring's four strips. To read it, light pixel 0 alone (Diagnostics › Visual cue › LED-by-LED test, From 0 To 0, Loop) and note its angle from the chair; Diagnostics › **Light an arc** lights any arc.
 
 The arcs go out on whichever path `visual_cue.trigger` selects: `/arcs` over Wi-Fi, or `ARC` over the serial link (each arc a first pixel, a length and a colour; [the board's API](../../end_effector_metro_code/README.md#http-api)). `ring_cue.lit` (live) is what the go cue lights when the task does not say: `all`, or directions such as `["left", "right"]`.
 
@@ -381,7 +381,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
 | `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
-| `move_to_start.target_joint_position` | `[1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 120.0]` |  | start pose, joint angles A1..A7 [deg]; A7 120 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, 2026-12-14) |
+| `move_to_start.target_joint_position` | `[1.4, 45.1, 1.1, 49.2, 0.6, 90.5, 118.5]` |  | start pose, joint angles A1..A7 [deg]; A7 118.5 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, at the rig 2026-12-15) |
 | `move_to_start.joint_move_tolerance` | `0.03` |  | Maximum joint error at the target [rad] |
 | `move_to_start.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_start.cartesian_move_tolerance` | `0.03` |  | EE within this of the target counts as physically arrived [m] |
@@ -431,7 +431,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
-| `ring_cue.led0_deg` | `268.0` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +118 with A7 to 120 |
+| `ring_cue.led0_deg` | `266.5` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +116.5 with A7 to 118.5 |
 | `ring_cue.clockwise` | `true` |  | the ring map: true when the pixel numbers run clockwise as he sees the ring |
 | `ring_cue.arc_deg` | `90.0` | 6 – 180 | the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180) |
 
@@ -599,7 +599,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
 | `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
-| `move_to_start.target_joint_position` | `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 120.0]` |  | start pose, joint angles A1..A7 [deg]; A7 120 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, 2026-12-14) |
+| `move_to_start.target_joint_position` | `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 118.5]` |  | start pose, joint angles A1..A7 [deg]; A7 118.5 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, at the rig 2026-12-15) |
 | `move_to_start.joint_move_tolerance` | `0.03` |  | Maximum joint error at the target [rad] |
 | `move_to_start.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_start.cartesian_move_tolerance` | `0.03` |  | EE within this of the target counts as physically arrived [m] |
@@ -649,7 +649,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
-| `ring_cue.led0_deg` | `268.0` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +118 with A7 to 120 |
+| `ring_cue.led0_deg` | `266.5` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +116.5 with A7 to 118.5 |
 | `ring_cue.clockwise` | `true` |  | the ring map: true when the pixel numbers run clockwise as he sees the ring |
 | `ring_cue.arc_deg` | `90.0` | 6 – 180 | the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180) |
 
@@ -825,7 +825,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `rails.down_m` | `0.07` | 0.02 – 0.3 | the vertical rail's lower end, from the start [m] (per-run; apple bottom 0.90 m) |
 | `rails.up_m` | `0.07` | 0.02 – 0.3 | the vertical rail's upper end, from the start [m] (per-run): the arm's reach ends just above |
 | `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
-| `move_to_start.target_joint_position` | `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 120.0]` |  | start pose, joint angles A1..A7 [deg]; A7 120 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, 2026-12-14) |
+| `move_to_start.target_joint_position` | `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 118.5]` |  | start pose, joint angles A1..A7 [deg]; A7 118.5 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, at the rig 2026-12-15) |
 | `move_to_start.joint_move_tolerance` | `0.03` |  | Maximum joint error at the target [rad] |
 | `move_to_start.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_start.cartesian_move_tolerance` | `0.03` |  | EE within this of the target counts as physically arrived [m] |
@@ -873,7 +873,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
-| `ring_cue.led0_deg` | `268.0` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +118 with A7 to 120 |
+| `ring_cue.led0_deg` | `266.5` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +116.5 with A7 to 118.5 |
 | `ring_cue.clockwise` | `true` |  | the ring map: true when the pixel numbers run clockwise as he sees the ring |
 | `ring_cue.arc_deg` | `90.0` | 6 – 180 | the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180) |
 
@@ -1060,7 +1060,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `base_link` | `"lbr_link_0"` |  | URDF base link the motion is computed in |
 | `end_effector_link` | `"lbr_link_ee"` |  | URDF end-effector link that is moved |
 | `move_to_start.update_rate` | `200` |  | Action loop rate [Hz] |
-| `move_to_start.target_joint_position` | `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 120.0]` |  | start pose, joint angles A1..A7 [deg]; A7 120 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, 2026-12-14) |
+| `move_to_start.target_joint_position` | `[1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 118.5]` |  | start pose, joint angles A1..A7 [deg]; A7 118.5 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, at the rig 2026-12-15) |
 | `move_to_start.joint_move_tolerance` | `0.03` |  | Maximum joint error at the target [rad] |
 | `move_to_start.wait_for_physical_arrival` | `true` |  | Wait for the measured arm position to reach the target |
 | `move_to_start.cartesian_move_tolerance` | `0.03` |  | EE within this of the target counts as physically arrived [m] |
@@ -1115,7 +1115,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `end_effector.fsr_rate_hz` | `100` | 0 – 200 | force samples per second recorded into the trial file; 0 = off |
 | `visual_cue.serial_port` | `"/dev/ttyUSB0"` |  | the StarTech adapter's port in WSL (serial trigger only) |
 | `visual_cue.remote_board` | `"192.168.4.1"` |  | the cue board's address on its own Wi-Fi network (wifi trigger only) |
-| `ring_cue.led0_deg` | `268.0` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +118 with A7 to 120 |
+| `ring_cue.led0_deg` | `266.5` | -360 – 360 | the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +116.5 with A7 to 118.5 |
 | `ring_cue.clockwise` | `true` |  | the ring map: true when the pixel numbers run clockwise as he sees the ring |
 | `ring_cue.arc_deg` | `90.0` | 6 – 180 | the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180) |
 

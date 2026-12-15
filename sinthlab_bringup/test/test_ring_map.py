@@ -22,9 +22,9 @@ from test_free_reach import FakeArm as FreeArm
 QUARTERS = {"up": list(range(0, 15)), "right": list(range(15, 30)), "down": list(range(30, 45)),
             "left": list(range(45, 60))}
 DEFAULT = {"ring_cue.led0_deg": 135.0, "ring_cue.clockwise": True, "ring_cue.arc_deg": 90.0}
-# The map in the tasks: pixel 0 at 150 deg at A7 2 (Zach's photo, up lit from 10 to 1 o'clock), turned +118 deg with A7
-# to 120 at the start (2026-12-14), counter-clockwise as he sees it.
-TASKS = {**DEFAULT, "ring_cue.led0_deg": 268.0}
+# The map in the tasks: pixel 0 at 150 deg at A7 2 (Zach's photo, up lit from 10 to 1 o'clock), turned +116.5 deg with A7
+# to 118.5 at the start (2026-12-15), counter-clockwise as he sees it.
+TASKS = {**DEFAULT, "ring_cue.led0_deg": 266.5}
 
 
 def _tasks():
@@ -197,14 +197,14 @@ def test_ring_cue_lit_is_checked_as_a_live_edit():
 
 
 def test_after_the_a7_turn_each_direction_is_on_its_side():
-    """A7 120 at the start: pixel 0 (by the wires, which now hang at 6 o'clock) is at the bottom, and each direction's
+    """A7 118.5 at the start: pixel 0 (by the wires, which now hang at 6 o'clock) is at the bottom, and each direction's
     arc crosses a join between the ring's strips of 15."""
     geo = ring_map.geometry(kit.task_params("move_horizontal").get)
-    assert geo.led0_deg == 268.0 and geo.pixels("down") == (52, 15)          # 52-59 and 0-6: around pixel 0
+    assert geo.led0_deg == 266.5 and geo.pixels("down") == (52, 15)          # 52-59 and 0-6: around pixel 0
     assert geo.pixels("up") == (22, 15) and geo.pixels("right") == (37, 15) and geo.pixels("left") == (7, 15)
     for task in _tasks():
         start = kit.task_params(task)["move_to_start.target_joint_position"]
-        assert start[6] == 120.0, task
+        assert start[6] == 118.5, task
 
 
 def test_the_faint_warm_cue_stays_amber_and_its_fade_steps_differ():
