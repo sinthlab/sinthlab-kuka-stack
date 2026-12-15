@@ -262,6 +262,41 @@ def test_a_search_with_the_warm_cue_a_reward_flash_and_the_end(monkeypatch):
     assert r["paid"] == [0, 1] and mon.last_paid()
 
 
+def last_zone_while_queued(monkeypatch):
+    """Two zones, the second (last) found while the first zone's reward still holds the queue."""
+    import test_reward_burst as rb
+    timers = rb.Timers(monkeypatch)
+    node, arm, ring, mon, marks, clock = monitor(monkeypatch, **{"forage.n_zones": 2, "forage.zone_radius_m": 0.02})
+    mon.pick(1)
+    got = []
+    mon.start(lambda i: None, got.append)
+    arm.pos = mon.zones[0].copy()
+    tick(node)
+    arm.pos = mon.zones[1].copy()
+    tick(node)
+    return node, ring, mon, got, timers
+
+
+def test_the_last_zone_ends_the_trial_at_once_and_its_pulse_catches_up(monkeypatch):
+    """Zach, 2026-12-14 (rig): the white ring and the tone at once on every zone, the valve behind. The last zone
+    found while the first zone's pulse is still running ends the trial at once (the hold and park start); its own
+    pulse is queued and goes after the trial's end, while the arm parks."""
+    node, ring, mon, got, timers = last_zone_while_queued(monkeypatch)
+    assert got == ["forage_done"] and mon.last_paid() and ring.state() == "reward"
+    assert [s[3] for s in node.control._nsp.sent] == ["reward on zone"] and len(timers.made) == 1
+    timers.fire()                                                         # the queue frees, after the end
+    assert [s[3] for s in node.control._nsp.sent] == ["reward on zone", "reward on zone"]
+
+
+def test_stop_after_the_end_still_cuts_the_queued_pulse(monkeypatch):
+    node, ring, mon, got, timers = last_zone_while_queued(monkeypatch)
+    assert got == ["forage_done"]
+    cut = node.control._cancel_rewards("STOP")                            # what Stop does to the rewards
+    timers.fire(cancelled=True)                                           # a timer that lost the race to Stop
+    assert [s[3] for s in node.control._nsp.sent] == ["reward on zone"]
+    assert [c["cancelled"] for c in cut] == [1]
+
+
 def test_after_stop_a_zone_is_counted_with_no_reward_cue(monkeypatch):
     """Once Stop is accepted no reward goes out (ExperimentControl._cancel_rewards): a zone reached before the
     trial ends is still found and marked, but with no pulse, no reward tone and no white ring -- at the
