@@ -73,7 +73,7 @@ The arena is the box `free_move.box.*` (always the custom box), as a `rectangle`
 - `forage.dwell_sec` (**Dwell to pay [s]**): 0 at first, raised over training so that only a stop in the zone pays, not passing through it.
 - `forage.time_limit_sec` (**Search time limit [s]**, 60 s). It limits searches only; a probe always lasts `forage.probe_sec` (20 s).
 - `force_release.snatch_after_sec` (0.5 s): how long the arm holds after the trial's end before it takes the apple back to park. The 0.8 s reward tone plays on as the arm leaves.
-- `warm.mode` (**Warm-zone cue**): `schedule` (the default), `always` (full radius and brightness on every trial, the training version) or `off`. With `schedule`, over the first `warm.shrink_trials` trials (5) the warm radius shrinks from `warm.start_factor` (2.5) times the zone radius to the zone radius; over the next `warm.fade_trials` (5) the cue dims; then it is off. The schedule counts every trial of the run, early touches and paused trials included, and starts again at a new **Start**.
+- `warm.mode` (**Warm-zone cue**): `schedule` (the default), `always` (full radius and brightness on every trial, the training version) or `off`. With `schedule`, over the first `warm.shrink_trials` trials (5) the warm radius shrinks from `warm.start_factor` (2.5) times the zone radius to `warm.fade_factor` (1.5) times it; over the next `warm.fade_trials` (5) the cue holds that radius while it dims; then it is off. With the defaults the radius is 2.5, 2.25, 2, 1.75 and 1.5 times the zone radius on trials 1-5 at full brightness, then 1.5 times on trials 6-10 at 5/6, 4/6, 3/6, 2/6 and 1/6 brightness, and off from trial 11. `warm.fade_factor` above 1 is what makes the fade visible: at the zone radius the cue would light only once his hand is in the zone, which with `forage.dwell_sec` 0 pays at once and gives the ring to the reward cue. `warm.fade_factor` may not exceed `warm.start_factor` with `schedule` (the radius only shrinks). The shrink reaches `warm.fade_factor` on its last trial, so with `warm.shrink_trials` 1 that one trial is already at `warm.fade_factor` and `warm.start_factor` is not used; use 2 or more to start wider. The schedule counts every trial of the run, early touches and paused trials included, and starts again at a new **Start**.
 - `probe.probability` (**Probe trials [fraction]**, 0 = none) and `probe.after_trial` (10): probes test where he searches without the cue or rewards. Unrewarded trials weaken learning, so keep them rare.
 
 The environment (the tab, the arena, the seed, the zones) is not live: it must not change within the session.
@@ -98,6 +98,7 @@ Do these without a monkey, from `kuka test`:
 - [ ] The arena passes the start-up posture check at this start, in **Plane** and in **3-D**.
 - [ ] The ellipse wall (`free_move.box.shape: ellipse`) feels like a wall, as the rectangle's does.
 - [ ] The amber warm cue reads clearly from where the monkey sits, and differs from the white reward, the green go and the yellow early-touch flashes. The fade dims the amber on top of `visual_cue.brightness` (0.02): check which fade trials are still visible, and that the dimmest ones keep their hue.
+- [ ] With `warm.shrink_trials` 0 and `warm.fade_trials` 5 (`forage.dwell_sec` 0), moving the apple slowly toward the zone lights the dim amber cue about half a zone radius before the zone pays, on each of the five trials, dimmer each time; trial 6 has no cue.
 - [ ] With `forage.dwell_sec` at 1 s, passing through a zone pays nothing and staying in it pays: the reward tone (800 Hz, 800 ms), the white ring for 1 s, and the pulse.
 - [ ] With two zones close together, both reward tones play, one after the other, and the log has no "Audio cue skipped because playback was delayed".
 - [ ] Finding the last zone plays its reward tone and no other tone; the ring stays white, then the arm holds 0.5 s and parks at the quick-retreat speed, whether or not the apple is held. A time-out does the same, silent and with the ring dark.
@@ -136,6 +137,7 @@ No problems recorded yet; this task has not been run on the rig.
 
 ## Open questions and history
 
+- 2026-12-11 (Zach's 2026-12-07 rig check, follow-up 7): `warm.fade_factor`, the warm radius the cue holds while it fades (default 1.5 times the zone radius), which is also where the shrink ends. Before, the shrink ended at the zone radius and every fade trial held it there, so with `forage.dwell_sec` 0 the cue lit only with the hand already in the zone, which paid at once: with **Trials to shrink** 0 and **Trials to fade** 5 there was no cue at all, and with the defaults the last shrink trial and all five fade trials showed none. Zach chose 1.5 times the zone radius over fading at the start radius.
 - 2026-12-05 (Zach): an edit to the zones or the arena that leaves no room for them is refused when it is made, not only at Start (the dashboard's checks are one list, `settings_check.py`).
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
@@ -171,7 +173,7 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | ROS controller | `kuka_clik_controller` |
 | SmartPad | Z lock 2500, X/Y 1000, rot 120; damping 0.7 (Standard); elbow 30 (Standard); park elbow positive. Sent by the dashboard; tap **Use** on the SmartPad. |
 | Monkey profile | Applies: the feel, reach, pacing and reward below come from the monkey's profile. |
-| Settings | 55 live, 74 per-run |
+| Settings | 56 live, 74 per-run |
 
 #### On the front page (Task tab)
 
@@ -183,7 +185,8 @@ Generated from the task's YAML, its file in `sinthlab_bringup/helpers/tasks/`, `
 | Dwell to pay [s] | `forage.dwell_sec` | `0.0` | 0 – 5 | Live | LIVE: the hand must stay in a zone this long before it pays [s]; 0 = on entry; raise over training |
 | Warm-zone cue | `warm.mode` | `"schedule"` | `schedule` · `always` · `off` | Live | schedule \| always \| off |
 | Warm radius at first [x zone] | `warm.start_factor` | `2.5` | 1 – 6 | Live | the warm radius at first, as a multiple of the zone radius (>= 1) |
-| Trials to shrink | `warm.shrink_trials` | `5` | 0 – 50 | Live | trials over which the warm radius shrinks to the zone radius |
+| Trials to shrink | `warm.shrink_trials` | `5` | 0 – 50 | Live | trials over which the warm radius shrinks from start_factor to fade_factor |
+| Warm radius while fading [x zone] | `warm.fade_factor` | `1.5` | 1 – 6 | Live | the warm radius while the cue fades, as a multiple of the zone radius (1 to start_factor); the last shrink trial ends at it |
 | Trials to fade | `warm.fade_trials` | `5` | 0 – 50 | Live | then trials over which the cue's brightness falls to off |
 | Probe trials [fraction] | `probe.probability` | `0.0` | 0 – 1 | Live | chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning) |
 | Probes from trial | `probe.after_trial` | `10` | 1 – 500 | Live | probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11 |
@@ -214,7 +217,7 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | Gap between pulses (`reward.gap_ms`) | `reward_pulse.gap_ms` | `300` | Live |
 
 <details>
-<summary>All live settings (55)</summary>
+<summary>All live settings (56)</summary>
 
 | Name | Default | Range | Description |
 |---|---|---|---|
@@ -236,7 +239,8 @@ These come from the selected monkey's profile, which overrides the YAML default 
 | `forage.probe_sec` | `20.0` | 5 – 120 | LIVE: how long a probe trial lasts [s], whatever time_limit_sec is (a probe has no search limit) |
 | `warm.mode` | `"schedule"` | `schedule` · `always` · `off` | schedule \| always \| off |
 | `warm.start_factor` | `2.5` | 1 – 6 | the warm radius at first, as a multiple of the zone radius (>= 1) |
-| `warm.shrink_trials` | `5` | 0 – 50 | trials over which the warm radius shrinks to the zone radius |
+| `warm.shrink_trials` | `5` | 0 – 50 | trials over which the warm radius shrinks from start_factor to fade_factor |
+| `warm.fade_factor` | `1.5` | 1 – 6 | the warm radius while the cue fades, as a multiple of the zone radius (1 to start_factor); the last shrink trial ends at it |
 | `warm.fade_trials` | `5` | 0 – 50 | then trials over which the cue's brightness falls to off |
 | `probe.probability` | `0.0` | 0 – 1 | chance that a trial is a probe, from after_trial on; 0 = none (unrewarded trials weaken learning) |
 | `probe.after_trial` | `10` | 1 – 500 | probes only from this trial on; with the warm schedule set here (5 + 5) trial 10 is the cue's last, faintest step (1/6) and it is off from trial 11 |
