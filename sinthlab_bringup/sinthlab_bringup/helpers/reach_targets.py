@@ -87,6 +87,14 @@ class TargetPicker:
         end = self._rng.choice(self.ends)       # cued, restricted: at random, capped runs
         if self.max_repeats and end == self._run_end and self._run_len >= self.max_repeats:
             end = self.other(end)
+        return self.take(end)
+
+    def run(self) -> Tuple[Optional[int], int]:
+        """The end of the last trial (its index in `ends`, None before the first) and how many in a row went there."""
+        return (None if self._run_end is None else self.ends.index(self._run_end)), self._run_len
+
+    def take(self, end: str) -> str:
+        """This trial's goal, drawn here or by another schedule (helpers/hard_end.py, interleaved): counts its run."""
         self._run_len = self._run_len + 1 if end == self._run_end else 1
         self._run_end = end
         return end

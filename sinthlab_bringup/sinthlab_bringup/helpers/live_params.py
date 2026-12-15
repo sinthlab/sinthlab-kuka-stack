@@ -185,10 +185,14 @@ def paradigm_of(name: str) -> Optional[Tuple[str, ...]]:
     return None
 
 
-# Task-page settings shown only while a switch is on: setting -> the switch. On the Task view alone (with the switch off
-# the setting does nothing); All settings always lists it.
-SHOWN_WHEN: Dict[str, str] = {
-    "free_move.spring.return_speed_mps": "free_move.spring.enabled",
+# Task-page settings shown only while others have these values (a switch: True): setting -> {other: value}. On the Task
+# view alone (otherwise the setting does nothing); All settings always lists it. A condition on a setting the current tab
+# does not have (PARADIGM_ONLY) does not count.
+SHOWN_WHEN: Dict[str, Dict[str, object]] = {
+    "free_move.spring.return_speed_mps": {"free_move.spring.enabled": True},
+    "hard_end.schedule": {"hard_end.enabled": True},
+    "hard_end.hard_fraction": {"hard_end.enabled": True, "hard_end.schedule": "interleaved"},
+    "hard_end.block_trials": {"hard_end.schedule": "side_blocks"},
 }
 
 

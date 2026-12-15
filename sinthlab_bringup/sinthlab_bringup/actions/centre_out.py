@@ -53,8 +53,8 @@ ring (helpers/ring_map.py, the map every task shares).
 THE HARD END (hard_end.*, helpers/hard_end.py; the rail tasks' YAMLs): one end of the rail stiffer than the other,
 swapped between blocks of trials with no signal. Each trial's go cue (next_trial) counts it toward the block and
 gives the elastic's stiffness on each side (spring_ends, for AdmittanceMoveAction.set_spring_ends); with hard_end.cue
-the hard end's arc lights in ring_cue.colours.hard instead of green
-(ring_accent). Not with no rail.
+the hard end's arc lights in ring_cue.colours.hard instead of green (ring_accent). Not with no rail. Interleaved
+(hard_end.schedule, Restricted cued only): the schedule draws each trial's direction and difficulty together (pick_target).
 """
 from __future__ import annotations
 
@@ -141,12 +141,16 @@ class CentreOutMonitor:
             if self._picker.mode == RULE and was != RULE:     # entering the rule: block 1, rule.red_end
                 self._rule.restart(str(get_required_param(n, "rule.red_end")).strip().lower())
         if self._hard is not None:
-            was_on = self._hard.settings.enabled
-            self._hard.configure(hard_end.settings_from(lambda name: get_required_param(n, name)))
+            was_on, was_mixed = self._hard.settings.enabled, self._hard.mixed and self._hard.settings.mix
+            self._hard.configure(hard_end.settings_from(lambda name: get_required_param(n, name)),
+                                 restricted=self._picker.mode == RESTRICTED)
             hs = self._hard.settings
-            if hs.enabled and not was_on:
+            if hs.enabled and (not was_on or (self._hard.mixed and hs.mix) != was_mixed):
+                h, per_side = hs.mix
                 n.get_logger().info(
-                    f"Hard end: on, {hs.stiffness:g} N/m, swapped every {hs.block_trials} trials (first: {hs.first}), "
+                    f"Hard end: on, {hs.stiffness:g} N/m, "
+                    + (f"interleaved, sets of {2 * per_side} trials ({h} hard and {per_side - h} easy each way), "
+                       if self._hard.mixed else f"swapped every {hs.block_trials} trials (first: {hs.first}), ")
                     + ("cued (ring_cue.colours.hard)." if hs.cue else "felt only."))
             elif was_on and not hs.enabled:
                 n.get_logger().info("Hard end: off.")
@@ -192,6 +196,12 @@ class CentreOutMonitor:
         if name == "hard_end.block_trials":
             return (None if hard_end.block_trials(value) is not None
                     else f"hard_end.block_trials must be a whole number of trials, at least 1, got {value!r}")
+        if name == "hard_end.hard_fraction":
+            return hard_end.mix_problem(value)
+        if name == "hard_end.schedule":
+            v = str(value).strip().lower()
+            return None if v in hard_end.SCHEDULES else (f"hard_end.schedule must be one of {list(hard_end.SCHEDULES)}, "
+                                                         f"got {v!r}")
         if name != self._p + "target":
             return None
         mode = str(value).strip().lower()
@@ -248,7 +258,7 @@ class CentreOutMonitor:
         """At the go cue (prepare): this trial's hard end, counted toward its block. A new block is logged for the
         operator (nothing reaches the animal)."""
         self._hard_trial = self._hard.next_trial() if self._hard is not None else None
-        if self._hard_trial is not None and self._hard.trial_in_block == 1:
+        if self._hard_trial is not None and self._hard.trial_in_block == 1 and not self._hard.mixed:
             self._node.get_logger().info(f"Hard end: block {self._hard.block}, the {self._ends[self._hard_trial]} end "
                                          f"({self._hard.settings.block_trials} trials).")
 
@@ -259,7 +269,7 @@ class CentreOutMonitor:
 
     def hard_end_state(self, easy: float) -> Optional[dict]:
         """This trial's hard end for its sidecar (`hard_end`), or None when off."""
-        return self._hard.state(self._ends, easy) if self._hard_trial is not None else None
+        return self._hard.state(self._ends, easy, self._target) if self._hard_trial is not None else None
 
     def open_span(self) -> Optional[Tuple[float, float]]:
         """This trial's open part of the rail (lo, hi) [m from the start], or None for the whole rail."""
@@ -279,7 +289,11 @@ class CentreOutMonitor:
             self._target = self._rule.end_for(self._colour)
         else:
             self._colour = None
-            self._target = self._picker.pick()
+            if self._hard is not None and self._hard.mixed:      # interleaved: the direction and the difficulty together
+                end = self._hard.draw(self._picker.max_repeats, self._picker.run())
+                self._target = self._picker.take(self._ends[end])
+            else:
+                self._target = self._picker.pick()
         return self._target
 
     def arcs(self) -> List[str]:
