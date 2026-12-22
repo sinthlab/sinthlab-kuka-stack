@@ -256,20 +256,21 @@ def test_a_value_already_under_the_new_name_wins():
 
 
 def test_a_saved_rail_quarter_is_dropped_with_a_warning_pointing_at_the_shared_map(dashboard):
-    """centre_out.quarter_*, from before the one direction map (ring_cue.quarter_of): dropped on load with a warning
-    that names the new setting, and Start goes ahead."""
+    """centre_out.quarter_* and ring_cue.quarters, from before the ring's arcs (helpers/ring_map.py): dropped on load
+    with a warning that names the new setting, and Start goes ahead."""
     app, _ = dashboard()
     path = app.params["move_vertical"].live_edits_path("M1")
     path.parent.mkdir(parents=True)
-    path.write_text('{"centre_out.quarter_up": 2, "reward_pulse.pulse_ms": 350}')
+    path.write_text('{"centre_out.quarter_up": 2, "ring_cue.quarters": [0, 2], "reward_pulse.pulse_ms": 350}')
 
     app, post = dashboard()
     emitted = []
     app.runner.emit = lambda text, kind="gui": emitted.append((text, kind))
     post("/api/subject", subject="M1")
     assert app.params["move_vertical"].live_edits == {REWARD: 350}
-    assert any("centre_out.quarter_up" in text and "ring_cue.quarter_of.up" in text and kind == "warn"
+    assert any("centre_out.quarter_up" in text and "ring_cue.led0_deg" in text and kind == "warn"
                for text, kind in emitted)
+    assert any("ring_cue.quarters" in text and "ring_cue.lit" in text and kind == "warn" for text, kind in emitted)
     post("/api/start", experiment="move_vertical", subject="M1")
     assert app.runner.running()
 

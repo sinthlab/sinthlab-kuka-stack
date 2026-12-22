@@ -52,7 +52,7 @@
     # THE WARM-ZONE CUE (live): the ring lights in ring_cue.colours.warm while his hand is within the warm radius of
     # a zone he has not emptied this trial. schedule: over the first shrink_trials trials the warm radius shrinks
     # from start_factor x the zone radius to fade_factor x the zone radius; over the next fade_trials it holds that
-    # radius while its brightness falls to 0; then it is off. fade_factor above 1 keeps the fading cue visible: at the
+    # radius while it fades to 0 (fewer of the ring's pixels light, each the full amber); then it is off. fade_factor above 1 keeps the fading cue visible: at the
     # zone radius it would light only with the hand already in the zone, which pays at once with dwell 0.
     # always = start_factor, full brightness, every trial (the training version). off = never.
     warm:  # the warm-zone cue
@@ -60,7 +60,7 @@
       start_factor: 2.5  # the warm radius at first, as a multiple of the zone radius (>= 1)
       shrink_trials: 5  # trials over which the warm radius shrinks from start_factor to fade_factor
       fade_factor: 1.5  # the warm radius while the cue fades, as a multiple of the zone radius (1 to start_factor); the last shrink trial ends at it
-      fade_trials: 5  # then trials over which the cue's brightness falls to off
+      fade_trials: 5  # then trials over which the cue fades to off: fewer of its pixels light, each the full colour, so it stays amber
 
     # PROBE TRIALS (live): no cue and no rewards; forage.probe_sec long (`probe_end`): where he searches from memory.
     probe:  # probe trials
@@ -72,7 +72,7 @@
       # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
       # +X toward the subject.
       # The CLIK's redundancy posture is built from it at launch.
-      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
+      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 118.5]  # start pose, joint angles A1..A7 [deg]; A7 118.5 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, at the rig 2026-12-15)
       # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
     # @shared move_to_park
 
@@ -111,9 +111,10 @@
     # The go cue: the whole ring green, a brief flash; it
     # goes dark at the go. During the search the warm-zone cue lights the whole ring amber near an unfound zone; each zone's
     # reward lights it white for 1 s, and the last one until the arm leaves for park (the reward cue, the same in every task).
-    ring_cue:  # which quarters light, and in what colour
-      quarters: [0, 1, 2, 3]  # the whole ring, for the go cue
+    ring_cue:  # which arcs of the ring light, and in what colour
+      lit: ["all"]  # the whole ring; all, or directions (up, right, down, left)
+      # @shared ring_cue.led0_deg..arc_deg
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # the cue -- green
-        warm: [255, 96, 0, 0]  # the warm-zone cue -- amber, dimmed by the trial's brightness; no other cue uses it
+        warm: [255, 96, 0, 0]  # the warm-zone cue -- amber, faded by lighting fewer pixels (the trial's brightness); no other cue uses it
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

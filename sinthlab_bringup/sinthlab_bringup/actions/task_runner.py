@@ -7,11 +7,11 @@ the response, the outcome cue, the snatch, park. What differs between tasks is w
 monitor watches after the go, how a trial can end, and what the sidecar records. That is a TaskRunner:
 
     prepare(trial)      at the quiet window's end: draw the trial (marks and sidecar fields) and return the Go:
-                        what the ring shows with the go cue (state, quarters), any preview (the free reach's
+                        what the ring shows with the go cue (state, arcs), any preview (the free reach's
                         instructed delay), and whether ring_cue.off_at may keep it lit
-    start(emit)         at the go: watch the response. The monitor reports through emit(token, arg, quarters=...):
+    start(emit)         at the go: watch the response. The monitor reports through emit(token, arg, arcs=...):
                         a token in `outcomes` ends the trial (the orchestrator's _end_trial); any other is marked
-                        (`wrong_end`, `corner`, a long move), with the ring's quarters to light if given, and the
+                        (`wrong_end`, `corner`, a long move), with the ring's arcs to light if given, and the
                         reward cue if the token pays
     stop()              the trial is over (an outcome, a time-out, Stop): stop watching
     result(reason)      the sidecar fields recorded at an outcome or a time-out (maze_result, chain_result, ...)
@@ -51,14 +51,14 @@ Emit = Callable[..., None]
 
 @dataclass
 class Go:
-    """What the go cue shows: the ring state on these quarters (None: ring_cue.quarters), after preview_sec (None:
-    the go cue's own preview), kept lit by ring_cue.off_at when keep_lit; accent (a state, its quarters): those
-    quarters in that state's colour instead (Cued Reaches' hard end)."""
+    """What the go cue shows: the ring state on these arcs (None: ring_cue.lit; names as helpers/ring_map.py takes
+    them), after preview_sec (None: the go cue's own preview), kept lit by ring_cue.off_at when keep_lit; accent (a
+    state, its arcs): those arcs in that state's colour instead (Cued Reaches' hard end)."""
     state: str = "go"
-    quarters: Optional[List[int]] = None
+    arcs: Optional[List[str]] = None
     preview_sec: Optional[float] = None
     keep_lit: bool = True
-    accent: Optional[Tuple[str, List[int]]] = None
+    accent: Optional[Tuple[str, List[str]]] = None
 
 
 class TaskRunner:
@@ -206,8 +206,8 @@ class CentreOutRunner(TaskRunner):
         if control is not None:
             control.set_info("hard_end", None if hard is None else {"end": hard["end"], "block": hard["block"]})
         rec.mark("target", target)
-        state, quarters = co.ring_cue()
-        return Go(state, quarters, accent=co.ring_accent())
+        state, arcs = co.ring_cue()
+        return Go(state, arcs, accent=co.ring_accent())
 
     def start(self, emit):
         if not self.choice:
@@ -287,7 +287,7 @@ class FreeReachRunner(TaskRunner):
         plan = fr.pick()
         self._rec.annotate(free_reach={**plan.record(), "cue_delay_sec": fr.cue_delay()})
         self._rec.mark("target", fr.target())
-        return Go("go", fr.quarters(), preview_sec=fr.cue_delay())
+        return Go("go", fr.arcs(), preview_sec=fr.cue_delay())
 
     def start(self, emit):
         self.free_reach.start(lambda correct, angle_deg: emit("reach" if correct else "reach_wrong", angle_deg))
@@ -425,12 +425,12 @@ class ChainRunner(TaskRunner):
         ch.pick()
         self._rec.annotate(chain=ch.record())
         self._rec.mark("target", ch.target())
-        return Go("go", ch.first_quarters())
+        return Go("go", ch.first_arcs())
 
     def start(self, emit):
         ch = self.chain
-        # Leg 1 done: the second direction's quarter lights, until the outcome.
-        ch.start(lambda second: emit("corner", second, quarters=ch.second_quarters()),
+        # Leg 1 done: the second direction's arc lights, until the outcome.
+        ch.start(lambda second: emit("corner", second, arcs=ch.second_arcs()),
                  lambda end: emit("wrong_end", end),
                  lambda correct, direction: emit("reach" if correct else "reach_wrong", direction))
         return f"Chained Reaches: {ch.target()}."

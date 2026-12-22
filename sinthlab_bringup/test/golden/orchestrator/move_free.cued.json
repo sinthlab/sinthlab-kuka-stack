@@ -146,11 +146,11 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/segments?factor=4&colors=0,0,0,0.0,255,0,0.0,0,0,0.0,0,0,0"],
+   [4.56, "go_1_preview", "/arcs?arcs=37,15,0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [4.975, "ring_off", "/off"],
    [5.15, "tone", "audio_cue_reward"],
-   [5.15, "ring_reward", "/segments?factor=4&colors=0,0,0,255.0,0,0,255.0,0,0,255.0,0,0,255"],
+   [5.15, "ring_reward", "/arcs?arcs=0,60,0,0,0,255"],
    [5.65, "ring_off", "/off"]
   ],
   "pulses": [
@@ -310,7 +310,7 @@
   ],
   "cues": [
    [3.0, "ring_off", "/off"],
-   [4.56, "go_1_preview", "/segments?factor=4&colors=0,0,0,0.0,255,0,0.0,0,0,0.0,0,0,0"],
+   [4.56, "go_1_preview", "/arcs?arcs=37,15,0,255,0,0"],
    [4.865, "tone", "audio_cue_play"],
    [4.975, "ring_off", "/off"],
    [5.15, "ring_off", "/off"],

@@ -106,23 +106,23 @@ def test_the_dashboard_refuses_a_foraging_edit_that_does_not_fit(dashboard):  # 
 
 
 @pytest.mark.parametrize("key", ["move_horizontal", "move_vertical", "move_rails", "colour_rule", "move_free",
-                                 "chained_reach"])
-def test_a_map_with_two_directions_on_one_quarter_is_refused_on_the_edit_and_at_start(key):
-    """ring_cue.quarter_of is per-run: right on the left's quarter passes each quarter's 0-3 limit, but the node
-    would refuse to start (helpers/ring_map.py). The dashboard refuses it first."""
+                                 "chained_reach", "forage", "n_choice"])
+def test_a_bad_ring_map_is_refused_on_the_edit_and_at_start(key):
+    """The ring map is per-run (helpers/ring_map.py): an arc wider than half the ring, or a clockwise that is not
+    true or false, would stop the node at launch. The dashboard refuses it first."""
     good = values(key)
-    bad = {**good, "ring_cue.quarter_of.right": good["ring_cue.quarter_of.left"]}
-    reason = sc.problem(key, bad, sc.EDIT, "M1", before=good)
-    assert reason and "own quarter" in reason
-    assert "Per-run tab" in sc.problem(key, bad, sc.START, "M1")
-    swapped = {**good, "ring_cue.quarter_of.up": good["ring_cue.quarter_of.down"],
-               "ring_cue.quarter_of.down": good["ring_cue.quarter_of.up"]}
-    assert sc.problem(key, swapped, sc.START, "M1") is None        # a remounted ring: each still has its own
+    for name, value, words in (("ring_cue.arc_deg", 200.0, "half the ring"), ("ring_cue.clockwise", "sideways", "true"),
+                               ("ring_cue.led0_deg", 400.0, "-360 to 360")):
+        bad = {**good, name: value}
+        reason = sc.problem(key, bad, sc.EDIT, "M1", before=good)
+        assert reason and words in reason, (name, reason)
+        assert "Per-run tab" in sc.problem(key, bad, sc.START, "M1")
+    turned = {**good, "ring_cue.led0_deg": -7.5, "ring_cue.arc_deg": 60.0}
+    assert sc.problem(key, turned, sc.START, "M1") is None        # the ring turned with A7: any angle is fine
 
 
 def test_a_task_without_the_map_has_nothing_to_check():
-    assert "ring_cue.quarter_of.up" not in values("forage")
-    assert not [name for name, _ in sc.problems("forage", values("forage"), sc.START, "M1") if name == "ring map"]
+    assert sc.ring_map.settings_problem({"visual_cue.enabled": True}) is None
 
 
 def test_an_edit_that_fails_another_check_is_refused(monkeypatch):

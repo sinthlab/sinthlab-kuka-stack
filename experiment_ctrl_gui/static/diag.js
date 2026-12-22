@@ -128,6 +128,8 @@ document.querySelectorAll("[data-quarter]").forEach((b) => (b.onclick = () => {
   const colors = [0, 1, 2, 3].map((i) => (i === q ? "0,255,0,0" : "0,0,0,0")).join(".");
   act("segments", { factor: 4, colors });
 }));
+// Any arc green, the rest dark (board firmware with /arcs): the tasks' arcs follow ring_cue.led0_deg.
+$("#btn-arc").onclick = () => act("arcs", { arcs: `${$("#arc-first").value},${$("#arc-count").value},0,255,0,0` });
 $("#btn-save").onclick = () => act("config", { save: 1 });
 $("#btn-reset").onclick = () => { if (confirm("Restore the firmware defaults for all cue board settings?")) act("config", { reset: 1 }); };
 $("#btn-lt").onclick = async () => {

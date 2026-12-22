@@ -48,7 +48,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
 
     REWARD. Free Move: a session that runs its full session_sec (the reward tone with the pulse, at its end). Move Vertical / Horizontal with
     centre_out.enabled: ONE CENTRE-OUT REACH PER TRIAL (actions/centre_out.py) -- the go cue lights
-    both ends' quarters (either end) or the cued end's quarter; the first end the arm reaches ends the trial: a goal
+    both ends' arcs (either end) or the cued end's arc; the first end the arm reaches ends the trial: a goal
     end gives the reward (`reach`), the other end none (`reach_wrong`); then the snatch to park, as
     any trial. No reach within response_timeout_sec ends it too; session_sec does not apply. Restricted
     cued (centre_out.target restricted) closes the other half of the rail, so the arm only moves toward
@@ -355,7 +355,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
             return
         # The task draws this trial (its marks and sidecar fields) and says what the go cue shows.
         go = self.task.prepare(self.trial_count)
-        self.go.start(lambda label: self.ring.show(go.state, go.quarters, label=label, accent=go.accent),
+        self.go.start(lambda label: self.ring.show(go.state, go.arcs, label=label, accent=go.accent),
                       visual_enabled=self.ring.enabled(), preview_sec=go.preview_sec,
                       keep_lit=self._keep_lit() if go.keep_lit else False)
 
@@ -375,9 +375,9 @@ class FreeMoveOrchestratorNode(rclpyNode):
         tokens, sequence = self.task.reward_events()
         self.control.set_reward_events(tokens, sequence=sequence)
 
-    def _on_task(self, token: str, arg=None, *, quarters=None):
+    def _on_task(self, token: str, arg=None, *, arcs=None):
         """What the task's monitor reports after the go. An outcome ends the trial; anything else (a wrong end
-        under can correct, Chained Reaches' corner, a long movement) is marked, lights `quarters` if given, and
+        under can correct, Chained Reaches' corner, a long movement) is marked, lights `arcs` if given, and
         shows the reward cue for REWARD_FLASH_SEC if it paid (the pulse, and its tone, went with the mark)."""
         if token in self.task.outcomes:
             self._end_trial(token, arg)
@@ -385,8 +385,8 @@ class FreeMoveOrchestratorNode(rclpyNode):
         if self._trial_ending:
             return
         self.recorder.mark(token, arg)
-        if quarters is not None:
-            self.ring.show("go", quarters)
+        if arcs is not None:
+            self.ring.show("go", arcs)
         if self.control.pays(token):
             self.ring.reward()
             self.reward_flash.start()

@@ -53,7 +53,7 @@
     # CUED REACHES, FREE (3-D): the Cued Reaches card's third variant, beside the horizontal and vertical rails.
     # The same cue modes as the rails (free_reach.cue, the card's tabs, LIVE: switch between trials):
     #   either  any direction counts; the whole ring lights. Every reach is rewarded.
-    #   cued    the cued direction's quarter lights; a reach within free_reach.cone_deg of it is rewarded
+    #   cued    the cued direction's arc lights; a reach within free_reach.cone_deg of it is rewarded
     #           (`reach`), one outside it is not (`reach_wrong`), as the rails' cued end.
     # Instead of a rail, the apple is free in 3-D inside the box below: he can push or pull it toward or away
     # from himself. Only the movement's part in the plane facing him (sideways, up / down) is scored: depth
@@ -86,8 +86,8 @@
 
     # THE REACH (actions/free_reach.py, helpers/free_reach.py). All live, from the next trial.
     free_reach:  # one reach per trial, free in 3-D
-      cue: "either"  # the card's tabs: either = any direction, all rewarded | cued = the lit quarter's direction
-      directions: ["right", "left", "down", "up"]  # cued directions, from the monkey's side (right, left, down, up); each lights its ring quarter
+      cue: "either"  # the card's tabs: either = any direction, all rewarded | cued = the lit arc's direction
+      directions: ["right", "left", "down", "up"]  # cued directions, from the monkey's side (right, left, down, up); each lights its arc of the ring
       distance_m: 0.05  # a reach ends when the apple has gone this far, in the plane facing him, from where it started [m]
       cone_deg: 15.0  # cued: the reach is correct if it ends within this angle of the cued direction [deg]
       block_trials: 6  # trials per direction in each shuffled block
@@ -132,7 +132,7 @@
       # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
       # +X toward the subject.
       # The CLIK's redundancy posture is built from it at launch.
-      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
+      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 118.5]  # start pose, joint angles A1..A7 [deg]; A7 118.5 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, at the rig 2026-12-15)
       joint_move_tolerance: 0.03  # Maximum joint error at the target [rad]
       wait_for_physical_arrival: true  # Wait for the measured arm position to reach the target
       cartesian_move_tolerance: 0.03  # EE within this of the target counts as physically arrived [m]
@@ -305,18 +305,16 @@
       trigger: "serial"  # serial (the RS-422 link) or wifi (the board's access point)
       serial_port: "/dev/ttyUSB0"  # the StarTech adapter's port in WSL (serial trigger only)
       remote_board: "192.168.4.1"  # the cue board's address on its own Wi-Fi network (wifi trigger only)
-    # The cue: the cued direction's quarter (the whole ring with no cue), green, for the instructed delay. With
+    # The cue: the cued direction's arc (the whole ring with no cue), green, for the instructed delay. With
     # off_at move (as set here) the go is the tone alone and the cue stays lit until the arm has moved 1 cm;
     # with off_at go it goes dark at the go tone. A rewarded reach lights the whole ring white (the reward cue,
     # the same in every task) until the arm leaves for park, force_release.snatch_after_sec after the outcome.
-    ring_cue:  # which quarters light, and in what colour
+    ring_cue:  # which arcs of the ring light, and in what colour
       off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
-      quarters: [0, 1, 2, 3]  # unused here: the trial's cue sets the quarters (quarter_of, below)
-      quarter_of:  # the ring quarter (0-3) each direction lights, the same in every task that cues one (helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring")
-        up: 0  # the quarter facing up (+Z) at the start pose
-        right: 1  # the quarter facing right (+Y)
-        down: 2  # the quarter facing down (-Z)
-        left: 3  # the quarter facing left (-Y)
+      lit: ["all"]  # with no cue, the whole ring; a cued trial lights its direction's arc
+      led0_deg: 266.5  # the ring map, seen from the chair at the start pose: the angle of pixel 0's leading edge, where the pixel numbers start (0 = his right, 90 = up; helpers/ring_map.py; docs/tasks/cued-reaches.md, "The rails and the ring"); 150 at A7 2, turned +116.5 with A7 to 118.5
+      clockwise: true  # the ring map: true when the pixel numbers run clockwise as he sees the ring
+      arc_deg: 90.0  # the ring map: how wide a direction's arc is, centred on its direction [deg] (90 = a quarter of the ring; 6-180)
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # the cue -- green
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)

@@ -519,6 +519,8 @@ print("Cue input on {} (active {}), mode={}, nvm={}".format(
 #   CUE r g b w     run it in this colour; settings unchanged      -> ACK CUE <n>
 #   OFF             stop any cue and LED test, ring dark           -> ACK OFF
 #   SEG f colors    static arcs, exactly as /segments?factor=f&colors=colors -> ACK SEG
+#   ARC s,n,r,g,b,w[,k] ...  static arcs anywhere, one argument each, exactly as
+#                   /arcs?arcs=s,n,r,g,b,w.s,n,...: n pixels from pixel s   -> ACK ARC
 #   PING            link check                                     -> PONG
 #   HAP pct         haptic strength 0-100 %, held HAPTIC_TIMEOUT_S -> ACK HAP <pct>
 #   FSR rate        stream force samples at rate/s (0 stops)       -> ACK FSR <rate>, then S lines
@@ -533,7 +535,7 @@ print("Cue input on {} (active {}), mode={}, nvm={}".format(
 #
 # Like Wi-Fi, a failure here is not fatal: if the UART cannot be opened, the board carries on
 # with the D2 trigger and the access point.
-SERIAL_MAX_LINE = 256           # longer than any command (a 4-arc SEG is ~70); a line past this is dropped
+SERIAL_MAX_LINE = 256           # longer than any command (a 4-arc SEG or ARC is ~70-80); a line past this is dropped
 uart = None
 serial_state = "unavailable"
 serial_fired = 0                # serial-triggered cue count, echoed by /status
@@ -594,11 +596,16 @@ def _serial_seg(args):
     return "ACK SEG"
 
 
+def _serial_arc(args):
+    bad = draw_arcs(args)               # defined with the /arcs route below; same drawing
+    return "ERR ARC " + bad if bad else "ACK ARC"
+
+
 def _serial_ping(args):
     return "PONG"
 
 
-SERIAL_ROUTES = ("/config", "/cue", "/status", "/set_color", "/segments", "/off", "/led_test")
+SERIAL_ROUTES = ("/config", "/cue", "/status", "/set_color", "/segments", "/arcs", "/off", "/led_test")
 
 
 def _unquote(text):
@@ -761,6 +768,7 @@ SERIAL_COMMANDS = {
     "CUE": _serial_cue,
     "OFF": _serial_off,
     "SEG": _serial_seg,
+    "ARC": _serial_arc,
     "PING": _serial_ping,
     "GET": _serial_get,
     "HAP": _serial_hap,
@@ -975,6 +983,66 @@ def draw_segments(factor, colors_str):
     pixels.show()
 
 
+# --- /arcs : static arcs anywhere on the ring --------------------------------
+# Each arc is "s,n,r,g,b[,w[,k]]": n pixels (1-60) from pixel s (0-59), counting up in data order and
+# wrapping past pixel 59 to pixel 0, in that colour. k (1-n, default n) lights only k of those pixels,
+# spread evenly: a FAINTER cue that keeps its hue. At a low brightness (0.02) a colour has only a few
+# whole steps per channel, so dimming it by intensity turns amber red, then off; dimming it by how many
+# pixels light keeps every lit pixel the full colour. Arcs are separated by "." here and by spaces in
+# the serial ARC command. The rest of the ring is dark; where two arcs overlap the later one shows.
+# The board knows pixels only: which pixels face which direction is worked out on the ROS computer
+# (sinthlab_bringup/helpers/ring_map.py), so an arc can sit anywhere, whatever A7 is at the start.
+#   http://<board>/arcs?arcs=52,15,0,255,0,0              pixels 52-59 and 0-6 green
+#   http://<board>/arcs?arcs=0,8,255,0,255,0.30,8,0,255,0,0
+#   http://<board>/arcs?arcs=0,60,255,96,0,0,20           amber on 20 pixels, every third one
+def set_arcs(request: Request):
+    raw = request.query_params.get("arcs", "")
+    bad = draw_arcs(raw.split(".") if raw else [])
+    return _reply(request, "ERR " + bad + "\n" if bad else "Arcs updated\n")
+
+
+def parse_arcs(specs):
+    """[(first, count, (r, g, b, w), lit), ...] from ["s,n,r,g,b[,w[,k]]", ...], or the reason one is refused (a str)."""
+    arcs = []
+    for spec in specs:
+        try:
+            v = [int(x) for x in spec.split(",")]
+        except ValueError:
+            return "arc {!r}: values must be integers".format(spec)
+        if len(v) == 5:                     # auto-pad RGB -> RGBW
+            v.append(0)
+        if len(v) == 6:                     # every pixel of the arc lights
+            v.append(v[1])
+        if len(v) != 7:
+            return "arc {!r}: takes s,n,r,g,b or s,n,r,g,b,w or s,n,r,g,b,w,k".format(spec)
+        if not 0 <= v[0] < PHYSICAL_LEDS:
+            return "arc {!r}: first pixel must be 0-{}".format(spec, PHYSICAL_LEDS - 1)
+        if not 1 <= v[1] <= PHYSICAL_LEDS:
+            return "arc {!r}: length must be 1-{}".format(spec, PHYSICAL_LEDS)
+        if min(v[2:6]) < 0 or max(v[2:6]) > 255:
+            return "arc {!r}: colour values must be 0-255".format(spec)
+        if not 1 <= v[6] <= v[1]:
+            return "arc {!r}: pixels lit must be 1 to the arc's length".format(spec)
+        arcs.append((v[0], v[1], tuple(v[2:6]), v[6]))
+    return arcs
+
+
+def draw_arcs(specs):
+    """Static arcs, shared by /arcs and the serial ARC command. Returns None once drawn, or the reason the
+    request was refused; a refused request changes nothing on the ring. Stops any cue or LED test first."""
+    arcs = parse_arcs(specs)
+    if isinstance(arcs, str):
+        return arcs
+    cue_stop(restore=False)
+    led_test_stop(clear=False)
+    pixels.fill(OFF)
+    for first, count, colour, lit in arcs:
+        for i in range(lit):                # lit of count, evenly: the centre of each of lit equal parts
+            pixels[(first + (2 * i + 1) * count // (2 * lit)) % PHYSICAL_LEDS] = colour
+    pixels.show()
+    return None
+
+
 # --- /off : clear the ring and cancel any running cue -----------------------
 def set_off(request: Request):
     cue_stop(restore=False)
@@ -1094,6 +1162,7 @@ ROUTES = (
     ("/status", status),
     ("/set_color", set_color),
     ("/segments", set_multi_segments),
+    ("/arcs", set_arcs),
     ("/off", set_off),
     ("/led_test", led_test),
     ("/fs", fs_list),

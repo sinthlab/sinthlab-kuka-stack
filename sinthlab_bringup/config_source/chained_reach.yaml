@@ -15,7 +15,7 @@
 
     # CHAINED REACHES: two cued reaches per trial, linked at a right angle -- the step between Cued Reaches (one
     # cued reach) and the Maze (a felt route with turns and forks, no cues). In the plane facing the monkey:
-    # the go cue lights the FIRST direction's quarter; he pushes the apple chain.leg_m that way, to the corner;
+    # the go cue lights the FIRST direction's arc; he pushes the apple chain.leg_m that way, to the corner;
     # there the ring lights the SECOND direction, a quarter turn either side; he pushes chain.leg_m that way to
     # the goal: ONE reward (`reach`). The modes (chain.mode, the card's tabs, LIVE: switch between trials), from
     # most guided to least:
@@ -58,7 +58,7 @@
       # 5 cm BELOW the maze start, the middle of the vertical rail: EE ~ (0.38, 0.01, 0.98) m, tool along
       # +X toward the subject.
       # The CLIK's redundancy posture is built from it at launch.
-      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 2.0]  # start pose, joint angles A1..A7 [deg]
+      target_joint_position: [1.6, 53.6, 1.0, 63.4, 0.6, 96.1, 118.5]  # start pose, joint angles A1..A7 [deg]; A7 118.5 hangs the end effector's wires at 6 o'clock, seen from the chair (Zach, at the rig 2026-12-15)
       # @shared move_to_start.joint_move_tolerance..physical_arrival_timeout_sec
     # @shared move_to_park
 
@@ -95,14 +95,14 @@
     # @shared audio_cue_wrong
     # @shared nsp_sync..end_effector
     # @shared visual_cue
-    # The first cue: the first direction's quarter, green, with the go cue. With off_at move (as set here) it stays
+    # The first cue: the first direction's arc, green, with the go cue. With off_at move (as set here) it stays
     # lit until the arm has moved 1 cm; with off_at go it goes dark at the go tone. The second cue (the second
-    # direction's quarter, green) lights at the corner and stays lit until the outcome. The goal lights the whole
+    # direction's arc, green) lights at the corner and stays lit until the outcome. The goal lights the whole
     # ring white (the reward cue, the same in every task) until the arm leaves for park.
-    ring_cue:  # which quarters light, and in what colour
+    ring_cue:  # which arcs of the ring light, and in what colour
       off_at: "move"  # when the go cue's light goes out: go (at the go tone) | move (once the arm has moved 1 cm: the cue stays lit until he starts) | end (at the trial's outcome)
-      quarters: [0, 1, 2, 3]  # unused here: the trial's cue sets the quarters (quarter_of, below)
-      # @shared ring_cue.quarter_of
+      lit: ["all"]  # unused here: the trial's cue lights its direction's arc
+      # @shared ring_cue.led0_deg..arc_deg
       colours:  # RGBW, each colour at full value (255): visual_cue.brightness alone sets how bright
         go: [0, 255, 0, 0]  # both cues -- green
         reward: [0, 0, 0, 255]  # the reward cue, the same in every task: the whole ring white with every reward given, until the arm leaves for park (force_release.snatch_after_sec after the outcome; 1 s for a reward mid-session)
