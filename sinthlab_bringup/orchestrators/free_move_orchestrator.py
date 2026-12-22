@@ -392,7 +392,7 @@ class FreeMoveOrchestratorNode(rclpyNode):
         return self._response_timeout_sec if limit is None else limit
 
     def _set_reward_events(self):
-        """The task's reward events: a reach, a choice, the maze's goal, a zone (sequenced), a long movement; else
+        """The task's reward events: a reach, a choice, the maze's goal, a zone or a long movement (both sequenced); else
         a session that runs its full session_sec."""
         tokens, sequence = self.task.reward_events()
         self.control.set_reward_events(tokens, sequence=sequence)

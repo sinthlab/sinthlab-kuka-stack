@@ -16,7 +16,7 @@ monitor watches after the go, how a trial can end, and what the sidecar records.
     stop()              the trial is over (an outcome, a time-out, Stop): stop watching
     result(reason)      the sidecar fields recorded at an outcome or a time-out (maze_result, chain_result, ...)
     choice              one choice per trial (True), or a free session that runs until session_sec or Stop
-    reward_events()     which tokens pay, and whether rewards are sequenced (Foraging's zones)
+    reward_events()     which tokens pay, and whether rewards are sequenced (Foraging's zones, long movements)
     response_limit()    the trial's time limit, if not response_timeout_sec
     timeout_outcome()   what a time-out is instead of `response_timeout` (a Foraging probe's end), or None
     reward_shown(reason)  the reward cue shows at this outcome although the outcome itself does not pay (Foraging:
@@ -127,7 +127,7 @@ class FreeMoveRunner(TaskRunner):
 
     def reward_events(self):
         if self.long_move.enabled:
-            return ("long_move", "new_best"), False
+            return ("long_move", "new_best"), True    # sequenced: movements can end closer together than a burst lasts
         return super().reward_events()
 
     def check_live(self, name, value, context):

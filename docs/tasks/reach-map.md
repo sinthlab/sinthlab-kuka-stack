@@ -27,7 +27,7 @@ A trial is one session. A "trial" row in `trials.csv` is one session; with `sess
    - **Long moves:** a movement of at least `long_move.min_m` pays as it ends (`long_move`).
    - **New best:** a movement pays when its farthest point from the start beats its direction's best this run by `reach_map.margin_m` (1 cm), and is at least `reach_map.min_m` (3 cm) from the start (`new_best`, argument `deg=..;reach=..;prev=..`). The plane is split into `reach_map.sectors` directions (12, every 30°).
 
-   Either reward is the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s, at least `long_move.min_gap_sec` (1 s) apart. The bests last the whole run (a new session keeps them), so on **New best** the rewards thin out as the edges stop moving.
+   Either reward is the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s, at least `long_move.min_gap_sec` (1 s) apart. Rewards never overlap: one earned while the last is still being given has its tone and white ring at once, and its pulses follow when the valve is free. The bests last the whole run (a new session keeps them), so on **New best** the rewards thin out as the edges stop moving.
 5. **No movement** of more than `quiet_gate.move_m` (3 cm) within `response_timeout_sec` (30 s) of the go ends the session as `response_timeout`, in silence, and the arm parks at once, with no hold.
 6. **The end.** **Stop** or **Pause** ends the session at once and parks; **Stop** also cancels reward pulses not yet sent, **Pause** lets them finish. With `session_sec` above 0, the session ends as `session_end` (no juice in this task, so no tone and the ring dark): the arm holds `force_release.snatch_after_sec` (0.5 s; `snatch_wait`), then parks at the quick-retreat speed, taking the apple from his hand (`snatch`), and the next session starts.
 
@@ -127,6 +127,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-21 (Zach): rewards for movements never overlap. Movements can end `long_move.min_gap_sec` apart, so a burst of several pulses could run into the next reward; now the later one waits for it, as in Foraging.
 - 2026-12-11 (Zach, 2026-12-07): the go cue stays lit until the reach starts, in every task but Foraging (`ring_cue.off_at: move`, now a standard cue: fixed, and checked by CI in every task YAML), so a monkey who looked away still sees it and green comes to mean go. It used to go dark at the go tone here.
 - 2026-12-05 (Zach): the top bar reads as the steps of a session (Monkey, Set-up, Task, Reward), and the Reach Map moves from the task menu into the monkey's profile (**Profile…**): it is run once or twice per animal, not every day.
 - 2026-12-05 (Zach): the apple's force sensor is recorded in every task (`end_effector.fsr_rate_hz` 100), ready for when it is installed.
