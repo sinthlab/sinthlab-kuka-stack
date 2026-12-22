@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KUKA Live View</title>
 <link rel="stylesheet" href="style.css">
+<link rel="icon" href="/icon.svg">
 </head>
 <body>
 <header class="topbar">
@@ -16,7 +17,7 @@
     </div>
   </div>
   <div class="pills">
-    <a class="btn small" href="/">← Dashboard</a>
+    <a class="btn small" id="back" href="/">← Dashboard</a>
   </div>
 </header>
 
@@ -41,12 +42,15 @@
     when the trial was armed and may differ from the experiment’s anchor by a few millimetres.</p>
 </main>
 
+<script src="common.js"></script>
+<script src="window.js"></script>
 <script src="live_view.js"></script>
 <script>
 "use strict";
 const view = new LiveView({ front: document.getElementById("cv-front"), top: document.getElementById("cv-top") },
                           document.getElementById("live-status"));
 const sub = document.getElementById("live-sub");
+if (window.opener) document.getElementById("back").remove();   // opened from the dashboard, which is still there
 let version = null;
 
 async function load() {
@@ -70,7 +74,7 @@ if (new URLSearchParams(location.search).has("nostream")) {
   const es = new EventSource("/api/events");
   es.onmessage = (ev) => { const m = JSON.parse(ev.data); if (m.type === "live") onLive(m.data); };
   es.onerror = () => { sub.textContent = "Dashboard disconnected"; };
-  es.onopen = load;
+  es.onopen = () => { checkServer(true); load(); };
 }
 </script>
 </body>

@@ -43,7 +43,7 @@ const ctx = {
   localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
   navigator: {}, fetch: () => new Promise(() => {}), EventSource: class { close() {} },
   setInterval: () => 0, setTimeout: () => 0, clearTimeout() {}, clearInterval() {}, requestAnimationFrame() {},
-  confirm: () => false, alert() {},
+  confirm: () => false, alert() {}, matchMedia: () => ({ matches: false }),
 };
 ctx.window = ctx; ctx.window.isSecureContext = false; ctx.window.addEventListener = () => {};
 vm.createContext(ctx);

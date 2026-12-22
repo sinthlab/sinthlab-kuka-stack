@@ -4,7 +4,7 @@
     ./run_gui.sh                      # sources ROS + the workspace, then runs this
     python3 server.py --demo          # no robot, no ROS: a simulated experiment, to try the page
 
-Then open http://localhost:8080 . See README.md in this folder.
+Then open http://localhost:8080 , or add --open for a window of its own. See README.md in this folder.
 
 Serves on 127.0.0.1 only by default: whoever can open this page can start the robot. Standard
 library only (plus PyYAML, which ROS already installs), so there is nothing extra to install.
@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import mimetypes
+import os
 import queue
 import re
 import subprocess
@@ -21,6 +22,7 @@ import sys
 import threading
 import time
 import traceback
+import uuid
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -30,6 +32,7 @@ from urllib.parse import parse_qs, urlparse
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 
+import app_window  # noqa: E402
 import experiments as ex  # noqa: E402
 from params import RETIRED_SETTINGS, ExperimentParams, read_fixed_config, renamed  # noqa: E402
 from ros_bridge import DemoBridge, make_bridge  # noqa: E402
@@ -62,6 +65,7 @@ LIVE_VIEW_HZ = 15.0            # the live view's position updates
 STOP_PARK_TIMEOUT_SEC = 60.0   # Stop: end the launch anyway if the arm has not parked by then
 RELEASE_POLL_SEC = 0.05        # how often _await_release looks at the app's report
 PENDING_POLL_SEC = 0.25       # a Start waiting for the SmartPad app checks its report this often
+WINDOW_BACK_SEC = 3.0          # --open: how long a window left open over a restart has to connect again
 CSRF_HEADER = "X-Experiment-Ctrl"   # a cross-site page cannot send a custom header without CORS
 CALIBRATION_SUBJECT = "calibration"   # Calibrate's launch: no monkey (tare.py)
 
@@ -126,6 +130,10 @@ class App:
         self.valve = valve.ValveOwner()
         self.settings_lock = threading.RLock()
         self._clients: List[queue.Queue] = []
+        self.window_open = threading.Event()   # an app window (app_window.py) has connected to this server
+        # Which dashboard this is (static/window.js): kuka.sh says its target and branch, the id is this process's.
+        self.server = {"id": uuid.uuid4().hex, "target": os.environ.get("KUKA_TARGET", ""),
+                       "branch": os.environ.get("KUKA_BRANCH", ""), "data": str(ex.DATA)}
         self._clients_lock = threading.Lock()
         self.stopping = False   # Stop pressed: the arm is parking, then the launch stops
         self.tare_all: Optional[dict] = None   # Calibrate all under way: {"todo", "done", "total"} (calibrate_all)
@@ -1216,6 +1224,10 @@ def make_handler(app: App):
                 return self._events()
             if path == "/api/state":
                 return self._json(app.state())
+            if path == "/api/server":             # which dashboard this is (static/window.js)
+                return self._json(app.server)
+            if path == "/icon.svg" and app.server["target"] not in ("", "main"):
+                return self._static("/icon-test.svg")
             if path == "/api/experiments":
                 return self._json([{
                     "key": e.key, "label": e.label, "summary": e.summary,
@@ -1313,11 +1325,14 @@ def make_handler(app: App):
 
         def _events(self):
             q = app.subscribe()
+            if parse_qs(urlparse(self.path).query).get("window"):
+                app.window_open.set()
             self.send_response(HTTPStatus.OK)
             self.send_header("Content-Type", "text/event-stream")
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             try:
+                self.wfile.write(b"retry: 1000\n\n")     # after a restart the page is back within a second or so
                 self.wfile.write(f"data: {json.dumps({'type': 'state', 'data': app.state()}, default=str)}\n\n".encode())
                 self.wfile.flush()
                 while True:
@@ -1597,7 +1612,17 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--robot-name", default="lbr", help="ROS namespace of the arm (default lbr)")
     ap.add_argument("--demo", action="store_true", help="simulate the robot; nothing is launched")
+    ap.add_argument("--open", action=argparse.BooleanOptionalAction, default=os.environ.get("KUKA_OPEN") == "1",
+                    help="open the dashboard in its own window, unless one is already open (kuka does)")
     return ap.parse_args(argv)
+
+
+def open_when_needed(app: App, url: str) -> None:
+    """--open: a window on this dashboard, unless one left open from before the restart connects first."""
+    if app.window_open.wait(WINDOW_BACK_SEC):
+        print("The dashboard's window is already open.", flush=True)
+    elif not app_window.open_window(url):
+        print(f"No Microsoft Edge to open a window with. Open {url} in a browser.", flush=True)
 
 
 def main() -> int:
@@ -1610,6 +1635,8 @@ def main() -> int:
     print(f"Experiment dashboard: http://{shown}:{a.port}   ({'DEMO -- simulated robot' if a.demo else 'live'})")
     if a.host not in ("127.0.0.1", "localhost"):
         print("WARNING: serving beyond this computer. Anyone who can reach this port can start the robot.")
+    if a.open:       # the port is bound by now: a window that opens before serve_forever waits, it is not refused
+        threading.Thread(target=open_when_needed, args=(app, f"http://{shown}:{a.port}"), daemon=True).start()
     try:
         httpd.serve_forever()
     except KeyboardInterrupt:
