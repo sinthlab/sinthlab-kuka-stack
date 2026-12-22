@@ -21,7 +21,7 @@ import java.util.concurrent.TimeoutException;
  * Run by sinthlab_bringup/test/test_smartpad_app_sim.py; exit code 1 on any failed check.
  */
 public class KeepAliveHarness {
-    static final double[] PARK = { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7 };
+    static final double[] PARK = { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, 118.5 };
     static final double[] AWAY = { 30, 20, 0, -60, 0, 40, 0 };
     static final double[] SAG = { 0.0, 3.0, 0.0, -2.0, 0.0, 1.0, 0.0 };
     // The app's stiffness profiles, by index (stiffness_profiles_): HEAD's is Z_LOCK.
@@ -239,7 +239,7 @@ public class KeepAliveHarness {
         fresh(Z_LOCK);
         line(";park=elbow_pos;settle=ptp");
         oneRun(PARK, () -> Sim.jointsRad = rad(plus(PARK, SAG)));
-        check(ptps().size() == 2 && last("ptp") > first("hold") && ptps().get(1).startsWith("ptp [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7]"),
+        check(ptps().size() == 2 && last("ptp") > first("hold") && ptps().get(1).startsWith("ptp [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, 118.5]"),
               "one settling PTP onto the park");
         check(snaps.get(last("ptp")).contains("| parking"), "parking during it");
         fresh(Z_LOCK);
@@ -369,6 +369,15 @@ public class KeepAliveHarness {
         Sim.jointsRad = rad(new double[] { 0.0, -55.0, 0.0, -95.0, 0.0, 10.0, 0.0 });
         call("moveToStartupPose");
         check(ptps().size() == 2 && ptps().get(0).startsWith("ptp [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]"), "and moveToStartupPose goes that way");
+        // The earlier parks (A7 -15.7 before #112, then 102.3 for a day): not "at the park", so via zero once.
+        fresh(Z_LOCK);
+        Sim.jointsRad = rad(new double[] { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, 102.3 });
+        check("to mechanical zero, then to the park".equals(call("startupRoute")), "at the park with A7 102.3: via zero");
+        fresh(Z_LOCK);
+        Sim.jointsRad = rad(new double[] { -3.6, 45.0, -3.6, 95.0, 0.7, 90.0, -15.7 });
+        check("to mechanical zero, then to the park".equals(call("startupRoute")), "at the park from before #112 (A7 -15.7): via zero");
+        call("moveToStartupPose");
+        check(ptps().size() == 2 && ptps().get(1).startsWith("ptp [-3.6, 45.0, -3.6, 95.0, 0.7, 90.0, 118.5]"), "and ends at A7 118.5");
 
         // 14. RELEASE: the app ends the hold when the dashboard asks, before ROS leaves.
         System.out.println("14. The dashboard asks for the end of the hold");
