@@ -239,6 +239,7 @@ _RANGES = (("n_choice.p_min", "n_choice.p_max"),)
 _SYNC_OUTPUTS = ("nsp_sync.trial_start_output", "nsp_sync.trial_end_output", "nsp_sync.experiment_start_output",
                  "reward_pulse.output")
 CHOICE_GEOMETRY = ("free_move.rail_axis", "free_move.ray_length_m", "n_choice.end_tol_m",
+                   "free_move.ray_junction_m",
                    "centre_out.free_reach_m", "free_move.box.preset") + tuple(
     f"free_move.box.{axis}_{end}_m" for axis in "xyz" for end in ("min", "max")) + (
     # The centre-out reach's tolerance against every end it can be scored at (centre_out_tolerance_problem).
@@ -279,6 +280,10 @@ def choice_geometry_problem(params):
     if axis == "rays" and "n_choice.end_tol_m" in params:
         if not 0 < params["n_choice.end_tol_m"] < params.get("free_move.ray_length_m", 0):
             return "n_choice.end_tol_m must be positive and smaller than free_move.ray_length_m"
+        zone = float(params.get("free_move.ray_junction_m", 0.0))
+        if zone + params["n_choice.end_tol_m"] >= params.get("free_move.ray_length_m", 0):
+            return ("free_move.ray_junction_m (the open junction) must end before a choice can count: "
+                    "make it or n_choice.end_tol_m smaller than free_move.ray_length_m together")
     if axis == "frontal" and "centre_out.free_reach_m" in params:
         from sinthlab_bringup.helpers.free_move_box import box_bounds
         try:

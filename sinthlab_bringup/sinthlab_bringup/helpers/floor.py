@@ -139,6 +139,7 @@ def setup_problem(params: dict, fk: Callable, grid=None) -> Optional[str]:
     if str(params.get("free_move.rail_axis", "none")) == "rays":   # N-choice: every rail reachable, and the lowest end
         from sinthlab_bringup.helpers.rail_shapes import layout_degs
         degs = layout_degs(params["free_move.ray_layout"], params.get("free_move.ray_rotated", False))
-        low = min(float(np.sin(np.radians(a))) for a in degs)
-        return room(z0 + low * float(params["free_move.ray_length_m"]), "the lowest rail's end")
+        low = min(float(np.sin(np.radians(a))) for a in degs) * float(params["free_move.ray_length_m"])
+        # (The open junction, free_move.ray_junction_m, lies between the rails: nowhere lower than the lowest end.)
+        return room(z0 + low, "the lowest rail's end")
     return None
