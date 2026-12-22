@@ -45,6 +45,21 @@ def test_centre_out_switched_off_is_a_session_on_the_rail(monkeypatch):
     assert run.node.task.prepare(1) == tr.Go()
 
 
+@pytest.mark.parametrize("key,reward", [("free_move", "each_move"), ("reach_map", "each_move"), ("reach_map", "new_best")])
+def test_rewards_for_movements_wait_for_the_one_before(key, reward, monkeypatch):
+    """Two movements can end long_move.min_gap_sec apart, less than a burst lasts: the second reward's pulses follow
+    the first's instead of merging with them."""
+    run = Run(monkeypatch, key, {"long_move.reward": reward, "long_move.min_gap_sec": 1.0})
+    control = run.node.control
+    control._reward = (4, 500, 3, 300)                              # 3 pulses of 500 ms, 300 ms apart: 2.4 s
+    first = control.on_event("long_move", 0.12)
+    run.sim.t += 1.0
+    second = control.on_event("long_move", 0.12)
+    assert "delay_ms" not in first and second["delay_ms"] == 1400.0
+    run.sim.t += 10.0
+    assert "delay_ms" not in control.on_event("long_move", 0.12)    # the queue is empty again
+
+
 def test_the_orchestrator_names_no_task_monitor():
     """Each task's part of a trial is its runner's; the orchestrator holds one (self.task)."""
     src = (ROOT / "sinthlab_bringup" / "orchestrators" / "free_move_orchestrator.py").read_text()

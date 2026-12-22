@@ -80,7 +80,7 @@ With `tare_calibration.enabled: false`, each session's quiet window measures the
 
 With `session_sec` 0, as shipped, **Stop** or **Pause** is how a session ends, so a session ended that way after its go cue counts as his session and as completed: its movements and rewards are in the end-of-run summary, `sessions.csv` and the Run view, the same rule as the [Reach Map](reach-map.md#outcomes-and-reward). In `trials.csv` its outcome stays `stop_requested` or `paused`.
 
-On **Long moves** the rewards come during the session: the event `long_move` (its length) with the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s. A movement pays if it is at least `long_move.min_m` long, at least `long_move.min_straightness` straight (0 = not checked) and at least `long_move.min_gap_sec` (1 s) after the last reward. `n_rewards` in `trials.csv` counts them; `success` counts only how the session ended.
+On **Long moves** the rewards come during the session: the event `long_move` (its length) with the reward pulse, the reward tone (800 Hz, 0.8 s) and the whole ring white for 1 s. A movement pays if it is at least `long_move.min_m` long, at least `long_move.min_straightness` straight (0 = not checked) and at least `long_move.min_gap_sec` (1 s) after the last reward. Rewards never overlap: one earned while the last is still being given has its tone and white ring at once, and its pulses follow when the valve is free. `n_rewards` in `trials.csv` counts them; `success` counts only how the session ended.
 
 ## Variants
 
@@ -224,6 +224,7 @@ One trial file per session, recorded from `trial_start` at park to the end of th
 
 ## Open questions and history
 
+- 2026-12-21 (Zach): rewards for movements never overlap. Movements can end `long_move.min_gap_sec` apart, so a burst of several pulses could run into the next reward; now the later one waits for it, as in Foraging.
 - 2026-12-11 (Zach, 2026-12-07): the go cue stays lit until the reach starts, in every task but Foraging (`ring_cue.off_at: move`, now a standard cue: fixed, and checked by CI in every task YAML), so a monkey who looked away still sees it and green comes to mean go. It used to go dark at the go tone here.
 - 2026-12-05 (Zach): the task menu is grouped by training stage (Handling, Cued reaching, Routes, Choices, Search), with Free Move and the Reach Map under Handling; this settles the open question about a heading for the unrewarded tasks. Restricted Move is archived (`archive/legacy_tasks/`): tasks with trials and rewards matter more, and Free Move covers getting him used to the arm.
 - 2026-12-04, #26: the SmartPad app stays alive across runs, started once per session (Zach, 2026-12-02). Between runs it holds the park the run ended at; a **Start** on a task of the other park family waits for **Use** on the SmartPad, which moves the arm to the task's park first.
