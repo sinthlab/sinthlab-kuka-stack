@@ -1,8 +1,8 @@
 """How long a reward lasts, against the time to the next go cue: the dashboard's warning beside the pulses.
 
 A reward of several pulses goes on while the arm parks and the next trial starts: nothing holds that trial back until
-the last pulse is done, except where the task queues its rewards (Foraging, TaskSpec.queued_rewards). So a long burst
-can run into the next go cue. `warning` says so, for a task and its settings; it refuses nothing.
+the last pulse is done, except where the rewards are queued (Foraging, and Free Move and the Reach Map when movements
+are rewarded: `queued`). So a long burst can run into the next go cue. `warning` says so, for a task and its settings; it refuses nothing.
 
 From the reward to the next go cue (orchestrators/free_move_orchestrator.py, a paid outcome):
 
@@ -55,11 +55,17 @@ def move_sec(values: Dict[str, object], move: str, start: Sequence[float], end: 
                for q0, q1, v in zip(start, end, values[f"{move}.move_to_pos_v_max"]))
 
 
+def queued(key: str, values: Dict[str, object]) -> bool:
+    """Whether the rewards wait for each other, and the next trial for the last of them: what the task's runner says
+    (reward_events, sequenced). Free Move and the Reach Map queue only the rewards for movements."""
+    return tasks.BY_KEY[key].queued_rewards or str(values.get("long_move.reward", "session")) != "session"
+
+
 def next_go_sec(key: str, values: Dict[str, object]) -> Optional[float]:
-    """About how long from a reward to the next go cue [s]; None where a reward cannot run into one: the task queues
-    its rewards, or the session runs until Stop."""
+    """About how long from a reward to the next go cue [s]; None where a reward cannot run into one: the rewards are
+    queued, or the session runs until Stop."""
     task = tasks.BY_KEY[key]
-    if task.queued_rewards or (task.unit == "session" and float(values.get("session_sec", 0.0)) <= 0.0):
+    if queued(key, values) or (task.unit == "session" and float(values.get("session_sec", 0.0)) <= 0.0):
         return None
     start, park = values["move_to_start.target_joint_position"], values["move_to_park.target_joint_position"]
     return (float(values["force_release.snatch_after_sec"])

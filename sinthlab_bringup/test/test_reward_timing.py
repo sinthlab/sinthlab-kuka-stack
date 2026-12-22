@@ -75,11 +75,20 @@ def test_none_where_no_go_cue_follows():
     assert rt.warning("forage", values("forage", **VERY_LONG)) == ""        # it waits for them
     assert rt.warning("free_move", values("free_move", **VERY_LONG, session_sec=0.0)) == ""        # until Stop
     assert rt.warning("free_move", values("free_move", **VERY_LONG, session_sec=60.0))
+    for key, mode in (("free_move", "each_move"), ("reach_map", "each_move"), ("reach_map", "new_best")):
+        v = values(key, **VERY_LONG, **{"session_sec": 60.0, "long_move.reward": mode})
+        assert rt.warning(key, v) == "", (key, mode)                        # queued: the next session waits
 
 
 @pytest.mark.parametrize("key", [t.key for t in tasks.TASKS])
-def test_queued_rewards_is_what_the_tasks_runner_does(key, monkeypatch):
-    assert tasks.BY_KEY[key].queued_rewards is Run(monkeypatch, key).node.task.reward_events()[1]
+def test_queued_is_what_the_tasks_runner_does(key, monkeypatch):
+    assert rt.queued(key, values(key)) is Run(monkeypatch, key).node.task.reward_events()[1]
+
+
+@pytest.mark.parametrize("mode", ["session", "each_move"])
+def test_free_moves_rewards_are_queued_only_for_movements(mode, monkeypatch):
+    run = Run(monkeypatch, "free_move", {"long_move.reward": mode})
+    assert rt.queued("free_move", {"long_move.reward": mode}) is run.node.task.reward_events()[1] is (mode != "session")
 
 
 def test_the_dashboard_warns_from_the_values_waiting_for_the_next_trial(dash):  # noqa: F811
