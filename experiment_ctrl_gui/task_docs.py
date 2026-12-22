@@ -152,9 +152,10 @@ def _only(exp: ex.Experiment, row: dict) -> str:
 
 
 def _while_on(row: dict, by_name: dict) -> str:
-    """'Shown while … is on.' for a Task-page setting that shows only with a switch on."""
-    switch = by_name.get(row["shown_when"])
-    return f" *Shown while `{switch['name']}` is on.*" if switch else ""
+    """'Shown while … is on.' for a Task-page setting that shows only with a switch on, or another setting at a value."""
+    when = [f"`{name}` is " + ("on" if want is True else f"`{want}`") for name, want in (row["shown_when"] or {}).items()
+            if name in by_name]
+    return f" *Shown while {' and '.join(when)}.*" if when else ""
 
 
 def _link(path: str) -> str:

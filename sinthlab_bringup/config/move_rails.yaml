@@ -110,8 +110,10 @@
     hard_end:  # one end of the rail harder to reach than the other
       enabled: false  # on = one end hard, from the next trial (turning it on starts block 1)
       stiffness_n_per_m: 100.0  # the hard end's side: the elastic's stiffness there [N/m] (0-400); 100 takes 13 N to hold the apple 13 cm out
+      schedule: "side_blocks"  # restricted cued only: side_blocks = the hard end stays at one end for a block | interleaved = hard and easy reaches mixed, the direction says nothing about which
       block_trials: 20  # the hard end moves to the other end after this many trials (no signal); very long = one end for the whole run
       first: "random"  # the hard end in block 1: random | left / right on the horizontal rail, down / up on the vertical one (left = down, right = up)
+      hard_fraction: 0.5  # interleaved: the hard reaches, as a fraction of the trials; left and right get the same share
       cue: false  # on = at the go cue the hard end's quarter lights in ring_cue.colours.hard instead of green; off = felt only
 
     move_to_start:  # joint-space move to the trial start pose (the middle of the vertical rail)
