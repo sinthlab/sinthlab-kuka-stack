@@ -121,12 +121,12 @@ function renderParams(force = false) {
   const layered = data.params.some((p) => p.layer !== "other");      // has a Task view
   const profiled = data.params.some((p) => p.layer === "profile");   // the monkey's profile applies to this task
   const view = !layered ? "all" : S.pview === "monkey" && !profiled ? "task" : S.pview;
-  const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, data.params.map((p) => [p.value, p.edited, p.saved_live])]);
+  const sig = JSON.stringify([S.selected, S.tab, view, S.profSig, mode, liveVals, pending, S.paramFilter, rewardWarning(), data.params.map((p) => [p.value, p.edited, p.saved_live])]);
   if (!force && sig === S.renderSig) return;
   // A switch has no text to lose: draw at once (it may show or hide a row) and give it the focus back.
   const onSwitch = document.activeElement?.closest?.("#params .switch") ? document.activeElement.getAttribute("aria-label") : null;
   if (!force && !onSwitch && $("#params").contains(document.activeElement) && document.activeElement.tagName !== "BUTTON") {
-    S.renderDeferred = true; return;           // do not yank an input out from under the cursor
+    S.renderDeferred = true; syncRewardRows(); return;           // do not yank an input out from under the cursor
   }
   S.renderSig = sig; S.renderDeferred = false;
 
@@ -181,12 +181,10 @@ function renderParams(force = false) {
   } else {
     if (view === "task") {          // the valve time is in the run bar; the pulses (and their gap) here
       const ps = REWARD_ROWS.slice(1).map((n) => rows.find((p) => p.name === n)).filter(Boolean);
-      const cnt = ps.find((p) => p.name === "reward_pulse.count");
-      const count = cnt ? Number(liveVals && cnt.name in liveVals ? liveVals[cnt.name] : cnt.value) : 1;
       if (ps.length) {
         const box = document.createElement("div"); box.className = "group";
         box.innerHTML = `<h3 class="section">Reward</h3>`;
-        for (const p of ps) if (p.name !== "reward_pulse.gap_ms" || count > 1) box.appendChild(paramRow(p, mode, liveVals, pending, groups));
+        for (const p of ps) box.appendChild(paramRow(p, mode, liveVals, pending, groups));   // the gap: syncRewardRows
         root.appendChild(box);
       }
     }
@@ -228,6 +226,32 @@ function renderParams(force = false) {
   }
   if (!root.children.length) root.innerHTML = `<p class="muted">${view === "task" && !f ? "This task has no additional settings in this view." : `No settings${f ? " match the filter" : ""}.`}</p>`;
   if (onSwitch) root.querySelector(`.switch [aria-label="${CSS.escape(onSwitch)}"]`)?.focus({ preventScroll: true });
+  syncRewardRows();
+}
+
+// A setting's value from the next trial (or run): the change waiting for it, else the value in force, else the
+// settings' own. `s`: the running task's status, or null.
+function nextValue(p, s) {
+  return s?.pending && p.name in s.pending ? s.pending[p.name] : s?.live && p.name in s.live ? s.live[p.name] : p.value;
+}
+// The server's long-reward warning (helpers/reward_timing.py): the running task's, else the one for the next run.
+function rewardWarning() {
+  return (paramMode() === "running" ? S.app?.reward_warning : S.params[S.selected]?.reward_warning) || "";
+}
+// The gap's row on the Task view, shown once the next trial's reward has more than one pulse (so both can be set for
+// the same trial), and the long-reward warning under the pulses. Apart from renderParams, which waits while a field
+// has the cursor: the pulses have just been typed in one.
+function syncRewardRows() {
+  const at = (n) => $("#params").querySelector(`.param[data-param="${n}"]`);
+  const gap = at("reward_pulse.gap_ms"), count = at("reward_pulse.count");
+  const p = S.params[S.selected]?.params.find((x) => x.name === "reward_pulse.count");
+  const burst = !p || Number(nextValue(p, paramMode() === "running" ? statusLive() : null)) > 1;
+  gap?.classList.toggle("hidden", S.curView === "task" && !burst);
+  $("#reward-warning")?.remove();
+  const row = gap && !gap.classList.contains("hidden") ? gap : count, text = rewardWarning();
+  if (!row || !text) return;
+  const w = document.createElement("div"); w.className = "help caution"; w.id = "reward-warning"; w.textContent = `⚠ ${text}`;
+  row.appendChild(w);
 }
 
 // A refused edit: draw the settings again at once, so the field shows the value in force, not the refused one. The
